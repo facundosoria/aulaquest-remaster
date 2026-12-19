@@ -1,0 +1,140 @@
+# Tareas: puerta única a los modelos y tutor del intento práctico
+
+Identificador para el gate: `ai/T<n>`. T1 y T2 no dependen entre sí y pueden ir en paralelo. T3 a T7 van
+de a una: comparten `ai/application`. T6 espera además a `practical/T1` (`ChallengeKind.PRACTICAL` y
+`gradingPending` en `challenges.spi`; `plan.md`, huecos n.º 7).
+
+Todas las tareas pueden, además, anotar en `docs/remaster/PLAN.md` §11 y §12 y en este archivo
+(`AGENTS.md`, "Cómo se trabaja" n.º 2). Cada criterio de "Listo cuando" se entrega con el nombre del
+test que lo cubre y al menos una rotura a propósito que ese test atrapa (`criterio-sin-test`,
+`docs/fallos.md`). Si una tarea necesita tocar algo fuera de "Puede tocar", avisa antes de hacerlo
+(`fuera-de-alcance`). **Ningún test llama a un proveedor real**, y ninguna tarea escribe una clave real,
+un prompt con datos de una persona ni una respuesta copiada de un modelo en el repositorio: los ejemplos
+se inventan.
+
+## T1 — Reglas puras
+
+- **Depende de:** ninguna
+- **Puede tocar:** `backend/**/ai/domain/rules`, sus tests unitarios
+- **No puede tocar:** el resto de `ai` (T2 trabaja en paralelo en `domain` e `infrastructure`)
+- **Qué hacer:** `Redactor` (datos de quien escribe, sin distinguir mayúsculas ni tildes, y correos,
+  UUID y números de 8 a 12 dígitos, con marcas fijas); `PromptAssembler` (piezas tipadas, topes del
+  pedido, últimos 6 turnos); `ReplyCleaner` (lista de lo permitido por categoría Unicode, 8.000
+  caracteres, vacía es falla); `Quota` (reserva y ajuste contra los topes, con estimación de entrada de
+  caracteres sobre 3); `CostEstimate` (tokens por tarifa, seis decimales); `Breaker` (cerrado, abierto
+  30 s, a prueba; con el `Clock`); `RetryPolicy` (qué fallas se reintentan y si queda plazo).
+- **Listo cuando:** la parte unitaria de los criterios 5, 6, 16 y 17 (`RedactorTest`,
+  `PromptAssemblerTest`, `ReplyCleanerTest`) y `QuotaTest`, `BreakerTest` y `RetryPolicyTest` en verde
+  + gate en verde. Los criterios se cierran por la API en T5 y T6.
+- **Evidencia:** nombres de los tests y los bordes (con datos inventados): "ÁLVAREZ" y "alvarez"
+  reemplazados cuando el apellido es "Álvarez"; un número de 8 dígitos reemplazado y uno de 7 no;
+  `U+202E`, `U+200B`, `U+0000` y `\r` fuera, `\n` y `\t` quedan; 8.000 caracteres sí y uno más cortado;
+  con 5 llamadas y 3 fallas el *breaker* se abre y a los 30 s deja pasar una. Rotura a propósito: dejar
+  pasar la categoría de formato (`Cf`) en `ReplyCleaner` (falla el test con `U+202E`).
+
+## T2 — Datos y entities
+
+- **Depende de:** ninguna
+- **Puede tocar:** `backend/**/ai/domain` (menos `domain/rules`), `ai/infrastructure` (menos
+  `infrastructure/provider`), `db/migration/ai`, tests unitarios de las entities
+- **No puede tocar:** `domain/rules` (T1), `api`, `application`
+- **Qué hacer:** la migración con las cuatro tablas del plan, sus `CHECK`, únicos (con
+  `NULLS NOT DISTINCT` en los contadores) e índices; las entities `AiOrgSettings`, `QuotaCounter`,
+  `UsageRecord` y `TutorMessage`; los puertos en `domain/port` (contador del día bloqueado,
+  `PESSIMISTIC_WRITE`, y creado si falta; consumo por rango; mensajes por intento y por alumno y desafío
+  en el día) y la interfaz `ModelProvider`.
+- **Listo cuando:** `QuotaCounterTest` y `TutorMessageTest` en verde; la aplicación arranca sobre la
+  base vacía + gate en verde.
+- **Evidencia:** nombres de los tests; `\d ai_quota_counter` en la base local. Rotura a propósito: quitar
+  `NULLS NOT DISTINCT` (dos contadores de organización el mismo día en un test de integración corto con
+  dos inserciones).
+
+## T3 — Proveedor y configuración
+
+- **Depende de:** T1
+- **Puede tocar:** `backend/**/ai/infrastructure/provider`, la configuración de `ai`
+  (`ai/infrastructure/config`), `backend/src/main/resources/application*.yml` (solo `aulaquest.ai.*`,
+  con `provider: none`; en `local`, el proveedor de variables), en
+  `testsupport/PostgresTestConfiguration.java` solo `ScriptedModelProvider` (nuevo en `testsupport`) y
+  `aulaquest.ai.provider=scripted`, tests unitarios del adaptador y de la configuración
+- **No puede tocar:** el resto de `ai`, otros módulos
+- **Qué hacer:** `NoProvider`; `OpenAiCompatibleProvider` (plan, "Proveedor"); la validación de la
+  configuración al arrancar (con `openai-compatible`: clave, modelo, tarifa y `https` obligatorios);
+  `ScriptedModelProvider` (respuesta, tokens, demora y falla programables; registro de cada
+  `ModelPrompt`).
+- **Listo cuando:** criterios 2, 3 y 25 + la parte del adaptador del 4 + gate en verde.
+- **Evidencia:** resultado de `OpenAiCompatibleProviderTest` (lo que recibió el servidor local: modelo,
+  `max_tokens`, `store: false`, sin `user`, la clave solo en `Authorization`; una redirección no se sigue;
+  un 401 con la clave en el cuerpo da un error sin ella), `AiPropertiesTest` y `ProveedorDePruebaTest`.
+  Roturas a propósito: armar el mensaje del error con el cuerpo de la respuesta (falla el 4) y dejar que
+  el cliente siga redirecciones (falla el 3).
+
+## T4 — La puerta (`AiGateway`)
+
+- **Depende de:** T2, T3
+- **Puede tocar:** `backend/**/ai/**` (menos `infrastructure/provider` salvo arreglos que T3 apruebe en
+  este archivo), `platform/spi/error/ProblemType.java` (solo una sección ai nueva), tests de `ai`
+- **No puede tocar:** otros módulos
+- **Qué hacer:** `ai.spi` completo con su `package-info` (que `complete` corre sin transacción, qué
+  lanza, que el actor no sale); `Gateway`: sin transacción (`IllegalTransactionStateException`),
+  validación, `PromptAssembler` con `Redactor`, reserva con los contadores bloqueados en orden
+  organización → usuario, llamada con plazo, reintentos y *breaker*, `ReplyCleaner`, ajuste y una fila
+  de `ai_usage`; una falla libera la reserva del usuario; `InstructionCatalog` con la instrucción del
+  tutor; los tipos de error del plan.
+- **Listo cuando:** criterios 1, 12 a 15 y 26 + gate en verde.
+- **Evidencia:** resultado de `GatewayTest`, `ResilienciaIT` y `GatewayTransaccionIT`; el tiempo medido
+  del 12 (plazo más margen). Roturas a propósito: reintentar también los 400 (falla el 13) y llamar al
+  proveedor con el *breaker* abierto (falla el 14).
+
+## T5 — Ajustes de la organización y consumo
+
+- **Depende de:** T4
+- **Puede tocar:** `backend/**/ai/**` (menos `spi` e `infrastructure/provider`), tests de `ai`
+- **No puede tocar:** otros módulos
+- **Qué hacer:** `AiAccess` (una sola clase) y los tres permisos con su `PermissionGrants`;
+  `GET`/`PUT /settings` (sin fila: apagada con los valores de fábrica; topes contra los techos);
+  `GET /usage` (hasta 92 días); los topes de la organización y del usuario aplicados en `Gateway` con los
+  ajustes; `ai-disabled`; `nosniff` en `/api/v1/ai/**` si `platform` no lo pone.
+- **Listo cuando:** criterios 9 a 11, 22 y 23 (9 y 10 contra `AiGateway`, sin el tutor) + gate en verde.
+- **Evidencia:** resultado de `AjustesIaIT`, `ConsumoIT`, `TopesIT` y `TopesConcurrentesIT`; la salida
+  de la carrera del 10; la tabla "Quién puede qué" con los permisos reales de cada rol
+  (`AiAccessTest`). Roturas a propósito: reservar sin bloquear el contador (la carrera pasa el tope) y
+  aceptar un tope por encima del techo (falla el 11).
+
+## T6 — Tutor del intento práctico
+
+- **Depende de:** T5 y `practical/T1`
+- **Puede tocar:** `backend/**/ai/**` (menos `spi` e `infrastructure/provider`), tests de `ai`
+- **No puede tocar:** otros módulos (el contenido de prueba de `challenges` en `PostgresTestConfiguration`
+  se usa tal como lo dejó `practical/T1`)
+- **Qué hacer:** `POST` y `GET /tutor/attempts/{attemptId}/messages`: intento del alumno, abierto, no en
+  corrección, de un desafío `PRACTICAL`, alumno validado (`courses.spi`), IA y tutor prendidos; los datos
+  de quien escribe para `Redactor` (`identity.spi.AccountDirectory` y `courses.spi.CohortRoster`); el
+  contexto (título y últimos 6 turnos); el tope por desafío con la fila del usuario bloqueada; guardar los
+  dos turnos solo si hubo respuesta.
+- **Listo cuando:** criterios 5 a 8 y 16 a 21 (7 y 8 se suman a `TopesIT` por el endpoint del tutor) +
+  gate en verde.
+- **Evidencia:** resultado de `TutorIT` con lo que registró `ScriptedModelProvider` para el criterio 5
+  (con datos inventados: el pedido con las marcas y sin identidad). Roturas a propósito: no pasar el
+  mensaje por `Redactor` (falla el 5), aceptar un intento teórico (falla el 19) y guardar el turno cuando
+  el proveedor falla (falla el 12 en `TutorIT`).
+
+## T7 — Secretos, aislamiento, mapa y cierre
+
+- **Depende de:** T6
+- **Puede tocar:** tests de `ai`, `docs/mapa-funcionalidades`
+- **No puede tocar:** `backend/src/main` (salvo arreglos de `ai` que encuentre esta tarea, anotados
+  acá), otros módulos
+- **Qué hacer:** `SecretosIaIT` (criterio 4 de punta a punta: la clave de los tests en respuestas,
+  `ai_usage`, `ai_tutor_message` y el log capturado, con un proveedor que la devuelve en su error);
+  `AislamientoIaIT` (cada endpoint y los topes); la entrada del mapa (`ia.md`) y su fila en el `README`;
+  medir `./mvnw verify -Dmodulo=ai`. Si el dueño lo pide y ya decidió el hueco n.º 1, una corrida manual
+  contra un proveedor real con la app en `local` y la clave en una variable (nunca escrita en un archivo
+  del repositorio), con mensajes inventados.
+- **Listo cuando:** criterios 4 y 24 + todos los de T1 a T6 siguen verdes + gate en verde con el backend
+  completo.
+- **Evidencia:** resultado de `SecretosIaIT` (dónde se buscó y cuántas coincidencias: cero) y
+  `AislamientoIaIT`; tiempo del módulo y del gate (anotados en `PLAN.md` §12); si hubo corrida real, el
+  proveedor, el modelo, la latencia y los tokens de cada turno (sin textos); salida de
+  `git gate --agente=<modelo>-<esfuerzo> --tarea=ai/T7`. Rotura a propósito: loguear la clave al armar el
+  cliente del proveedor (falla el 4 por el log).

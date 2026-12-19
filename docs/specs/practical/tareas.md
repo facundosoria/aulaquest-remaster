@@ -1,0 +1,185 @@
+# Tareas: desafíos prácticos con repositorio Git y corrección automática
+
+Identificador para el gate: `practical/T<n>`. T2, T3 y T4 no dependen entre sí y pueden ir en
+paralelo. T1 toca `challenges` y no va en paralelo con `roadmap/T4` (que también cambia
+`challenges.spi`); **no empieza sin que quien lleva `challenges` acepte el cambio** (`plan.md`, huecos
+n.º 1). T5 a T9 van de a una: comparten `practical/application` y `practical/api`. T8 espera además a
+`grading/T4` (cola y `spi`) y a `grading/T5` (API del worker, para que el test haga de worker).
+
+Todas las tareas pueden, además, anotar en `docs/remaster/PLAN.md` §11 y §12 y en este archivo
+(`AGENTS.md`, "Cómo se trabaja" n.º 2). Cada criterio de "Listo cuando" se entrega con el nombre del
+test que lo cubre y al menos una rotura a propósito que ese test atrapa (`criterio-sin-test`,
+`docs/fallos.md`). Si una tarea necesita tocar algo fuera de "Puede tocar", avisa antes de hacerlo
+(`fuera-de-alcance`). Ningún test llama a GitHub de verdad: todos van contra `FakeGitHub` o el
+`HttpServer` de su test.
+
+## T1 — Corrección asíncrona en `challenges`
+
+- **Depende de:** `challenges` cerrado; la aceptación del cambio por quien lleva `challenges`; no en
+  paralelo con `roadmap/T4`
+- **Puede tocar:** `backend/**/challenges/spi` (`ChallengeKind`, `ClosedBy`, `GradingStart`,
+  `ChallengeContent`, `AttemptCompletion`, `AttemptView`, `package-info`),
+  `backend/**/challenges/application` (`AttemptCloser`, `AttemptLocks`, la tarea de vencimiento, la
+  implementación de `AttemptCompletion`), `challenges/api` (solo `gradingPending` en
+  `AttemptResponse`), `db/migration/challenges` (una migración nueva), el contenido de prueba de
+  `testsupport/PostgresTestConfiguration.java`, tests de `challenges`
+- **No puede tocar:** `practical`, `theoretical`, `grading`, el resto de `challenges`
+- **Qué hacer:** "Cambios en `challenges`" del plan, con su `package-info` (en qué transacción corre
+  `startGrading`, que `complete` abre la suya, el orden de bloqueos). `PRACTICAL` se acepta al crear un
+  desafío con la misma configuración que `THEORETICAL`.
+- **Listo cuando:** criterio 33 + todos los tests de `challenges` y `theoretical` siguen verdes + gate
+  en verde con el backend completo.
+- **Evidencia:** nombres de los tests nuevos (`IntentosIT`: entregar con el contenido de prueba en
+  `PENDING` deja el intento abierto con `gradingPending`; `complete` lo cierra con la nota y las
+  recompensas; `complete` dos veces deja un asiento; `lockOpen` en corrección da `attempt-closed`;
+  `VencimientoIT`: la tarea no toma un intento en corrección). Roturas a propósito: que la tarea de
+  vencimiento tome intentos en corrección (falla `VencimientoIT`) y que `complete` no mire si ya cerró
+  (dos asientos en `EconomyInvariants`).
+
+## T2 — Reglas puras
+
+- **Depende de:** ninguna
+- **Puede tocar:** `backend/**/practical/domain/rules`, sus tests unitarios
+- **No puede tocar:** el resto de `practical` (T3 y T4 trabajan en paralelo)
+- **Qué hacer:** `WorkspacePath` (parser por segmentos con la lista de lo permitido, `.git` y `.github`
+  como primer segmento rechazados, 255 bytes, 32 niveles); `SaveLimits` (1 a 100 rutas sin repetir,
+  1 MiB por archivo y 4 MiB en total en bytes UTF-8); `ContentRules` (repositorio, perfil, tiempo y
+  memoria contra el máximo del perfil, suites, selectores, puntos, 256 KiB); `RunPlan` (arma el JSON
+  del plan); `Score` (la fórmula de `spec.md`, con suites que faltan, que sobran, repetidas y
+  obtenidos de más); `SourceRef` (parser de `src:<uuid>`, `tests:<uuid>` y de la clave
+  `att:<uuid>:s<n>:j<k>`); `RepoName` (`aq-<intento>`); `SaveWindow` (60 por hora).
+- **Listo cuando:** `WorkspacePathTest`, `SaveLimitsTest`, `ContentRulesTest`, `ScoreTest`,
+  `SourceRefTest` y `SaveWindowTest` en verde + gate en verde.
+- **Evidencia:** nombres de los tests y los bordes: ruta de 255 bytes con caracteres de más de un
+  byte sí y 256 no; `.github/workflows/x.yml`, `a/../b`, `/a`, `a\b`, `a/./b` y un carácter de control
+  no; 1 MiB justo sí y un byte más no; 50 suites sí y 51 no; 85,00 con 30 y 70 puntos (1 de 2, 7 de 7);
+  una suite repetida invalida. Rotura a propósito: aceptar `.github` en mayúsculas mezcladas
+  (`.GitHub/…`) y ver que falla `WorkspacePathTest` (la comparación es sin distinguir mayúsculas).
+
+## T3 — Datos y entities
+
+- **Depende de:** ninguna
+- **Puede tocar:** `backend/**/practical/domain` (menos `domain/rules`), `practical/infrastructure`
+  (menos `infrastructure/github`), `db/migration/practical`, tests unitarios de las entities
+- **No puede tocar:** `domain/rules` (T2), `infrastructure/github` (T4), `api`, `application`
+- **Qué hacer:** la migración con las cinco tablas del plan, sus `CHECK`, únicos e índices; las
+  entities (`GitConnection`, `GitInstallFlow` global, `PracticalContent`, `Workspace`, `Submission`)
+  con sus transiciones (el contenido no se edita congelado y pierde la verificación al cambiar; el
+  espacio pasa `PENDING` → `PROVISIONING` → `READY`; la entrega se cierra una sola vez); los puertos en
+  `domain/port`, con el espacio y la entrega bloqueados (`PESSIMISTIC_WRITE`), la entrega por clave,
+  las entregas en cola viejas y las que tienen nota; y el puerto `GitHost` (solo la interfaz).
+- **Listo cuando:** `PracticalContentTest`, `WorkspaceTest` y `SubmissionTest` en verde; la aplicación
+  arranca sobre la base vacía; `DataOwnershipTest` acepta la tabla global + gate en verde.
+- **Evidencia:** nombres de los tests; `\d practical_submission` en la base local. Rotura a propósito:
+  dejar que una entrega se cierre dos veces (falla `SubmissionTest`).
+
+## T4 — Adaptador de GitHub y secretos
+
+- **Depende de:** ninguna
+- **Puede tocar:** `backend/**/practical/infrastructure/github`, `backend/src/main/resources/application*.yml`
+  (solo las propiedades `aulaquest.practical.github.*`: sin valores en `application.yml`; en `local`,
+  de variables), `testsupport/FakeGitHub.java` (nuevo), en `testsupport/PostgresTestConfiguration.java`
+  solo el arranque de `FakeGitHub` y la configuración de la App de los tests (clave RSA generada al
+  arrancar), tests unitarios del adaptador
+- **No puede tocar:** el resto de `practical`, otros módulos
+- **Qué hacer:** `GitHubGitHost` (implementa `GitHost`; si T3 no terminó, la interfaz se acuerda con
+  el plan, "GitHub"); `GitToken` (sin getters serializables, `toString()` fijo); el JWT de la App; la
+  caché de tokens en memoria por instalación, repositorio y permiso, hasta 60 s antes del vencimiento,
+  con el `Clock`; el canje del `code` y `GET /user/installations`; el cliente HTTP con tiempo límite,
+  sin redirecciones automáticas y con la lista de hosts; errores armados solo con el status
+  (`git-unavailable`); la validación de la configuración (vacía: apagado; a medias o sin `https`: no
+  arranca). `FakeGitHub`: los endpoints de la tabla "GitHub" del plan, tokens reconocibles por prueba,
+  registro de cada pedido de token con su repositorio y su permiso, y modos de falla (401 y 500 con el
+  token en el cuerpo, lentitud, redirección a un host fuera de la lista).
+- **Listo cuando:** criterios 27 a 30 + `GitHubAppPropertiesTest` y `GitTokenTest` + gate en verde.
+- **Evidencia:** resultado de `GitHubGitHostTest` (permiso y repositorio de cada token pedido; un
+  token para dos operaciones; uno nuevo a 60 s del vencimiento; redirección sin `Authorization`;
+  redirección fuera de la lista rechazada; 502 sin detalle). Roturas a propósito: seguir redirecciones
+  con el cliente HTTP (falla el 29) y pedir el token de lectura sin `repositories` (falla el 27).
+
+## T5 — Conexión de la organización
+
+- **Depende de:** T3, T4
+- **Puede tocar:** `backend/**/practical/**` (menos `infrastructure/github` salvo arreglos que T4
+  apruebe en este archivo), `platform/spi/error/ProblemType.java` (solo una sección practical nueva),
+  tests de `practical`
+- **No puede tocar:** otros módulos
+- **Qué hacer:** `PracticalAccess` (una sola clase) y los seis permisos con su `PermissionGrants`; el
+  flujo de conexión (pedir, callback público, ver, desconectar) del plan; el callback redirige con el
+  `result` y nunca muestra un error de GitHub; `git-not-configured`, `git-account-mismatch`; todos los
+  tipos de error del plan.
+- **Listo cuando:** criterios 1 a 6 + gate en verde.
+- **Evidencia:** resultado de `ConexionGitIT`; con `curl` contra la app en `local` sin la App
+  configurada, 503 `git-not-configured`. Roturas a propósito: no mirar `GET /user/installations` (falla
+  el 3) y no marcar el `state` como usado (falla el 2 al reusarlo).
+
+## T6 — Contenido de un desafío práctico
+
+- **Depende de:** T1, T5
+- **Puede tocar:** `backend/**/practical/**` (menos `infrastructure/github`), tests de `practical`
+- **No puede tocar:** otros módulos
+- **Qué hacer:** `GET`, `PUT` y la verificación del contenido (GitHub fuera de transacción: leer y
+  anotar en dos transacciones cortas, con el contenido bloqueado y sin cambios entre las dos); la
+  implementación de `ChallengeContent` para `PRACTICAL` con `notReadyReason` y `freeze` (y `prepare`,
+  `startGrading` y `grade` vacíos hasta T7 y T8: lanzan `IllegalStateException`).
+- **Listo cuando:** criterios 7 a 10 + gate en verde.
+- **Evidencia:** resultado de `ContenidoIT` y `ContentRequestTest`; la tabla "Quién puede qué" con los
+  permisos reales de cada rol (`PracticalAccessTest`). Roturas a propósito: no borrar la verificación al
+  cambiar el contenido (falla el 9) y aceptar un repositorio público (falla el 8).
+
+## T7 — Espacio de trabajo
+
+- **Depende de:** T6
+- **Puede tocar:** `backend/**/practical/**` (menos `infrastructure/github`), tests de `practical`
+- **No puede tocar:** otros módulos
+- **Qué hacer:** `prepare`; crear el repositorio en el primer pedido (estado `PROVISIONING` con su hora,
+  GitHub fuera de transacción, nombre `aq-<intento>`, privado, sin colaboradores, commit inicial con los
+  archivos de `main` del commit congelado y la identidad neutra; si el nombre ya existe y es de ese
+  intento, se reusa); leer; guardar (`lockOpen` y espacio bloqueado, commit en GitHub sobre `baseSha`
+  sin forzar, segunda transacción que comprueba que sigue abierto, sin entrega y con el mismo
+  `head_sha`); el cupo de 60 por hora. Medir los pedidos a GitHub por guardado con 50 alumnos de prueba.
+- **Listo cuando:** criterios 11 a 16 + gate en verde.
+- **Evidencia:** resultado de `EspacioIT` y `EspacioConcurrenteIT`; el registro de `FakeGitHub` del
+  criterio 11 (repositorio privado, sin colaboradores, sin rama `tests`, autor neutro); la medición
+  (anotada en `PLAN.md` §12). Roturas a propósito: crear el repositorio sin el estado `PROVISIONING`
+  (falla el 12) y no comparar `head_sha` en la segunda transacción (falla el 13).
+
+## T8 — Entrega, corrección y nota
+
+- **Depende de:** T7, `grading/T4` y `grading/T5`
+- **Puede tocar:** `backend/**/practical/**` (menos `infrastructure/github`), tests de `practical`
+- **No puede tocar:** otros módulos (si `grading` necesita un cambio, se avisa a su tarea)
+- **Qué hacer:** `startGrading` y `grade` (tabla de "Entre módulos"); encolar con el plan de corrida;
+  `GradingSources` (referencias, token de lectura, `tarball` descomprimido); el oyente de
+  `GradingFinished` y `PracticalGradingSweep`; la nota con `Score`; el reencolado por
+  `INFRA_FAILED`; `GET` de entregas, archivos y salida con la visibilidad de `spec.md`.
+- **Listo cuando:** criterios 17 a 25 + gate en verde.
+- **Evidencia:** resultado de `EntregaIT`, `ReconstruccionIT`, `VencimientoPracticoIT` y
+  `GradingSourcesIT`; la salida de la carrera del criterio 18; el asiento de monedas único del 22 en
+  `EconomyInvariants`. Roturas a propósito: usar los puntos que informa el worker (falla el 19 con un
+  resultado inflado), que el oyente no mire si la entrega sigue en cola (dos notas en el 22) y mostrar
+  la salida al alumno (falla el 25).
+
+## T9 — Secretos de punta a punta, aislamiento, mapa y cierre
+
+- **Depende de:** T8
+- **Puede tocar:** tests de `practical`, `backend/src/test/java/com/aulaquest/architecture/CodingConventionsTest.java`
+  (una regla nueva) y `architecture/probes` (sus clases de prueba), `docs/mapa-funcionalidades`
+- **No puede tocar:** `backend/src/main` (salvo arreglos de `practical` que encuentre esta tarea,
+  anotados acá), otros módulos
+- **Qué hacer:** `SecretosGitIT` (criterio 26); la regla de ArchUnit (el tipo del token y de la clave
+  solo en `practical.infrastructure.github`; nada de `practical` depende de `org.eclipse.jgit..`) con
+  una clase de prueba por forma; `AislamientoPracticoIT` (cada endpoint, `ChallengeContent` y
+  `GradingSources`); la entrada del mapa (`desafios-practicos.md`) y su fila en el `README`; medir
+  `./mvnw verify -Dmodulo=practical`. Si el dueño ya creó la App y una organización de GitHub de
+  prueba (huecos n.º 3), una corrida manual contra GitHub de verdad (nunca la organización de
+  producción) con la app en `local`: conectar, verificar, abrir, guardar y entregar.
+- **Listo cuando:** criterios 26, 31 y 32 + todos los de T1 a T8 siguen verdes + gate en verde con el
+  backend completo.
+- **Evidencia:** resultado de `SecretosGitIT` con la lista de tokens buscados y en cuántas tablas,
+  respuestas y líneas de log se buscó; la regla fallando contra cada clase de prueba; tiempo del módulo
+  y del gate (anotados en `PLAN.md` §12); si hubo corrida contra GitHub, qué se hizo y qué se vio (sin
+  nombres de cuentas ni tokens); salida de
+  `git gate --agente=<modelo>-<esfuerzo> --tarea=practical/T9`. Roturas a propósito: loguear el cuerpo
+  de una respuesta de GitHub en el adaptador (falla el 26) y usar `GitToken` desde `application`
+  (falla el 31).
