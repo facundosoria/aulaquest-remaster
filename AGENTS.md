@@ -80,7 +80,9 @@ necesita Docker encendido cuando hay cambios en `backend/`.
 10. Cada criterio de la spec y cada decisión de §11 que cambia lo que hace el código tiene un test
    que falla si se rompe; `tareas.md` dice cuál (`criterio-sin-test`). Lo que lee y después
    escribe un dato compartido (saldo, cupo, estado) lo hace bajo bloqueo de fila, y la hora y el
-   valor se toman después del bloqueo (`carrera-sin-bloqueo`).
+   valor se toman después del bloqueo (`carrera-sin-bloqueo`). Un oyente de un evento de otro
+   módulo es idempotente y nunca lanza; si falla, lo que necesita se reconstruye preguntándole al
+   dueño, o la spec dice qué se pierde.
 11. Si una persona o la revisión te corrigen algo, agregá una fila en `docs/fallos.md` en el mismo
    cambio. Si esa clase de fallo ya estaba anotada, avisá: toca convertirla en regla.
 12. Al correr el gate para una tarea, indicá quién sos y cuál es:

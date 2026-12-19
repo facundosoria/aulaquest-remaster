@@ -1,0 +1,216 @@
+# Plan: la sala de la cohorte y los mensajes directos
+
+Tamaño de partida (`services/notifications/notificaciones`, contado el 2026-12-19): el chat
+(`cht/`) son 566 archivos y 50.100 líneas de producción y 302 archivos y 47.661 líneas de test, con
+41 de las 87 tablas del proceso. De todo eso, esta spec toma la sala de la cohorte, los directos, el
+bloqueo, los no leídos y la moderación de la sala por personas. Rutas abreviadas como en `spec.md`
+(`cht/`, `ntf-mig/`, `ntf-res/`, `fe/`, `reg`).
+
+## Enfoque
+
+- **Sin copia de las cohortes y sin oyentes.** Quién es miembro de una sala se pregunta a
+  `courses.spi` en cada pedido (`CohortDirectory`, `CohortMemberships`, `CohortRoster`). El viejo
+  mantenía una copia por Kafka que no conocía la baja de la cohorte
+  (`cht/roster/CourseRosterProjector.java:112-121`); preguntando, no hay nada que se desincronice ni
+  un evento que se pueda perder.
+- **Un solo punto que decide el acceso**, `application/ChatAccess`: para una sala y la cuenta del
+  pedido, devuelve si lee, si escribe (con el motivo si no) y si modera, o lanza 404 o 403. Lo usan
+  todos los servicios.
+- **Un solo punto que revisa el texto**, `domain/rules/MessageText` (`AGENTS.md`, "Cómo se trabaja"
+  n.º 7): normaliza y acepta por la lista de categorías Unicode de `spec.md`. No busca lo prohibido.
+- **Numeración sin saltos bajo bloqueo de fila** (`AGENTS.md` n.º 10). Mandar un mensaje bloquea la
+  sala (`@Lock(PESSIMISTIC_WRITE)` sobre `chat_room`), toma la hora y el número después del bloqueo
+  (`seq = last_seq + 1`), guarda el mensaje y sube `last_seq`. El bloqueo dura hasta el commit, así
+  que el número sigue el orden en que se confirman los mensajes, y "después del 41" nunca se saltea
+  uno que se confirmó tarde. Las salas son de una clase: dos mensajes a la vez en la misma sala
+  esperan milisegundos.
+- **Sin tiempo real.** El cliente pregunta: la sala abierta pide `after=<último>` cada pocos
+  segundos y la lista de salas pide `/unread` cada tanto (lo fija la etapa 6). Es lo que ya hacía el
+  front viejo sin conexión en vivo (`fe/features/chat/data-access/chat-unread-polling.service.ts:8-11`).
+- **Reglas puras en `domain/rules`**: texto, clave del par, límite de envío, acceso según el estado de
+  la cohorte.
+- Aislamiento por `@TenantId` en todas las tablas. `chat` no publica eventos.
+
+## Contratos
+
+### API (`/api/v1/chat`)
+
+| Endpoint | Acceso | Entra | Sale |
+|---|---|---|---|
+| `GET /rooms?page=&size=` | `chat.rooms.use` | — | 200 `PageResponse<RoomResponse>`: las salas de mis cohortes y mis directos, por último mensaje |
+| `GET /cohorts/{cohortId}/room` | `chat.rooms.use` + miembro, o `chat.moderation.all` | — | 200 `RoomResponse` (la crea la primera vez) |
+| `POST /directs` | `chat.rooms.use` | `{peerId}` | 201 `RoomResponse`; 200 si ya existía |
+| `GET /rooms/{roomId}` | `chat.rooms.use` + miembro, o `chat.moderation.all` en una sala de cohorte | — | 200 `RoomResponse` |
+| `GET /rooms/{roomId}/messages?after=&before=&limit=` | ídem | — | 200 `[MessageResponse]`; sin cursor, los últimos `limit`; `limit` de 1 a 100, 50 por defecto |
+| `POST /rooms/{roomId}/messages` | `chat.rooms.use` + miembro que escribe | `{clientMessageId?, body}` | 201 `MessageResponse`; 200 si el `clientMessageId` se repite |
+| `POST /rooms/{roomId}/read` | `chat.rooms.use` + miembro | `{seq}` | 200 `{unread}` |
+| `GET /unread` | `chat.rooms.use` | — | 200 `{total, rooms: [{roomId, unread}]}` (solo las que tienen) |
+| `GET /blocks` | `chat.rooms.use` | — | 200 `[{accountId, firstNames, lastNames, since}]` |
+| `PUT /blocks/{accountId}` · `DELETE` | `chat.rooms.use` | — | 204 |
+| `POST /messages/{messageId}/reports` | `chat.rooms.use` + miembro de la sala de cohorte | `{reason, comment?}` | 201 `ReportResponse` |
+| `GET /cohorts/{cohortId}/reports?status=&page=&size=` | `chat.moderation.write` + papel, o `chat.moderation.all` | — | 200 `PageResponse<ReportResponse>` con el mensaje |
+| `POST /reports/{reportId}/resolve` | ídem | `{status: RESOLVED \| DISMISSED, notes}` | 200 |
+| `POST /messages/{messageId}/hide` · `/restore` | ídem | `{reason}` (solo en `hide`) | 200 `MessageResponse` |
+
+- `RoomResponse`: `{id, kind: COHORT \| DIRECT, cohortId?, title, peer?: {id, firstNames,
+  lastNames}, canWrite, readOnlyReason?, canModerate, lastSeq, lastReadSeq, unread, lastMessageAt}`.
+  `title`: el nombre de la cohorte o el del otro. `readOnlyReason`: `COHORT_ARCHIVED`,
+  `NO_SHARED_ACTIVE_COHORT`, `BLOCKED`.
+- `MessageResponse`: `{id, seq, author: {id, firstNames, lastNames}, body, hidden, sentAt}`. Con
+  `hidden` y quien pide no modera ni es el autor, `body` es `null`.
+- `body` es texto plano: el cliente lo muestra como texto, no como HTML ni Markdown.
+- Nombres de `identity.spi.AccountDirectory.findAll`, una consulta por página.
+- *Cambia:* rutas sin el prefijo del gateway (`/api/notifications/chat/...`); un solo `POST` para
+  mandar, sin el envío por STOMP.
+
+### Errores (`ProblemType`, sección chat)
+
+| Tipo | Status | Cuándo |
+|---|---|---|
+| `chat-read-only` | 409 | Escribir donde solo se lee. Lleva `reason` (los de `readOnlyReason`) |
+| `chat-rate-limited` | 429 | Más de 10 mensajes en 5 s. Con `Retry-After` |
+
+Lo demás usa los transversales: `VALIDATION_ERROR` (texto fuera de la lista, largo, cursor), 
+`FORBIDDEN`, `NOT_FOUND`, `CONFLICT` (reporte repetido o de un mensaje propio).
+
+### Permisos
+
+| Permiso | Roles | Sistema viejo |
+|---|---|---|
+| `chat.rooms.use` | los cuatro (filtrado por miembro) | `notifications.chat.use`, `chat-history.read`, `participant-directory.read` (`reg:358-365` y siguientes) |
+| `chat.moderation.write` | administrador, gestor, docente (filtrado por papel de gestor o docente) | `notifications.moderation.read` |
+| `chat.moderation.all` | administrador | el `admin` de `ChatModerationIncidentService.java:160` y `notifications.moderation-history.read` |
+
+Se declaran con `PermissionGrants`. *Cambia:* el viejo no dejaba usar el chat al administrador ni
+al gestor; acá usa el chat quien es miembro de la sala por su papel, tenga el rol que tenga.
+
+### Entre módulos
+
+`chat.spi` no expone nada y `chat` no publica eventos: nadie los escucharía (como la n.º 31). El
+contador de no leídos es del chat; la campana no cuenta mensajes (`docs/specs/notifications/plan.md`).
+
+Usa:
+
+- `courses.spi.CohortDirectory.find` (existe y estado), `CohortMemberships.staffRole`,
+  `isValidatedStudent` y, nuevos en `notifications/T1`, `cohortsWhereStudent` (mis salas) y `staff`
+  (con `cohortsWhereStaff`, para saber con quién comparto una cohorte).
+- `identity.spi.AccountDirectory` (nombres; que el otro del directo y el bloqueado sean de la
+  organización).
+
+**Dar de baja una cohorte** (`PLAN.md` §11 n.º 65): `chat` no necesita evento. La sala responde 404
+porque `CohortDirectory.find` ya no la encuentra (n.º 60), y un directo que dependía de esa cohorte
+queda de solo lectura porque deja de haber una cohorte activa en común. El viejo pasaba la sala a
+solo lectura al recibir `COURSE_COHORT_DEACTIVATED` (`cht/course/listener/CourseLifecycleEventListener.java:229`).
+
+### Datos (prefijo `chat_`, todas por organización)
+
+- `chat_room`: id, organization_id, kind (`COHORT`, `DIRECT`), cohort_id (nulo en `DIRECT`),
+  account_low, account_high (nulos en `COHORT`; el menor y el mayor id del par), last_seq `bigint`,
+  last_message_at, created_at. Único parcial `(cohort_id) WHERE kind = 'COHORT'`; único parcial
+  `(account_low, account_high) WHERE kind = 'DIRECT'`; `CHECK` de que cada tipo tenga sus columnas y
+  `account_low < account_high`.
+- `chat_message`: id, organization_id, room_id, seq `bigint`, author_id, body `varchar(2000)`
+  `CHECK (char_length(body) BETWEEN 1 AND 2000)`, client_message_id `varchar(80)` (nulo), hidden,
+  sent_at. Único `(room_id, seq)`; único parcial `(room_id, author_id, client_message_id) WHERE
+  client_message_id IS NOT NULL`; índice `(author_id, sent_at)` para el límite de envío.
+- `chat_read_state`: organization_id, room_id, account_id, last_read_seq `bigint`, updated_at. PK
+  `(room_id, account_id)`.
+- `chat_block`: id, organization_id, blocker_id, blocked_id, created_at. Único `(blocker_id,
+  blocked_id)`.
+- `chat_report`: id, organization_id, room_id, cohort_id, message_id, reporter_id, reason, comment
+  `varchar(500)`, status (`PENDING`, `RESOLVED`, `DISMISSED`), resolution_notes `varchar(500)`,
+  resolved_by, resolved_at, created_at. Único parcial `(reporter_id, message_id) WHERE status =
+  'PENDING'`.
+- `chat_moderation_action`: id, organization_id, room_id, message_id, action (`HIDE`, `RESTORE`,
+  `RESOLVE_REPORT`, `DISMISS_REPORT`), reason `varchar(500)`, actor_id, created_at.
+
+Topes contra lo que entra (`AGENTS.md` n.º 8): el texto se cuenta en caracteres (`codePointCount`)
+después de NFC, igual que `char_length` de PostgreSQL; NFC nunca alarga un texto que ya pasó la
+lista (no hay que recomponer nada que no estuviera). `clientMessageId` hasta 80, motivo, comentario y
+notas hasta 500. Test en el largo máximo con letras de un byte, emojis y hangul.
+
+## Qué se toca
+
+| Parte | Cambio |
+|---|---|
+| `chat` (las cinco capas) | Todo lo de esta spec |
+| `platform.spi.error.ProblemType` | Dos tipos en la sección chat (T3) |
+| `db/migration/chat` | Una migración con las seis tablas (T2) |
+| `docs/mapa-funcionalidades` | Chat (T6) |
+
+`courses.spi` lo amplía `notifications/T1`; esta spec no lo toca.
+
+## Cómo se verifica
+
+| Criterio | Verificación |
+|---|---|
+| 1 a 3 | `SalaCohorteIT`; `ChatAccessRulesTest` (estado de la cohorte × papel); la carrera de crear la sala con dos hilos |
+| 4, 5 | `MessageTextTest` (cada carácter de la lista y de fuera, en el borde) y una vuelta en `MensajesIT` |
+| 6 a 9 | `MensajesIT`; la carrera del 7 con dos hilos y un `CountDownLatch`; el 8 con un `Clock` del test |
+| 10 | `NoLeidosIT` |
+| 11 a 14 | `DirectosIT`; `PairKeyTest` |
+| 15 a 18 | `ModeracionChatIT` |
+| 19 | `AislamientoChatIT` con dos organizaciones |
+
+## Riesgos
+
+- **Preguntar cada pocos segundos.** Con 500 personas con la sala abierta y un pedido cada 5 s son
+  100 pedidos por segundo, cada uno con tres preguntas a `courses` (por clave) y una consulta por
+  índice `(room_id, seq)`. Se mide en T3 contra `local` y se anota; si no alcanza, `chat-tiempo-real`
+  sube de lugar en la lista.
+- **El bloqueo de la sala serializa los envíos** en una sala. Con una clase escribiendo a la vez son
+  milisegundos; se mide en T3 con 20 hilos sobre la misma sala.
+- **El límite de envío no es exacto.** Cuenta los mensajes de la cuenta en los últimos 5 s antes de
+  bloquear la sala; dos envíos a la vez en dos salas pueden pasar los dos el número 10. Es un freno,
+  no una regla de negocio.
+- **Mis salas cruza dos módulos.** `GET /rooms` arma la lista con `cohortsWhereStudent`,
+  `cohortsWhereStaff` y los directos propios. Se mide con una cuenta en 20 cohortes y 200 directos.
+- **El texto queda en claro en la base hasta `chat-cifrado`.** El viejo lo cifraba
+  (`cht/message/crypto/MessageCipher.java:38-112`). Un volcado de la base expone las conversaciones
+  privadas: no se sale a producción sin esa spec.
+- **El front de la etapa 6 tiene que tratar `body` como texto.** Si lo pinta con `[innerHTML]`, la
+  lista de caracteres no alcanza (acepta `<`).
+
+## Decisiones para `PLAN.md` §11
+
+| Decisión | Por qué | Alternativa descartada |
+|---|---|---|
+| El núcleo es la sala de la cohorte, los directos entre quienes comparten una cohorte activa, el bloqueo, los no leídos y la moderación de la sala por personas | Es lo que usa una clase; el resto se suma sin cambiar el núcleo (ver "Fuera de alcance") | Migrar los siete tipos de sala, grupos, difusiones, encuestas, fijados, audio y retención |
+| **Sin tiempo real en el núcleo**: el cliente pregunta por `after` y por `/unread`; el tiempo real va en `chat-tiempo-real` | Es lo más simple que cubre el uso, sin conexiones abiertas ni Redis. El viejo tenía STOMP con broker en memoria y Redis para repartir entre instancias (`cht/websocket/ChatWebSocketConfig.java:128-160`, `cht/live/ChatFanout.java:35-48`), y su front ya caía a preguntar cada 30 s sin conexión (`chat-unread-polling.service.ts:8`) | STOMP o SSE en el núcleo |
+| **Sin copia de las cohortes ni oyentes**: se pregunta a `courses.spi` en cada pedido | Un oyente que falla pierde el evento (no hay outbox entre módulos); la copia del viejo no conocía la baja de la cohorte ni las bajas de alumnos (`CourseRosterProjector.java:112-121`) | Una copia alimentada por eventos de `courses` |
+| **Dar de baja una cohorte no necesita evento** (`PLAN.md` §11 n.º 65): la sala da 404 y el directo que dependía de ella queda de solo lectura | `courses.spi` ya no la encuentra (n.º 60) y el chat pregunta en cada pedido | `CohortDeactivated` en `courses` para pasar la sala a solo lectura, como el viejo (`CourseLifecycleEventListener.java:229`) |
+| La sala de una cohorte archivada **se lee**, no se oculta | Es el historial de la clase, como la comunidad archivada; el viejo la ocultaba (`ConversationPolicy.java:62-64`) | Ocultarla, como el viejo |
+| Una sola regla para los directos: se escribe mientras compartan una cohorte activa y no haya bloqueo | Una regla con un test; el viejo tenía tres (`ConversationPolicy.java:29-31`, `:247-260`, `TeacherDirectAuthorizationRule.java:76-80`) | Las tres reglas del viejo |
+| Quién es cada uno sale de la sesión y de `courses.spi` | El viejo tomaba el rol del cuerpo del pedido (`ConversationBodies.java:40-44`) | — |
+| El texto se acepta por **categorías Unicode** (letras, marcas, números, puntuación, símbolos, espacio, salto de línea y U+200D) en un solo punto | Lista de lo permitido con un parser de caracteres (`AGENTS.md` n.º 7); deja pasar cualquier emoji y cualquier idioma, y frena lo que invierte o esconde texto | La lista cerrada de emojis del viejo (`AllowedEmojis.java:42-55`) y sus expresiones regulares contra `data:` y base64 (`TextOnlyFilter.java:50-54`) |
+| El mensaje no se edita ni lo borra su autor; el moderador lo oculta | Como el viejo (`ntf-mig/V20__create_chat_core_schema.sql:224-249`) | Editar o borrar lo propio |
+| Cada sala numera sus mensajes sin saltos bajo bloqueo de la sala | Así "lo nuevo desde el 41" no pierde un mensaje que se confirmó tarde (`AGENTS.md` n.º 10) | Cursor por hora de envío o por una secuencia global |
+| Marca de lectura por sala en vez de recibos por mensaje | Un número por persona y sala alcanza para contar no leídos; el viejo guardaba una fila por mensaje y persona (`ntf-mig/V20__create_chat_core_schema.sql:139-160`) | Recibos por mensaje |
+| Límite de 10 mensajes cada 5 s por cuenta, como constantes, contado en la base | Son los valores del viejo (`ntf-res/application.yml:351-354`); sin Redis, una consulta por índice; como la n.º 14 | Redis o un contador en memoria |
+| Los reportes los resuelven personas: el personal de la cohorte y el administrador | En el viejo solo la IA resolvía (`IncidentAiReviewService.java:121-123`) y la IA llega en la ola C | Esperar a `ai` para moderar |
+| Los directos no se reportan ni se moderan; la defensa es el bloqueo | Moderar un directo es que un tercero lea una conversación privada. El viejo tampoco moderaba alumno-alumno (`SendMessageUseCase.java:401-403`) | Reportar también en directos, como el viejo en docente-alumno (`ReportMessageUseCase.java:279-281`) |
+| Ve todos los reportes y lee la sala sin ser miembro solo el administrador | El docente veía solo su curso y el administrador la organización (`ChatModerationIncidentService.java:143-160`) | Dárselo también al gestor |
+| Usa el chat quien es miembro por su papel o su inscripción, sin mirar el rol de la cuenta | Una regla menos; el viejo dejaba afuera al administrador y al gestor (`reg:358-365`) | Solo alumno y docente, como el viejo |
+| Cifrado en reposo, retención, audio y moderación automática quedan fuera del núcleo | Cada uno depende de algo que no está (claves por entorno, storage, `ai`, una decisión de la institución) | Traerlos al núcleo |
+| `chat` no publica eventos | Nadie los escucharía (como la n.º 31); el contador de no leídos es del chat | Publicar `MessageSent` para la campana, como el viejo (`cht/service/ChatMessageEventPublisher.java:42`) |
+
+## Huecos del plan
+
+1. **El chat viejo cifraba los mensajes y el plan no lo menciona.** El cifrado en reposo era una
+   protección real (`MessageCipher.java:38-112`) con claves por entorno, y su clave de desarrollo
+   estaba versionada (`ntf-res/application-dev.properties:20`). Hace falta decidir si
+   `chat-cifrado` es requisito para salir a producción (esta spec propone que sí) y dónde viven las
+   claves.
+2. **La retención académica de cinco años** (`PAR-16`, `PAR-17`, que `administration` ya ofrece:
+   `docs/specs/administration/plan.md`, catálogo sembrado) era un requisito declarado
+   (`services/notifications/notificaciones/docs/retention-lifecycle.md:13-19`) que nunca se activó. Si
+   la institución lo necesita, define qué se conserva del chat; si no, esos dos parámetros sobran.
+3. **No hay storage en `platform`** para los audios (en el viejo, en el disco local:
+   `cht/audio/LocalAudioStorage.java:20-41`).
+4. **La moderación automática necesita `ai`** (ola C): el diccionario con expresiones regulares del
+   viejo (`cht/moderation/service/LexicalFilterServiceImpl.java:75-85`) choca con `AGENTS.md` n.º 7
+   si se usa como regla de seguridad; como ayuda a la moderación humana no.
+5. **Tiempo real con una sola instancia.** `chat-tiempo-real` supone una instancia (como `PLAN.md`
+   §10, "Redis"); con dos, hace falta un reparto entre ellas que hoy no existe.
+6. **`courses.spi` no tenía "las cohortes de un alumno" ni "el personal de una cohorte".** Lo suma
+   `notifications/T1` para las dos specs.
