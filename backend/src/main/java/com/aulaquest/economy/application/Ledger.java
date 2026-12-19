@@ -21,11 +21,14 @@ import com.aulaquest.economy.domain.LedgerSource;
 import com.aulaquest.economy.domain.LifeEntry;
 import com.aulaquest.economy.domain.LifeEntryType;
 import com.aulaquest.economy.domain.LifeHold;
+import com.aulaquest.economy.domain.Settlement;
+import com.aulaquest.economy.domain.port.AccountLocks;
 import com.aulaquest.economy.domain.port.Accounts;
 import com.aulaquest.economy.domain.port.CoinEntries;
 import com.aulaquest.economy.domain.port.Items;
 import com.aulaquest.economy.domain.port.LifeEntries;
 import com.aulaquest.economy.domain.port.LifeHolds;
+import com.aulaquest.economy.domain.port.Settlements;
 import com.aulaquest.economy.domain.rules.Coins;
 import com.aulaquest.economy.domain.rules.LivesCap;
 import com.aulaquest.economy.spi.ItemDelivery;
@@ -50,38 +53,43 @@ import org.springframework.stereotype.Component;
  * no mueve nada), que la cuenta esté abierta, y que el saldo quede entre 0 y el máximo y las vidas
  * entre las reservadas y el máximo.
  *
- * <p>Quien llama no carga la cuenta antes de pedirla acá: una cuenta ya cargada en la transacción no
- * vería lo que otra confirmó mientras esperaba el bloqueo.
+ * <p>El bloqueo relee la fila ({@link AccountLocks}): una cuenta ya cargada en la transacción de quien
+ * llama no se queda con lo que tenía antes de esperar.
  */
 @Component
 class Ledger {
 
 	private final Accounts accounts;
+	private final AccountLocks locks;
 	private final CoinEntries coins;
 	private final LifeEntries lives;
 	private final LifeHolds holds;
+	private final Settlements settlements;
 	private final Items items;
 	private final ApplicationEventPublisher events;
 	private final Clock clock;
 
-	Ledger(Accounts accounts, CoinEntries coins, LifeEntries lives, LifeHolds holds, Items items,
-			ApplicationEventPublisher events, Clock clock) {
+	Ledger(Accounts accounts, AccountLocks locks, CoinEntries coins, LifeEntries lives, LifeHolds holds,
+			Settlements settlements, Items items, ApplicationEventPublisher events, Clock clock) {
 		this.accounts = accounts;
+		this.locks = locks;
 		this.coins = coins;
 		this.lives = lives;
 		this.holds = holds;
+		this.settlements = settlements;
 		this.items = items;
 		this.events = events;
 		this.clock = clock;
 	}
 
-	/** La cuenta, bloqueada hasta el final de la transacción. */
+	/** La cuenta, bloqueada hasta el final de la transacción y releída después del bloqueo. */
 	Account lock(UUID accountId) {
-		return accounts.findForUpdateById(accountId).orElseThrow(Ledger::noAccount);
+		return locks.lock(accountId).orElseThrow(Ledger::noAccount);
 	}
 
-	Account lock(UUID cohortId, UUID studentId) {
-		return accounts.findForUpdateByCohortIdAndStudentId(cohortId, studentId).orElseThrow(Ledger::noAccount);
+	/** La del alumno en la cohorte, bloqueada como la anterior, si existe. */
+	Optional<Account> lockIfPresent(UUID cohortId, UUID studentId) {
+		return locks.lock(cohortId, studentId);
 	}
 
 	/** Varias, bloqueadas en orden de id: dos ajustes cruzados sobre los mismos alumnos no se traban. */
@@ -160,7 +168,7 @@ class Ledger {
 		CoinEntry entry = coins.saveAndFlush(
 				new CoinEntry(accountId, type, move, balance, referenceId, reversalOf, actorId, description, now));
 		events.publishEvent(new CoinsMoved(organization(), account.cohortId(), account.studentId(), entry.id(),
-				type.name(), move, balance, now));
+				type.name(), move, balance, actorId, now));
 		return new CoinPosted(entry, balance, false);
 	}
 
@@ -228,45 +236,47 @@ class Ledger {
 	}
 
 	/**
-	 * Cierra el intento, una sola vez. Ya está liquidado si tiene su premio o su vida perdida, o si su
-	 * reserva se cumplió o se liberó por aprobado: entonces devuelve eso sin mover nada.
+	 * Cierra el intento, una sola vez: cada liquidación deja su constancia ({@link Settlement}), aunque
+	 * no mueva nada (desaprobado sin vida en juego, aprobado sin premio o con el saldo en el máximo). La
+	 * segunda la encuentra y devuelve lo mismo sin mover nada, sea cual sea el resultado que traiga.
 	 */
 	Settled settle(UUID accountId, UUID attemptId, boolean passed, BigDecimal prize, String description) {
 		Account account = lock(accountId);
 		Instant now = now();
-		Optional<LifeHold> hold = holdOf(accountId, attemptId);
-		Optional<CoinEntry> credit = coins.findByAccountIdAndTypeAndReferenceId(accountId, CoinEntryType.CHALLENGE_CREDIT,
-				attemptId);
-		Optional<LifeEntry> debit = lives.findByAccountIdAndTypeAndReferenceId(accountId, LifeEntryType.CHALLENGE_DEBIT,
-				attemptId);
-		boolean settledBefore = credit.isPresent() || debit.isPresent() || hold.map(h -> h.status() == HoldStatus.COMMITTED
-				|| h.releaseReason() == HoldReleaseReason.PASSED).orElse(false);
-		if (settledBefore) {
-			return new Settled(credit.orElse(null), debit.orElse(null), account.balance(), account.lives(), true);
+		Optional<Settlement> before = settlements.findByAttemptId(attemptId);
+		if (before.isPresent()) {
+			if (!before.get().accountId().equals(accountId)) {
+				throw new IllegalArgumentException("El intento " + attemptId + " se liquidó en otra cuenta");
+			}
+			return new Settled(before.get().coinEntryId(), before.get().lifeEntryId(), account.balance(),
+					account.lives(), true);
 		}
+		Optional<LifeHold> hold = holdOf(accountId, attemptId);
 		requireOpen(account);
+		UUID coinEntry = null;
+		UUID lifeEntry = null;
 		if (passed) {
 			hold.filter(LifeHold::isPending).ifPresent(pending -> {
 				pending.release(HoldReleaseReason.PASSED, now);
 				account.releaseLife(now);
 				holds.saveAndFlush(pending);
 			});
-			CoinEntry entry = null;
 			if (prize.signum() > 0) {
-				entry = postCoins(LedgerSource.CHALLENGES, accountId, CoinEntryType.CHALLENGE_CREDIT, prize, attemptId,
-						null, null, description, true).entry();
+				CoinEntry entry = postCoins(LedgerSource.CHALLENGES, accountId, CoinEntryType.CHALLENGE_CREDIT, prize,
+						attemptId, null, null, description, true).entry();
+				coinEntry = entry == null ? null : entry.id();
 			}
-			return new Settled(entry, null, account.balance(), account.lives(), false);
+		} else if (hold.isPresent() && hold.get().isPending()) {
+			int after = account.loseReservedLife(now);
+			LifeEntry entry = lives.saveAndFlush(
+					new LifeEntry(accountId, LifeEntryType.CHALLENGE_DEBIT, -1, after, attemptId, now));
+			hold.get().commit(entry.id(), now);
+			holds.saveAndFlush(hold.get());
+			publishLives(account, entry, now);
+			lifeEntry = entry.id();
 		}
-		if (hold.isEmpty() || !hold.get().isPending()) {
-			return new Settled(null, null, account.balance(), account.lives(), false);
-		}
-		int after = account.loseReservedLife(now);
-		LifeEntry entry = lives.saveAndFlush(new LifeEntry(accountId, LifeEntryType.CHALLENGE_DEBIT, -1, after, attemptId, now));
-		hold.get().commit(entry.id(), now);
-		holds.saveAndFlush(hold.get());
-		publishLives(account, entry, now);
-		return new Settled(null, entry, account.balance(), account.lives(), false);
+		settlements.saveAndFlush(new Settlement(accountId, attemptId, passed, coinEntry, lifeEntry, now));
+		return new Settled(coinEntry, lifeEntry, account.balance(), account.lives(), false);
 	}
 
 	/** Libera la reserva pendiente del intento, sin asiento, aunque la cuenta esté cerrada. */
@@ -345,6 +355,10 @@ class Ledger {
 	record Staked(LifeHold hold, Account account, boolean repeated) {
 	}
 
-	record Settled(CoinEntry coinEntry, LifeEntry lifeEntry, BigDecimal balance, int lives, boolean repeated) {
+	/**
+	 * @param coinEntryId el premio, si dejó asiento
+	 * @param lifeEntryId la vida perdida, si había una en juego
+	 */
+	record Settled(UUID coinEntryId, UUID lifeEntryId, BigDecimal balance, int lives, boolean repeated) {
 	}
 }

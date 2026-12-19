@@ -50,6 +50,15 @@ Lo que frena el gate no se anota acá: el gate ya lleva su propio registro.
 | 2026-12-19 | reporting/T6 | `carrera-sin-bloqueo` | La evaluación tomaba la hora al empezar la organización y medía el indicador antes de bloquear el umbral: si esperaba a otra evaluación, aplicaba la hora y el valor de antes de esperar | revision | regla: AGENTS.md |
 | 2026-12-19 | reporting/T2 | `valor-cambiado-sin-avisar` | Una duración de `15.5` minutos se guardaba como 15 (Jackson convierte un número con decimales a entero) y el endpoint respondía 201 | revision | corregido |
 | 2026-12-19 | reporting/T4 | `fuera-de-alcance` | Se tocó `identity/domain/port/Organizations.java` (sumó `findIdsByStatus`) y la tarea decía "No puede tocar: el resto de `identity`". Lo anotó en "Se amplió lo que puede tocar", pero sin avisar antes: el mismo caso que `courses/T1` | revision | regla: AGENTS.md |
+| 2026-12-19 | economy/T4 | `carrera-sin-bloqueo` | El bloqueo de la cuenta devolvía la entity ya cargada en la transacción, con el saldo de antes de esperar: con un `EconomyAccounts.find` antes, dos cobros de 60 sobre 100 pasaban (saldo 40, el libro en -20) | revision | corregido: el bloqueo relee la fila (`AccountLocks`) y `find` es una proyección (`LibroIT.un_cobro_relee_la_cuenta_aunque_quien_cobra_ya_la_haya_leido`). Regla existente (`AGENTS.md`, "Cómo se trabaja" n.º 10); se repite |
+| 2026-12-19 | economy/T8 | `idempotencia-con-huecos` | Un intento sin vida en juego (desaprobado, aprobado con 0 o con el premio cortado en el máximo) no dejaba rastro y se podía volver a liquidar: la segunda vez cobraba el premio | revision | corregido: cada liquidación deja constancia (`economy_settlement`, n.º 122), con un test por camino en `VidasEnJuegoIT` |
+| 2026-12-19 | economy/T7 | `transaccion-que-se-espera` | Liberar una reserva y después mover en la misma transacción se trababa para siempre: la reapertura en `REQUIRES_NEW` esperaba el bloqueo que tenía su propio hilo | revision | corregido: reabrir va en la transacción de quien llama (n.º 123); `CuentaAseguradaIT.liberar_y_despues_mover_en_la_misma_transaccion_reabre_sin_trabarse`, con tiempo límite |
+| 2026-12-19 | economy/T7 | `carrera-sin-bloqueo` | Un primer uso cruzado con un retiro dejaba abierta la cuenta del retirado: preguntaba a `courses` sin orden contra el retiro, y el oyente del retiro pasaba antes de que la cuenta existiera | revision | corregido: `CohortMemberships.confirmStudying` con la cohorte en `FOR SHARE` (n.º 124); `CuentaAseguradaIT.el_primer_uso_espera_al_retiro_en_curso_y_no_abre_la_cuenta_del_retirado`. Regla existente (n.º 10); se repite |
+| 2026-12-19 | economy/T3 | `regla-perdida-del-viejo` | El alumno retirado volvía a ver su cuenta cuando se archivaba la cohorte; el viejo pedía que la cuenta estuviera activa al archivar (`GatewayCourseAuthorizationAdapter.java:144-152`), y la decisión 118 citaba otra línea (`:63`) | revision | corregido: `withdrawn_at_archive` (n.º 125, migración nueva), `CuentasEconomiaIT.el_retirado_no_ve_su_cuenta_despues_del_archivo`; 118 y el mapa corregidos. Segunda vez (ver abajo) |
+| 2026-12-19 | economy/T3-T6 | `criterio-sin-test` | Tres decisiones de §11 sin un test que fallara al romperlas: 98 (orden de bloqueo de un ajuste), 105 (el archivo libera las reservas) y 117 (orden de los listados) | revision | corregido: `AjustesIT.dos_ajustes_cruzados_a_la_vez_no_se_traban`, `VidasEnJuegoIT.archivar_la_cohorte_libera_las_vidas_en_juego`, `CuentasEconomiaIT.los_listados_van_del_mas_nuevo_al_mas_viejo`, cada uno con su rotura. Regla existente (n.º 10); se repite |
+| 2026-12-19 | economy/T4 | `idempotencia-con-huecos` | Vidas compradas con una referencia ya usada y otra cantidad devolvían el asiento viejo; el cobro con otro monto ya respondía 409 (n.º 112) | revision | corregido: 409 (n.º 127), `EconomiaSpiIT.las_vidas_con_la_misma_referencia_y_otra_cantidad_no_se_acreditan`. Segunda vez en la misma revisión (ver abajo) |
+| 2026-12-19 | economy/T5, T8 | `unico-sin-organizacion` | El `grantId` y el `attempt_id`, que pone quien llama, eran únicos en toda la base: la organización B recibía 409 con un id que ya había usado A, y así sabía que existía | revision | corregido: únicos por organización con una migración nueva (n.º 126), `AislamientoEconomiaIT.un_id_que_ya_uso_otra_organizacion_vale_como_nuevo`. Clase nueva |
+| 2026-12-19 | economy/T5 | `regla-perdida-del-viejo` | Anular un ajuste no miraba si la cohorte estaba archivada; el viejo sí (`CoinGrantVoider.java:85-87`): con el aviso del archivo perdido, la anulación pasaba | revision | corregido: 409 después de la idempotencia (n.º 129), `AjustesIT.con_la_cohorte_archivada_no_se_anula`. Tercera vez (ver abajo) |
 
 **Clases que ya se repiten y esperan su regla** (anotado el 2026-12-19, sin resolver: lo decide el
 dueño):
@@ -77,3 +86,14 @@ trabaja" (las escribió la coordinación):
   para el valor ya normalizado, con un test en el largo máximo.
 - `afirmacion-sin-medir` (dos veces): n.º 9, lo que una spec o `PLAN.md` §11 dice del sistema viejo
   cita archivo y línea.
+
+**Después de la revisión de `economy`** (2026-12-19; sin resolver: lo decide la coordinación, que
+sube las reglas a `AGENTS.md`):
+
+- `carrera-sin-bloqueo` y `criterio-sin-test` ya tenían regla (`AGENTS.md`, "Cómo se trabaja" n.º
+  10) y se repitieron, dos veces y una.
+- `regla-perdida-del-viejo` va por la tercera vez (`courses/T4` y dos en `economy`): toca convertirla
+  en regla.
+- `idempotencia-con-huecos` aparece dos veces en la misma revisión: el mismo pedido repetido con otros
+  datos o sin nada que lo registre. Toca convertirla en regla.
+- `transaccion-que-se-espera` y `unico-sin-organizacion` son clases nuevas.

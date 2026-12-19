@@ -3,10 +3,7 @@ package com.aulaquest.economy.application;
 import java.util.Optional;
 import java.util.UUID;
 
-import com.aulaquest.courses.spi.CohortDirectory;
 import com.aulaquest.courses.spi.CohortMemberships;
-import com.aulaquest.courses.spi.CohortStatus;
-import com.aulaquest.economy.domain.Account;
 import com.aulaquest.economy.domain.AccountStatus;
 import com.aulaquest.economy.domain.port.Accounts;
 import com.aulaquest.platform.spi.tenant.TenantScope;
@@ -23,13 +20,22 @@ import org.springframework.transaction.support.TransactionTemplate;
  * la primera vez que se usa la cuenta.
  *
  * <p>Si la cuenta existe y está abierta o archivada, no hace nada. Si no existe, o está cerrada por
- * retiro, pregunta a {@code courses} si el alumno cursa y la cohorte no está archivada; si sí, la abre
- * (con las vidas iniciales de {@code PAR-12}) o la reabre, en una transacción propia
- * ({@code REQUIRES_NEW}) que confirma antes de volver: el {@code Ledger} de quien llama la ve al
- * bloquearla. Si otra la creó a la vez, pierde contra el único {@code (cohort_id, student_id)} y la
- * cuenta igual existe. Nunca cierra: cerrar es de los oyentes.
+ * retiro, pregunta a {@code courses} si el alumno cursa con {@code CohortMemberships.confirmStudying},
+ * que deja la cohorte bloqueada para compartir hasta el final de la transacción de quien llama: un
+ * retiro o un archivo que estaba en curso termina antes de la respuesta, y uno que empieza después
+ * espera a que la cuenta exista (y su oyente la cierra). Si cursa:
+ * <ul>
+ *   <li>la cuenta que no existe se abre (con las vidas iniciales de {@code PAR-12}) en una transacción
+ *       propia ({@code REQUIRES_NEW}) que confirma antes de volver: el {@code Ledger} de quien llama la
+ *       ve al bloquearla. Si otra la creó a la vez, pierde contra el único {@code (cohort_id, student_id)}
+ *       y la cuenta igual existe;</li>
+ *   <li>la cerrada por retiro se reabre en la transacción de quien llama, que puede tener ya bloqueada
+ *       esa cuenta (liberar una reserva y después mover): en una transacción propia se esperaría a sí
+ *       misma.</li>
+ * </ul>
+ * Nunca cierra: cerrar es de los oyentes. La transacción de quien llama tiene que poder escribir.
  *
- * <p>Toma una segunda conexión mientras la de quien llama sigue tomada; pasa una vez por alumno y
+ * <p>Abrir toma una segunda conexión mientras la de quien llama sigue tomada; pasa una vez por alumno y
  * cohorte.
  */
 @Component
@@ -37,16 +43,14 @@ public class AccountOpener {
 
 	private final Accounts accounts;
 	private final CohortMemberships memberships;
-	private final CohortDirectory directory;
 	private final Ledger ledger;
 	private final LivesParameters lives;
 	private final TransactionTemplate ownTransaction;
 
-	AccountOpener(Accounts accounts, CohortMemberships memberships, CohortDirectory directory, Ledger ledger,
-			LivesParameters lives, PlatformTransactionManager transactions) {
+	AccountOpener(Accounts accounts, CohortMemberships memberships, Ledger ledger, LivesParameters lives,
+			PlatformTransactionManager transactions) {
 		this.accounts = accounts;
 		this.memberships = memberships;
-		this.directory = directory;
 		this.ledger = ledger;
 		this.lives = lives;
 		this.ownTransaction = new TransactionTemplate(transactions);
@@ -65,29 +69,19 @@ public class AccountOpener {
 		if (status.isPresent() && status.get() != AccountStatus.UNENROLLED) {
 			return true;
 		}
-		if (!studies(cohortId, studentId)) {
+		if (!memberships.confirmStudying(cohortId, studentId)) {
 			return status.isPresent();
 		}
-		try {
-			ownTransaction.executeWithoutResult(tx -> openOrReopen(cohortId, studentId, enrollmentId));
-		} catch (DataIntegrityViolationException openedByAnother) {
-			// La abrió otro a la vez: ya existe, y el que llama la lee al bloquearla.
+		if (status.isEmpty()) {
+			try {
+				ownTransaction.executeWithoutResult(tx -> ledger.open(cohortId, studentId, enrollmentId,
+						lives.current().initial()));
+			} catch (DataIntegrityViolationException openedByAnother) {
+				// La abrió otro a la vez: ya existe, y el que llama la lee al bloquearla.
+			}
+			return true;
 		}
+		ledger.lockIfPresent(cohortId, studentId).ifPresent(account -> ledger.reopen(account, enrollmentId));
 		return true;
-	}
-
-	/** Cursa: inscripción validada y sin retirar, en una cohorte que no está archivada. */
-	private boolean studies(UUID cohortId, UUID studentId) {
-		return memberships.isValidatedStudent(cohortId, studentId) && directory.find(cohortId)
-				.filter(cohort -> cohort.status() != CohortStatus.ARCHIVED).isPresent();
-	}
-
-	private void openOrReopen(UUID cohortId, UUID studentId, UUID enrollmentId) {
-		Optional<Account> locked = accounts.findForUpdateByCohortIdAndStudentId(cohortId, studentId);
-		if (locked.isEmpty()) {
-			ledger.open(cohortId, studentId, enrollmentId, lives.current().initial());
-		} else if (locked.get().status() == AccountStatus.UNENROLLED) {
-			ledger.reopen(locked.get(), enrollmentId);
-		}
 	}
 }

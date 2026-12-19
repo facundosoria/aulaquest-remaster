@@ -4,8 +4,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import com.aulaquest.economy.spi.EconomyLedger;
+import com.aulaquest.economy.spi.event.CoinsMoved;
 import com.aulaquest.identity.application.AccountService;
 import com.aulaquest.identity.domain.Role;
 import com.aulaquest.testsupport.IntegrationTest;
@@ -39,15 +45,17 @@ class AjustesIT {
 	private final EconomyLedger ledger;
 	private final JdbcTemplate jdbc;
 	private final TransactionTemplate transaction;
+	private final EconomiaSpiIT.Oyente oyente;
 
 	@Autowired
 	AjustesIT(TestOrganizations organizations, AccountService accounts, RestTestClient http, EconomyLedger ledger,
-			JdbcTemplate jdbc, PlatformTransactionManager transactions) {
+			JdbcTemplate jdbc, PlatformTransactionManager transactions, EconomiaSpiIT.Oyente oyente) {
 		this.organizations = organizations;
 		this.economia = new Economia(accounts, http);
 		this.ledger = ledger;
 		this.jdbc = jdbc;
 		this.transaction = new TransactionTemplate(transactions);
+		this.oyente = oyente;
 	}
 
 	/** Criterio 11: si un saldo pasaría el máximo, el ajuste no se aplica a nadie. */
@@ -88,6 +96,10 @@ class AjustesIT {
 				.containsEntry("amount", 50.0).containsEntry("balanceAfter", 50.0)
 				.containsEntry("description", "Participación en clase").containsEntry("voided", false));
 		assertThat(asientos(curso)).isEqualTo(2);
+		// El aviso dice quién lo dio: notifications no le avisa a quien se da monedas a sí mismo.
+		assertThat(oyente.de(curso.alumno())).filteredOn(CoinsMoved.class::isInstance).singleElement()
+				.isInstanceOfSatisfying(CoinsMoved.class, evento -> assertThat(evento.actorId())
+						.isEqualTo(curso.escuela().user(Role.PROFESSOR).id()));
 		problema(ajuste(curso.docente(), curso.cohorte().id(), grantId, "CREDIT", 51, "CLASS_PARTICIPATION", null,
 				alumnos), 409, "conflict");
 		assertThat(asientos(curso)).isEqualTo(2);
@@ -219,6 +231,88 @@ class AjustesIT {
 				.isCreated();
 		assertThat(saldo(curso, curso.alumno())).isEqualTo("20.00");
 		EconomyInvariants.assertHold(jdbc, curso.cohorte().id());
+	}
+
+	/**
+	 * Decisión 98: dos ajustes a la vez sobre los mismos dos alumnos, pedidos en orden contrario, no se
+	 * traban. Otra transacción tiene las dos cuentas hasta que los dos ajustes la están esperando; al
+	 * soltarlas, cada uno toma la primera que pide: si las pidieran en el orden del pedido, uno tomaría
+	 * una y el otro la otra, y PostgreSQL mataría a uno por abrazo mortal.
+	 */
+	@Test
+	void dos_ajustes_cruzados_a_la_vez_no_se_traban() throws Exception {
+		Curso curso = curso();
+		UUID uno = curso.alumno();
+		UUID dos = curso.otro().id();
+		CountDownLatch tomadas = new CountDownLatch(1);
+		CountDownLatch soltar = new CountDownLatch(1);
+		ExecutorService hilos = Executors.newFixedThreadPool(3);
+		List<Integer> estados = new ArrayList<>();
+		try {
+			Future<?> otra = hilos.submit(() -> transaction.executeWithoutResult(tx -> {
+				jdbc.queryForList("SELECT id FROM economy_account WHERE cohort_id = ? FOR UPDATE", curso.cohorte().id());
+				tomadas.countDown();
+				try {
+					soltar.await(20, TimeUnit.SECONDS);
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+			}));
+			assertThat(tomadas.await(10, TimeUnit.SECONDS)).isTrue();
+			Future<Integer> ida = hilos.submit(() -> ajuste(curso.docente(), curso.cohorte().id(), "CREDIT", 10,
+					"CLASS_PARTICIPATION", null, List.of(uno, dos)).returnResult(String.class).getStatus().value());
+			Future<Integer> vuelta = hilos.submit(() -> ajuste(curso.docente(), curso.cohorte().id(), "CREDIT", 10,
+					"CLASS_PARTICIPATION", null, List.of(dos, uno)).returnResult(String.class).getStatus().value());
+			for (int i = 0; i < 200 && esperandoCuentas() < 2; i++) {
+				Thread.sleep(50);
+			}
+			assertThat(esperandoCuentas()).as("los dos ajustes esperan las cuentas").isEqualTo(2);
+			soltar.countDown();
+			otra.get(10, TimeUnit.SECONDS);
+			estados.add(ida.get(20, TimeUnit.SECONDS));
+			estados.add(vuelta.get(20, TimeUnit.SECONDS));
+		} finally {
+			soltar.countDown();
+			hilos.shutdownNow();
+		}
+
+		assertThat(estados).containsExactly(201, 201);
+		assertThat(saldo(curso, uno)).isEqualTo("20.00");
+		assertThat(saldo(curso, dos)).isEqualTo("20.00");
+		EconomyInvariants.assertHold(jdbc, curso.cohorte().id());
+	}
+
+	/**
+	 * Como el viejo ({@code CoinGrantVoider.java:85-87}): con la cohorte archivada no se anula, aunque el
+	 * aviso del archivo no haya llegado a cerrar la cuenta. El mismo {@code voidId} ya usado sigue
+	 * devolviendo su anulación.
+	 */
+	@Test
+	void con_la_cohorte_archivada_no_se_anula() {
+		Curso curso = curso();
+		UUID primero = entrada(ajuste(curso.docente(), curso.cohorte().id(), "CREDIT", 50, "CLASS_PARTICIPATION", null,
+				List.of(curso.alumno())).expectStatus().isCreated());
+		UUID segundo = entrada(ajuste(curso.docente(), curso.cohorte().id(), "CREDIT", 30, "CLASS_PARTICIPATION", null,
+				List.of(curso.alumno())).expectStatus().isCreated());
+		UUID voidId = UUID.randomUUID();
+		anular(curso.docente(), curso.cohorte().id(), primero, voidId).expectStatus().isCreated();
+		List<UUID> inscripciones = jdbc.queryForList("SELECT id FROM courses_enrollment WHERE cohort_id = ?", UUID.class,
+				curso.cohorte().id());
+		Economia.archivar(curso.docente(), curso.cohorte(), inscripciones.toArray(UUID[]::new));
+		// Como si el aviso del archivo se hubiera perdido: la cuenta sigue abierta.
+		jdbc.update("UPDATE economy_account SET status = 'OPEN', closed_at = NULL WHERE cohort_id = ?",
+				curso.cohorte().id());
+
+		problema(anular(curso.docente(), curso.cohorte().id(), segundo, UUID.randomUUID()), 409, "conflict");
+		anular(curso.docente(), curso.cohorte().id(), primero, voidId).expectStatus().isOk();
+		assertThat(saldo(curso, curso.alumno())).isEqualTo("30.00");
+		EconomyInvariants.assertHold(jdbc, curso.cohorte().id());
+	}
+
+	/** Cuántas conexiones esperan un bloqueo sobre {@code economy_account}. */
+	private int esperandoCuentas() {
+		return jdbc.queryForObject("SELECT COUNT(*) FROM pg_stat_activity WHERE datname = current_database()"
+				+ " AND wait_event_type = 'Lock' AND query ILIKE '%economy_account%'", Integer.class);
 	}
 
 	/** Una cohorte con dos alumnos validados: el de la organización y otro. */

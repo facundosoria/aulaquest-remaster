@@ -34,6 +34,17 @@ public interface Cohorts {
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	Optional<Cohort> findForUpdateByIdAndActiveTrue(UUID id);
 
+	/**
+	 * La fila bloqueada para compartir: espera a quien la tenga para escribir (retirar, archivar) y le
+	 * hace esperar. No relee una cohorte ya cargada en la transacción: el estado se pregunta aparte.
+	 */
+	@Lock(LockModeType.PESSIMISTIC_READ)
+	Optional<Cohort> findForShareByIdAndActiveTrue(UUID id);
+
+	/** El estado, leído de la base sin cargar la cohorte. */
+	@Query("select c.status from Cohort c where c.id = :id and c.active = true")
+	Optional<CohortStatus> findStatusById(UUID id);
+
 	/** La cohorte viva (borrador o activa) que tiene ese código, bloqueada como la anterior. */
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	Optional<Cohort> findForUpdateByInvitationCodeAndActiveTrueAndStatusIn(String code,

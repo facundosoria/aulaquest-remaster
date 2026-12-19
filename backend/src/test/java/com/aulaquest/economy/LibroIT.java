@@ -11,6 +11,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
+import com.aulaquest.economy.domain.port.Accounts;
 import com.aulaquest.economy.spi.CoinReceipt;
 import com.aulaquest.economy.spi.EconomyAccounts;
 import com.aulaquest.economy.spi.EconomyLedger;
@@ -21,6 +22,9 @@ import com.aulaquest.platform.spi.tenant.TenantScope;
 import com.aulaquest.testsupport.IntegrationTest;
 import com.aulaquest.testsupport.TestOrganization;
 import com.aulaquest.testsupport.TestOrganizations;
+import jakarta.persistence.EntityManager;
+import org.hibernate.Session;
+import org.hibernate.engine.spi.EntityKey;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
@@ -28,6 +32,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static com.aulaquest.economy.Economia.ajuste;
@@ -44,17 +49,24 @@ class LibroIT {
 	private final TestOrganizations organizations;
 	private final EconomyLedger ledger;
 	private final EconomyAccounts accounts;
+	private final Accounts cuentas;
+	private final EntityManager entityManager;
 	private final JdbcTemplate jdbc;
 	private final TransactionTemplate transaction;
+	private final TransactionTemplate otraTransaccion;
 
 	@Autowired
-	LibroIT(TestOrganizations organizations, EconomyLedger ledger,
-			EconomyAccounts accounts, JdbcTemplate jdbc, PlatformTransactionManager transactions) {
+	LibroIT(TestOrganizations organizations, EconomyLedger ledger, EconomyAccounts accounts, Accounts cuentas,
+			EntityManager entityManager, JdbcTemplate jdbc, PlatformTransactionManager transactions) {
 		this.organizations = organizations;
 		this.ledger = ledger;
 		this.accounts = accounts;
+		this.cuentas = cuentas;
+		this.entityManager = entityManager;
 		this.jdbc = jdbc;
 		this.transaction = new TransactionTemplate(transactions);
+		this.otraTransaccion = new TransactionTemplate(transactions);
+		this.otraTransaccion.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 	}
 
 	/** Criterio 6, por el ajuste y por el {@code spi}. */
@@ -114,6 +126,42 @@ class LibroIT {
 				+ " e.account_id WHERE a.cohort_id = ? AND e.type = 'PURCHASE_DEBIT'", Integer.class, cien.cohorte().id()))
 				.isEqualTo(1);
 		EconomyInvariants.assertHold(jdbc, cien.cohorte().id());
+	}
+
+	/**
+	 * Criterio 7 cuando quien cobra ya leyó la cuenta en su transacción: por el {@code spi}, que no deja la
+	 * cuenta cargada, y con la entity cargada, que el bloqueo relee. Entre la lectura y el cobro, otro cobro
+	 * de 60 se confirma en una transacción aparte: el de afuera tiene que ver 40 y no 100.
+	 */
+	@Test
+	void un_cobro_relee_la_cuenta_aunque_quien_cobra_ya_la_haya_leido() {
+		Escenario porElSpi = conCien();
+		Object resultado = intento(() -> en(porElSpi.escuela().id(), transaction, () -> {
+			assertThat(accounts.find(porElSpi.cohorte().id(), porElSpi.alumno()).orElseThrow().balance())
+					.isEqualByComparingTo("100");
+			assertThat(entityManager.unwrap(Session.class).getStatistics().getEntityKeys())
+					.as("find no deja la cuenta cargada").noneMatch(key -> ((EntityKey) key).getEntityName().endsWith("Account"));
+			otraTransaccion.execute(tx -> ledger.charge(cobro(porElSpi.cohorte().id(), porElSpi.alumno(), "60",
+					UUID.randomUUID())));
+			return ledger.charge(cobro(porElSpi.cohorte().id(), porElSpi.alumno(), "60", UUID.randomUUID()));
+		}));
+		assertThat(resultado).isInstanceOfSatisfying(ProblemException.class,
+				e -> assertThat(e.type()).isEqualTo(ProblemType.INSUFFICIENT_FUNDS));
+		assertThat(saldo(porElSpi)).isEqualByComparingTo("40");
+		EconomyInvariants.assertHold(jdbc, porElSpi.cohorte().id());
+
+		Escenario cargada = conCien();
+		Object otro = intento(() -> en(cargada.escuela().id(), transaction, () -> {
+			assertThat(cuentas.findByCohortIdAndStudentId(cargada.cohorte().id(), cargada.alumno()).orElseThrow()
+					.balance()).isEqualByComparingTo("100");
+			otraTransaccion.execute(tx -> ledger.charge(cobro(cargada.cohorte().id(), cargada.alumno(), "60",
+					UUID.randomUUID())));
+			return ledger.charge(cobro(cargada.cohorte().id(), cargada.alumno(), "60", UUID.randomUUID()));
+		}));
+		assertThat(otro).isInstanceOfSatisfying(ProblemException.class,
+				e -> assertThat(e.type()).isEqualTo(ProblemType.INSUFFICIENT_FUNDS));
+		assertThat(saldo(cargada)).isEqualByComparingTo("40");
+		EconomyInvariants.assertHold(jdbc, cargada.cohorte().id());
 	}
 
 	/** Criterios 8 y 9: la base frena lo que se saltea las reglas. */

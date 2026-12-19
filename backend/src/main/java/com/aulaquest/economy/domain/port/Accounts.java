@@ -1,5 +1,6 @@
 package com.aulaquest.economy.domain.port;
 
+import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -7,10 +8,8 @@ import java.util.UUID;
 
 import com.aulaquest.economy.domain.Account;
 import com.aulaquest.economy.domain.AccountStatus;
-import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 /** Las cuentas de la organización del hilo. */
@@ -22,15 +21,29 @@ public interface Accounts {
 	Optional<Account> findByCohortIdAndStudentId(UUID cohortId, UUID studentId);
 
 	/**
-	 * La fila bloqueada hasta el final de la transacción. Todo lo que cambia una cuenta pasa por acá:
-	 * dos movimientos a la vez sobre la misma cuenta se esperan, y el segundo ve lo que dejó el primero.
+	 * Lo que ve otro módulo de la cuenta, sin cargarla: una cuenta cargada en la transacción de quien
+	 * llama no se relee sola ({@link AccountLocks} sí la relee al bloquearla, como segunda barrera).
 	 */
-	@Lock(LockModeType.PESSIMISTIC_WRITE)
-	Optional<Account> findForUpdateById(UUID id);
+	@Query("select a.cohortId as cohortId, a.studentId as studentId, a.balance as balance, a.lives as lives,"
+			+ " a.reservedLives as reservedLives, a.status as status from EconomyAccount a"
+			+ " where a.cohortId = :cohortId and a.studentId = :studentId")
+	Optional<AccountSnapshot> findSnapshotByCohortIdAndStudentId(UUID cohortId, UUID studentId);
 
-	/** Lo mismo, por cohorte y alumno. */
-	@Lock(LockModeType.PESSIMISTIC_WRITE)
-	Optional<Account> findForUpdateByCohortIdAndStudentId(UUID cohortId, UUID studentId);
+	/** Una cuenta leída sin cargarla. */
+	interface AccountSnapshot {
+
+		UUID getCohortId();
+
+		UUID getStudentId();
+
+		BigDecimal getBalance();
+
+		int getLives();
+
+		int getReservedLives();
+
+		AccountStatus getStatus();
+	}
 
 	/**
 	 * Solo el estado, sin cargar la cuenta: quien asegura una cuenta lo pregunta en la transacción de

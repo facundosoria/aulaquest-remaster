@@ -3,9 +3,14 @@ package com.aulaquest.economy;
 import java.util.List;
 import java.util.UUID;
 
+import com.aulaquest.economy.spi.ChallengeSettlement;
+import com.aulaquest.economy.spi.ChallengeStakes;
 import com.aulaquest.economy.spi.EconomyAccounts;
 import com.aulaquest.economy.spi.EconomyLedger;
+import com.aulaquest.economy.spi.LifeStake;
 import com.aulaquest.economy.spi.LivesPurchase;
+import com.aulaquest.economy.spi.SettlementReceipt;
+import com.aulaquest.economy.spi.StakeReceipt;
 import com.aulaquest.identity.domain.Role;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
@@ -37,15 +42,17 @@ class AislamientoEconomiaIT {
 	private final TestOrganizations organizations;
 	private final EconomyLedger ledger;
 	private final EconomyAccounts accounts;
+	private final ChallengeStakes stakes;
 	private final JdbcTemplate jdbc;
 	private final TransactionTemplate transaction;
 
 	@Autowired
 	AislamientoEconomiaIT(TestOrganizations organizations, EconomyLedger ledger, EconomyAccounts accounts,
-			JdbcTemplate jdbc, PlatformTransactionManager transactions) {
+			ChallengeStakes stakes, JdbcTemplate jdbc, PlatformTransactionManager transactions) {
 		this.organizations = organizations;
 		this.ledger = ledger;
 		this.accounts = accounts;
+		this.stakes = stakes;
 		this.jdbc = jdbc;
 		this.transaction = new TransactionTemplate(transactions);
 	}
@@ -104,5 +111,39 @@ class AislamientoEconomiaIT {
 				.isInstanceOfSatisfying(ProblemException.class, e -> assertThat(e.type()).isEqualTo(ProblemType.NOT_FOUND));
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM economy_account WHERE student_id = ?", Integer.class,
 				alumnoId)).isEqualTo(1);
+	}
+
+	/**
+	 * Los ids que pone quien llama (el del ajuste, el del intento) son únicos dentro de su organización: la
+	 * organización B usa el que ya usó A y le va igual que con uno nuevo. Nadie sabe si un id existe en otra.
+	 */
+	@Test
+	void un_id_que_ya_uso_otra_organizacion_vale_como_nuevo() {
+		TestOrganization a = organizations.create();
+		TestOrganization b = organizations.create();
+		UUID grantId = UUID.randomUUID();
+		UUID intento = UUID.randomUUID();
+		for (TestOrganization escuela : List.of(a, b)) {
+			Economia.vidas(escuela, 2, 10);
+			RestTestClient docente = escuela.as(Role.PROFESSOR);
+			UUID alumno = escuela.user(Role.STUDENT).id();
+			Economia.Cohorte cohorte = Economia.cohorteActiva(docente);
+			Economia.validado(docente, escuela.as(Role.STUDENT), cohorte, "1");
+
+			ajuste(docente, cohorte.id(), grantId, "CREDIT", 5, "CLASS_PARTICIPATION", null, List.of(alumno))
+					.expectStatus().isCreated();
+			StakeReceipt reserva = en(escuela.id(), transaction,
+					() -> stakes.stakeLife(new LifeStake(cohorte.id(), alumno, intento)));
+			assertThat(reserva.repeated()).isFalse();
+			SettlementReceipt liquidado = en(escuela.id(), transaction, () -> stakes.settle(
+					new ChallengeSettlement(cohorte.id(), alumno, intento, false, null, null)));
+			assertThat(liquidado.repeated()).isFalse();
+			assertThat(liquidado.lifeLost()).isTrue();
+			assertThat(jdbc.queryForObject("SELECT balance::text FROM economy_account WHERE cohort_id = ?", String.class,
+					cohorte.id())).isEqualTo("5.00");
+			EconomyInvariants.assertHold(jdbc, cohorte.id());
+		}
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM economy_coin_grant WHERE id = ?", Integer.class, grantId))
+				.isEqualTo(2);
 	}
 }

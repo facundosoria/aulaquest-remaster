@@ -139,6 +139,35 @@ public class EconomiaSpiIT {
 		EconomyInvariants.assertHold(jdbc, cohorte.id());
 	}
 
+	/**
+	 * Como la decisión 112: la misma referencia con otra cantidad de vidas es 409 y no acredita nada; con
+	 * la misma, devuelve el asiento.
+	 */
+	@Test
+	void las_vidas_con_la_misma_referencia_y_otra_cantidad_no_se_acreditan() {
+		TestOrganization escuela = organizations.create();
+		Economia.vidas(escuela, 1, 10);
+		RestTestClient docente = escuela.as(Role.PROFESSOR);
+		UUID alumnoId = escuela.user(Role.STUDENT).id();
+		Economia.Cohorte cohorte = Economia.cohorteActiva(docente);
+		Economia.validado(docente, escuela.as(Role.STUDENT), cohorte, "1");
+		UUID referencia = UUID.randomUUID();
+
+		LivesReceipt una = en(escuela.id(), transaction,
+				() -> ledger.creditPurchasedLives(new LivesPurchase(cohorte.id(), alumnoId, 1, referencia)));
+		assertThatThrownBy(() -> en(escuela.id(), transaction,
+				() -> ledger.creditPurchasedLives(new LivesPurchase(cohorte.id(), alumnoId, 5, referencia))))
+				.isInstanceOfSatisfying(ProblemException.class, e -> assertThat(e.type()).isEqualTo(ProblemType.CONFLICT));
+		LivesReceipt otraVez = en(escuela.id(), transaction,
+				() -> ledger.creditPurchasedLives(new LivesPurchase(cohorte.id(), alumnoId, 1, referencia)));
+
+		assertThat(otraVez.repeated()).isTrue();
+		assertThat(otraVez.entryId()).isEqualTo(una.entryId());
+		assertThat(TenantScope.call(escuela.id(), () -> accounts.find(cohorte.id(), alumnoId)).orElseThrow().lives())
+				.isEqualTo(2);
+		EconomyInvariants.assertHold(jdbc, cohorte.id());
+	}
+
 	/** Criterio 19, y el evento que sí sale cuando la transacción se confirma. */
 	@Test
 	void un_cobro_deshecho_con_la_transaccion_de_quien_llama_no_deja_nada() {
@@ -171,6 +200,7 @@ public class EconomiaSpiIT {
 			assertThat(evento.amount()).isEqualByComparingTo("-30");
 			assertThat(evento.balanceAfter()).isEqualByComparingTo("70");
 			assertThat(evento.organizationId()).isEqualTo(escuela.id());
+			assertThat(evento.actorId()).as("una compra la hace el sistema").isNull();
 		});
 		EconomyInvariants.assertHold(jdbc, cohorte.id());
 	}

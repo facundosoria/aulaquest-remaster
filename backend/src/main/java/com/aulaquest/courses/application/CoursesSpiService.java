@@ -25,6 +25,7 @@ import com.aulaquest.identity.spi.AccountDirectory;
 import com.aulaquest.identity.spi.AccountSummary;
 import com.aulaquest.platform.spi.tenant.TenantScope;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Lo que los demás módulos preguntan de {@code courses}: cohortes, quién las cursa y quién las da. */
@@ -107,6 +108,19 @@ public class CoursesSpiService implements CohortDirectory, CohortRoster, CohortM
 		requireOrganization();
 		return cohortId != null && accountId != null && enrollments
 				.existsByCohortIdAndAccountIdAndActiveTrueAndStatus(cohortId, accountId, EnrollmentStatus.VALIDATED);
+	}
+
+	/** El bloqueo primero; el estado y la inscripción después, con consultas que leen la base. */
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public boolean confirmStudying(UUID cohortId, UUID accountId) {
+		requireOrganization();
+		if (cohortId == null || accountId == null || cohorts.findForShareByIdAndActiveTrue(cohortId).isEmpty()) {
+			return false;
+		}
+		return cohorts.findStatusById(cohortId).filter(status -> status != CohortStatus.ARCHIVED).isPresent()
+				&& enrollments.existsByCohortIdAndAccountIdAndActiveTrueAndStatus(cohortId, accountId,
+						EnrollmentStatus.VALIDATED);
 	}
 
 	private static CohortSummary summary(Cohort cohort) {

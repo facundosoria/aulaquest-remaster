@@ -13,11 +13,14 @@ puede anular un ajuste suyo.
   hace), `ACCOUNT_NOT_FOUND`, `ACCOUNT_CLOSED` e `INSUFFICIENT_FUNDS`. Si nadie lo recibe, 409 con
   `skipped`. Si un saldo pasaría 9.999.999.999,99, 409 `balance-limit` y no se aplica a nadie.
 - El mismo `grantId` con los mismos datos (los alumnos en cualquier orden) devuelve 200 con lo
-  mismo y sin asientos nuevos; con otros datos, 409.
+  mismo y sin asientos nuevos; con otros datos, 409. El `grantId` es único dentro de la
+  organización: otra organización puede usar el mismo sin enterarse.
 - Anulación: `POST .../coin-grants/entries/{entryId}/void` con `{voidId, reason}` (motivo optativo,
   hasta 100). Deja un asiento `REVERSAL` opuesto que apunta al original (201). Un asiento se anula
   una vez (409); el mismo `voidId` devuelve la misma anulación (200). Si el alumno ya gastó las
-  monedas, 409 `insufficient-funds`.
+  monedas, 409 `insufficient-funds`. Con la cohorte archivada, 409 aunque la cuenta siga abierta.
+- Las cuentas se bloquean en orden de id: dos ajustes cruzados a la vez sobre los mismos alumnos
+  no se traban. Cada asiento sale en `CoinsMoved` con `actorId` (quien lo hizo).
 
 ## Cómo se llega
 
@@ -31,7 +34,7 @@ Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
 
 Topes (400 si se pasan): monto de 0,01 a 1.000.000 con hasta dos decimales; de 1 a 200 alumnos sin
 repetir; motivo hasta 100 caracteres, solo con `OTHER` y obligatorio con él. Una cohorte archivada
-responde 409.
+responde 409, al ajustar y al anular.
 
 Código: `backend/.../economy` (`GrantController`, `GrantService`, `Ledger`; las reglas en
 `domain/rules`: `GrantConcept`, `GrantConcepts`, `GrantLimits`, `Coins`).

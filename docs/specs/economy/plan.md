@@ -40,7 +40,10 @@ en `spec.md` (`acc/`, `acc-mig/`, `acc-props`, `reg`).
   creó a la vez, pierde contra el único `(cohort_id, student_id)` y vuelve a leer, sin error. Como
   la transacción de quien llama sigue abierta, la nueva confirma antes de que el `Ledger` bloquee la
   cuenta, y en `READ COMMITTED` el `Ledger` la ve. Si quien llama se deshace, la cuenta queda: el
-  alumno cursa igual.
+  alumno cursa igual. **Cambió en la revisión** (`PLAN.md` §11 n.º 123 y 124): pregunta a `courses`
+  con `confirmStudying`, que bloquea la cohorte para compartir en la transacción de quien llama, y
+  solo abrir va en una transacción propia; reabrir va en la de quien llama, que puede tener ya
+  bloqueada la cuenta.
 - **Vidas en juego** (T8): una reserva por intento en `economy_life_hold` y un contador
   `reserved_lives` en la cuenta, que el `Ledger` cambia en la misma transacción. Las disponibles
   son `lives - reserved_lives`. Reservar, liquidar y liberar pasan por el `Ledger`, como todo lo
@@ -281,7 +284,9 @@ el valor.
   `challenges` preguntan a `courses.spi` si el alumno cursa antes de cobrar o pagar.
   **Comprobado en T3** (`CuentasEconomiaIT.un_oyente_que_lanza_no_rompe_la_aprobacion`): Spring
   registra la excepción (`TransactionSynchronization.afterCompletion threw exception`) y sigue; quien
-  aprobó recibe 200 y los demás oyentes corren igual (`PLAN.md` §11 n.º 120).
+  aprobó recibe 200 y los demás oyentes corren igual. **Desde la revisión** el oyente de `economy` no
+  lanza nunca: `CoursesEvents` atrapa, registra el evento con sus ids y sigue
+  (`CuentasEconomiaIT.si_el_oyente_de_economy_falla_lo_registra_y_no_lanza`; `PLAN.md` §11 n.º 120).
 - **Asegurar abre una segunda conexión.** La transacción propia de `AccountOpener` toma otra
   conexión del pool mientras la de quien llama sigue tomada. Con un pool chico y muchos primeros usos
   a la vez, se agota. Pasa una vez por alumno y cohorte (después la cuenta existe); se mide en T7 con
@@ -293,6 +298,16 @@ el valor.
   commit, más la de `AccountLifecycle` y la de `AccountOpener`): con 2, el oyente espera el
   `connection-timeout` y falla, la aprobación responde 200 igual y la cuenta la abre el primer uso.
   Con el pool por defecto (10) no se nota; con muchos alumnos aprobados a la vez puede pesar.
+- **Asegurar bloquea la cohorte para compartir** (desde la revisión, `PLAN.md` §11 n.º 124). Cuando
+  la cuenta falta o está cerrada por retiro, `AccountOpener` pregunta a `courses` con
+  `CohortMemberships.confirmStudying`, que deja la fila de la cohorte en `FOR SHARE` hasta el final de
+  la transacción de quien llama. Mientras tanto esperan inscribirse, retirar, cargar condiciones
+  finales y archivar en esa cohorte (todos la toman `FOR UPDATE`). Pasa una vez por alumno y cohorte
+  (o por reinscripción perdida), y quien llama es corto (un pedido o un movimiento del `spi`). La
+  transacción de quien llama tiene que poder escribir: PostgreSQL no deja bloquear en una de solo
+  lectura, por eso `GET /accounts/me` dejó de ser de solo lectura.
+- **Reabrir corre en la transacción de quien llama** (n.º 123): si esa transacción se deshace, la
+  cuenta queda cerrada y la reabre el próximo uso. Abrir sigue en una transacción propia.
 - **Una liquidación sobre una cuenta que se cerró entre medio** responde `account-closed`, y
   `challenges` deshace la entrega. Ver los riesgos de `docs/specs/challenges/plan.md`.
 - **`TenantScope` en el oyente.** El evento trae la organización; el oyente corre en el hilo del

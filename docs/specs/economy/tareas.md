@@ -399,3 +399,131 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   ("backend completo" 68 s; "nombres reales" se saltea porque falta la lista privada, como en las
   specs anteriores). Cubre T1 a T9. Se volvió a correr verde después de sumar el caso fuera del plano
   básico a `GrantConceptsTest` y estas anotaciones.
+
+## Después de la revisión
+
+Revisó otro agente siguiendo `docs/revision.md` (commit `e39c24c6`) y encontró ocho cosas, más dos
+dudas (la decisión 120 y la anulación sobre una cohorte archivada) y un pendiente de la revisión
+cruzada de specs (`CoinsMoved` sin actor). Están en `docs/fallos.md` y corregidas como `economy/T10`
+(`git gate --agente=opus-alto --tarea=economy/T10`, con la app parada: verde en 77 s, "backend
+completo" 69 s; "nombres reales" se saltea porque falta la lista privada).
+Cada regla nueva se comprobó rompiendo el código a propósito, de a una (16 roturas, 16 atrapadas,
+cada una con una sola clase de integración y restaurada desde la copia de
+`D:\dev-cache\tmp\economy-t10\backup`). La sonda del revisor (`RevisionTmpIT`) sirvió para reproducir;
+los tests que quedan son del módulo.
+
+1. **El bloqueo devolvía una entity vieja** (T4, crítico, `carrera-sin-bloqueo`). `Ledger` bloquea por
+   `domain/port/AccountLocks`, que implementa `infrastructure/AccountLocking`: la consulta `FOR UPDATE`
+   del repositorio (filtra por organización) y después `EntityManager.refresh`. Los métodos con
+   `@Lock` salieron del puerto `Accounts` y quedaron solo en `EconomyAccountRepository`, para que nadie
+   bloquee sin releer. `EconomyAccounts.find` lee con una proyección (`AccountSnapshot`) y no deja la
+   cuenta cargada (n.º 121). Test: `LibroIT.un_cobro_relee_la_cuenta_aunque_quien_cobra_ya_la_haya_leido`,
+   el caso exacto (`find`, un cobro de 60 confirmado en una transacción nueva, otro de 60 en la de
+   afuera: 409 `insufficient-funds`, saldo 40 igual al libro) y lo mismo con la entity cargada por
+   `Accounts.findByCohortIdAndStudentId`; además comprueba que `find` no deja ninguna cuenta en la
+   sesión. Roturas: sin `refresh`, falla el segundo caso; `find` cargando la entity, falla "find no
+   deja la cuenta cargada".
+2. **Un intento sin reserva se liquidaba dos veces** (T8, alto, `idempotencia-con-huecos`). Tabla
+   nueva `economy_settlement` (una fila por intento y organización, con el asiento que dejó si dejó
+   uno) y entity `Settlement`; `Ledger.settle` la busca primero y, si está, devuelve lo mismo marcado
+   como repetido, traiga el resultado que traiga (n.º 122). Tests, uno por camino, en `VidasEnJuegoIT`:
+   `desaprobado_sin_vida_en_juego_se_liquida_una_sola_vez` (después, aprobado con 50: no paga),
+   `aprobado_sin_premio_se_liquida_una_sola_vez` (después, con 30: no paga) y
+   `un_premio_cortado_en_el_maximo_se_liquida_una_sola_vez` (gasta 100 y se liquida otra vez: no
+   paga). Rotura: no buscar ni guardar la constancia: fallan esos tres y dos de los anteriores
+   (`desaprobado_pierde_la_vida_una_vez…`, `aprobado_cobra_el_premio…`).
+3. **Liberar y después mover se trababa** (T7, alto, `transaccion-que-se-espera`). `AccountOpener`
+   reabre en la transacción de quien llama (con la cuenta bloqueada y releída); la transacción propia
+   queda solo para crear (n.º 123). `GET /accounts/me` deja de ser de solo lectura. Test:
+   `CuentaAseguradaIT.liberar_y_despues_mover_en_la_misma_transaccion_reabre_sin_trabarse` (la sonda
+   P7 con 10 s de tope). Rotura: reabrir en `REQUIRES_NEW`: el test falla por tiempo
+   (`TimeoutException` a los 10 s) y la corrida sigue.
+4. **Primer uso y retiro a la vez** (T7, medio, `carrera-sin-bloqueo`). Método nuevo
+   `courses.spi.CohortMemberships.confirmStudying`: bloquea la cohorte `FOR SHARE` en la transacción
+   de quien llama (`Cohorts.findForShareByIdAndActiveTrue`) y después lee el estado
+   (`Cohorts.findStatusById`, una proyección) y la inscripción validada con consultas que van a la
+   base. Retirar y archivar bloquean la cohorte `FOR UPDATE`, así que quedan ordenados (n.º 124).
+   `AccountOpener` lo usa en vez de `isValidatedStudent` y `CohortDirectory.find`. Test:
+   `CuentaAseguradaIT.el_primer_uso_espera_al_retiro_en_curso_y_no_abre_la_cuenta_del_retirado`: el
+   retiro real (`EnrollmentService.withdraw`) corre en una transacción del test que no confirma
+   hasta que el primer uso (`GET /accounts/me`, con la cuenta borrada) está esperando un bloqueo en
+   la base; después confirma, el primer uso responde 404 y no queda cuenta. Rotura: preguntar con
+   `isValidatedStudent`: el primer uso no espera (y abre la cuenta).
+5. **El retirado veía su cuenta después del archivo** (T3, medio, `regla-perdida-del-viejo`).
+   Migración nueva `V202612192320__economy_correcciones_de_la_revision.sql` con
+   `economy_account.withdrawn_at_archive` (y su `CHECK`: solo una archivada); `Account.close` lo
+   prende al archivar una cerrada por retiro y `EconomyAccountService.own` la filtra (n.º 125). Test:
+   `CuentasEconomiaIT.el_retirado_no_ve_su_cuenta_despues_del_archivo` (404 en la cuenta, los
+   movimientos y el inventario; quien cursaba al archivar la ve; el personal también). Rotura: sin el
+   filtro, falla. Se corrigió la cita de la n.º 118 (`GatewayCourseAuthorizationAdapter.java:144-152`,
+   `:151`) y el mapa `cuenta-economia.md`.
+6. **Decisiones 98, 117 y 105 sin test** (`criterio-sin-test`).
+   - 98: `AjustesIT.dos_ajustes_cruzados_a_la_vez_no_se_traban`. Una transacción del test toma las dos
+     cuentas `FOR UPDATE` hasta que los dos ajustes (pedidos en orden contrario) están esperando
+     (`pg_stat_activity`, con `CountDownLatch`); al soltar, los dos responden 201. Rotura: bloquear en
+     el orden del pedido, como el viejo: PostgreSQL mata a uno (`deadlock detected`) y falla.
+   - 117: `CuentasEconomiaIT.los_listados_van_del_mas_nuevo_al_mas_viejo` (movimientos de monedas y
+     de vidas, inventario y cuentas de la cohorte). Roturas: el orden de los movimientos en ascendente
+     y, aparte, el del inventario: falla en las dos.
+   - 105: `VidasEnJuegoIT.archivar_la_cohorte_libera_las_vidas_en_juego`. Rotura: cerrar por archivo
+     sin liberar: falla (el retiro sigue liberando).
+7. **Vidas con la misma referencia y otra cantidad** (T4, bajo, `idempotencia-con-huecos`): 409
+   `conflict` (n.º 127). Test: `EconomiaSpiIT.las_vidas_con_la_misma_referencia_y_otra_cantidad_no_se_acreditan`.
+   Rotura: sin el control, falla.
+8. **`grantId` y `attempt_id` únicos en toda la base** (T5 y T8, bajo, `unico-sin-organizacion`). La
+   misma migración nueva: `economy_coin_grant` con `PRIMARY KEY (organization_id, id)` y
+   `economy_life_hold` con `UNIQUE (organization_id, attempt_id)`; `economy_settlement` nace igual
+   (n.º 126). Test: `AislamientoEconomiaIT.un_id_que_ya_uso_otra_organizacion_vale_como_nuevo` (A y B
+   usan el mismo `grantId`, 201 las dos; el mismo intento, reserva y liquidación en las dos).
+   Roturas: sin el cambio del ajuste, 409 en B; sin el de la reserva, choca contra
+   `economy_life_hold_attempt_key`.
+
+**Pendientes de la revisión cruzada** (`docs/specs/orden-de-implementacion.md` §5):
+
+- `CoinsMoved` suma `actorId` (quien hizo el ajuste o la anulación; `null` cuando es el sistema),
+  n.º 128. Tests: `AjustesIT.el_docente_da_monedas_a_dos_alumnos_y_repetir_el_pedido_no_las_duplica`
+  (el del ajuste es el docente) y `EconomiaSpiIT.un_cobro_deshecho_con_la_transaccion_de_quien_llama_no_deja_nada`
+  (el de la compra es `null`). Rotura: publicar siempre `null`: falla el primero. El n.º 9 de esa
+  sección queda resuelto del lado de `economy`; ese archivo no se tocó.
+- `recoverLife` y `RECOVERY_CREDIT` no se hicieron (los suma `roadmap/T6`). Nada de lo cambiado los
+  complica: `recoverLife` pasará por `AccountOpener` y el `Ledger` como los demás, y la constancia de
+  la liquidación es por intento, no por asiento.
+
+**Dudas**
+
+- **Decisión 120.** `CoursesEvents` atrapa lo que falle, lo registra con el evento entero (sus ids) y
+  sigue; se reescribió la n.º 120 citando la red de asegurar al primer uso. Test:
+  `CuentasEconomiaIT.si_el_oyente_de_economy_falla_lo_registra_y_no_lanza` (un `StudentUnenrolled`
+  sin organización: el registro tiene la cohorte y la inscripción, y no aparece
+  `afterCompletion threw exception`). Rotura: sin el `try`, falla.
+- **La anulación no miraba el archivo.** Como el viejo (`CoinGrantVoider.java:82-87`): después de
+  mirar si el `voidId` ya se usó, una cohorte archivada responde 409 (n.º 129). Test:
+  `AjustesIT.con_la_cohorte_archivada_no_se_anula` (con la cuenta vuelta a abrir por SQL, como si el
+  aviso del archivo se hubiera perdido; el `voidId` ya usado sigue respondiendo 200). Rotura: sin el
+  control, la anulación pasa.
+
+**`courses` y `reporting` con el patrón del hallazgo 1** (bloquear con `@Lock` algo que pudo
+cargarse antes en la misma transacción): no se encontró. En `courses`, `Cohorts.findForUpdateByIdAndActiveTrue`
+(por `CohortGuard.requireLocked`) es lo primero que carga la cohorte en `archive`, `withdraw` y
+`recordFinalStatuses`, que solo llaman sus controladores (`Enrollment.cohortId` es un `UUID`, no una
+relación), y `findForUpdateByInvitationCodeAndActiveTrueAndStatusIn` es la primera consulta de
+`enroll`. En `reporting`, `AlertEvaluator` lee la lista de umbrales fuera de toda transacción y abre
+una por umbral y cohorte (`AlertEvaluator.java:104-133`); `AlertService.resolve` lee antes solo una
+proyección; `ThresholdService` bloquea primero; `ActivityRecorder` corre en `REQUIRES_NEW`. Al
+margen: `EnrollmentService.withdraw` lee la inscripción antes de esperar la cohorte y no la bloquea;
+si otra transacción la cambia entre medio, el `@Version` de `Enrollment` hace fallar el retiro (409)
+en vez de perder un cambio. No se tocó.
+
+**Contra la app en `local`** (`demo`): al arrancar, Flyway aplicó `V202612192320`. El docente
+crea una cohorte y aprueba al alumno; `GET /accounts/me` del alumno: 200 (pasa por la transacción
+que ahora escribe). Ajuste de 50 (201), retiro (200), `GET /accounts/me`: 404; archivo (200); `GET
+/accounts/me` y `/me/coin-movements`: 404; el docente ve la cuenta `ARCHIVED` con 50 (200); anular el
+ajuste: 409 "La cohorte está archivada". En la base, `status` `ARCHIVED` y `withdrawn_at_archive`
+`t`. Después se borró lo creado (con `session_replication_role = replica`; ninguna tabla con
+`cohort_id` quedó con filas de esa cohorte) y se apagó la app.
+
+**Se amplió lo que puede tocar** (`fuera-de-alcance`, avisado acá): `courses.spi.CohortMemberships`
+(el método `confirmStudying`), `courses.application.CoursesSpiService` (su implementación) y
+`courses.domain.port.Cohorts` (`findForShareByIdAndActiveTrue` con `@Lock(PESSIMISTIC_READ)` y
+`findStatusById`). Es lo mínimo para ordenar el primer uso contra el retiro, como pidió la
+coordinación; no cambia nada de lo que ya hacía `courses`.

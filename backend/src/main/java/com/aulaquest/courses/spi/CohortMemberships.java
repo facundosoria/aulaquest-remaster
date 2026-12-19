@@ -19,4 +19,13 @@ public interface CohortMemberships {
 
 	/** Si la cursa: tiene una inscripción validada y sin retirar. */
 	boolean isValidatedStudent(UUID cohortId, UUID accountId);
+
+	/**
+	 * Si la cursa en una cohorte que no está archivada, ordenado contra el retiro y el archivo: deja la
+	 * cohorte bloqueada para compartir ({@code FOR SHARE}) hasta el final de la transacción de quien llama.
+	 * Un retiro o un archivo en curso termina antes de que esto responda (y la respuesta lo ve); uno que
+	 * empieza después espera a que quien llama confirme. Corre en la transacción de quien llama
+	 * ({@code MANDATORY}), que tiene que poder escribir: PostgreSQL no bloquea en una de solo lectura.
+	 */
+	boolean confirmStudying(UUID cohortId, UUID accountId);
 }

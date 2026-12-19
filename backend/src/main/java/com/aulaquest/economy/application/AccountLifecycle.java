@@ -37,8 +37,7 @@ public class AccountLifecycle {
 	/** Lo retiraron: la cuenta se cierra y libera sus vidas en juego. */
 	@Transactional(propagation = Propagation.REQUIRES_NEW)
 	public void unenrolled(UUID cohortId, UUID studentId) {
-		accounts.findForUpdateByCohortIdAndStudentId(cohortId, studentId)
-				.ifPresent(account -> ledger.close(account, AccountStatus.UNENROLLED));
+		ledger.lockIfPresent(cohortId, studentId).ifPresent(account -> ledger.close(account, AccountStatus.UNENROLLED));
 	}
 
 	/** La cohorte se archivó: todas sus cuentas quedan cerradas para siempre, bloqueadas en orden de id. */

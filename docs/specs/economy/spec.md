@@ -192,7 +192,8 @@ Desaparecen:
 - **Anular** un asiento de ajuste escribe un asiento opuesto que lo anula, con un motivo de hasta
   100 caracteres (`acc/dtos/coins/CoinGrantVoidRequest.java:18`). Anular un crédito no toma monedas
   ya gastadas (`acc/services/impl/coins/CoinGrantVoider.java:111-115`). El docente anula solo los
-  suyos; el administrador, cualquiera (`CoinGrantVoider.java:94-96`).
+  suyos; el administrador, cualquiera (`CoinGrantVoider.java:94-96`). Tampoco se anula sobre una
+  cohorte archivada; el mismo id de anulación ya usado devuelve lo mismo (`CoinGrantVoider.java:82-87`).
 
 **Inventario**
 
@@ -236,7 +237,8 @@ no (`acc-props:100`).
 3. Dada una cohorte que se archiva, entonces sus cuentas quedan cerradas; ninguna se reabre y un
    ajuste sobre la cohorte responde 409.
 4. Dado un alumno, cuando pide la cuenta de una cohorte que no cursa, recibe 404; cuando
-   pide la cuenta de otro alumno, 403.
+   pide la cuenta de otro alumno, 403. Retirado, recibe 404 también después de que la cohorte se
+   archive; quien cursaba al archivar sigue viendo la suya (criterio 36).
 
 **Libro de monedas y saldo**
 
@@ -330,6 +332,38 @@ no (`acc-props:100`).
     ni cambia la reserva, y no se publica `LivesExhausted`.
 31. Dada una cuenta con 1 vida, cuando se la reserva (quedan 0 disponibles), entonces no se publica
     `LivesExhausted`: las vidas siguen en 1.
+
+**Después de la revisión** (`tareas.md`, "Después de la revisión"; `PLAN.md` §11 n.º 121 a 129)
+
+32. Dada una cuenta con 100 monedas que quien cobra ya leyó en su transacción (por
+    `EconomyAccounts.find` o porque la cuenta quedó cargada), cuando otro cobro de 60 se confirma
+    entre medio y después quien leyó cobra 60, entonces recibe 409 `insufficient-funds`, el saldo
+    queda en 40 y es la suma del libro.
+33. Dado un intento sin vida en juego liquidado desaprobado, o aprobado con 0 monedas, o aprobado con
+    el saldo ya en el máximo, cuando se liquida otra vez (con otro resultado o después de gastar),
+    entonces devuelve lo mismo, marcado como repetido, y no mueve nada.
+34. Dada una cuenta cerrada por retiro de un alumno que `courses` dice validado, cuando en una misma
+    transacción se libera una reserva y después se compran vidas, entonces la cuenta se reabre, la
+    compra pasa y nada se traba.
+35. Dado un alumno validado sin cuenta, cuando su primer uso llega mientras un retiro suyo está a
+    medio confirmar, entonces el primer uso espera, responde 404 y no queda ninguna cuenta.
+36. Dado un alumno retirado de una cohorte que después se archiva, cuando pide su cuenta, sus
+    movimientos o su inventario, entonces recibe 404; el personal la ve archivada.
+37. Dados dos ajustes a la vez sobre los mismos dos alumnos, pedidos en orden contrario, entonces
+    los dos pasan.
+38. Los movimientos, el inventario y las cuentas de la cohorte salen del más nuevo al más viejo.
+39. Dada una reserva pendiente, cuando la cohorte se archiva, entonces la reserva queda liberada
+    (`ACCOUNT_CLOSED`) sin asiento.
+40. Dadas vidas compradas con una referencia, cuando la misma referencia llega con otra cantidad,
+    entonces 409 `conflict` y no se acredita nada; con la misma cantidad, devuelve el asiento.
+41. Dadas dos organizaciones, cuando la segunda usa el `grantId` o el intento que ya usó la primera,
+    entonces le va como con uno nuevo (201; la reserva y la liquidación pasan).
+42. `CoinsMoved` dice quién hizo el movimiento (`actorId`): el docente o el administrador en un ajuste
+    o una anulación, `null` en una compra o un premio.
+43. Dado un evento de `courses` que hace fallar al oyente de `economy`, entonces el oyente no lanza:
+    registra el evento con sus ids y sigue.
+44. Dada una cohorte archivada, cuando se anula un ajuste con un `voidId` nuevo, entonces 409
+    `conflict` aunque la cuenta siga abierta; el `voidId` ya usado devuelve su anulación.
 
 ## Dudas abiertas
 

@@ -59,6 +59,10 @@ public class Account {
 	@Column(name = "closed_at")
 	private Instant closedAt;
 
+	/** Archivada cuando ya estaba cerrada por retiro: el alumno ya no la ve, como en el viejo. */
+	@Column(name = "withdrawn_at_archive", nullable = false)
+	private boolean withdrawnAtArchive;
+
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
@@ -147,7 +151,10 @@ public class Account {
 		return lives - reservedLives;
 	}
 
-	/** Retiro o archivo. Archivar una cerrada por retiro la cierra para siempre; lo demás no cambia nada. */
+	/**
+	 * Retiro o archivo. Archivar una cerrada por retiro la cierra para siempre y deja dicho que el alumno
+	 * ya estaba retirado ({@link #withdrawnAtArchive()}); lo demás no cambia nada.
+	 */
 	public boolean close(AccountStatus reason, Instant now) {
 		if (reason == AccountStatus.OPEN) {
 			throw new IllegalArgumentException("Cerrar es por retiro o por archivo");
@@ -157,6 +164,8 @@ public class Account {
 		}
 		if (status == AccountStatus.OPEN) {
 			closedAt = now;
+		} else {
+			withdrawnAtArchive = true;
 		}
 		status = reason;
 		updatedAt = now;
@@ -221,6 +230,11 @@ public class Account {
 
 	public Instant closedAt() {
 		return closedAt;
+	}
+
+	/** Si se archivó con el alumno ya retirado. */
+	public boolean withdrawnAtArchive() {
+		return withdrawnAtArchive;
 	}
 
 	public Instant createdAt() {

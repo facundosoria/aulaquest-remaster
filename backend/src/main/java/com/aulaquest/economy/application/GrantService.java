@@ -197,7 +197,8 @@ public class GrantService {
 	/**
 	 * Anula un asiento de ajuste con otro opuesto que apunta a él. No toma monedas ya gastadas
 	 * ({@code insufficient-funds}); un asiento se anula una vez. El docente anula los suyos; el
-	 * administrador, cualquiera. El mismo {@code voidId} otra vez devuelve la misma anulación.
+	 * administrador, cualquiera. El mismo {@code voidId} otra vez devuelve la misma anulación; uno nuevo
+	 * sobre una cohorte archivada, 409.
 	 */
 	public VoidResult voidEntry(AuthenticatedUser user, UUID cohortId, UUID entryId, UUID voidId, String rawReason) {
 		if (voidId == null) {
@@ -221,6 +222,11 @@ public class GrantService {
 					return new VoidResult(CoinMovement.of(previous, false), true);
 				}
 				throw new ProblemException(ProblemType.CONFLICT, "Ese id de anulación ya se usó para otro asiento.");
+			}
+			// Como el viejo, que miraba el archivo después de la idempotencia (CoinGrantVoider.java:85-87): no
+			// depende de que el oyente de CohortArchived haya cerrado la cuenta.
+			if (guarded.cohort().status() == CohortStatus.ARCHIVED) {
+				throw new ProblemException(ProblemType.CONFLICT, "La cohorte está archivada: sus cuentas no cambian.");
 			}
 			if (coins.existsByReversalOf(entryId)) {
 				throw new ProblemException(ProblemType.CONFLICT, "Ese ajuste ya está anulado.");

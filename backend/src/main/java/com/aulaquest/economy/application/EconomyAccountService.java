@@ -56,9 +56,11 @@ public class EconomyAccountService {
 
 	/**
 	 * La cuenta del alumno en la cohorte. Si no existe pero cursa, se abre ahora ({@link AccountOpener});
-	 * si no cursa ni tiene cuenta, 404. Una cerrada se sigue viendo.
+	 * si no cursa ni tiene cuenta, 404. Una cerrada se sigue viendo. Puede escribir: asegurar abre o
+	 * reabre la cuenta, y pregunta a {@code courses} con la cohorte bloqueada para compartir, que
+	 * PostgreSQL no permite en una transacción de solo lectura.
 	 */
-	@Transactional(readOnly = true)
+	@Transactional
 	public AccountDetails mine(AuthenticatedUser user, UUID cohortId) {
 		requireStudent(user);
 		opener.ensure(cohortId, user.accountId(), null);
@@ -118,12 +120,14 @@ public class EconomyAccountService {
 
 	/**
 	 * De otra organización, o de una cohorte que no cursa, no existe. Retirado, tampoco: como el viejo,
-	 * que pedía a {@code courses} que siguiera siendo alumno de la cohorte; la de una cohorte archivada
-	 * sí se ve ({@code acc/services/accounts/ports/CourseAuthorizationPort.java:13}).
+	 * que pedía a {@code courses} que siguiera siendo alumno de la cohorte. La de una cohorte archivada
+	 * sí se ve, solo si estaba abierta al archivar: el viejo pedía que la cuenta cerrada lo fuera por el
+	 * archivo y que estuviera activa en ese momento
+	 * ({@code acc/services/impl/accounts/GatewayCourseAuthorizationAdapter.java:144-152}).
 	 */
 	private Account own(AuthenticatedUser user, UUID cohortId) {
 		return accounts.findByCohortIdAndStudentId(cohortId, user.accountId())
-				.filter(account -> account.status() != AccountStatus.UNENROLLED)
+				.filter(account -> account.status() != AccountStatus.UNENROLLED && !account.withdrawnAtArchive())
 				.orElseThrow(() -> new ProblemException(ProblemType.NOT_FOUND, "No tiene cuenta en esa cohorte."));
 	}
 

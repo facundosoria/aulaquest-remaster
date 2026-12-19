@@ -10,7 +10,10 @@ import java.util.UUID;
  * @param type {@code MANUAL_GRANT_CREDIT}, {@code MANUAL_GRANT_DEBIT}, {@code PURCHASE_DEBIT},
  *     {@code REVERSAL} o {@code CHALLENGE_CREDIT}
  * @param amount con signo
+ * @param actorId quien hizo el movimiento (el docente o el administrador de un ajuste o una anulación);
+ *     {@code null} cuando lo hizo el sistema (una compra, un premio). {@code notifications} lo usa para no
+ *     avisarle a quien se da monedas a sí mismo
  */
 public record CoinsMoved(UUID organizationId, UUID cohortId, UUID studentId, UUID entryId, String type,
-		BigDecimal amount, BigDecimal balanceAfter, Instant occurredAt) {
+		BigDecimal amount, BigDecimal balanceAfter, UUID actorId, Instant occurredAt) {
 }

@@ -14,6 +14,7 @@ import com.aulaquest.economy.spi.AccountView;
 import com.aulaquest.economy.spi.ChallengeSettlement;
 import com.aulaquest.economy.spi.ChallengeStakes;
 import com.aulaquest.economy.spi.EconomyAccounts;
+import com.aulaquest.economy.spi.EconomyLedger;
 import com.aulaquest.economy.spi.LifeStake;
 import com.aulaquest.economy.spi.SettlementReceipt;
 import com.aulaquest.economy.spi.StakeReceipt;
@@ -44,16 +45,18 @@ class VidasEnJuegoIT {
 	private final TestOrganizations organizations;
 	private final ChallengeStakes stakes;
 	private final EconomyAccounts accounts;
+	private final EconomyLedger ledger;
 	private final JdbcTemplate jdbc;
 	private final TransactionTemplate transaction;
 	private final EconomiaSpiIT.Oyente oyente;
 
 	@Autowired
-	VidasEnJuegoIT(TestOrganizations organizations, ChallengeStakes stakes, EconomyAccounts accounts, JdbcTemplate jdbc,
-			PlatformTransactionManager transactions, EconomiaSpiIT.Oyente oyente) {
+	VidasEnJuegoIT(TestOrganizations organizations, ChallengeStakes stakes, EconomyAccounts accounts,
+			EconomyLedger ledger, JdbcTemplate jdbc, PlatformTransactionManager transactions, EconomiaSpiIT.Oyente oyente) {
 		this.organizations = organizations;
 		this.stakes = stakes;
 		this.accounts = accounts;
+		this.ledger = ledger;
 		this.jdbc = jdbc;
 		this.transaction = new TransactionTemplate(transactions);
 		this.oyente = oyente;
@@ -238,6 +241,96 @@ class VidasEnJuegoIT {
 		assertThat(cuenta.reservedLives()).isEqualTo(1);
 		assertThat(agotadas(curso)).isEmpty();
 		EconomyInvariants.assertHold(jdbc, curso.cohorte().id());
+	}
+
+	/**
+	 * Criterio 26 sin vida en juego: un intento desaprobado que no tenía reserva se liquida igual, una
+	 * vez; liquidarlo después como aprobado con premio devuelve lo mismo y no paga.
+	 */
+	@Test
+	void desaprobado_sin_vida_en_juego_se_liquida_una_sola_vez() {
+		Curso curso = curso(2);
+		UUID a = UUID.randomUUID();
+
+		SettlementReceipt desaprobado = liquidar(curso, a, false, null);
+		SettlementReceipt despues = liquidar(curso, a, true, "50");
+
+		assertThat(desaprobado.repeated()).isFalse();
+		assertThat(desaprobado.lifeLost()).isFalse();
+		assertThat(despues.repeated()).isTrue();
+		assertThat(despues.coinEntryId()).isNull();
+		assertThat(despues.balanceAfter()).isEqualByComparingTo("0");
+		assertThat(sinMovimientos(curso)).isTrue();
+		assertThat(cuenta(curso).lives()).isEqualTo(2);
+		EconomyInvariants.assertHold(jdbc, curso.cohorte().id());
+	}
+
+	/** Criterio 27 sin vida en juego: aprobado sin premio deja constancia, y el premio que llega después no se paga. */
+	@Test
+	void aprobado_sin_premio_se_liquida_una_sola_vez() {
+		Curso curso = curso(2);
+		UUID a = UUID.randomUUID();
+
+		SettlementReceipt sinPremio = liquidar(curso, a, true, "0");
+		SettlementReceipt conPremio = liquidar(curso, a, true, "30");
+
+		assertThat(sinPremio.repeated()).isFalse();
+		assertThat(sinPremio.coinEntryId()).isNull();
+		assertThat(conPremio.repeated()).isTrue();
+		assertThat(conPremio.coinEntryId()).isNull();
+		assertThat(sinMovimientos(curso)).isTrue();
+		EconomyInvariants.assertHold(jdbc, curso.cohorte().id());
+	}
+
+	/**
+	 * Criterio 28 con el saldo ya en el máximo: el premio entero se corta y no deja asiento; si el alumno
+	 * gasta y el intento se liquida otra vez, no cobra lo que antes no entró.
+	 */
+	@Test
+	void un_premio_cortado_en_el_maximo_se_liquida_una_sola_vez() {
+		Curso curso = curso(2);
+		Economia.llenar(jdbc, curso.cohorte().id(), curso.alumno(), "9999999999.99");
+		UUID a = UUID.randomUUID();
+
+		SettlementReceipt cortado = liquidar(curso, a, true, "50");
+		en(curso.escuela().id(), transaction, () -> ledger.charge(EconomiaSpiIT.cobro(curso.cohorte().id(), curso.alumno(),
+				"100", UUID.randomUUID())));
+		SettlementReceipt otraVez = liquidar(curso, a, true, "50");
+
+		assertThat(cortado.repeated()).isFalse();
+		assertThat(cortado.coinEntryId()).isNull();
+		assertThat(otraVez.repeated()).isTrue();
+		assertThat(otraVez.coinEntryId()).isNull();
+		assertThat(cuenta(curso).balance()).isEqualByComparingTo("9999999899.99");
+		assertThat(contar("SELECT COUNT(*) FROM economy_coin_entry e JOIN economy_account c ON c.id = e.account_id"
+				+ " WHERE c.cohort_id = ? AND e.type = 'CHALLENGE_CREDIT'", curso)).isZero();
+		EconomyInvariants.assertHold(jdbc, curso.cohorte().id());
+	}
+
+	/** Decisión 105: archivar la cohorte cierra la cuenta y libera sus vidas en juego, sin asiento. */
+	@Test
+	void archivar_la_cohorte_libera_las_vidas_en_juego() {
+		Curso curso = curso(2);
+		UUID a = UUID.randomUUID();
+		reservar(curso, a);
+
+		Economia.archivar(curso.docente(), curso.cohorte(), curso.inscripcion());
+
+		assertThat(jdbc.queryForObject("SELECT status || ' ' || release_reason FROM economy_life_hold WHERE attempt_id = ?",
+				String.class, a)).isEqualTo("RELEASED ACCOUNT_CLOSED");
+		AccountView cuenta = cuenta(curso);
+		assertThat(cuenta.open()).isFalse();
+		assertThat(cuenta.lives()).isEqualTo(2);
+		assertThat(cuenta.reservedLives()).isZero();
+		EconomyInvariants.assertHold(jdbc, curso.cohorte().id());
+	}
+
+	/** Ni monedas ni vidas fuera de las iniciales. */
+	private boolean sinMovimientos(Curso curso) {
+		return contar("SELECT COUNT(*) FROM economy_coin_entry e JOIN economy_account c ON c.id = e.account_id"
+				+ " WHERE c.cohort_id = ?", curso) == 0
+				&& contar("SELECT COUNT(*) FROM economy_life_entry e JOIN economy_account c ON c.id = e.account_id"
+						+ " WHERE c.cohort_id = ? AND e.type <> 'INITIAL_CREDIT'", curso) == 0;
 	}
 
 	/** Un alumno validado en una organización con {@code PAR-12} en esas vidas iniciales (y hasta 10). */

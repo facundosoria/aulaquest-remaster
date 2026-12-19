@@ -5,6 +5,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.aulaquest.economy.domain.AccountStatus;
 import com.aulaquest.economy.domain.CoinEntry;
 import com.aulaquest.economy.domain.CoinEntryType;
 import com.aulaquest.economy.domain.LedgerSource;
@@ -61,9 +62,10 @@ public class EconomySpiService implements EconomyAccounts, EconomyLedger, Challe
 			return Optional.empty();
 		}
 		int max = parameters.current().max();
-		return accounts.findByCohortIdAndStudentId(cohortId, studentId).map(account -> new AccountView(
-				account.cohortId(), account.studentId(), account.balance(), account.lives(), account.reservedLives(), max,
-				account.isOpen()));
+		// Una proyección: la cuenta no queda cargada en la transacción de quien llama.
+		return accounts.findSnapshotByCohortIdAndStudentId(cohortId, studentId).map(account -> new AccountView(
+				account.getCohortId(), account.getStudentId(), account.getBalance(), account.getLives(),
+				account.getReservedLives(), max, account.getStatus() == AccountStatus.OPEN));
 	}
 
 	@Override
@@ -98,6 +100,9 @@ public class EconomySpiService implements EconomyAccounts, EconomyLedger, Challe
 		UUID accountId = ensured(purchase.cohortId(), purchase.studentId());
 		Ledger.LifePosted posted = ledger.creditLives(LedgerSource.MARKET, accountId, LifeEntryType.PURCHASE_CREDIT,
 				purchase.lives(), purchase.referenceId(), true, parameters.current().max());
+		if (posted.repeated() && posted.entry().quantity() != purchase.lives()) {
+			throw new ProblemException(ProblemType.CONFLICT, "Esa referencia ya acreditó otra cantidad de vidas.");
+		}
 		return new LivesReceipt(posted.entry().id(), posted.lives(), posted.repeated());
 	}
 
@@ -140,9 +145,8 @@ public class EconomySpiService implements EconomyAccounts, EconomyLedger, Challe
 		String description = description(settlement.description());
 		UUID accountId = ensured(settlement.cohortId(), settlement.studentId());
 		Ledger.Settled settled = ledger.settle(accountId, settlement.attemptId(), settlement.passed(), prize, description);
-		return new SettlementReceipt(settled.coinEntry() == null ? null : settled.coinEntry().id(),
-				settled.lifeEntry() == null ? null : settled.lifeEntry().id(), settled.balance(), settled.lives(),
-				settled.lifeEntry() != null, settled.repeated());
+		return new SettlementReceipt(settled.coinEntryId(), settled.lifeEntryId(), settled.balance(), settled.lives(),
+				settled.lifeEntryId() != null, settled.repeated());
 	}
 
 	@Override

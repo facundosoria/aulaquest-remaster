@@ -10,10 +10,13 @@ alumno ve la suya; el personal de la cohorte ve las de todos.
   `INITIAL_CREDIT` en el libro de vidas.
 - **Se cierra** al retirar al alumno (`UNENROLLED`) o al archivar la cohorte (`ARCHIVED`). Cerrar
   libera las vidas en juego. Si el alumno vuelve y lo aprueban, la misma cuenta se reabre con lo
-  que tenía, sin asiento. La archivada no se reabre nunca.
+  que tenía, sin asiento. La archivada no se reabre nunca. Si el alumno ya estaba retirado cuando se
+  archivó, la cuenta queda archivada pero él ya no la ve (como el viejo); el personal sí.
 - **Se asegura al primer uso**: si el evento se perdió, la abre (o la reabre) quien la necesita —
   `GET /accounts/me` o el `spi` de otro módulo— solo si `courses` dice que el alumno cursa
-  (`AccountOpener.ensure`).
+  (`AccountOpener.ensure`). Pregunta con la cohorte bloqueada para compartir
+  (`CohortMemberships.confirmStudying`): un retiro o un archivo en curso termina antes, y uno que
+  empieza después espera.
 - Cuenta propia: `GET /api/v1/economy/cohorts/{cohortId}/accounts/me` →
   `{cohortId, studentId, balance, lives, reservedLives, maxLives, status, closedAt}`.
 - Movimientos propios: `GET .../accounts/me/coin-movements` (tipo, monto con signo, saldo que dejó,
@@ -25,12 +28,16 @@ alumno ve la suya; el personal de la cohorte ve las de todos.
 - **Vidas en juego** (solo por el `spi`, para `challenges`): `ChallengeStakes.stakeLife` reserva una
   vida para un intento (`reservedLives` sube, las vidas no); `settle` la pierde si desaprueba
   (asiento `CHALLENGE_DEBIT` de -1) o la libera y paga el premio si aprueba (`CHALLENGE_CREDIT`,
-  cortado en el saldo máximo); `releaseLife` la libera sin asiento si se cancela.
+  cortado en el saldo máximo); `releaseLife` la libera sin asiento si se cancela. Cada intento se
+  liquida una sola vez (`economy_settlement`), aunque no haya movido nada: la segunda devuelve lo
+  mismo. Archivar o retirar libera las vidas en juego.
 - Desde otros módulos (`economy.spi`): `EconomyAccounts.find` (lectura), `EconomyLedger.charge`
   (cobro), `creditPurchasedLives` (vidas compradas, todas o ninguna hasta `max_lives`),
-  `deliverItem` (ver [`inventario.md`](inventario.md)). Todos piden la transacción de quien llama.
-- Eventos después del commit (`economy.spi.event`): `CoinsMoved`, `LivesMoved` y `LivesExhausted`
-  (cuando un asiento deja las vidas en 0, una vez por asiento; reservar la última no avisa).
+  `deliverItem` (ver [`inventario.md`](inventario.md)). Todos piden la transacción de quien llama,
+  que tiene que poder escribir. La misma referencia de vidas compradas con otra cantidad es 409.
+- Eventos después del commit (`economy.spi.event`): `CoinsMoved` (con `actorId`: quien hizo el
+  ajuste o la anulación, `null` en una compra o un premio), `LivesMoved` y `LivesExhausted` (cuando
+  un asiento deja las vidas en 0, una vez por asiento; reservar la última no avisa).
 
 ## Cómo se llega
 
@@ -38,16 +45,18 @@ Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
 
 | Quién | Permiso | Qué puede |
 |---|---|---|
-| Alumno | `economy.accounts.self` | Su cuenta y sus movimientos, en una cohorte que cursa o que se archivó |
+| Alumno | `economy.accounts.self` | Su cuenta y sus movimientos, en una cohorte que cursa o que se archivó mientras la cursaba |
 | Docente o gestor con papel en la cohorte (también solo lectura) | `economy.accounts.read` | Las cuentas de la cohorte, sin movimientos |
 | Administrador | `economy.accounts.read` y `economy.accounts.read-all` | Las cuentas y los movimientos de cualquier alumno de su organización |
 
 Una cohorte que no existe o es de otra organización responde 404; una de la organización donde no
 tiene papel, 403. El alumno que no cursa la cohorte (pendiente, retirado, de otra cohorte) recibe
-404.
+404, también si fue retirado y después la cohorte se archivó (`PLAN.md` §11 n.º 118 y 125).
 
 Código: `backend/.../economy` (`EconomyAccountController`, `EconomyAccountService`,
-`AccountOpener`, `AccountLifecycle`, `Ledger`, `EconomySpiService`, `EconomyGuard`; los permisos en
+`AccountOpener`, `AccountLifecycle`, `Ledger`, `EconomySpiService`, `EconomyGuard`; el bloqueo que
+relee la fila en `infrastructure/AccountLocking`; el oyente de `courses` en `infrastructure/CoursesEvents`,
+que nunca lanza; los permisos en
 `domain/EconomyAccess` y `infrastructure/EconomyPermissionGrants`; las tablas en
 `db/migration/economy`).
 

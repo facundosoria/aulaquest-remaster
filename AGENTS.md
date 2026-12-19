@@ -76,13 +76,16 @@ necesita Docker encendido cuando hay cambios en `backend/`.
    que la guarda alcanza para el valor ya normalizado, con un test en el largo máximo
    (`entrada-sin-limite`).
 9. Lo que una spec o `PLAN.md` §11 dice del sistema viejo cita archivo y línea; sin cita, no se
-   afirma (`afirmacion-sin-medir`).
+   afirma (`afirmacion-sin-medir`). Una regla del viejo se copia entera, con sus condiciones y
+   sus estados, no solo el permiso (`regla-perdida-del-viejo`).
 10. Cada criterio de la spec y cada decisión de §11 que cambia lo que hace el código tiene un test
    que falla si se rompe; `tareas.md` dice cuál (`criterio-sin-test`). Lo que lee y después
    escribe un dato compartido (saldo, cupo, estado) lo hace bajo bloqueo de fila, y la hora y el
-   valor se toman después del bloqueo (`carrera-sin-bloqueo`). Un oyente de un evento de otro
+   valor se toman después del bloqueo; el bloqueo relee la fila aunque la entity ya esté cargada,
+   y la carrera tiene un test con hilos o transacciones reales (`carrera-sin-bloqueo`). Un oyente de un evento de otro
    módulo es idempotente y nunca lanza; si falla, lo que necesita se reconstruye preguntándole al
-   dueño, o la spec dice qué se pierde.
+   dueño, o la spec dice qué se pierde. Lo idempotente por referencia deja constancia aunque no
+   mueva nada, y la misma referencia con otro contenido es 409 (`idempotencia-con-huecos`).
 11. Si una persona o la revisión te corrigen algo, agregá una fila en `docs/fallos.md` en el mismo
    cambio. Si esa clase de fallo ya estaba anotada, avisá: toca convertirla en regla.
 12. Al correr el gate para una tarea, indicá quién sos y cuál es:

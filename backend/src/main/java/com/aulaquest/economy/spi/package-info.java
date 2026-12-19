@@ -16,17 +16,21 @@
  *       ({@link com.aulaquest.economy.spi.LivesReceipt}) y entregar un ítem
  *       ({@link com.aulaquest.economy.spi.ItemReceipt}). Idempotentes por referencia u orden.</li>
  *   <li>{@link com.aulaquest.economy.spi.ChallengeStakes}: poner una vida en juego, liquidar el
- *       intento y liberar la reserva, para {@code challenges}.</li>
+ *       intento y liberar la reserva, para {@code challenges}. Cada intento se liquida una sola vez,
+ *       aunque no mueva nada: la segunda liquidación devuelve lo mismo, marcada como repetida.</li>
  * </ul>
  *
  * <p><b>Transacción.</b> {@code EconomyLedger} y {@code ChallengeStakes} corren en la de quien llama
- * ({@code MANDATORY}): sin una, {@code IllegalTransactionStateException}. Si quien llama se deshace,
- * se deshace el movimiento y no sale ningún evento; la cuenta que se abrió al asegurarla queda.
+ * ({@code MANDATORY}): sin una, {@code IllegalTransactionStateException}. Tiene que poder escribir. Si
+ * quien llama se deshace, se deshace el movimiento y no sale ningún evento; la cuenta que se abrió al
+ * asegurarla queda.
  *
  * <p><b>La cuenta de {@code economy} es siempre lo último que se bloquea</b> en una transacción. Cada
  * movimiento bloquea la fila de la cuenta hasta el commit; si quien llama bloquea algo suyo después de
  * llamar acá, y otro lo hace al revés, se traban. Por eso: primero lo propio (la oferta, el intento),
- * después {@code economy}.
+ * después {@code economy}. Cuando la cuenta falta o está cerrada por retiro, {@code economy} pregunta
+ * antes a {@code courses} con la cohorte bloqueada para compartir ({@code CohortMemberships.confirmStudying}):
+ * puede esperar a que termine un retiro o un archivo de esa cohorte que esté en curso.
  *
  * <p>Los eventos están en {@link com.aulaquest.economy.spi.event}.
  */

@@ -7,22 +7,35 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.aulaquest.courses.spi.event.StudentEnrolled;
+import com.aulaquest.courses.spi.event.StudentUnenrolled;
+import com.aulaquest.economy.spi.ChallengeScope;
+import com.aulaquest.economy.spi.EconomyLedger;
+import com.aulaquest.economy.spi.ItemDelivery;
+import com.aulaquest.economy.spi.ItemKind;
+import com.aulaquest.economy.spi.LivesPurchase;
 import com.aulaquest.identity.application.AccountService;
 import com.aulaquest.identity.domain.Role;
 import com.aulaquest.testsupport.IntegrationTest;
 import com.aulaquest.testsupport.TestOrganization;
 import com.aulaquest.testsupport.TestOrganizations;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static com.aulaquest.economy.Economia.BASE;
 import static com.aulaquest.economy.Economia.ajuste;
 import static com.aulaquest.economy.Economia.body;
 import static com.aulaquest.economy.Economia.cuentaPropia;
+import static com.aulaquest.economy.Economia.en;
 import static com.aulaquest.economy.Economia.get;
 import static com.aulaquest.economy.Economia.items;
 import static com.aulaquest.economy.Economia.problema;
@@ -37,14 +50,21 @@ public class CuentasEconomiaIT {
 	private final Economia economia;
 	private final JdbcTemplate jdbc;
 	private final Saboteador saboteador;
+	private final EconomyLedger ledger;
+	private final ApplicationEventPublisher events;
+	private final TransactionTemplate transaction;
 
 	@Autowired
 	CuentasEconomiaIT(TestOrganizations organizations, AccountService accounts, RestTestClient http, JdbcTemplate jdbc,
-			Saboteador saboteador) {
+			Saboteador saboteador, EconomyLedger ledger, ApplicationEventPublisher events,
+			PlatformTransactionManager transactions) {
 		this.organizations = organizations;
 		this.economia = new Economia(accounts, http);
 		this.jdbc = jdbc;
 		this.saboteador = saboteador;
+		this.ledger = ledger;
+		this.events = events;
+		this.transaction = new TransactionTemplate(transactions);
 	}
 
 	/** Criterio 1: las vidas iniciales son las de {@code PAR-12} de su organización. */
@@ -136,6 +156,72 @@ public class CuentasEconomiaIT {
 		EconomyInvariants.assertHold(jdbc, cohorte.id());
 	}
 
+	/**
+	 * Criterio 3 con un retirado: su cuenta queda archivada, pero él ya no la ve, como en el viejo (la
+	 * cuenta tenía que estar activa al archivar). Quien cursaba al archivar la sigue viendo.
+	 */
+	@Test
+	void el_retirado_no_ve_su_cuenta_despues_del_archivo() {
+		TestOrganization escuela = organizations.create();
+		RestTestClient docente = escuela.as(Role.PROFESSOR);
+		RestTestClient alumno = escuela.as(Role.STUDENT);
+		Economia.Cuenta otra = economia.cuenta(escuela, Role.STUDENT, "Otra");
+		Economia.Cohorte cohorte = Economia.cohorteActiva(docente);
+		UUID retirada = Economia.validado(docente, alumno, cohorte, "1");
+		UUID sigue = Economia.validado(docente, otra.client(), cohorte, "2");
+		Economia.retirar(docente, retirada);
+
+		Economia.archivar(docente, cohorte, sigue);
+
+		assertThat(jdbc.queryForList("SELECT status FROM economy_account WHERE cohort_id = ?", String.class,
+				cohorte.id())).containsOnly("ARCHIVED");
+		problema(cuentaPropia(alumno, cohorte.id()), 404, "not-found");
+		problema(get(alumno, BASE + "/accounts/me/coin-movements", cohorte.id()), 404, "not-found");
+		problema(get(alumno, BASE + "/accounts/me/items", cohorte.id()), 404, "not-found");
+		assertThat(body(cuentaPropia(otra.client(), cohorte.id()).expectStatus().isOk())).containsEntry("status",
+				"ARCHIVED");
+		// El personal la sigue viendo.
+		assertThat(body(get(docente, BASE + "/accounts/{studentId}", cohorte.id(), escuela.user(Role.STUDENT).id())
+				.expectStatus().isOk())).containsEntry("status", "ARCHIVED");
+		EconomyInvariants.assertHold(jdbc, cohorte.id());
+	}
+
+	/**
+	 * Decisión 117: los movimientos, el inventario y las cuentas de la cohorte, del más nuevo al más
+	 * viejo.
+	 */
+	@Test
+	void los_listados_van_del_mas_nuevo_al_mas_viejo() {
+		TestOrganization escuela = organizations.create();
+		Economia.vidas(escuela, 1, 10);
+		RestTestClient docente = escuela.as(Role.PROFESSOR);
+		RestTestClient alumno = escuela.as(Role.STUDENT);
+		UUID alumnoId = escuela.user(Role.STUDENT).id();
+		Economia.Cuenta despues = economia.cuenta(escuela, Role.STUDENT, "Despues");
+		Economia.Cohorte cohorte = Economia.cohorteActiva(docente);
+		Economia.validado(docente, alumno, cohorte, "1");
+		Economia.validado(docente, despues.client(), cohorte, "2");
+		for (int monto : List.of(10, 20, 30)) {
+			ajuste(docente, cohorte.id(), "CREDIT", monto, "CLASS_PARTICIPATION", null, List.of(alumnoId))
+					.expectStatus().isCreated();
+		}
+		en(escuela.id(), transaction, () -> ledger.creditPurchasedLives(new LivesPurchase(cohorte.id(), alumnoId, 1,
+				UUID.randomUUID())));
+		for (String nombre : List.of("Primero", "Segundo")) {
+			en(escuela.id(), transaction, () -> ledger.deliverItem(new ItemDelivery(cohorte.id(), alumnoId,
+					UUID.randomUUID(), ItemKind.SHIELD, nombre, 1, null, null, ChallengeScope.ALL, false, null)));
+		}
+
+		assertThat(items(get(alumno, BASE + "/accounts/me/coin-movements", cohorte.id()).expectStatus().isOk()))
+				.extracting(m -> m.get("amount")).containsExactly(30.0, 20.0, 10.0);
+		assertThat(items(get(alumno, BASE + "/accounts/me/life-movements", cohorte.id()).expectStatus().isOk()))
+				.extracting(m -> m.get("type")).containsExactly("PURCHASE_CREDIT", "INITIAL_CREDIT");
+		assertThat(items(get(alumno, BASE + "/accounts/me/items", cohorte.id()).expectStatus().isOk()))
+				.extracting(m -> m.get("name")).containsExactly("Segundo", "Primero");
+		assertThat(items(get(docente, BASE + "/accounts", cohorte.id()).expectStatus().isOk()))
+				.extracting(m -> m.get("studentId")).containsExactly(despues.id().toString(), alumnoId.toString());
+	}
+
 	/** Criterio 4, y la parte de cuentas del 20. */
 	@Test
 	void cada_uno_ve_solo_lo_suyo() {
@@ -181,6 +267,23 @@ public class CuentasEconomiaIT {
 
 		assertThat(cuentasDe(cohorte)).isEqualTo(1);
 		assertThat(saboteador.lanzo(cohorte.id())).isTrue();
+	}
+
+	/**
+	 * Decisión 120: si el oyente de {@code economy} falla, no lanza: registra el evento con sus ids y
+	 * sigue. Un evento sin organización hace fallar el oyente antes de tocar nada.
+	 */
+	@Test
+	@ExtendWith(OutputCaptureExtension.class)
+	void si_el_oyente_de_economy_falla_lo_registra_y_no_lanza(CapturedOutput salida) {
+		UUID cohorte = UUID.randomUUID();
+		UUID inscripcion = UUID.randomUUID();
+
+		transaction.executeWithoutResult(tx -> events.publishEvent(new StudentUnenrolled(null, cohorte, UUID.randomUUID(),
+				inscripcion, java.time.Instant.now())));
+
+		assertThat(salida.getAll()).contains("economy no pudo procesar").contains(cohorte.toString())
+				.contains(inscripcion.toString()).doesNotContain("afterCompletion threw exception");
 	}
 
 	private int cuentasDe(Economia.Cohorte cohorte) {
