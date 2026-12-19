@@ -8,6 +8,8 @@ import java.util.Map;
 import java.util.TimeZone;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import com.aulaquest.courses.ArchivoIT;
+import com.aulaquest.courses.CohortesIT;
 import com.aulaquest.identity.PermisosDeModulosIT;
 import com.aulaquest.identity.application.AccountService;
 import com.aulaquest.identity.application.OrganizationService;
@@ -90,6 +92,24 @@ public class PostgresTestConfiguration {
 	@Bean
 	PermissionGrants permisosDeLaSonda() {
 		return new PermisosDeModulosIT.Sonda();
+	}
+
+	/**
+	 * Registra los eventos de {@code courses} que llegan después del commit, como los recibiría otro
+	 * módulo. Va acá por lo mismo que la sonda de permisos.
+	 */
+	@Bean
+	CohortesIT.Oyente oyenteDeCursos() {
+		return new CohortesIT.Oyente();
+	}
+
+	/**
+	 * Una condición de archivo de {@code courses} como la que sumaría otro módulo; frena solo las
+	 * cohortes que {@code ArchivoIT} le marca. Va acá por lo mismo que la sonda de permisos.
+	 */
+	@Bean
+	ArchivoIT.Bloqueo bloqueoDeArchivo() {
+		return new ArchivoIT.Bloqueo();
 	}
 
 	/** En los tests ningún correo sale: quedan acá, para leer el código o el enlace que llevan. */

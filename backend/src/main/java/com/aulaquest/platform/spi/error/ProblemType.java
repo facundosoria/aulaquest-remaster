@@ -42,7 +42,18 @@ public enum ProblemType {
 	/** El mismo para un código equivocado, vencido o ya usado, y para un desafío que no existe. */
 	INVALID_CODE("invalid-code", 400, "Código inválido"),
 	/** El mismo para un enlace usado, vencido, anulado por otro más nuevo o inventado. */
-	INVALID_LINK("invalid-link", 400, "Enlace inválido");
+	INVALID_LINK("invalid-link", 400, "Enlace inválido"),
+
+	// --- courses ---
+	/**
+	 * Inscribirse a una cohorte que no lo permite. Lleva {@code reason}: {@code NOT_ACTIVE} (borrador o
+	 * archivada), {@code CLOSED} (fuera del período) o {@code FULL} (sin lugar).
+	 */
+	COHORT_NOT_OPEN("cohort-not-open", 409, "La cohorte no acepta inscripciones"),
+	/** Archivar con algo pendiente. Lleva {@code reason} y, si se puede contar, {@code count}. */
+	COHORT_ARCHIVE_BLOCKED("cohort-archive-blocked", 409, "La cohorte no se puede archivar"),
+	/** Nombre de materia, nombre corto o nombre de cohorte que ya usa otra. Lleva {@code field}. */
+	NAME_TAKEN("name-taken", 409, "Nombre en uso");
 
 	private static final String PREFIX = "urn:aulaquest:problem:";
 

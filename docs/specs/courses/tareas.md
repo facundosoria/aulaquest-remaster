@@ -17,6 +17,19 @@ espera a T6 de esta spec.
 - **Listo cuando:** un IT de `identity` con dos organizaciones (la cuenta de la otra no aparece) +
   gate en verde.
 - **Evidencia:** resultado del test.
+- **Entregado:** `identity.spi.AccountDirectory` y `AccountSummary` (con `isActive()` e
+  `isStudent()`), implementados por `identity.application.AccountDirectoryService`. Sin
+  organización en el hilo lanza `IllegalStateException`, como `administration.spi.Parameters`.
+  `DirectorioDeCuentasIT` (2) pasa: con dos organizaciones, el docente de A se ve con email,
+  nombres, rol y estado; el de B no aparece desde A ni el de A desde B; `findAll` con dos de A, dos
+  de B y un id inventado devuelve solo los dos de A; sin organización en el hilo, las dos
+  búsquedas lanzan. Gate verde en 44 s (backend completo, 37 s).
+- **Roturas a propósito:** sin el chequeo de organización en el hilo falla
+  `sin_organizacion_en_el_hilo_no_busca`. Restaurado y comprobado con `git diff`.
+- **Cambió respecto del plan:** nada.
+- **Se amplió lo que puede tocar:** `identity/domain/port/Accounts.java`, para sumar
+  `findByIdIn(Collection<UUID>)`: sin eso `findAll` haría una consulta por cuenta (un padrón de
+  200 alumnos, 200 consultas). Nadie más trabaja en `identity` ahora (`PLAN.md` §11 n.º 45).
 
 ## T2 — Reglas puras
 
@@ -30,6 +43,24 @@ espera a T6 de esta spec.
   en verde.
 - **Evidencia:** nombres de los tests; los casos `Inglés I` = `ingles-i`, `ñandú` inválido, el
   último día del período abierto y el día siguiente cerrado.
+- **Entregado:** en `courses/domain/rules`: `NameKeys.of` (como `NameKeys.normalize` del viejo),
+  `InvitationCodes` (`generate` con el alfabeto y `normalize`, que devuelve vacío si el código no
+  es de la lista de lo permitido) y `EnrollmentRules` (período, lugar, y `check` con el motivo en
+  orden: `NOT_ACTIVE`, `CLOSED`, `FULL`; rechaza un cierre anterior a la apertura y un máximo
+  menor que 1). `NameKeysTest` (16), `InvitationCodesTest` (30) y `EnrollmentRulesTest` (5) pasan.
+  Casos: `Inglés I`, `ingles-i` e `INGLÉS_I` dan `ingles-i`; `Inglés II` e `InglésI` no chocan;
+  `ingles-2027` se guarda `INGLES-2027`; no valen `ñandú`, `código`, `ıngles` (la `ı` que
+  `toUpperCase` convierte en `I`), letras y dígitos de ancho completo o arábigos, espacios en el
+  medio, puntos, barras, comillas, controles, un espacio de ancho cero y 21 caracteres; 1.000
+  generados con semilla fija son distintos, de 10 caracteres del alfabeto y sin `I`, `O`, `0` ni
+  `1`. Con el período del 1 al 15 de marzo: el 28 de febrero cerrado, el 1 y el 15 abiertos, el 16
+  cerrado; con 30 lugares, 29 ocupados entra y 30 no. Gate verde en 42 s.
+- **Roturas a propósito:** aceptar cualquier letra o número Unicode en el código propio (6 casos de
+  `InvitationCodesTest` fallan); dejar cerrado el último día del período (2 de
+  `EnrollmentRulesTest`). Restaurado y comprobado con `git diff`.
+- **Cambió respecto del plan:** el motivo de "no se puede inscribir" (`EnrollmentRules.Closed`)
+  vive en la regla, para que el orden de los chequeos se pruebe sin base. `InvitationCodes` compara
+  sin los espacios de alrededor, como el viejo; un espacio en el medio no es un código.
 
 ## T3 — Datos y entities
 
@@ -43,6 +74,43 @@ espera a T6 de esta spec.
 - **Listo cuando:** `CohortTest` y `EnrollmentTest` en verde; arranca sobre una base vacía; las
   reglas de arquitectura pasan + gate en verde.
 - **Evidencia:** nombres de los tests; las tablas creadas en la base local.
+- **Entregado:** `V202612192000__courses_nucleo.sql` con las cinco tablas; entities `CourseBase`,
+  `Cohort`, `CohortProfessor`, `Enrollment` y `EnrollmentWithdrawal` (todas con `@TenantId`), los
+  enums `EnrollmentStatus`, `EnrollmentType` y `FinalStatus`, `ProfessorAssignment`, sus puertos
+  en `domain/port` y los repositorios. `CohortTest` (12) y `EnrollmentTest` (8) pasan: borrador sin
+  código, nombre visible con su clave (200 sí, 201 no), inicio hoy sí y ayer no, inicio igual o
+  posterior al fin, cierre de inscripción después del fin, sin docentes, docente repetido, 50
+  docentes sí y 51 no (al crear y de a uno), borrador → activa → archivada y nada más, un código
+  propio puesto en borrador sobrevive a la activación, el código queda escrito pero libre al
+  archivar, una archivada no se edita ni cambia docentes ni código, editar acepta un inicio
+  pasado, la baja libera el código, el último docente no se quita; legajo de 30 sí y 31 no,
+  motivo de 500 sí y 501 no, aprobar o rechazar solo una pendiente, retirar una pendiente o una
+  validada (no una rechazada ni dos veces) con su registro, condición final solo de una validada
+  sin retirar. La aplicación arranca sobre la base vacía de los tests (Hibernate valida el
+  esquema y Spring Data, las consultas JPQL) y las reglas de arquitectura pasan. Contra la base
+  local, después de levantar la app con `local`: `flyway_schema_history` tiene `202612192000
+  courses nucleo` en `t`; están `courses_cohort` (18 columnas), `courses_cohort_professor` (6),
+  `courses_course_base` (13), `courses_enrollment` (14) y `courses_enrollment_withdrawal` (6), con
+  sus 17 índices (los únicos parciales de nombre, nombre corto, código, alumno y legajo). Gate
+  verde en 42 s.
+- **Roturas a propósito:** dejar archivar un borrador y dejar quitar al último docente (2 de
+  `CohortTest` fallan); sacar `@TenantId` de `EnrollmentWithdrawal` (falla `DataOwnershipTest`).
+  Restaurado y comprobado con `git diff`.
+- **Cambió respecto del plan:**
+  - `courses_enrollment` lleva `version` (`@Version`): dos docentes que aprueban la misma
+    inscripción a la vez no publican dos `StudentEnrolled`; el segundo recibe 409.
+  - Al archivar, el código **queda escrito** en la cohorte y el índice único lo deja de contar
+    (`WHERE active AND status <> 'ARCHIVED'`). Así otra cohorte lo toma y un alumno que llega con
+    el código viejo recibe 409 "no está activa" (criterio 11) en vez de 404.
+  - El legajo es único entre las inscripciones que ocupan lugar (pendientes y validadas): una
+    rechazada no lo retiene. La cuenta sí es única entre todas las sin retirar, también la
+    rechazada, como el sistema viejo (`PLAN.md` §11 n.º 55).
+  - Tope de 50 docentes por cohorte (`PLAN.md` §11 n.º 56).
+  - Las cohortes y los docentes guardan la materia y la cohorte como relación (`@ManyToOne`);
+    la inscripción guarda solo el id de la cohorte.
+- **Se amplió lo que puede tocar:** `courses/spi/CohortStatus.java` y `courses/spi/StaffRole.java`.
+  Las entities los usan y el `spi` de T6 los devuelve: definidos en `domain`, el `spi` no podría
+  nombrarlos (el `spi` no ve las capas de adentro) y habría dos enums iguales.
 
 ## T4 — Materias y cohortes
 
@@ -58,6 +126,50 @@ espera a T6 de esta spec.
 - **Evidencia:** resultado de `MateriasIT` y `CohortesIT`; con `curl` contra el backend local: el
   docente de `demo` crea una materia y una cohorte, la activa y recibe el código; el alumno recibe
   403 al pedir las materias.
+- **Entregado:** `CohortAccess` (en `domain`: ver, manejar, archivar, ver y resolver inscripciones,
+  ver el código, `myRole` y el papel de quien crea), `CoursesPermissions` y
+  `CoursesPermissionGrants`; en `application`, `CourseBaseService`, `CohortService`, `CohortGuard`
+  (trae la cohorte y aplica `CohortAccess`: 404 si no existe en la organización, 403 si no le
+  toca), `ProfessorAccounts` (cuenta activa, de la organización y no alumno, por
+  `identity.spi.AccountDirectory`) y `CoursesTime`; `CourseBaseController`, `CohortController` y sus
+  DTO; los eventos `CohortActivated`, `ProfessorAssigned` y `ProfessorUnassigned` en
+  `courses.spi.event`; `COHORT_NOT_OPEN`, `COHORT_ARCHIVE_BLOCKED` y `NAME_TAKEN` en `ProblemType`.
+  Tests: `CohortAccessTest` (17: la tabla "Quién puede qué" con los permisos reales de cada rol, y
+  los permisos de cada rol), `MateriasIT` (6) y `CohortesIT` (9), todos en verde. Criterios: 1
+  (`Inglés I` 201, `ingles-i` 409 `name-taken` con `field`), 2 (con una activa 409; desactivada,
+  crear cohorte 404), 3 (el alumno 403 en materias y en crear cohorte), 4 (borrador, sin código,
+  docente como `PROFESSOR`, gestor y administrador como `GESTOR`, `ProfessorAssigned` después del
+  commit), 5 (diez pedidos con 400: inicio ayer, inicio después del fin, igual al fin, cierre
+  después del fin, cierre antes de la apertura, máximo 0, docente de otra organización, repetido,
+  alumno, papel inexistente; empezar hoy sí), 6 (código de 10 del alfabeto, `CohortActivated`,
+  activar de nuevo 409 sin otro evento), 7 (docente sin papel 403 al activar, editar y ver; el
+  gestor de la organización edita y activa), 8 (`ingles-2027` queda `INGLES-2027`, otra viva 409,
+  `ñandú` y otros tres 400; otra organización lo puede usar; al cambiarlo queda libre), 9 (cada
+  docente ve las suyas, el administrador todas sin `myRole`, gestor y alumno ninguna). Con `curl`
+  contra `demo` (app levantada con `local`): el docente crea `Inglés I` (201) e `ingles-i` (409
+  `name-taken`, `field: name`); crea la cohorte `Inglés I 2027` desde mañana (201, `DRAFT`,
+  `invitationCode: null`, `myRole: PROFESSOR`); la activa (200, `ACTIVE`, código `M6SNTZZCZA`);
+  activarla otra vez da 409; el alumno pide las materias y recibe 403. Gate verde en 45 s.
+- **Lo que encontró la prueba en local:** nada del backend. Desde Git Bash en Windows, `curl -d`
+  con una tilde manda el texto en la codificación de la consola y el backend responde 400 "el
+  cuerpo no se puede interpretar"; con el cuerpo en un archivo UTF-8 (`--data-binary @archivo`)
+  anda. Quedó una materia `ingles-i (PRUEBA_T4)` de ese intento; se borra al final con el resto.
+- **Roturas a propósito:** que `canManage` no mire el papel y que quien crea quede siempre como
+  docente: fallan 3 de `CohortAccessTest` y 3 de `CohortesIT` (403 esperado y 200 recibido, y el
+  papel del gestor). Restaurado y comprobado con `git diff`.
+- **Cambió respecto del plan:**
+  - Ver una cohorte sigue la tabla de la spec al pie de la letra: el gestor de la organización
+    edita, activa y maneja docentes de cualquiera, pero sin papel en ella no la ve (403) ni la
+    lista.
+  - `myRole` y el código de cada cohorte del listado salen de dos consultas por página, no de
+    dos por cohorte.
+  - Un código propio también se puede poner en borrador; al activarla se conserva.
+  - Decisiones nuevas en `PLAN.md` §11: n.º 54 (el "hoy" es el de la zona de la organización),
+    57 (`PATCH` con `null` deja el campo como estaba) y 58 (cambiar el papel no publica evento).
+- **Se amplió lo que puede tocar:** `testsupport/PostgresTestConfiguration.java`, para registrar
+  `CohortesIT.Oyente` (el oyente de prueba de los eventos) como bean, igual que la sonda de
+  permisos de `administration/T1`. `courses` usa además `administration.spi.OrganizationSettings`
+  (la zona) e `identity.spi.AccountDirectory`, sin tocar esos módulos.
 
 ## T5 — Inscripción
 
@@ -69,6 +181,45 @@ espera a T6 de esta spec.
 - **Listo cuando:** criterios 10 a 15 + gate en verde.
 - **Evidencia:** resultado de `InscripcionIT`; con `curl`: el alumno de `demo` se inscribe con el
   código de T4, el docente aprueba y el alumno ve la inscripción validada.
+- **Entregado:** `EnrollmentService` (inscribirse, las propias, el listado por cohorte, aprobar,
+  rechazar y retirar), `EnrollmentController` y sus DTO, y los eventos `StudentEnrolled` y
+  `StudentUnenrolled` en `courses.spi.event`. Inscribirse bloquea la fila de la cohorte, así dos
+  alumnos no toman a la vez el último lugar; el código se normaliza con `InvitationCodes` (uno mal
+  formado es 404, como uno que no existe) y el legajo se recorta (hasta 30). Aprobar y rechazar
+  piden la cohorte activa; retirar, que no esté archivada, y deja el registro en
+  `courses_enrollment_withdrawal`. Solo se anuncian la aprobación (`StudentEnrolled`) y el retiro de
+  una validada (`StudentUnenrolled`), después del commit. Tests: `InscripcionIT` (8, en verde):
+  criterio 10 (201 `PENDING` con el código en minúsculas y con espacios, aparece en `/me`, la
+  pendiente todavía no ve la cohorte ni se anuncia), 11 (borrador con código propio `NOT_ACTIVE`,
+  período desde pasado mañana `CLOSED`, máximo 1 ocupado `FULL`, y cuatro códigos 404:
+  inexistente, `ñandú`, vacío y de 500 caracteres; el último día del período todavía entra), 12
+  (reinscribirse 409, el legajo de otro 409 aunque venga con espacios; rechazada, el legajo queda
+  libre para otro pero el rechazado no se reinscribe), 13 (sin motivo, en blanco o de 501: 400;
+  aprobar da `VALIDATED` y `MANUAL_TEACHER` con `StudentEnrolled`; aprobar o rechazar otra vez 409;
+  el alumno validado ve la cohorte con `myRole: STUDENT` y sin código, y la lista), 14 (retirar sin
+  motivo 400; retirar deja `active: false`, el registro con motivo y quién, `StudentUnenrolled`; otra
+  vez 409; ya no aparece en `/me` ni en el listado; se puede inscribir de nuevo; retirar una
+  pendiente no se anuncia), 15 (el de solo lectura lista, filtra por estado y recibe 403 al aprobar,
+  rechazar y retirar; el docente sin papel y el gestor sin papel 403 al listar; el administrador
+  lista pero recibe 403 al aprobar; el alumno 403 al listar y al aprobar la suya; el docente 403 al
+  inscribirse). Con `curl` contra `demo`: el alumno se inscribe con `m6sntzzcza` y el legajo
+  `T5-0001` (201, `PENDING`); el docente la ve en `?status=PENDING` y la aprueba con motivo (200,
+  `VALIDATED`, `MANUAL_TEACHER`); el alumno la ve validada en `/enrollments/me`, ve la cohorte
+  `Inglés I 2027` con `myRole: STUDENT` e `invitationCode: null`, y aprobarla él mismo da 403. Gate
+  verde en 48 s.
+- **Roturas a propósito:** que aprobar y rechazar pidan solo ver las inscripciones, y que todo
+  retiro se anuncie: fallan 2 de `InscripcionIT` (el de solo lectura aprueba con 200 en vez de 403,
+  y el retiro de una pendiente publica `StudentUnenrolled`). Restaurado y comparado con la copia
+  (el archivo todavía no está en git).
+- **Cambió respecto del plan:**
+  - Un código mal formado (`ñandú`, vacío, de más de 20) es 404 y no 400: para el alumno es un
+    código que no existe, como en el sistema viejo.
+  - El código que solo tiene una cohorte archivada responde 409 `NOT_ACTIVE` y no 404: queda
+    escrito en la cohorte archivada, pero libre para otra viva.
+  - El administrador lista las inscripciones de cualquier cohorte (como en el sistema viejo) pero
+    no las aprueba, rechaza ni retira sin papel: n.º 59 de `PLAN.md` §11.
+- **Se amplió lo que puede tocar:** nada. `CohortesIT.Oyente` ahora también escucha
+  `StudentEnrolled` y `StudentUnenrolled` (el bean ya estaba registrado en T4).
 
 ## T6 — El `spi` de `courses`
 
@@ -80,6 +231,36 @@ espera a T6 de esta spec.
   eventos hay.
 - **Listo cuando:** criterios 19 y 20 + gate en verde.
 - **Evidencia:** resultado de `CursosSpiIT` y `AislamientoCursosIT`.
+- **Entregado:** en `courses.spi`, `CohortDirectory` y `CohortSummary`, `CohortRoster` y
+  `RosterStudent`, y `CohortMemberships`, con las firmas del plan; los implementa
+  `application/CoursesSpiService` (el nombre de cada alumno sale de `identity.spi.AccountDirectory`,
+  de una vez para todo el padrón). Todo lanza `IllegalStateException` sin organización en el hilo.
+  El `package-info` del `spi` dice qué devuelve cada uno y qué eventos hay. Tests: `CursosSpiIT`
+  (4) y `AislamientoCursosIT` (2), en verde. Criterio 20: de cinco alumnos (dos validados, uno
+  pendiente, uno rechazado y uno validado y después retirado) el padrón trae solo los dos validados,
+  en el orden en que se inscribieron, con nombre, apellido, legajo y fecha; `isValidatedStudent` da
+  sí solo para ellos; el papel es `PROFESSOR` para quien creó, `PROFESSOR_READ_ONLY` para el lector
+  y vacío para el administrador y para una cohorte en la que no está; `cohortsWhereStaff` trae
+  activas y borradores, y deja de traer la que se dio de baja; desde otra organización todo da vacío;
+  `CohortSummary` trae el nombre visible o el de la materia, estado y fechas, y `active()` solo las
+  activas. Criterio 19: el administrador de otra organización recibe 404 al ver, editar y desactivar
+  la materia, al ver, editar, cambiar el código, ver y sumar docentes, dar de baja y listar las
+  inscripciones de la cohorte; su docente, al crear una cohorte con esa materia y al aprobar o
+  retirar la inscripción; su alumno, al inscribirse con el código; sus listados están vacíos y en la
+  organización dueña nada cambió. Además, el mismo código vive en dos organizaciones y cada alumno
+  entra en la suya. Gate verde en 49 s.
+- **Roturas a propósito:** sacar el chequeo de organización y que `isValidatedStudent` acepte
+  cualquier estado: fallan 2 de `CursosSpiIT` (sin organización la consulta no lanza, y el pendiente
+  y el rechazado aparecen como alumnos). Restaurado y comparado con la copia.
+- **Cambió respecto del plan:**
+  - `CursosSpiIT` llama al `spi` con `TenantScope.call`, como lo hará otro módulo desde un oyente o
+    un servicio, y no desde una sonda dentro de un pedido HTTP: un controller de prueba sería un
+    endpoint más en el contexto de todos los tests, y el pedido solo pone la organización en el hilo,
+    que es lo que hace `TenantScope.call`.
+  - Una cohorte dada de baja no existe para el `spi`; una archivada sí: n.º 60 de `PLAN.md` §11.
+  - `active()` viene ordenada por fecha de inicio y el padrón por fecha de inscripción. Si una
+    cuenta no apareciera en `identity`, el alumno sigue en el padrón, sin nombre.
+- **Se amplió lo que puede tocar:** nada.
 
 ## T7 — Condición final y archivo
 
@@ -94,3 +275,48 @@ espera a T6 de esta spec.
 - **Evidencia:** resultado de `ArchivoIT`; con `curl`: archivar con un alumno sin condición
   final responde 409 con el motivo; con todo cargado, 200, y el código queda libre (otra cohorte
   lo toma).
+- **Entregado:** `PUT /cohorts/{id}/final-statuses` (`EnrollmentService.recordFinalStatuses`, con
+  el lote revisado por `domain/FinalStatusBatch`: de 1 a 500 ítems, sin repetir una inscripción ni
+  dejar un ítem a medias) y `POST /cohorts/{id}/archive` (`CohortArchiveService`); los dos bloquean
+  la fila de la cohorte. La carga revisa todo el lote antes de cambiar una sola inscripción. El
+  archivo pide la cohorte activa, sin pendientes (`PENDING_ENROLLMENTS` con `count`), con la
+  condición final de cada validada (`MISSING_FINAL_STATUS` con `count`) y lo que diga cada
+  `courses.spi.CohortArchiveCondition` (el `reason` es el código que devuelve ese módulo); publica
+  `CohortArchived` después del commit. Tests: `FinalStatusBatchTest` (4) y `ArchivoIT` (5), en
+  verde. Criterio 16 (una pendiente: 409 `PENDING_ENROLLMENTS` 1; aprobada sin condición: 409
+  `MISSING_FINAL_STATUS` 1; sigue activa, con su código y sin evento), carga por lote (un ítem
+  pendiente, retirado, de otra cohorte o inexistente: 409 con `enrollmentId` y no cambia ni el ítem
+  bueno; vacío, 501 ítems, repetido, condición inexistente, sin condición o sin `items`: 400; se
+  puede corregir; el de solo lectura, el alumno, el docente sin papel y el administrador: 403; en un
+  borrador: 409), criterio 17 (200 `ARCHIVED` sin código, `CohortArchived` con la organización;
+  archivar otra vez, cargar condición, retirar y activar: 409; el alumno la sigue viendo con su
+  condición; el código viejo da 409 `NOT_ACTIVE` y otra cohorte lo toma e inscribe), quién archiva
+  (el de solo lectura, el docente sin papel, el gestor sin papel y el alumno: 403; el administrador
+  sin papel: 200; un borrador: 409) y criterio 18 (la condición de prueba frena con su `reason` y
+  sin `count`, la cohorte sigue activa y sin evento; al soltarla, se archiva). Con `curl` contra
+  `demo`, sobre la cohorte de T4 con el alumno validado en T5: archivar responde 409
+  `cohort-archive-blocked` `MISSING_FINAL_STATUS` con `count: 1`; la carga de `PROMOTED` responde
+  200 con la inscripción y su `finalStatus`; archivar responde 200 `ARCHIVED` con
+  `invitationCode: null`; el alumno con `M6SNTZZCZA` recibe 409 `cohort-not-open` `NOT_ACTIVE`; el
+  docente crea y activa `Ingles I 2027 turno tarde`, le pone `m6sntzzcza` (200, queda
+  `M6SNTZZCZA`) y el alumno se inscribe con ese código a la cohorte nueva (201); archivarla con esa
+  pendiente responde 409 `PENDING_ENROLLMENTS` con `count: 1`, y el alumno que intenta archivar
+  recibe 403. Entrada del mapa: `materias.md`, `cohortes.md` e `inscripcion.md`, y sus tres filas
+  en el `README`. Gate verde en 50 s.
+- **Roturas a propósito:** que el archivo no mire la condición final ni las condiciones de otros
+  módulos: fallan 2 de `ArchivoIT` (200 en vez de 409); que el lote acepte una inscripción
+  repetida: falla 1 de `FinalStatusBatchTest`. Restaurado y comparado con las copias.
+- **Lo que encontró la prueba en local:** el detalle del 409 decía "Quedan 1 inscripciones…" y "A 1
+  alumnos…". Ahora dice "Inscripciones pendientes de resolver: 1." y "Alumnos validados sin
+  condición final: 1.".
+- **Cambió respecto del plan:**
+  - El tope del lote (500) es nuevo: n.º 61 de `PLAN.md` §11.
+  - Archivar algo que no está activo es 409 `conflict` (estado que no corresponde), no
+    `cohort-archive-blocked`: ese tipo queda para lo que falta resolver.
+  - La condición final se puede corregir mientras la cohorte está activa, como en el sistema viejo.
+  - Aprobar y rechazar no bloquean la cohorte: el archivo igual nunca deja una validada sin
+    condición, porque mientras haya una pendiente responde 409.
+- **Se amplió lo que puede tocar:** en `courses/spi`, además de `CohortArchiveCondition`, el
+  evento `spi/event/CohortArchived` (lo pide la misma tarea) y el `package-info` del `spi` (para
+  nombrar la condición y el evento); `testsupport/PostgresTestConfiguration.java`, para registrar
+  `ArchivoIT.Bloqueo` (la condición de prueba) como bean, igual que el oyente en T4.

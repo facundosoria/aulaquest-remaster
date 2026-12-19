@@ -17,6 +17,9 @@ un módulo no se cierra sin sus funcionalidades acá.
 | Cuentas (listar, ver, crear un administrador) | Administrador y gestor | [`cuentas.md`](cuentas.md) | `backend/.../identity` (`AccountController`, `AccountService`) |
 | Parámetros (ver, cambiar, historial, volver a fábrica, validar) | Administrador; el docente solo ve | [`parametros.md`](parametros.md) | `backend/.../administration` (`ParameterController`, `ParameterService`, `ParameterRules`) |
 | Ajustes de la organización (idioma, zona, formatos, logo) | Todos leen; el administrador cambia | [`ajustes.md`](ajustes.md) | `backend/.../administration` (`SettingController`, `SettingService`, `SettingRules`) |
+| Materias (crear, editar, activar, desactivar) | Administrador, gestor y docente | [`materias.md`](materias.md) | `backend/.../courses` (`CourseBaseController`, `CourseBaseService`, `NameKeys`) |
+| Cohortes (crear, activar, código, docentes, baja, archivar) | Administrador, gestor y docente; el alumno ve las que cursa | [`cohortes.md`](cohortes.md) | `backend/.../courses` (`CohortController`, `CohortService`, `CohortArchiveService`, `CohortAccess`) |
+| Inscripción (inscribirse con código, aprobar, rechazar, retirar, condición final) | Alumno; docentes de la cohorte | [`inscripcion.md`](inscripcion.md) | `backend/.../courses` (`EnrollmentController`, `EnrollmentService`, `EnrollmentRules`) |
 
 ## Cómo entrar para probar
 

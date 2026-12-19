@@ -1,0 +1,62 @@
+package com.aulaquest.courses.domain.port;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+import com.aulaquest.courses.domain.Enrollment;
+import com.aulaquest.courses.domain.EnrollmentStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.repository.Query;
+
+/** Las inscripciones de la organización del hilo. "Activa" es sin retirar. */
+public interface Enrollments {
+
+	Enrollment save(Enrollment enrollment);
+
+	/** Guarda ya, para que dos inscripciones iguales a la vez choquen acá contra el índice único. */
+	Enrollment saveAndFlush(Enrollment enrollment);
+
+	Optional<Enrollment> findById(UUID id);
+
+	List<Enrollment> findByIdIn(Collection<UUID> ids);
+
+	/** Cualquier inscripción sin retirar de la cuenta en la cohorte, también una rechazada. */
+	boolean existsByCohortIdAndAccountIdAndActiveTrue(UUID cohortId, UUID accountId);
+
+	boolean existsByCohortIdAndAccountIdAndActiveTrueAndStatus(UUID cohortId, UUID accountId, EnrollmentStatus status);
+
+	boolean existsByCohortIdAndStudentNumberAndActiveTrueAndStatusIn(UUID cohortId, String studentNumber,
+			Collection<EnrollmentStatus> statuses);
+
+	long countByCohortIdAndActiveTrueAndStatusIn(UUID cohortId, Collection<EnrollmentStatus> statuses);
+
+	long countByCohortIdAndActiveTrueAndStatus(UUID cohortId, EnrollmentStatus status);
+
+	long countByCohortIdAndActiveTrueAndStatusAndFinalStatusIsNull(UUID cohortId, EnrollmentStatus status);
+
+	/** Las de la cuenta con esos estados, sin retirar y de cohortes que no se dieron de baja. */
+	@Query("""
+			select e from Enrollment e
+			where e.accountId = :accountId and e.active = true and e.status in :statuses
+			  and exists (select 1 from Cohort c where c.id = e.cohortId and c.active = true)
+			""")
+	List<Enrollment> findMine(UUID accountId, Collection<EnrollmentStatus> statuses, Sort sort);
+
+	Page<Enrollment> findByCohortIdAndActiveTrue(UUID cohortId, Pageable pageable);
+
+	Page<Enrollment> findByCohortIdAndActiveTrueAndStatus(UUID cohortId, EnrollmentStatus status, Pageable pageable);
+
+	List<Enrollment> findByCohortIdAndActiveTrueAndStatus(UUID cohortId, EnrollmentStatus status);
+
+	/** De esas cohortes, en cuáles la cuenta tiene una inscripción sin retirar con ese estado. */
+	@Query("""
+			select e.cohortId from Enrollment e
+			where e.accountId = :accountId and e.active = true and e.status = :status and e.cohortId in :cohortIds
+			""")
+	Set<UUID> findCohortIdsWith(UUID accountId, EnrollmentStatus status, Collection<UUID> cohortIds);
+}

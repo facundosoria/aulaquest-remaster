@@ -1,0 +1,72 @@
+# Inscripción
+
+El alumno se inscribe a una cohorte con su código y su legajo; un docente de la cohorte aprueba,
+rechaza o retira la inscripción y, al final, carga la condición final de cada alumno.
+
+## Partes
+
+- Inscribirse: `POST /api/v1/courses/enrollments` con `{invitationCode, studentNumber}`. Queda
+  `PENDING`.
+- Ver las propias (pendientes y validadas): `GET …/enrollments/me`.
+- Ver las de una cohorte (`?status=`): `GET …/cohorts/{id}/enrollments`.
+- Aprobar, rechazar y retirar, siempre con `{reason}`: `POST …/enrollments/{id}/approve`,
+  `…/reject` y `…/withdraw`.
+- Condición final por lote: `PUT …/cohorts/{id}/final-statuses` con
+  `{items: [{enrollmentId, status}]}`; `status` es `PROMOTED`, `REGULAR`, `NOT_REGULAR` o
+  `DROPPED_OUT`.
+
+## Cómo se llega
+
+Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
+
+| Acción | Permiso | Quién |
+|---|---|---|
+| Inscribirse y ver las propias | `courses.enrollments.self` | Alumno y administrador |
+| Ver las de una cohorte | `courses.enrollments.read` | Quien tiene papel en la cohorte (también el de solo lectura); el administrador en cualquiera |
+| Aprobar, rechazar, retirar, condición final | `courses.enrollments.write` | Papel `GESTOR` o `PROFESSOR` en la cohorte |
+
+Código: `backend/.../courses` (`EnrollmentController`, `EnrollmentService`, `Enrollment`, reglas en
+`domain/rules/EnrollmentRules` y `domain/FinalStatusBatch`).
+
+## Cómo se prueba
+
+Con una cohorte activa y su código (ver [`cohortes.md`](cohortes.md)); `alumno.jar` y
+`docente.jar` con las sesiones de `alumno@demo.test` y `docente@demo.test`:
+
+```
+curl -b alumno.jar -H 'Content-Type: application/json' \
+  -d '{"invitationCode":"<código>","studentNumber":"12345"}' http://localhost:8080/api/v1/courses/enrollments
+curl -b docente.jar -H 'Content-Type: application/json' -d '{"reason":"Legajo verificado"}' \
+  http://localhost:8080/api/v1/courses/enrollments/<id>/approve
+curl -b alumno.jar http://localhost:8080/api/v1/courses/enrollments/me
+curl -b docente.jar -X PUT -H 'Content-Type: application/json' \
+  -d '{"items":[{"enrollmentId":"<id>","status":"PROMOTED"}]}' \
+  http://localhost:8080/api/v1/courses/cohorts/<cohorte>/final-statuses
+```
+
+Los tests que la recorren son `InscripcionIT`, `ArchivoIT`, `EnrollmentTest`,
+`EnrollmentRulesTest` y `FinalStatusBatchTest`: desde `backend/`, `./mvnw verify -Dmodulo=courses`.
+
+## Qué prueba que funciona
+
+- Inscribirse responde 201 `PENDING` y aparece en `/me`; aprobar responde 200 `VALIDATED` con
+  `type: MANUAL_TEACHER` y el motivo, y desde ahí el alumno ve la cohorte con `myRole: STUDENT`.
+- Inscribirse a un borrador, fuera del período o sin lugar responde 409 `cohort-not-open` con
+  `reason` `NOT_ACTIVE`, `CLOSED` o `FULL`; con un código que no existe, 404.
+- Retirar deja la inscripción con `active: false` y una fila en `courses_enrollment_withdrawal`
+  con el motivo y quién.
+- La condición final responde 200 con las inscripciones del lote y su `finalStatus`; si un ítem no
+  es una validada y sin retirar de esa cohorte, 409 con `enrollmentId` y no cambia ninguna.
+
+## Cuidados
+
+- El código se compara sin espacios ni mayúsculas, dentro de la organización de la sesión.
+- Un alumno rechazado no se vuelve a inscribir con el código; uno retirado, sí. El legajo no se
+  repite entre las pendientes y validadas de la cohorte.
+- Aprobar y rechazar piden la cohorte activa; la condición final también. En una archivada no
+  cambia nada.
+- El lote de condiciones finales lleva de 1 a 500 ítems, sin repetir una inscripción (400).
+- El docente de solo lectura ve las inscripciones pero recibe 403 al resolverlas; el administrador
+  las ve pero no las resuelve sin papel.
+- Solo se anuncian la aprobación (`StudentEnrolled`) y el retiro de una validada
+  (`StudentUnenrolled`).

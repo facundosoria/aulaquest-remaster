@@ -1,5 +1,7 @@
 package com.aulaquest.identity.domain.port;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -13,6 +15,9 @@ public interface Accounts {
 	Account save(Account account);
 
 	Optional<Account> findById(UUID id);
+
+	/** Las que existen entre esos ids; las de otra organización no aparecen. */
+	List<Account> findByIdIn(Collection<UUID> ids);
 
 	/** Una cuenta desactivada libera su email, así que no cuenta. */
 	Optional<Account> findByEmailAndDeactivatedAtIsNull(String email);
