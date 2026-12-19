@@ -153,3 +153,51 @@ El gate corrió una vez por tarea (T1 y T5 dos veces) y quedó verde las siete: 
 - **Roturas a propósito:** darle `settings.write` al docente rompe `AjustesIT` y `ParametrosIT`
   (lo que muestra `/auth/me`); guardar sin validar rompe tres de `AjustesIT`.
 - **Se amplió lo que puede tocar:** `backend/README.md`, la línea que dice qué módulos tienen código.
+
+## Después de la revisión
+
+Revisó otro agente siguiendo `docs/revision.md` y encontró cuatro cosas. Están en `docs/fallos.md`
+y corregidas; cada corrección se comprobó rompiendo el código a propósito (once roturas, once
+atrapadas) y probando contra la app levantada en `local`:
+
+1. **La revisión del SVG (`SYS-07` y `SYS-08`) se salteaba** (T5; la regla es de T2). Pasaban
+   `<s:script>` con prefijo, un `script` en el namespace de XHTML, `<s:foreignObject>`, `&colon;`
+   y `&Tab;` (solo se resolvían las referencias `&#…;`) y cualquier documento con un `<svg` en un
+   comentario. `SettingRules` ya no busca con expresiones regulares: lee el SVG con el parser XML
+   de la JDK (DOCTYPE prohibido, sin entidades ni acceso externo; mal formado no pasa) y revisa el
+   árbol por nombre local, en cualquier namespace y sin importar mayúsculas (lo que queda está en
+   `PLAN.md` §11 n.º 51 y en `docs/mapa-funcionalidades/ajustes.md`). `SettingRulesTest` pasa de 34
+   a 93: siguen los 18 casos de antes, y se suman 40 formas dentro de un `<svg>` bien formado (todas
+   las de la revisión), 14 de raíz equivocada, DOCTYPE o mal formado, y 5 SVG comunes que tienen
+   que pasar (prefijos, metadatos de Inkscape, `&amp;`, `&#8364;`, animaciones inofensivas).
+   **Cambió:** un SVG con el DOCTYPE de SVG 1.1 antes pasaba y ahora no; tampoco uno con una
+   imagen incrustada en `data:`. Roturas: comparar el nombre con prefijo (4 fallan), no revisar la
+   raíz (4), permitir DOCTYPE (3), no limpiar los controles del `href` (5), no sacar el prefijo de
+   `attributeName` (2). Con `curl`, las seis entradas de la revisión responden 400 y un SVG común,
+   200.
+2. **Los permisos de `identity` no pasaban por la regla de nombre y prefijo** (T1).
+   `SessionIssuer.withIdentity` los suma a la lista de `PermissionGrants` desde una clase del
+   paquete de `identity`, así que pasan por `ModulePermissions.of` con prefijo `identity`, y
+   `permissionsOf` ya no suma nada sin revisar. `SessionIssuerTest` suma dos tests (el permiso
+   ajeno `administration.parameters.write` y `Mal Formado` en el gestor, y que los permisos reales
+   de `identity` cumplen la regla). Roturas: la de la revisión en `IdentityPermissions.of` (2
+   fallan; la app no arrancaría), y sacar a `identity` del chequeo (4).
+3. **El historial respondía 500 con una página muy alta** (T4). `Pages.request` exige que la última
+   fila pedida quepa en un `int`; si no, 400 `validation-error`. Vale también para el listado de
+   cuentas de `identity`. `PagesTest` suma 8 casos (bordes de los dos lados, con `page` igual a
+   `Integer.MAX_VALUE`), y `ParametrosIT` pide por HTTP la página de la revisión (400) y la más alta
+   que cabe (200, vacía). Roturas: sin el límite (5 fallan), con el desborde de `int` en
+   `(page + 1) * size` (2). Con `curl`: el historial y `GET /api/v1/accounts?page=2147483647&size=1`
+   responden 400; `page=21474835&size=100`, 200 vacío.
+4. **Las cinco tareas tocaron `docs/remaster/PLAN.md` sin tenerlo en "Puede tocar".** Lo pidió la
+   coordinación (decisiones a §11, mediciones a §12), y quedó dicho arriba, pero no en cada tarea.
+   Queda dicho ahora: T1 a T5 tocaron `PLAN.md` §11 y §12. La regla general la escribe la
+   coordinación en `AGENTS.md`.
+
+De las dudas se cerraron las dos: `AjustesIT` cambia `SYS-09` ocho veces a la vez y espera la
+versión 10 (sin el `@Lock` de `SettingValues.findForUpdateByKey` falla), y `ParametrosIT` comprueba
+que el docente lee `course-defaults` (dándole al endpoint el permiso de escribir, falla).
+
+**Se amplió lo que puede tocar** para estas correcciones: `platform/spi/page` y `PagesTest`
+(hallazgo 3), `SessionIssuer` y `SessionIssuerTest` de `identity` (hallazgo 2), `docs/fallos.md` y
+`PLAN.md` §11 (n.º 51) y §12.

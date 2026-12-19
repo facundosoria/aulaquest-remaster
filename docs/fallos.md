@@ -37,6 +37,10 @@ Lo que frena el gate no se anota acá: el gate ya lleva su propio registro.
 | 2026-12-19 | identity-segundo-factor/T3 | `criterio-sin-test` | Nada probaba que el segundo factor estuviera prendido por defecto | revision | corregido; regla pendiente |
 | 2026-12-19 | identity-segundo-factor/T1 | `comentario-que-miente` | El comentario decía que el log no guardaba direcciones y la traza las traía | revision | corregido |
 | 2026-12-19 | identity-segundo-factor/T1-T5 | `fuera-de-alcance` | Se editó `docs/remaster/PLAN.md` y ninguna tarea lo permitía | revision | corregido en `tareas.md`; regla pendiente (segunda vez: ver abajo) |
+| 2026-12-19 | administration/T5 | `regla-con-huecos` | El SVG del logo y el favicon se revisaba con expresiones regulares: pasaban `<s:script>`, un `script` de XHTML, `<s:foreignObject>`, `&colon;` y `&Tab;`, y cualquier cosa con un `<svg` en un comentario | revision | regla: AGENTS.md |
+| 2026-12-19 | administration/T1 | `regla-con-huecos` | La regla de nombre y prefijo de los permisos revisaba los de los demás módulos y no los de `identity`: uno ajeno o mal formado en `IdentityPermissions.of` dejaba arrancar | revision | regla: AGENTS.md |
+| 2026-12-19 | administration/T4 | `entrada-sin-limite` | El historial respondía 500 con `page=21474837&size=100`: `Pages` no acotaba `page*size` y JPA lanzaba | revision | corregido |
+| 2026-12-19 | administration/T1-T5 | `fuera-de-alcance` | Las cinco tareas editaron `docs/remaster/PLAN.md` y ninguna lo tenía en "Puede tocar" | revision | regla: AGENTS.md |
 
 **Clases que ya se repiten y esperan su regla** (anotado el 2026-12-19, sin resolver: lo decide el
 dueño):
@@ -48,3 +52,11 @@ dueño):
   pida romper cada criterio. Las dos son archivos del kit: no se tocaron.
 - `fuera-de-alcance` (tres veces). Se puede comprobar solo con un commit por tarea: el gate compara
   los archivos del commit con el "puede tocar". Hoy no hay commits.
+
+**Reglas escritas después de la revisión de `administration`** (2026-12-19), en `AGENTS.md`,
+"Cómo se trabaja":
+
+- `fuera-de-alcance` (cuatro veces; dos por `PLAN.md`): toda tarea puede anotar en `PLAN.md` §11 y
+  §12 y en el `tareas.md` de su spec. Lo demás fuera de "Puede tocar" sigue siendo un fallo.
+- `regla-con-huecos` (cuatro veces): una regla de seguridad se escribe con un parser o con la lista
+  de lo permitido, y pasa por un solo punto que revisa todo, también lo del propio módulo.

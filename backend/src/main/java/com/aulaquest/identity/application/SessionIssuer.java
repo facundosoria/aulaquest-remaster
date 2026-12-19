@@ -3,11 +3,12 @@ package com.aulaquest.identity.application;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 
 import com.aulaquest.identity.domain.Account;
 import com.aulaquest.identity.domain.IdentityPermissions;
@@ -47,7 +48,25 @@ class SessionIssuer {
 		this.accessTokens = accessTokens;
 		this.settings = settings;
 		this.clock = clock;
-		this.modulePermissions = ModulePermissions.of(grants, Arrays.stream(Role.values()).map(Role::name).toList());
+		this.modulePermissions = withIdentity(grants, IdentityPermissions::of);
+	}
+
+	/**
+	 * Los permisos de {@code identity} pasan por la misma revisión que los de los demás módulos: se
+	 * declaran desde este paquete, así que tienen que empezar con {@code identity.}.
+	 */
+	static ModulePermissions withIdentity(List<PermissionGrants> grants, Function<Role, Set<String>> identity) {
+		List<PermissionGrants> all = new ArrayList<>(grants);
+		all.add(new IdentityGrants(identity));
+		return ModulePermissions.of(all, Arrays.stream(Role.values()).map(Role::name).toList());
+	}
+
+	private record IdentityGrants(Function<Role, Set<String>> identity) implements PermissionGrants {
+
+		@Override
+		public Set<String> forRole(String role) {
+			return identity.apply(Role.valueOf(role));
+		}
 	}
 
 	IssuedSession open(Organization organization, Account account) {
@@ -73,10 +92,8 @@ class SessionIssuer {
 				permissionsOf(account.role()));
 	}
 
-	/** Los de {@code identity} más los que dan los demás módulos a ese rol. */
+	/** Los de {@code identity} más los que dan los demás módulos a ese rol, ya revisados. */
 	Set<String> permissionsOf(Role role) {
-		Set<String> permissions = new HashSet<>(IdentityPermissions.of(role));
-		permissions.addAll(modulePermissions.forRole(role.name()));
-		return Set.copyOf(permissions);
+		return modulePermissions.forRole(role.name());
 	}
 }

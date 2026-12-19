@@ -1,5 +1,7 @@
 package com.aulaquest.administration.domain.rules;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.text.NumberFormat;
@@ -14,6 +16,21 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilder;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.parsers.ParserConfigurationException;
+
+import org.w3c.dom.Attr;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NamedNodeMap;
+import org.w3c.dom.Node;
+import org.xml.sax.InputSource;
+import org.xml.sax.SAXException;
+import org.xml.sax.SAXParseException;
+import org.xml.sax.helpers.DefaultHandler;
 
 /**
  * Si un valor sirve para un ajuste de la organización ({@code SYS-*}). No lanza: devuelve la lista
@@ -56,16 +73,13 @@ public final class SettingRules {
 	private static final byte[] RIFF = "RIFF".getBytes(StandardCharsets.US_ASCII);
 	private static final byte[] WEBP = "WEBP".getBytes(StandardCharsets.US_ASCII);
 
-	private static final Pattern SVG_ROOT = Pattern.compile("<svg[\\s/>]", Pattern.CASE_INSENSITIVE);
-	/**
-	 * Lo que puede ejecutar código dentro de un SVG. Se busca después de resolver las referencias
-	 * numéricas ({@code &#106;}) y sin espacios dentro de {@code javascript:}, como lo lee un navegador.
-	 * Una declaración de entidades ({@code <!ENTITY}) se rechaza entera: podría armar cualquiera de estas.
-	 */
-	private static final Pattern SVG_ACTIVE_CONTENT = Pattern.compile(
-			"<\\s*script|[\\s/\"']on[a-z]+\\s*=|j\\s*a\\s*v\\s*a\\s*s\\s*c\\s*r\\s*i\\s*p\\s*t\\s*:|<\\s*foreignObject|<!ENTITY",
-			Pattern.CASE_INSENSITIVE);
-	private static final Pattern CHARACTER_REFERENCE = Pattern.compile("&#(x[0-9a-f]+|[0-9]+);?", Pattern.CASE_INSENSITIVE);
+	private static final String SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+	private static final String XHTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
+	/** Elementos que ejecutan código o meten otro documento, en cualquier namespace (en minúsculas). */
+	private static final Set<String> FORBIDDEN_ELEMENTS = Set.of("script", "foreignobject", "iframe", "embed", "object");
+	/** Elementos de animación: con {@code attributeName} pueden cambiar un {@code href} o un {@code on…}. */
+	private static final Set<String> ANIMATIONS = Set.of("set", "animate", "animatetransform", "animatemotion", "animatecolor");
+	private static final List<String> FORBIDDEN_SCHEMES = List.of("javascript:", "vbscript:", "data:");
 
 	private SettingRules() {
 	}
@@ -176,25 +190,112 @@ public final class SettingRules {
 			case "png" -> startsWith(image, PNG, 0);
 			case "webp" -> startsWith(image, RIFF, 0) && startsWith(image, WEBP, 8);
 			case "x-icon", "vnd.microsoft.icon" -> startsWith(image, ICO, 0);
-			case "svg+xml" -> isSafeSvg(new String(image, StandardCharsets.UTF_8));
+			case "svg+xml" -> isSafeSvg(image);
 			default -> false;
 		};
 	}
 
-	/** Que sea un SVG y no traiga nada que ejecute código. */
-	static boolean isSafeSvg(String svg) {
-		String resolved = CHARACTER_REFERENCE.matcher(svg).replaceAll(reference -> {
-			String number = reference.group(1);
-			int codePoint;
-			try {
-				codePoint = number.startsWith("x") || number.startsWith("X")
-						? Integer.parseInt(number.substring(1), 16) : Integer.parseInt(number);
-			} catch (NumberFormatException e) {
-				return "";
+	/**
+	 * Que sea un SVG y no traiga nada que ejecute código. Se lee con el parser XML de la JDK, como lo
+	 * lee un navegador: sin DOCTYPE (así no hay entidades propias ni externas) y sin leer nada de
+	 * afuera. Un documento mal formado no pasa; eso incluye toda entidad con nombre que XML no
+	 * conoce ({@code &colon;}, {@code &Tab;}). Las referencias {@code &#…;} ya llegan resueltas.
+	 */
+	static boolean isSafeSvg(byte[] svg) {
+		Document document;
+		try {
+			document = secureBuilder().parse(new InputSource(new ByteArrayInputStream(svg)));
+		} catch (SAXException | IOException | ParserConfigurationException e) {
+			return false;
+		}
+		Element root = document.getDocumentElement();
+		if (!"svg".equals(root.getLocalName()) || !SVG_NAMESPACE.equals(root.getNamespaceURI())) {
+			return false;
+		}
+		return isSafe(document);
+	}
+
+	private static DocumentBuilder secureBuilder() throws ParserConfigurationException {
+		DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+		factory.setNamespaceAware(true);
+		factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+		factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+		factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+		factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+		factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+		factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+		factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+		factory.setXIncludeAware(false);
+		factory.setExpandEntityReferences(false);
+		DocumentBuilder builder = factory.newDocumentBuilder();
+		// Sin esto el parser escribe cada error en la consola; acá un error es solo un "no".
+		builder.setErrorHandler(new DefaultHandler() {
+			@Override
+			public void fatalError(SAXParseException e) throws SAXException {
+				throw e;
 			}
-			return Character.isValidCodePoint(codePoint) ? Matcher.quoteReplacement(Character.toString(codePoint)) : "";
+
+			@Override
+			public void error(SAXParseException e) throws SAXException {
+				throw e;
+			}
 		});
-		return SVG_ROOT.matcher(resolved).find() && !SVG_ACTIVE_CONTENT.matcher(resolved).find();
+		return builder;
+	}
+
+	/** Recorre todo el documento. Una instrucción de proceso ({@code <?xml-stylesheet?>}) tampoco pasa. */
+	private static boolean isSafe(Node node) {
+		if (node.getNodeType() == Node.PROCESSING_INSTRUCTION_NODE) {
+			return false;
+		}
+		if (node instanceof Element element && !isSafeElement(element)) {
+			return false;
+		}
+		for (Node child = node.getFirstChild(); child != null; child = child.getNextSibling()) {
+			if (!isSafe(child)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static boolean isSafeElement(Element element) {
+		String name = lower(element.getLocalName());
+		if (FORBIDDEN_ELEMENTS.contains(name) || XHTML_NAMESPACE.equals(element.getNamespaceURI())) {
+			return false;
+		}
+		NamedNodeMap attributes = element.getAttributes();
+		for (int i = 0; i < attributes.getLength(); i++) {
+			Attr attribute = (Attr) attributes.item(i);
+			String attributeName = lower(attribute.getLocalName());
+			if (attributeName.startsWith("on")) {
+				return false;
+			}
+			if (attributeName.equals("href") && hasForbiddenScheme(attribute.getValue())) {
+				return false;
+			}
+		}
+		if (ANIMATIONS.contains(name)) {
+			String target = lower(element.getAttribute("attributeName").strip());
+			String targetLocalName = target.substring(target.indexOf(':') + 1);
+			return !targetLocalName.equals("href") && !targetLocalName.startsWith("on");
+		}
+		return true;
+	}
+
+	/** Como lo lee un navegador: sin espacios ni caracteres de control en ningún lado, sin mayúsculas. */
+	private static boolean hasForbiddenScheme(String url) {
+		StringBuilder cleaned = new StringBuilder();
+		url.codePoints()
+				.filter(c -> !Character.isWhitespace(c) && !Character.isSpaceChar(c) && !Character.isISOControl(c)
+						&& Character.getType(c) != Character.FORMAT)
+				.forEach(cleaned::appendCodePoint);
+		String value = lower(cleaned.toString());
+		return FORBIDDEN_SCHEMES.stream().anyMatch(value::startsWith);
+	}
+
+	private static String lower(String text) {
+		return text == null ? "" : text.toLowerCase(Locale.ROOT);
 	}
 
 	private static boolean startsWith(byte[] image, byte[] prefix, int offset) {

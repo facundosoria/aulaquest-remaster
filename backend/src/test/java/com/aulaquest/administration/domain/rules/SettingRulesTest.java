@@ -123,8 +123,24 @@ class SettingRulesTest {
 			accepted(LOGO, dataUrl("png", PNG));
 			accepted(LOGO, dataUrl("webp", WEBP));
 			accepted(LOGO, dataUrl("svg+xml", SVG.getBytes(StandardCharsets.UTF_8)));
-			accepted(LOGO, dataUrl("svg+xml", ("<?xml version=\"1.0\"?><!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" "
-					+ "\"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\">" + SVG).getBytes(StandardCharsets.UTF_8)));
+			accepted(LOGO, svg("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + SVG));
+		}
+
+		/** Lo que traen los SVG de los editores, y lo que se parece a algo prohibido sin serlo. */
+		@ParameterizedTest
+		@ValueSource(strings = {
+				"<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\">"
+						+ "<defs><linearGradient id=\"g\"/></defs><use xlink:href=\"#g\"/><a href=\"https://aulaquest.test\">x</a></svg>",
+				"<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\" "
+						+ "inkscape:version=\"1.3\"><!-- hecho a mano --><title>Logo &amp; marca</title>"
+						+ "<text font-family=\"sans\">&#8364; &lt;script&gt;</text></svg>",
+				"<s:svg xmlns:s=\"http://www.w3.org/2000/svg\"><s:circle r=\"4\"/></s:svg>",
+				"<svg xmlns=\"http://www.w3.org/2000/svg\"><animate attributeName=\"opacity\" to=\"0\"/>"
+						+ "<set attributeName=\"fill\" to=\"red\"/><rect width=\"2\" data-online=\"1\"/></svg>",
+				"<svg xmlns=\"http://www.w3.org/2000/svg\"><a href=\"datos.svg\">x</a><a href=\"/java/script:1\">y</a></svg>"})
+		void un_svg_comun_pasa(String svg) {
+			accepted(LOGO, svg(svg));
+			accepted(FAVICON, svg(svg));
 		}
 
 		@Test
@@ -188,6 +204,90 @@ class SettingRulesTest {
 			rejected(LOGO, dataUrl("svg+xml", svg.getBytes(StandardCharsets.UTF_8)));
 			rejected(FAVICON, dataUrl("svg+xml", svg.getBytes(StandardCharsets.UTF_8)));
 		}
+
+		/**
+		 * Las mismas formas y otras, dentro de un {@code <svg>} bien formado y en su namespace: así cada
+		 * una cae por lo que trae y no por no ser un SVG. Incluye las que encontró la revisión.
+		 */
+		@ParameterizedTest
+		@ValueSource(strings = {
+				// script y foreignObject, con prefijo, en otro namespace o en mayúsculas
+				"<script>alert(1)</script>",
+				"<SCRIPT>alert(1)</SCRIPT>",
+				"<s:script xmlns:s=\"http://www.w3.org/2000/svg\">alert(1)</s:script>",
+				"<h:script xmlns:h=\"http://www.w3.org/1999/xhtml\">alert(document.domain)</h:script>",
+				"<x:script xmlns:x=\"urn:otro\">alert(1)</x:script>",
+				"<g><g><script>alert(1)</script></g></g>",
+				"<foreignObject><div xmlns=\"http://www.w3.org/1999/xhtml\">x</div></foreignObject>",
+				"<s:foreignObject xmlns:s=\"http://www.w3.org/2000/svg\"/>",
+				"<FOREIGNOBJECT/>",
+				// HTML adentro, aunque no sea script
+				"<h:img xmlns:h=\"http://www.w3.org/1999/xhtml\" src=\"x\"/>",
+				"<iframe src=\"https://ejemplo.test\"/>",
+				"<embed src=\"https://ejemplo.test\"/>",
+				"<object data=\"https://ejemplo.test\"/>",
+				// atributos on…, con o sin prefijo
+				"<rect onclick=\"alert(1)\"/>",
+				"<rect ONMOUSEOVER=\"alert(1)\"/>",
+				"<rect x:onclick=\"alert(1)\" xmlns:x=\"urn:otro\"/>",
+				"<rect s:onclick=\"alert(1)\" xmlns:s=\"http://www.w3.org/2000/svg\"/>",
+				// href con javascript: o data:, con prefijo, entidades, mayúsculas, espacios y controles
+				"<a href=\"javascript:alert(1)\">x</a>",
+				"<a xlink:href=\"javascript:alert(1)\" xmlns:xlink=\"http://www.w3.org/1999/xlink\">x</a>",
+				"<a l:href=\"javascript:alert(1)\" xmlns:l=\"http://www.w3.org/1999/xlink\">x</a>",
+				"<a HREF=\"javascript:alert(1)\">x</a>",
+				"<a href=\"  JaVaScRiPt:alert(1)\">x</a>",
+				"<a href=\"&#106;avascript&#58;alert(1)\">x</a>",
+				"<a href=\"&#x6A;ava&#x0A;script:alert(1)\">x</a>",
+				"<a href=\"java&#9;script&#x3A;alert(1)\">x</a>",
+				"<a href=\"java&#x1;script:alert(1)\">x</a>",
+				"<a href=\"&#xFEFF;javascript:alert(1)\">x</a>",
+				"<a href=\"vbscript:msgbox(1)\">x</a>",
+				"<use href=\"data:image/svg+xml;base64,PHN2Zy8+\"/>",
+				"<image href=\" DATA:text/html,x\"/>",
+				// entidades con nombre: en XML no existen sin DOCTYPE, el documento está mal formado
+				"<a href=\"javascript&colon;alert(1)\">x</a>",
+				"<a href=\"java&Tab;script&#58;alert(1)\">x</a>",
+				"<text>&nbsp;</text>",
+				// animaciones que cambian un href o un on…
+				"<a><set attributeName=\"href\" to=\"javascript:alert(1)\"/>x</a>",
+				"<a><set attributeName=\" xlink:href \" to=\"javascript:alert(1)\"/>x</a>",
+				"<a><animate attributeName=\"HREF\" values=\"javascript:alert(1)\"/>x</a>",
+				"<a><s:set xmlns:s=\"http://www.w3.org/2000/svg\" attributeName=\"x:href\" to=\"javascript:alert(1)\"/>x</a>",
+				"<rect><set attributeName=\"onclick\" to=\"alert(1)\"/></rect>",
+				"<rect><animateTransform attributeName=\"onmouseover\" values=\"alert(1)\"/></rect>",
+				// instrucciones de proceso
+				"<?xml-stylesheet type=\"text/xsl\" href=\"#x\"?>"})
+		void dentro_de_un_svg_bien_formado_el_contenido_activo_no_pasa(String inner) {
+			String svg = "<svg xmlns=\"http://www.w3.org/2000/svg\">" + inner + "</svg>";
+			rejected(LOGO, svg(svg));
+			rejected(FAVICON, svg(svg));
+		}
+
+		@ParameterizedTest
+		@ValueSource(strings = {
+				// la raíz tiene que ser svg en el namespace de SVG
+				"<svg><circle r=\"4\"/></svg>",
+				"<svg xmlns=\"http://www.w3.org/1999/xhtml\"/>",
+				"<s:svg xmlns:s=\"urn:otro\"/>",
+				"<g xmlns=\"http://www.w3.org/2000/svg\"/>",
+				"<!-- <svg> --><html xmlns=\"http://www.w3.org/1999/xhtml\"><body><script>alert(1)</script></body></html>",
+				"<html xmlns=\"http://www.w3.org/1999/xhtml\"><svg xmlns=\"http://www.w3.org/2000/svg\"/></html>",
+				// sin DOCTYPE, ni siquiera el de SVG 1.1, ni entidades propias o externas
+				"<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\">"
+						+ "<svg xmlns=\"http://www.w3.org/2000/svg\"/>",
+				"<!DOCTYPE svg [<!ENTITY x \"y\">]><svg xmlns=\"http://www.w3.org/2000/svg\"><text>&x;</text></svg>",
+				"<!DOCTYPE svg [<!ENTITY x SYSTEM \"file:///etc/passwd\">]><svg xmlns=\"http://www.w3.org/2000/svg\">&x;</svg>",
+				// mal formado
+				"<svg xmlns=\"http://www.w3.org/2000/svg\">",
+				"<svg xmlns=\"http://www.w3.org/2000/svg\" onload=alert(1)/>",
+				"<svg xmlns=\"http://www.w3.org/2000/svg\"/><svg xmlns=\"http://www.w3.org/2000/svg\"/>",
+				"<svg xmlns=\"http://www.w3.org/2000/svg\"><x:a xmlns:y=\"urn:otro\"/></svg>",
+				""})
+		void lo_que_no_es_un_svg_bien_formado_no_pasa(String svg) {
+			rejected(LOGO, svg(svg));
+			rejected(FAVICON, svg(svg));
+		}
 	}
 
 	@Test
@@ -209,6 +309,10 @@ class SettingRulesTest {
 
 	private static void rejected(String key, Object value) {
 		assertThat(SettingRules.check(key, value)).as("%s con %s", key, value).isNotEmpty();
+	}
+
+	private static String svg(String svg) {
+		return dataUrl("svg+xml", svg.getBytes(StandardCharsets.UTF_8));
 	}
 
 	static String dataUrl(String subtype, byte[] content) {

@@ -1,10 +1,16 @@
 package com.aulaquest.administration;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import com.aulaquest.administration.spi.OrganizationSettings;
 import com.aulaquest.administration.spi.SettingsView;
@@ -130,6 +136,37 @@ class AjustesIT {
 				"dd/MM/yyyy HH:mm", "es-AR", new SettingsView.ReportLimits(1, 15, 366), "donut"));
 		assertThat(TenantScope.call(b.id(), settings::current).language()).isEqualTo("es");
 		assertThatThrownBy(settings::current).isInstanceOf(IllegalStateException.class);
+	}
+
+	/** Con la fila ya creada, varios cambios a la vez se bloquean uno detrás del otro: ninguno se pierde. */
+	@Test
+	void cambios_a_la_vez_suben_la_version_de_a_uno() throws Exception {
+		RestTestClient admin = organizations.create().as(Role.ADMIN);
+		change(admin, "SYS-09", "bar").expectStatus().isOk().expectBody().jsonPath("$.version").isEqualTo(2);
+		List<String> charts = List.of("donut", "bar", "bar-horizontal", "table", "donut", "bar", "bar-horizontal", "table");
+
+		ExecutorService pool = Executors.newFixedThreadPool(charts.size());
+		List<Integer> statuses = new ArrayList<>();
+		try {
+			CountDownLatch start = new CountDownLatch(1);
+			List<Future<Integer>> results = new ArrayList<>();
+			for (String chart : charts) {
+				Callable<Integer> put = () -> {
+					start.await();
+					return change(admin, "SYS-09", chart).returnResult(String.class).getStatus().value();
+				};
+				results.add(pool.submit(put));
+			}
+			start.countDown();
+			for (Future<Integer> result : results) {
+				statuses.add(result.get());
+			}
+		} finally {
+			pool.shutdownNow();
+		}
+
+		assertThat(statuses).containsOnly(200);
+		assertThat(list(admin).get(7)).containsEntry("key", "SYS-09").containsEntry("version", 2 + charts.size());
 	}
 
 	private static List<Map<String, Object>> list(RestTestClient client) {

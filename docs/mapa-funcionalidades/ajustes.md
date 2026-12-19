@@ -48,8 +48,14 @@ contenido activo, sin base): desde `backend/`, `./mvnw verify -Dmodulo=administr
 ## Cuidados
 
 - Las imágenes van en un `data:` URL en base64, de hasta 512 KB: no hay subida de archivos todavía.
-- El SVG se rechaza si trae `<script>`, atributos `on…=`, `javascript:` (también escrito con
-  referencias `&#…;` o espacios en medio), `<foreignObject>` o `<!ENTITY`.
+- El SVG se lee con el parser XML de la JDK y se rechaza si está mal formado (eso incluye
+  entidades con nombre como `&colon;`), si trae DOCTYPE (también el de SVG 1.1, que pone
+  Illustrator: hay que sacarlo) o instrucciones de proceso, o si la raíz no es `svg` en el
+  namespace de SVG. Adentro, con cualquier prefijo o namespace y sin importar mayúsculas: nada de
+  `script`, `foreignObject`, `iframe`, `embed`, `object` ni elementos de HTML; ningún atributo
+  `on…`; ningún `href` (ni `xlink:href`) que, sin espacios ni caracteres de control, empiece con
+  `javascript:`, `vbscript:` o `data:` (un SVG con una imagen incrustada en `data:` no pasa: subila
+  como PNG); y ninguna animación (`set`, `animate`…) que cambie un `href` o un `on…`.
 - No hay historial de ajustes (como en el sistema viejo); cada cambio sube la versión.
 - `SYS-06` ya no existe: los dominios de correo son el parámetro `PAR-26`.
 - Docente, gestor y alumno reciben 403 al cambiar.

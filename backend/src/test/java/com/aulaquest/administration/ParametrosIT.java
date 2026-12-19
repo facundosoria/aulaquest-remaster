@@ -145,6 +145,11 @@ class ParametrosIT {
 				.jsonPath("$.items[*].version").isEqualTo(List.of(2, 1));
 		admin.get().uri(PARAMETERS + "/PAR-04/history?page=2&size=2").exchange().expectStatus().isOk().expectBody()
 				.jsonPath("$.items.length()").isEqualTo(0);
+		// La página más alta cuya última fila cabe en un int, y la que encontró la revisión (era un 500).
+		admin.get().uri(PARAMETERS + "/PAR-04/history?page=21474835&size=100").exchange().expectStatus().isOk().expectBody()
+				.jsonPath("$.items.length()").isEqualTo(0);
+		admin.get().uri(PARAMETERS + "/PAR-04/history?page=21474837&size=100").exchange().expectStatus().isBadRequest()
+				.expectBody().jsonPath("$.type").isEqualTo(PROBLEM + "validation-error");
 	}
 
 	/** Criterio 5. */
@@ -230,6 +235,7 @@ class ParametrosIT {
 		RestTestClient docente = escuela.as(Role.PROFESSOR);
 
 		docente.get().uri(PARAMETERS).exchange().expectStatus().isOk();
+		docente.get().uri(PARAMETERS + "/course-defaults").exchange().expectStatus().isOk();
 		get(docente, "PAR-13").expectStatus().isOk();
 		validate(docente, "PAR-13", 4).expectStatus().isOk();
 		change(docente, "PAR-13", 5, null).expectStatus().isForbidden();

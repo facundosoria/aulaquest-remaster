@@ -18,6 +18,11 @@ public final class Pages {
 			throw new ProblemException(ProblemType.VALIDATION_ERROR,
 					"La página empieza en 0 y el tamaño va de 1 a " + PageResponse.MAX_SIZE + ".");
 		}
+		// La base recibe el desde y el hasta como int: más allá, JPA lanza y sería un 500.
+		if (((long) page + 1) * size > Integer.MAX_VALUE) {
+			throw new ProblemException(ProblemType.VALIDATION_ERROR,
+					"La página pide filas más allá de la " + Integer.MAX_VALUE + ".");
+		}
 		return PageRequest.of(page, size, sort);
 	}
 }

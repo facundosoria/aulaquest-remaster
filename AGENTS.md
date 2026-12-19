@@ -58,7 +58,9 @@ necesita Docker encendido cuando hay cambios en `backend/`.
 
 1. Todo trabajo que no sea trivial tiene su carpeta en `docs/specs/<trabajo>/` con `spec.md`,
    `plan.md` y `tareas.md` (plantillas en `docs/specs/_plantilla/`).
-2. Cada tarea dice qué puede tocar. No toques nada fuera de eso; si hace falta, avisá.
+2. Cada tarea dice qué puede tocar. No toques nada fuera de eso; si hace falta, avisá. Toda tarea
+   puede, además, anotar decisiones y mediciones en `docs/remaster/PLAN.md` (§11 y §12) y su
+   evidencia en el `tareas.md` de su spec (`fuera-de-alcance`, `docs/fallos.md`).
 3. Antes de decir que algo está listo: corré `git gate`, probá el cambio contra el endpoint (o en
    la app, cuando haya pantalla) y mostrá la evidencia que pide la tarea. Para encontrar una
    funcionalidad, mirá `docs/mapa-funcionalidades/`.
@@ -66,10 +68,13 @@ necesita Docker encendido cuando hay cambios en `backend/`.
    `git push --no-verify`.
 5. Si agregás o movés una funcionalidad, actualizá el mapa en el mismo cambio.
 6. Si te toca revisar el cambio de otro, seguí `docs/revision.md`.
-7. Si una persona o la revisión te corrigen algo, agregá una fila en `docs/fallos.md` en el mismo
+7. Una regla de seguridad (contenido activo, permisos, límites) se escribe con un parser o con
+   la lista de lo permitido, nunca buscando lo prohibido con expresiones regulares, y pasa por un
+   solo punto que revisa todo, también lo del propio módulo (`regla-con-huecos`, `docs/fallos.md`).
+8. Si una persona o la revisión te corrigen algo, agregá una fila en `docs/fallos.md` en el mismo
    cambio. Si esa clase de fallo ya estaba anotada, avisá: toca convertirla en regla.
-8. Al correr el gate para una tarea, indicá quién sos y cuál es:
+9. Al correr el gate para una tarea, indicá quién sos y cuál es:
    `git gate --agente=<modelo>-<esfuerzo> --tarea=<spec>/T<n>`.
-9. **Todavía no activo** (kit 0.4.0, `PLAN.md` §11 n.º 15): cuando el dueño lo active, cada tarea
+10. **Todavía no activo** (kit 0.4.0, `PLAN.md` §11 n.º 15): cuando el dueño lo active, cada tarea
    va en su rama, el agente hace commit, push de esa rama y pull request, y el dueño decide el
    merge. Hasta entonces vale la regla de arriba: sin commit ni push.
