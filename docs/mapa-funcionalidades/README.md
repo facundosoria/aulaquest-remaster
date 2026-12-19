@@ -1,0 +1,56 @@
+# Mapa de funcionalidades
+
+Dónde está cada funcionalidad, para que un agente pueda llegar a ella, probarla y reproducir un
+error sin que nadie lo guíe. Se actualiza en el mismo cambio que agrega o mueve algo.
+
+Esta página es el índice. Cada funcionalidad tiene su propio archivo en esta carpeta, copiado de
+`_plantilla.md`.
+
+El mapa cubre el backend nuevo (`backend/`). Se llena módulo por módulo, a medida que se migra;
+un módulo no se cierra sin sus funcionalidades acá.
+
+| Funcionalidad | Quién la usa | Archivo | Código |
+|---|---|---|---|
+| Iniciar sesión (entrar, renovar, salir, quién soy) | Todos los roles | [`iniciar-sesion.md`](iniciar-sesion.md) | `backend/.../identity` (`AuthController`, `SessionService`) |
+| Segundo factor por correo (código al entrar, pedir otro) | Todos los roles | [`segundo-factor.md`](segundo-factor.md) | `backend/.../identity` (`AuthController`, `SecondFactorService`) |
+| Clave (recuperarla, cambiarla, clave inicial, bloqueo por intentos) | Todos los roles | [`clave.md`](clave.md) | `backend/.../identity` (`AuthController`, `PasswordService`, `AttemptGuard`) |
+| Cuentas (listar, ver, crear un administrador) | Administrador y gestor | [`cuentas.md`](cuentas.md) | `backend/.../identity` (`AccountController`, `AccountService`) |
+| Parámetros (ver, cambiar, historial, volver a fábrica, validar) | Administrador; el docente solo ve | [`parametros.md`](parametros.md) | `backend/.../administration` (`ParameterController`, `ParameterService`, `ParameterRules`) |
+| Ajustes de la organización (idioma, zona, formatos, logo) | Todos leen; el administrador cambia | [`ajustes.md`](ajustes.md) | `backend/.../administration` (`SettingController`, `SettingService`, `SettingRules`) |
+
+## Cómo entrar para probar
+
+- Levantar la app, desde `backend/`: `docker compose up -d` y después
+  `./mvnw spring-boot:run -Dspring-boot.run.profiles=local`.
+- URL de la API: `http://localhost:8080`. Sin sesión responden `GET /api/v1/version` y
+  `GET /actuator/health`.
+- Usuarios de prueba: el perfil `local` crea la organización `demo` con un usuario por rol. Todos
+  tienen la clave `aulaquest-demo`. Son datos inventados y solo existen con ese perfil.
+
+  | Rol | Email |
+  |---|---|
+  | Administrador | `admin@demo.test` |
+  | Gestor | `gestor@demo.test` |
+  | Docente | `docente@demo.test` |
+  | Alumno | `alumno@demo.test` |
+
+- Correos: en `local` ninguno sale de la máquina. Van a la casilla de desarrollo (Mailpit, que
+  levanta el mismo `docker compose up -d`): se leen en `http://localhost:8025` o con
+  `GET http://localhost:8025/api/v1/messages`.
+- En `local` el código por correo al entrar está apagado. Para probarlo, ver
+  [`segundo-factor.md`](segundo-factor.md).
+- Los usuarios se crean un instante después de que el log dice "Started". Un script que espere
+  a la app tiene que esperar `GET /actuator/health/readiness`, no `/actuator/health`.
+- Para empezar de cero: `docker compose down -v` borra la base local; al levantar de nuevo se
+  vuelven a crear.
+
+## Entrar desde un test
+
+- **Test de integración del backend:** `TestOrganizations` crea una organización con un usuario
+  por rol y da un cliente con la sesión puesta: `organizations.create().as(Role.ADMIN)`.
+- **Playwright (`e2e/`):** con la app levantada, `npm install` una vez y `npx playwright test`.
+  Antes de las pruebas entra una vez con cada rol y guarda la sesión en `e2e/.auth/<rol>.json`.
+  Una prueba la usa con `test.use({ storageState: sesionDe('docente') })` y no pasa por el login.
+  Mientras no haya pantallas no hace falta instalar navegadores.
+- **Leer un correo desde un test de integración:** el bean `SentMails` guarda los que mandó la
+  aplicación: `mails.lastCodeTo(email)`, `mails.lastTokenTo(email)`.

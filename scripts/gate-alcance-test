@@ -1,0 +1,50 @@
+#!/bin/sh
+# Casos de prueba de scripts/gate-alcance. Corre como primer paso del gate.
+set -eu
+cd "$(dirname "$0")"
+
+MODULOS="platform identity courses"
+J=backend/src/main/java/com/aulaquest
+T=backend/src/test/java/com/aulaquest
+M=backend/src/main/resources/db/migration
+fallas=0
+
+# caso <esperado> <descripción> [ruta...]
+caso() {
+  esperado=$1
+  descripcion=$2
+  shift 2
+  obtenido=$(printf '%s\n' "$@" | sh ./gate-alcance "$MODULOS")
+  if [ "$obtenido" != "$esperado" ]; then
+    echo "FALLO: $descripcion: esperaba '$esperado' y dio '$obtenido'"
+    fallas=$((fallas + 1))
+  fi
+}
+
+caso nada "sin cambios"
+caso nada "solo documentación"            docs/remaster/PLAN.md AGENTS.md
+caso nada "código viejo"                  services/users/src/main/java/A.java
+caso nada "README del backend"            backend/README.md
+
+caso identity "código de un módulo"       $J/identity/api/LoginController.java
+caso identity "test de un módulo"         $T/identity/application/LoginTest.java
+caso identity "migración de un módulo"    $M/identity/V202612190001__cuentas.sql
+caso identity "el mismo módulo dos veces" $J/identity/api/A.java $T/identity/api/AIT.java
+caso courses,identity "dos módulos, en orden" $J/identity/api/A.java $J/courses/domain/B.java
+caso identity "módulo y documentación"    $J/identity/api/A.java docs/specs/x/spec.md
+caso platform "platform es un módulo más" $J/platform/spi/error/ProblemType.java
+
+caso completo "pom"                       backend/pom.xml
+caso completo "configuración"             backend/src/main/resources/application.yml
+caso completo "soporte de tests"          $T/testsupport/IntegrationTest.java
+caso completo "tests de arquitectura"     $T/architecture/ModuleArchitectureTest.java
+caso completo "clase de arranque"         $J/AulaQuestApplication.java
+caso completo "módulo que no existe"      $J/billing/api/A.java
+caso completo "migración sin módulo"      $M/billing/V1__x.sql
+caso completo "módulo y algo común"       $J/identity/api/A.java backend/pom.xml
+
+if [ "$fallas" -gt 0 ]; then
+  echo "$fallas casos fallaron"
+  exit 1
+fi
+echo "gate-alcance: todos los casos pasan"

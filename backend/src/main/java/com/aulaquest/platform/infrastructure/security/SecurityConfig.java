@@ -1,36 +1,46 @@
 package com.aulaquest.platform.infrastructure.security;
 
+import com.aulaquest.platform.spi.security.RequestAuthenticator;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 
 /**
- * Cadena de seguridad base: autenticado es el default y público es la excepción, ruta por ruta. Un
- * endpoint nuevo nace cerrado.
+ * Cadena de seguridad base: autenticado es el default y público es la excepción. Un endpoint nuevo
+ * nace cerrado; se abre anotándolo con {@code @PublicEndpoint}.
  *
- * <p>Todavía no hay forma de autenticarse: la agrega {@code identity} en la etapa 2.
+ * <p>Quién es el usuario lo responde un {@code RequestAuthenticator} (lo implementa {@code identity}).
+ * Qué puede hacer en cada endpoint lo decide {@link EndpointAccessInterceptor}.
  */
 @Configuration
+@EnableConfigurationProperties(SecuritySettings.class)
 public class SecurityConfig {
 
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationEntryPoint entryPoint,
-			AccessDeniedHandler accessDeniedHandler) throws Exception {
+			AccessDeniedHandler accessDeniedHandler, PublicEndpoints publicEndpoints, SecuritySettings settings,
+			ObjectProvider<RequestAuthenticator> authenticators) throws Exception {
 		http
-				// API sin estado ni cookies de sesión: no hay nada que un sitio ajeno pueda reusar.
+				// La sesión viaja en cookies. La defensa contra pedidos armados por otro sitio no es el
+				// token CSRF de Spring sino SameSite=Strict en las cookies y OriginCheckFilter.
 				.csrf(csrf -> csrf.disable())
 				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.exceptionHandling(exceptions -> exceptions
 						.authenticationEntryPoint(entryPoint)
 						.accessDeniedHandler(accessDeniedHandler))
+				.addFilterBefore(new AuthenticationFilter(authenticators), AnonymousAuthenticationFilter.class)
+				.addFilterBefore(new OriginCheckFilter(new OriginPolicy(settings.allowedOrigins()), accessDeniedHandler),
+						AuthenticationFilter.class)
 				.authorizeHttpRequests(auth -> auth
-						.requestMatchers(HttpMethod.GET, "/api/v1/version").permitAll()
 						.requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+						.requestMatchers(publicEndpoints).permitAll()
 						.anyRequest().authenticated());
 		return http.build();
 	}

@@ -2,10 +2,17 @@ package com.aulaquest.architecture;
 
 import com.aulaquest.platform.api.error.GlobalExceptionHandler;
 import com.aulaquest.testsupport.SourceTree;
+import com.aulaquest.platform.spi.security.Authenticated;
+import com.aulaquest.platform.spi.security.PublicEndpoint;
+import com.aulaquest.platform.spi.security.RequirePermission;
+import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
+import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.lang.ConditionEvents;
+import com.tngtech.archunit.lang.SimpleConditionEvent;
 import jakarta.persistence.Entity;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Configuration;
@@ -13,6 +20,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.stereotype.Service;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -84,4 +92,31 @@ class CodingConventionsTest {
 					.should().dependOnClassesThat().haveFullyQualifiedName("org.springframework.http.ProblemDetail")
 					.orShould().dependOnClassesThat().areAssignableTo(org.springframework.web.ErrorResponse.class)
 					.because("ResponseStatusException y ProblemDetail a mano saltean el catálogo de tipos");
+
+	@ArchTest
+	static final ArchRule todo_endpoint_declara_quien_puede_llamarlo =
+			methods().that().areMetaAnnotatedWith(RequestMapping.class)
+					.should(declararSuAcceso())
+					.because("un endpoint nace cerrado: se abre a propósito, con @PublicEndpoint, @Authenticated "
+							+ "o @RequirePermission");
+
+	@ArchTest
+	static final ArchRule los_endpoints_son_metodos_de_un_controller =
+			noClasses().should().dependOnClassesThat().resideInAPackage("org.springframework.web.servlet.function..")
+					.because("un endpoint armado con RouterFunction no lleva anotación de acceso y nadie le "
+							+ "miraría el permiso");
+
+	private static ArchCondition<JavaMethod> declararSuAcceso() {
+		return new ArchCondition<>("llevar exactamente una de @PublicEndpoint, @Authenticated o @RequirePermission") {
+			@Override
+			public void check(JavaMethod endpoint, ConditionEvents events) {
+				long declaradas = java.util.stream.Stream.of(PublicEndpoint.class, Authenticated.class, RequirePermission.class)
+						.filter(endpoint::isAnnotatedWith).count();
+				if (declaradas != 1) {
+					events.add(SimpleConditionEvent.violated(endpoint, endpoint.getFullName()
+							+ (declaradas == 0 ? " no declara quién puede llamarlo" : " declara más de un acceso")));
+				}
+			}
+		};
+	}
 }

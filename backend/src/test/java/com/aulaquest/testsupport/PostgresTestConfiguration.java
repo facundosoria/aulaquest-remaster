@@ -8,14 +8,24 @@ import java.util.Map;
 import java.util.TimeZone;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import com.aulaquest.identity.PermisosDeModulosIT;
+import com.aulaquest.identity.application.AccountService;
+import com.aulaquest.identity.application.OrganizationService;
+import com.aulaquest.platform.spi.security.PermissionGrants;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.client.RestTestClient;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
  * Un solo PostgreSQL por corrida y una base por contexto de Spring.
+ *
+ * <p>Es la única configuración de test: un bean que haga falta en los tests de integración se
+ * declara acá, para que el contexto de Spring siga siendo uno solo.
  *
  * <p>La imagen es la de {@code compose.yaml}. El directorio de datos en memoria y {@code fsync}
  * apagado no son los del despliegue: sobrevivir a un corte de luz no le importa a un test y no cambia
@@ -63,6 +73,29 @@ public class PostgresTestConfiguration {
 				return url;
 			}
 		};
+	}
+
+	/** Lo único que los tests comparten además de la base: cómo conseguir una organización con usuarios. */
+	@Bean
+	TestOrganizations testOrganizations(OrganizationService organizations, AccountService accounts,
+			ObjectProvider<RestTestClient> http, ObjectProvider<JdbcTemplate> jdbc) {
+		return new TestOrganizations(organizations, accounts, http, jdbc);
+	}
+
+	/**
+	 * Un módulo de sonda que da un permiso al docente, para probar que los permisos de los módulos
+	 * llegan a la sesión ({@code PermisosDeModulosIT}). Va acá y no anidado en su test: anidado
+	 * sería una segunda configuración de contexto.
+	 */
+	@Bean
+	PermissionGrants permisosDeLaSonda() {
+		return new PermisosDeModulosIT.Sonda();
+	}
+
+	/** En los tests ningún correo sale: quedan acá, para leer el código o el enlace que llevan. */
+	@Bean
+	SentMails sentMails() {
+		return new SentMails();
 	}
 
 	private static void createDatabase(String database) {

@@ -1,0 +1,9 @@
+scripts/gate text eol=lf
+scripts/gate.pasos text eol=lf
+docs/fallos.md merge=union
+# Los scripts de shell se rompen con finales de línea de Windows.
+scripts/gate-* text eol=lf
+backend/mvnw text eol=lf
+backend/mvnw.cmd text eol=crlf
+scripts/gate-ci text eol=lf
+.claude/hooks/agent-kit-guardia.sh text eol=lf

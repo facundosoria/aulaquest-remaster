@@ -23,3 +23,8 @@ Thumbs.db
 
 # Boveda de notas: es un repo privado aparte (facundosoria/aulaquest-notas). No se sube a este repo publico.
 /notas/
+
+# Pruebas de punta a punta: sesiones guardadas (llevan tokens) y salidas de Playwright
+/e2e/.auth/
+/e2e/test-results/
+/e2e/playwright-report/

@@ -1,0 +1,52 @@
+# Cuentas
+
+Ver las cuentas de la organización propia y crear otro administrador.
+
+## Partes
+
+- Listar, de a páginas: `GET /api/v1/accounts?page=0&size=20` (ordenado por apellido).
+- Ver una: `GET /api/v1/accounts/{id}`.
+- Crear un administrador con una clave inicial: `POST /api/v1/accounts` con
+  `{email, firstNames, lastNames, password}`.
+
+Las cuentas de los demás roles nacen por invitación, que todavía no está migrada.
+
+## Cómo se llega
+
+Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
+
+| Endpoint | Permiso | Quién lo tiene |
+|---|---|---|
+| Listar y ver | `identity.accounts.read` | Administrador y gestor |
+| Crear | `identity.accounts.create` | Administrador |
+
+## Cómo se prueba
+
+Después de entrar como `admin@demo.test` guardando las cookies en `cookies.txt`:
+
+```
+curl -b cookies.txt 'http://localhost:8080/api/v1/accounts?size=2'
+curl -b cookies.txt -X POST http://localhost:8080/api/v1/accounts \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"otra@demo.test","firstNames":"Otra","lastNames":"Admin","password":"una clave larga"}'
+```
+
+Los tests que la recorren son `CuentasIT` y `AislamientoIT`: desde `backend/`,
+`./mvnw verify -Dmodulo=identity`.
+
+## Qué prueba que funciona
+
+- El listado devuelve `{items, page, size, totalItems}` y solo cuentas de la organización de quien
+  pregunta. En `demo`, recién creada, `totalItems` es 4.
+- Crear responde 201 con la cuenta: rol `ADMIN`, estado `ACTIVE` y `mustChangePassword: true`. Con
+  ese email y esa clave se puede entrar.
+- Un alumno o un docente reciben 403 al listar; un gestor, 403 al crear.
+
+## Cuidados
+
+- Pedir por id una cuenta de otra organización responde 404, igual que una que no existe.
+- La clave lleva 12 caracteres o más, hasta 72 bytes, y no puede ser de las comunes
+  (`backend/src/main/resources/identity/common-passwords.txt`): si no, 400.
+- Un email que ya tiene una cuenta viva en la organización responde 409. El mismo email en otra
+  organización es otra cuenta y no choca.
+- `size` va de 1 a 100.

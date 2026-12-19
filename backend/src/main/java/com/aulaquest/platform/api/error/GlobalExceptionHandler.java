@@ -11,6 +11,7 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -35,12 +36,18 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 public class GlobalExceptionHandler {
 
 	private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+	private static final String RETRY_AFTER_SECONDS = "retryAfterSeconds";
 
 	@ExceptionHandler(ProblemException.class)
-	public ProblemDetail handleProblem(ProblemException exception) {
+	public ResponseEntity<ProblemDetail> handleProblem(ProblemException exception) {
 		ProblemDetail problem = problem(exception.type(), exception.getMessage());
 		exception.properties().forEach(problem::setProperty);
-		return problem;
+		ResponseEntity.BodyBuilder response = ResponseEntity.status(exception.type().status());
+		// Cuánto esperar va también como encabezado: es lo que entienden los clientes HTTP genéricos.
+		if (exception.properties().get(RETRY_AFTER_SECONDS) instanceof Number seconds) {
+			response.header(HttpHeaders.RETRY_AFTER, String.valueOf(seconds.longValue()));
+		}
+		return response.body(problem);
 	}
 
 	/** Devuelve los campos rechazados: es lo que el cliente necesita para corregir. */

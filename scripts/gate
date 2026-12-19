@@ -1,0 +1,277 @@
+#!/bin/sh
+# agent-kit:motor — archivo del kit. No lo edites: se reemplaza al actualizar el kit.
+# Los pasos del proyecto van en scripts/gate.pasos.
+#
+# Gate del proyecto: el único comando que dice si un cambio está bien.
+# Lo corren los agentes antes de decir "listo" y el hook pre-push antes de cada push.
+#
+# Uso:  git gate [--agente=<quién>] [--tarea=<spec>/T<n>]
+#       sh scripts/gate [--agente=<quién>] [--tarea=<spec>/T<n>]
+#
+# Muestra una línea por paso y, si un paso falla, solo la salida de ese paso.
+# Cada corrida queda anotada en un registro (una línea por corrida), compartido entre worktrees.
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+
+for arg in "$@"; do
+  case $arg in
+    --agente=*) GATE_AGENTE=${arg#--agente=} ;;
+    --tarea=*)  GATE_TAREA=${arg#--tarea=} ;;
+    *) echo "gate: opción desconocida: $arg" >&2; exit 2 ;;
+  esac
+done
+
+# Límite de tiempo del gate entero, en segundos. Si se pasa, queda rojo. 0 = sin límite.
+# Se cambia en scripts/gate.pasos.
+LIMITE_S=0
+# Cuántas líneas de la salida de un paso fallido se muestran (la salida completa queda guardada).
+LINEAS=${GATE_LINEAS:-150}
+
+DIR_REGISTRO=${GATE_DIR_REGISTRO:-$(git rev-parse --git-common-dir)/agent-kit}
+REGISTRO=$DIR_REGISTRO/gate-corridas.tsv
+ULTIMA_FALLA=$DIR_REGISTRO/gate-ultima-falla.log
+# Datos que el gate necesita y que no pueden estar en el repo (por ejemplo, la lista de nombres
+# reales que no deben publicarse). Viven dentro de .git: los comparten los worktrees y no se suben.
+PRIVADO=${GATE_DIR_PRIVADO:-$DIR_REGISTRO/privado}
+mkdir -p "$DIR_REGISTRO"
+if [ ! -f "$REGISTRO" ]; then
+  printf 'fecha\torigen\trama\tcommit\tresultado\tduracion_s\tpaso_fallido\tpasos\tagente\ttarea\n' > "$REGISTRO"
+fi
+
+# Qué commits revisar además de la carpeta de trabajo. En un push, el hook pone acá los que
+# salen. A mano, son los commits locales que todavía no están en ningún remoto.
+# Se usa así:  git log $GATE_RANGO   (sin comillas; puede estar vacío en un repo sin commits)
+if [ -z "${GATE_RANGO+x}" ]; then
+  if git rev-parse -q --verify HEAD >/dev/null 2>&1; then
+    GATE_RANGO="HEAD --not --remotes"
+  else
+    GATE_RANGO=""
+  fi
+fi
+# Sin espacios de más: un espacio al principio hace que gitleaks reciba un argumento vacío y
+# revise cero commits sin avisar.
+set -f; GATE_RANGO=$(echo $GATE_RANGO); set +f
+export GATE_RANGO PRIVADO
+
+inicio=$(date +%s)
+pasos=""
+salida=$(mktemp)
+trap 'rm -f "$salida"' EXIT
+
+# Un valor que viene de afuera no puede romper las columnas del registro.
+limpio() { printf '%s' "$1" | tr '\t\n\r' '   '; }
+
+# registrar <resultado> [paso que falló]
+registrar() {
+  rama=$(git symbolic-ref --short -q HEAD || echo -)
+  commit=$(git rev-parse --short -q --verify HEAD 2>/dev/null || echo -)
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+    "$(date +%Y-%m-%dT%H:%M:%S%z)" "${GATE_ORIGEN:-manual}" "$rama" "$commit" \
+    "$1" "$(($(date +%s) - inicio))" "${2:--}" "${pasos:--}" \
+    "$(limpio "${GATE_AGENTE:--}")" "$(limpio "${GATE_TAREA:--}")" >> "$REGISTRO"
+}
+
+# rojo <motivo corto> <mensaje>
+rojo() {
+  registrar rojo "$1"
+  printf '\nGATE ROJO: %s\n' "$2"
+  exit 1
+}
+
+# paso <nombre> <comando...>
+paso() {
+  nombre=$1
+  shift
+  t0=$(date +%s)
+  if "$@" > "$salida" 2>&1; then estado=ok; else estado=fallo; fi
+  dur=$(($(date +%s) - t0))
+  pasos="${pasos:+$pasos;}$nombre=${dur}s"
+  if [ "$estado" = ok ]; then
+    printf 'ok     %-22s %ss\n' "$nombre" "$dur"
+    return 0
+  fi
+  printf 'FALLO  %-22s %ss\n\n' "$nombre" "$dur"
+  cp "$salida" "$ULTIMA_FALLA"
+  total=$(wc -l < "$salida")
+  if [ "$total" -gt "$LINEAS" ]; then
+    printf '(últimas %s de %s líneas; completa en %s)\n\n' "$LINEAS" "$total" "$ULTIMA_FALLA"
+  fi
+  tail -n "$LINEAS" "$salida"
+  rojo "$nombre" "falló \"$nombre\""
+}
+
+# saltear <nombre> <motivo>: deja anotado que un paso no corrió y por qué, para que un verde sin
+# tests no parezca un verde con tests.
+saltear() {
+  pasos="${pasos:+$pasos;}$1=salteado"
+  printf 'salto  %-22s (%s)\n' "$1" "$2"
+}
+
+# archivos_que_salen: lo que puede llegar a publicarse. Los archivos de los commits de
+# $GATE_RANGO más los cambios sin commitear en archivos versionados. No incluye archivos nuevos
+# sin seguimiento: esos no salen en un push.
+archivos_que_salen() {
+  {
+    if [ -n "$GATE_RANGO" ]; then git log --name-only --pretty=format: $GATE_RANGO; fi
+    if git rev-parse -q --verify HEAD >/dev/null 2>&1; then git diff --name-only HEAD --; fi
+  } | sed '/^$/d' | sort -u
+}
+
+# archivos_en_trabajo: lo anterior más los archivos nuevos sin seguimiento (salvo los ignorados).
+# Sirve para decidir qué probar, no qué se publica.
+archivos_en_trabajo() {
+  { archivos_que_salen; git ls-files --others --exclude-standard; } | sort -u
+}
+
+# requiere_privado <archivo>: el gate queda rojo si falta ese dato privado.
+# Un control que no tiene con qué comparar no puede pasar en silencio.
+requiere_privado() {
+  [ -e "$PRIVADO/$1" ] || rojo "dato privado: $1" "falta el dato privado \"$1\" en $PRIVADO"
+}
+
+# solo_por_merge <rama>...: a esas ramas no se pushea; se llega por pull request. En un push a
+# una de ellas el gate queda rojo antes de correr nada. Va al principio de gate.pasos.
+# El primer push de un repo nuevo, o uno que la persona decida, sale con: git push --no-verify
+# Uso:  solo_por_merge main
+solo_por_merge() {
+  if [ "${GATE_ORIGEN:-}" != pre-push ]; then return 0; fi
+  for protegida in "$@"; do
+    for destino in ${GATE_DESTINOS:-}; do
+      if [ "$destino" = "$protegida" ]; then
+        rojo "push a $protegida" "a \"$protegida\" no se pushea: se llega por pull request. Subí tu rama y abrí el pull request."
+      fi
+    done
+  done
+}
+
+# secretos: busca claves, tokens y contraseñas en lo que sale (los commits de $GATE_RANGO más los
+# cambios sin commitear). Usa gitleaks; si no está instalado, falla: un control que no puede
+# correr no pasa en silencio. No muestra el secreto, solo dónde está.
+# Uso:  paso "secretos" secretos
+secretos() {
+  if ! command -v gitleaks >/dev/null 2>&1; then
+    echo "falta gitleaks en el PATH (https://github.com/gitleaks/gitleaks)"
+    return 1
+  fi
+  if [ -n "$GATE_RANGO" ]; then
+    gitleaks git --no-banner --no-color --redact --verbose --log-opts="--diff-merges=first-parent $GATE_RANGO" . || return 1
+  fi
+  if git rev-parse -q --verify HEAD >/dev/null 2>&1 && ! git diff --quiet HEAD -- 2>/dev/null; then
+    git diff --no-color --no-ext-diff HEAD -- | gitleaks stdin --no-banner --no-color --redact --verbose || return 1
+  fi
+}
+
+# sin_terminos <lista>: falla si lo que sale contiene algún término de la lista (un término por
+# línea; las líneas vacías y las que empiezan con # no cuentan). Sirve para datos reales que no
+# pueden publicarse: nombres, documentos, correos. Revisa las líneas agregadas, los nombres de
+# archivo y los mensajes de los commits de $GATE_RANGO, más los cambios sin commitear. No distingue
+# mayúsculas de minúsculas. No muestra el término (la salida puede terminar en un registro
+# público): dice el archivo, la línea y en qué línea de la lista está.
+# No ve dentro de archivos binarios (imágenes, PDF, planillas).
+# Uso:  requiere_privado terminos-privados.txt
+#       paso "anonimizacion" sin_terminos "$PRIVADO/terminos-privados.txt"
+sin_terminos() {
+  if [ ! -f "$1" ]; then
+    echo "no existe la lista de términos: $1"
+    return 1
+  fi
+  if [ -n "$GATE_RANGO" ] && ! git rev-list --quiet $GATE_RANGO 2>/dev/null; then
+    echo "no se pudo leer el rango de commits: $GATE_RANGO"
+    return 1
+  fi
+  {
+    if [ -n "$GATE_RANGO" ]; then
+      git -c core.quotepath=off log -p -U0 --no-color --no-ext-diff --no-textconv \
+        --diff-merges=first-parent --format='%x01commit %h%n%B' $GATE_RANGO
+    fi
+    if git rev-parse -q --verify HEAD >/dev/null 2>&1; then
+      printf '\001cambios sin commitear\n'
+      git -c core.quotepath=off diff -U0 --no-color --no-ext-diff --no-textconv HEAD --
+    fi
+  } | awk -v lista="$1" '
+    BEGIN {
+      while ((getline t < lista) > 0) {
+        nl++
+        sub(/\r$/, "", t); sub(/^[ \t]+/, "", t); sub(/[ \t]+$/, "", t)
+        if (t == "" || substr(t, 1, 1) == "#") continue
+        termino[++nt] = tolower(t); en_lista[nt] = nl
+      }
+      if (nt == 0) { print "la lista de términos está vacía: no hay con qué comparar"; vacia = 1; exit 1 }
+    }
+    function revisar(texto, donde,   i, m) {
+      m = tolower(texto)
+      for (i = 1; i <= nt; i++) {
+        if (index(m, termino[i])) {
+          printf "%s  [término de la línea %d de la lista]\n", donde, en_lista[i]
+          hallados++
+          return 1
+        }
+      }
+      return 0
+    }
+    substr($0, 1, 1) == "\001" { origen = substr($0, 2); modo = "mensaje"; next }
+    /^diff --git / { modo = "cabecera"; archivo = "?"; next }
+    modo == "mensaje" { revisar($0, "mensaje, " origen); next }
+    modo == "cabecera" && (/^\+\+\+ / || /^rename to /) {
+      archivo = $0
+      sub(/^\+\+\+ /, "", archivo); sub(/^rename to /, "", archivo)
+      gsub(/^"|"$/, "", archivo); sub(/^b\//, "", archivo)
+      if (archivo != "/dev/null" && revisar(archivo, "nombre de un archivo, " origen)) archivo = "(archivo con nombre oculto)"
+      next
+    }
+    /^@@ / && (modo == "cabecera" || modo == "cuerpo") {
+      modo = "cuerpo"
+      split($0, parte, " ")
+      n = substr(parte[3], 2) + 0
+      next
+    }
+    modo == "cuerpo" && /^\+/ { revisar(substr($0, 2), archivo ":" n ", " origen); n++; next }
+    modo == "cuerpo" && /^ / { n++ }
+    END {
+      if (vacia) exit 1
+      if (hallados) { printf "\n%d lugar(es) con datos de la lista. Sacalos también de la historia: borrar la línea en otro commit no alcanza.\n", hallados; exit 1 }
+    }
+  '
+}
+
+sin_configurar() {
+  registrar sin-configurar
+  echo "GATE SIN CONFIGURAR: definí al menos un paso en scripts/gate.pasos y borrá la línea 'sin_configurar'."
+  exit 1
+}
+
+# En un push, el gate prueba la carpeta de trabajo. Si tiene cambios sin commitear en archivos
+# versionados, estaría probando otra cosa que lo que sale.
+if [ "${GATE_ORIGEN:-}" = pre-push ] && git rev-parse -q --verify HEAD >/dev/null 2>&1; then
+  if ! git diff --quiet HEAD -- 2>/dev/null; then
+    rojo "cambios sin commitear" "hay cambios sin commitear: el gate probaría algo distinto de lo que sale. Hacé commit o guardalos con 'git stash'."
+  fi
+fi
+
+# Pasos que tienen que haber corrido para que el gate pueda quedar verde (nombres sin espacios,
+# separados por espacio). Saltearlos no cuenta. Se cambia en scripts/gate.pasos.
+PASOS_OBLIGATORIOS="secretos"
+
+[ -f scripts/gate.pasos ] || rojo "falta gate.pasos" "falta scripts/gate.pasos"
+. ./scripts/gate.pasos
+
+# Un gate que pasa sin verificar nada es peor que no tenerlo.
+case ";$pasos;" in
+  *=[0-9]*s\;*) ;;
+  *) sin_configurar ;;
+esac
+
+# Lo que sale no puede salir sin los controles de publicación: si falta uno, no hay verde.
+for obligatorio in $PASOS_OBLIGATORIOS; do
+  case ";$pasos;" in
+    *";$obligatorio="[0-9]*) ;;
+    *) rojo "falta el paso $obligatorio" "el paso obligatorio \"$obligatorio\" no corrió. Agregalo en scripts/gate.pasos (o cambiá PASOS_OBLIGATORIOS ahí, con el motivo)." ;;
+  esac
+done
+
+total=$(($(date +%s) - inicio))
+if [ "$LIMITE_S" -gt 0 ] && [ "$total" -gt "$LIMITE_S" ]; then
+  rojo "limite de tiempo" "tardó ${total}s y el límite es ${LIMITE_S}s"
+fi
+registrar verde
+printf '\nGATE VERDE (%ss)\n' "$total"

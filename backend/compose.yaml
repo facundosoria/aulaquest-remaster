@@ -22,5 +22,14 @@ services:
     volumes:
       - aulaquest-postgres-data:/var/lib/postgresql
 
+  # Casilla de desarrollo: recibe todo correo que manda la app local y no entrega ninguno.
+  # Se leen en http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    container_name: aulaquest-mailpit
+    ports:
+      - "${AULAQUEST_SMTP_PORT:-1025}:1025"
+      - "8025:8025"
+
 volumes:
   aulaquest-postgres-data:

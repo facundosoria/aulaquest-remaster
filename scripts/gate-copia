@@ -1,0 +1,30 @@
+#!/bin/sh
+# Copia a una carpeta los archivos que el gate tiene que revisar por contenido (secretos y datos
+# reales), para revisarlos de una sola vez.
+#
+# Uso:  <lista de rutas> | sh scripts/gate-copia <carpeta destino> "<carpetas a dejar afuera>"
+#
+# Deja afuera las carpetas del código viejo: ahí están los archivos restaurados sin anonimizar,
+# que no se suben. Si alguien los agrega a un commit, lo frena el paso "codigo viejo".
+set -eu
+
+destino=$1
+afuera=" ${2:-} "
+
+rm -rf "$destino"
+mkdir -p "$destino"
+
+while IFS= read -r ruta; do
+  case $afuera in
+    *" ${ruta%%/*} "*) continue ;;
+  esac
+  if [ -f "$ruta" ]; then
+    printf '%s\n' "$ruta"
+  fi
+done > "$destino.lista"
+
+if [ -s "$destino.lista" ]; then
+  tar -cf - --verbatim-files-from -T "$destino.lista" | tar -xf - -C "$destino"
+fi
+echo "$(wc -l < "$destino.lista") archivos copiados para revisar"
+rm -f "$destino.lista"

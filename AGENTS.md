@@ -1,0 +1,75 @@
+# AulaQuest Remaster
+
+AulaQuest es una plataforma educativa con gamificación. Se está rehaciendo: 14 microservicios
+pasan a un monolito modular en `backend/`. El plan, las decisiones y las etapas están en
+[`docs/remaster/PLAN.md`](docs/remaster/PLAN.md).
+
+Mantené este archivo en una página. Si una regla se puede verificar con código, va al gate
+(`scripts/gate.pasos`) y no acá.
+
+## Arquitectura
+
+- Un solo desplegable Spring Boot 4 (Java 21) y un PostgreSQL. El detalle está en
+  [`backend/README.md`](backend/README.md).
+- 16 módulos bajo `com.aulaquest.<modulo>`, cada uno con cinco paquetes: `spi`, `api`,
+  `application`, `domain`, `infrastructure`.
+- Un módulo solo usa a otro por su paquete `spi`, o por un evento posterior al commit.
+- `services/`, `libs/`, `clients/` y `platform/` son el código viejo: se leen como referencia y
+  no se modifican. El código nuevo no copia su estructura.
+
+## Comandos
+
+| Para | Comando |
+|---|---|
+| Verificar un cambio (gate) | `git gate` |
+| Tests unitarios de un módulo, mientras se trabaja | `cd backend && ./mvnw test -Drapido=<modulo>` |
+| Levantar la app | `cd backend && docker compose up -d && ./mvnw spring-boot:run -Dspring-boot.run.profiles=local` |
+| Pruebas de punta a punta, con la app levantada | `cd e2e && npx playwright test` |
+
+En PowerShell: `.\mvnw.cmd` y el argumento entre comillas (`"-Drapido=identity"`). El gate
+necesita Docker encendido cuando hay cambios en `backend/`.
+
+## Reglas que no se rompen
+
+| Regla | Qué la hace cumplir |
+|---|---|
+| Un módulo solo alcanza a otro por su `spi`; sin ciclos; `platform` no depende de nadie | `ModuleArchitectureTest`, paso "backend" |
+| Las capas respetan su dirección; `application` y `domain` no conocen HTTP | `ModuleArchitectureTest`, paso "backend" |
+| Controllers en `api`, entities en `domain`, repositorios y configuración en `infrastructure`, `@Service` en `application`; las entities no salen del módulo; sin inyección por campo | `CodingConventionsTest`, paso "backend" |
+| Un solo manejador de errores; los módulos lanzan `ProblemException` | `CodingConventionsTest`, paso "backend" |
+| Todo endpoint declara quién puede llamarlo: `@PublicEndpoint`, `@Authenticated` o `@RequirePermission` | `CodingConventionsTest`, paso "backend" |
+| Toda entity es de una organización (`@TenantId`) o se declara `@GlobalEntity`; su tabla lleva el prefijo del módulo; sin SQL nativo | `DataOwnershipTest` y `ModuleStructureTest`, paso "backend" |
+| Los módulos son los del plan, con sus cinco paquetes; cada migración en la carpeta de su módulo | `ModuleStructureTest`, paso "backend" |
+| Una sola configuración de tests de integración; nadie usa `@DirtiesContext` | `SpringContextBudgetTest`, paso "backend" |
+| Java 21 y Maven 3.9 o más | Maven Enforcer, paso "backend" |
+| No hay claves ni contraseñas en el código | gitleaks, paso "secretos" |
+| No sale ningún dato real: el repo es público | pasos "ip publicas" y "nombres reales" |
+| El código viejo no se modifica y los archivos restaurados sin anonimizar no se suben | paso "codigo viejo" |
+| El gate tarda menos de 120 s por módulo y menos de 15 minutos completo | límite de tiempo del gate |
+| No sale un push con el gate en rojo ni con cambios sin commitear | hook `pre-push` |
+| Tests: unitarios puros para reglas de negocio y pocos de integración. Sin mocks de servicios y sin probar lo mismo dos veces (`PLAN.md` §6) | solo este archivo y la revisión |
+| Cada agente trabaja en su worktree y solo toca lo que dice su tarea | solo este archivo y la revisión |
+| No se hace commit ni push sin que el dueño lo pida. Sin atribución a Claude ni a Anthropic | solo este archivo |
+| A `main` y a `remaster` no se pushea: se llega por pull request y el merge lo decide el dueño | `solo_por_merge` en `scripts/gate.pasos`, hook `pre-push` |
+| No se saltea ni se fuerza un push, no se mergea, no se tocan los hooks ni la protección de la rama | guardia del kit (hook de Claude Code) |
+| No se toca `notas/`. Nada de desarrollo va al disco `C:` (`PLAN.md` §2) | solo este archivo |
+
+## Cómo se trabaja
+
+1. Todo trabajo que no sea trivial tiene su carpeta en `docs/specs/<trabajo>/` con `spec.md`,
+   `plan.md` y `tareas.md` (plantillas en `docs/specs/_plantilla/`).
+2. Cada tarea dice qué puede tocar. No toques nada fuera de eso; si hace falta, avisá.
+3. Antes de decir que algo está listo: corré `git gate`, probá el cambio contra el endpoint (o en
+   la app, cuando haya pantalla) y mostrá la evidencia que pide la tarea. Para encontrar una
+   funcionalidad, mirá `docs/mapa-funcionalidades/`.
+4. Si el gate está rojo, se arregla el código. No se debilita el gate ni se usa
+   `git push --no-verify`.
+5. Si agregás o movés una funcionalidad, actualizá el mapa en el mismo cambio.
+6. Si te toca revisar el cambio de otro, seguí `docs/revision.md`.
+7. Si una persona o la revisión te corrigen algo, agregá una fila en `docs/fallos.md` en el mismo
+   cambio. Si esa clase de fallo ya estaba anotada, avisá: toca convertirla en regla.
+8. Al correr el gate para una tarea, indicá quién sos y cuál es:
+   `git gate --agente=<modelo>-<esfuerzo> --tarea=<spec>/T<n>`.
+9. **Todavía no activo** (kit 0.4.0, `PLAN.md` §11 n.º 15): cuando el dueño lo active, cada tarea
+   va en su rama, el agente hace commit, push de esa rama y pull request, y el dueño decide el
+   merge. Hasta entonces vale la regla de arriba: sin commit ni push.

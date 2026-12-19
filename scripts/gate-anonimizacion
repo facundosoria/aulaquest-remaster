@@ -1,0 +1,105 @@
+#!/bin/sh
+# Busca datos reales en lo que se está trabajando y en los commits que salen. El repo es público.
+#
+# Uso:  sh scripts/gate-anonimizacion ip <carpeta>
+#       sh scripts/gate-anonimizacion nombres <lista> <carpeta>
+#
+# <carpeta> es la copia que arma scripts/gate-copia. Los commits que salen son los de $GATE_RANGO
+# (lo pone el gate); de ellos se revisan las líneas agregadas, porque un dato que se agregó y
+# después se borró sigue viajando en la historia.
+#
+# Muestra dónde está cada hallazgo (archivo y línea, o commit y archivo) y nunca el dato: la
+# salida del gate puede terminar en un registro público de GitHub Actions.
+#
+# ip:       falla si aparece una dirección IPv4 pública. Las privadas, las locales y las de
+#           documentación (192.0.2.x, 198.51.100.x, 203.0.113.x) se aceptan.
+# nombres:  falla si aparece alguna de las expresiones de <lista> (una por línea, sin distinguir
+#           mayúsculas; las líneas vacías y las que empiezan con # se ignoran).
+set -eu
+
+modo=$1
+
+# Líneas agregadas por los commits que salen, como "commit:archivo:línea".
+historia() {
+  [ -n "${GATE_RANGO:-}" ] || return 0
+  # shellcheck disable=SC2086
+  # first-parent: lo que se agregó al resolver un merge también cuenta.
+  git log -p --no-color --diff-merges=first-parent --format='commit %h' $GATE_RANGO | awk '
+    /^commit / { commit = $2; next }
+    /^\+\+\+ (b\/|\/dev\/null)/ { archivo = substr($0, 7); next }
+    /^\+/ { print commit ":" archivo ":" substr($0, 2) }'
+}
+
+# Contenido actual de los archivos copiados, como "archivo:número:línea".
+trabajo() {
+  ( cd "$1" && grep -rnI '' . 2>/dev/null | sed 's|^\./||' ) || true
+}
+
+case $modo in
+  ip)
+    carpeta=$2
+    hallazgos=$( { trabajo "$carpeta"; historia; } | awk '
+      function publica(ip,    o, i) {
+        split(ip, o, ".")
+        for (i = 1; i <= 4; i++) if (o[i] + 0 > 255) return 0
+        if (o[1] == 0 || o[1] == 10 || o[1] == 127 || o[1] >= 224) return 0
+        if (o[1] == 192 && o[2] == 168) return 0
+        if (o[1] == 172 && o[2] >= 16 && o[2] <= 31) return 0
+        if (o[1] == 169 && o[2] == 254) return 0
+        if (o[1] == 192 && o[2] == 0 && o[3] == 2) return 0
+        if (o[1] == 198 && o[2] == 51 && o[3] == 100) return 0
+        if (o[1] == 203 && o[2] == 0 && o[3] == 113) return 0
+        return 1
+      }
+      {
+        resto = $0
+        while (match(resto, /[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/)) {
+          antes = RSTART > 1 ? substr(resto, RSTART - 1, 1) : ""
+          despues = substr(resto, RSTART + RLENGTH, 1)
+          ip = substr(resto, RSTART, RLENGTH)
+          # Pegado a más números o puntos no es una IP: es una versión larga o un identificador.
+          if (antes !~ /[0-9.]/ && despues !~ /[0-9.]/ && publica(ip)) {
+            print $0
+            break
+          }
+          resto = substr(resto, RSTART + RLENGTH)
+        }
+      }' | cut -d: -f1,2 | sort -u )
+    titulo="Direcciones IP públicas"
+    ;;
+  nombres)
+    lista=$2
+    carpeta=$3
+    patrones=$(grep -vE '^[[:space:]]*(#|$)' "$lista" || true)
+    if [ -z "$patrones" ]; then
+      echo "La lista $lista está vacía: no hay contra qué comparar."
+      exit 1
+    fi
+    hallazgos=$( { trabajo "$carpeta"; historia; } | { grep -iE -e "$patrones" || true; } | cut -d: -f1,2 | sort -u )
+    # Si el dato está en el nombre del archivo, mostrar la ruta sería mostrar el dato.
+    if [ -n "$hallazgos" ]; then
+      ocultos=$(printf '%s
+' "$hallazgos" | grep -ciE -e "$patrones" || true)
+      hallazgos=$(printf '%s
+' "$hallazgos" | grep -viE -e "$patrones" || true)
+      if [ "$ocultos" -gt 0 ]; then
+        hallazgos="${hallazgos:+$hallazgos
+}($ocultos más en archivos cuyo nombre contiene un dato de la lista; la ruta no se muestra)"
+      fi
+    fi
+    titulo="Datos de la lista de datos reales"
+    ;;
+  *)
+    echo "uso: gate-anonimizacion ip <carpeta> | nombres <lista> <carpeta>" >&2
+    exit 2
+    ;;
+esac
+
+if [ -n "$hallazgos" ]; then
+  echo "$titulo en lo que se está trabajando o en los commits que salen."
+  echo "Dónde (archivo:línea, o commit:archivo si ya no está en el archivo):"
+  echo
+  echo "$hallazgos"
+  exit 1
+fi
+echo "sin hallazgos"

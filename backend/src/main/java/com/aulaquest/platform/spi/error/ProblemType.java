@@ -15,6 +15,8 @@ public enum ProblemType {
 	VALIDATION_ERROR("validation-error", 400, "Solicitud inválida"),
 	UNAUTHENTICATED("unauthenticated", 401, "Sin sesión válida"),
 	FORBIDDEN("forbidden", 403, "Acceso denegado"),
+	/** La cuenta entró con una clave inicial: hasta cambiarla no puede usar casi nada. */
+	PASSWORD_CHANGE_REQUIRED("password-change-required", 403, "Hay que cambiar la contraseña"),
 	/** También lo que es de otra organización: para quien no tiene acceso, el recurso no existe. */
 	NOT_FOUND("not-found", 404, "Recurso no encontrado"),
 	METHOD_NOT_ALLOWED("method-not-allowed", 405, "Método no permitido"),
@@ -24,9 +26,23 @@ public enum ProblemType {
 	/** Otra operación llegó primero: recargar y reintentar lo resuelve. */
 	CONCURRENT_MODIFICATION("concurrent-modification", 409, "Modificación concurrente"),
 	UNSUPPORTED_MEDIA_TYPE("unsupported-media-type", 415, "Tipo de contenido no soportado"),
+	/** Se pasó un límite de intentos. Lleva {@code retryAfterSeconds} y el encabezado {@code Retry-After}. */
+	TOO_MANY_ATTEMPTS("too-many-attempts", 429, "Demasiados intentos"),
 	/** Nunca lleva detalle interno. */
 	INTERNAL_ERROR("internal-error", 500, "Error interno"),
-	SERVICE_UNAVAILABLE("service-unavailable", 503, "Servicio no disponible");
+	SERVICE_UNAVAILABLE("service-unavailable", 503, "Servicio no disponible"),
+
+	// --- identity ---
+	/** El mismo para un email que no existe y para una clave equivocada. */
+	INVALID_CREDENTIALS("invalid-credentials", 401, "Credenciales inválidas"),
+	/** La sesión venció, se cerró, o se usó dos veces un token de renovación. Hay que volver a entrar. */
+	SESSION_CLOSED("session-closed", 401, "Sesión cerrada"),
+	ACCOUNT_SUSPENDED("account-suspended", 403, "Cuenta suspendida"),
+	ACCOUNT_PENDING_ACTIVATION("account-pending-activation", 403, "Cuenta sin activar"),
+	/** El mismo para un código equivocado, vencido o ya usado, y para un desafío que no existe. */
+	INVALID_CODE("invalid-code", 400, "Código inválido"),
+	/** El mismo para un enlace usado, vencido, anulado por otro más nuevo o inventado. */
+	INVALID_LINK("invalid-link", 400, "Enlace inválido");
 
 	private static final String PREFIX = "urn:aulaquest:problem:";
 

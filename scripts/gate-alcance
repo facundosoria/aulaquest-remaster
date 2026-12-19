@@ -1,0 +1,53 @@
+#!/bin/sh
+# Dice qué parte del backend hay que probar según los archivos que cambiaron.
+#
+# Uso:  <lista de rutas> | sh scripts/gate-alcance "<módulos que existen, separados por espacio>"
+#
+# Lee rutas relativas a la raíz del repo, una por línea, y escribe una sola palabra:
+#   nada       no cambió nada del backend
+#   completo   cambió algo común a todos los módulos (pom, configuración, soporte de tests)
+#   a,b        los módulos tocados, listos para ./mvnw verify -Dmodulo=a,b
+#
+# Sus casos de prueba están en scripts/gate-alcance-test.
+set -eu
+
+conocidos=" ${1:-} "
+modulos=""
+completo=no
+
+while IFS= read -r ruta; do
+  case $ruta in
+    backend/*.md)
+      continue ;;
+    backend/src/main/java/com/aulaquest/*/*|backend/src/test/java/com/aulaquest/*/*)
+      resto=${ruta#backend/src/*/java/com/aulaquest/}
+      modulo=${resto%%/*} ;;
+    backend/src/main/resources/db/migration/*/*)
+      resto=${ruta#backend/src/main/resources/db/migration/}
+      modulo=${resto%%/*} ;;
+    backend/*)
+      completo=si
+      continue ;;
+    *)
+      continue ;;
+  esac
+  case $conocidos in
+    *" $modulo "*)
+      case " $modulos " in
+        *" $modulo "*) ;;
+        *) modulos="$modulos $modulo" ;;
+      esac ;;
+    *)
+      # Una carpeta que no es un módulo (architecture, testsupport) o un módulo que ya no existe.
+      completo=si ;;
+  esac
+done
+
+if [ "$completo" = si ]; then
+  echo completo
+elif [ -z "$modulos" ]; then
+  echo nada
+else
+  # shellcheck disable=SC2086
+  printf '%s\n' $modulos | sort | paste -sd, -
+fi

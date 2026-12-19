@@ -7,5 +7,24 @@ spring:
     url: jdbc:postgresql://testcontainers.invalid/sin-uso
     username: sin-uso
     password: sin-uso
+  mail:
+    # No se usa: en los tests los correos quedan en memoria (SentMails).
+    host: sin-uso.invalid
   main:
     banner-mode: off
+
+aulaquest:
+  security:
+    allowed-origins: https://app.aulaquest.test
+  mail:
+    from: no-responder@aulaquest.test
+  identity:
+    front-url: https://app.aulaquest.test
+    second-factor:
+      # Apagado para que entrar en un test sea un solo pedido. El flujo se prueba con una
+      # organización que lo fuerza (TestOrganizations.createWithSecondFactor).
+      email-enabled: false
+    jwt:
+      secret: clave-de-los-tests-que-no-es-un-secreto
+    # BCrypt con el costo de producción tarda ~250 ms por clave: acá no se prueba BCrypt.
+    bcrypt-strength: 4

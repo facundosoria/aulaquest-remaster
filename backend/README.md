@@ -2,7 +2,7 @@
 
 Monolito modular: un solo desplegable Spring Boot 4 (Java 21) y un PostgreSQL. El plan, las decisiones y las etapas están en [`docs/remaster/PLAN.md`](../docs/remaster/PLAN.md).
 
-Hoy es el esqueleto de la etapa 1: los módulos están vacíos salvo `platform`.
+Hoy tienen código `platform` (lo común a todos), `identity` (organizaciones, cuentas y sesión) y `administration` (parámetros y ajustes de la organización). El resto de los módulos está vacío.
 
 ## Comandos
 
@@ -26,6 +26,20 @@ docker compose up -d
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 ```
 
+Con el perfil `local` arranca con la organización `demo` y un usuario por rol (están en [`docs/mapa-funcionalidades`](../docs/mapa-funcionalidades/README.md)). `docker compose down -v` borra la base local. Los correos no salen de la máquina: van a Mailpit, en `http://localhost:8025`.
+
+Fuera de `local` hacen falta, además de las tres variables de la base (`AULAQUEST_DB_URL`, `AULAQUEST_DB_USER`, `AULAQUEST_DB_PASSWORD`):
+
+| Variable | Qué es |
+|---|---|
+| `AULAQUEST_JWT_SECRET` | Clave de firma del token de acceso, de 32 bytes o más. De ella sale también la clave de los hashes de códigos y contadores. Cambiarla cierra todas las sesiones, anula los códigos pendientes y pone los contadores de intentos en cero. |
+| `AULAQUEST_ALLOWED_ORIGINS` | Orígenes del front, separados por coma. Un pedido que modifica desde otro origen se rechaza. |
+| `AULAQUEST_FRONT_URL` | Dirección del front. Con ella se arman los enlaces de los correos. |
+| `AULAQUEST_MAIL_FROM` | Remitente de los correos. |
+| `AULAQUEST_SMTP_HOST` | Servidor de correo. El puerto es 587 salvo `AULAQUEST_SMTP_PORT`; usuario y clave, `SPRING_MAIL_USERNAME` y `SPRING_MAIL_PASSWORD`. Exige STARTTLS; `AULAQUEST_SMTP_STARTTLS=false` lo apaga para un servidor que no cifra. |
+
+El código por correo al entrar está prendido salvo `aulaquest.identity.second-factor.email-enabled=false` (así está en `local` y en los tests).
+
 ## Módulos
 
 `platform`, `identity`, `administration`, `reporting`, `courses`, `challenges`, `theoretical`, `practical`, `grading`, `economy`, `market`, `roadmap`, `community`, `notifications`, `chat`, `ai`. Cada uno tiene cinco paquetes bajo `com.aulaquest.<modulo>`:
@@ -44,6 +58,64 @@ Las reglas no son documentación: son los tests de `src/test/java/com/aulaquest/
 - Controllers en `api`, entities en `domain`, repositorios en `infrastructure`, `@Service` en `application`.
 - Nada vive fuera de una de las cinco capas.
 
+## Quién puede llamar a un endpoint
+
+Todo endpoint lleva exactamente una de estas anotaciones (de `platform.spi.security`). Sin ninguna, el build falla.
+
+```java
+@PublicEndpoint                              // cualquiera, sin sesión
+@Authenticated                               // cualquier usuario con sesión
+@RequirePermission("identity.accounts.read") // solo quien tenga ese permiso
+```
+
+- El usuario del pedido: `CurrentUser.require()`, en la capa `api`. Trae cuenta, organización, rol y permisos.
+- Los permisos se llaman `modulo.entidad.accion` y hoy salen del rol. No viajan en el token: se leen de la base en cada pedido.
+- Cada módulo declara los suyos en un bean que implementa `PermissionGrants` (de `platform.spi.security`), y `identity` los suma a los propios (`IdentityPermissions`) al armar el usuario del pedido:
+
+  ```java
+  @Component   // en administration.infrastructure
+  class AdministrationPermissionGrants implements PermissionGrants {
+      public Set<String> forRole(String role) {
+          return switch (role) {
+              case "ADMIN" -> Set.of("administration.parameters.read", "administration.parameters.write");
+              case "PROFESSOR" -> Set.of("administration.parameters.read");
+              default -> Set.of();
+          };
+      }
+  }
+  ```
+
+  Un módulo solo da permisos propios: el prefijo tiene que ser el nombre de su paquete. Uno mal formado o con el prefijo de otro módulo no deja arrancar la aplicación (`ModulePermissions`).
+- Una cuenta que tiene que cambiar su clave inicial recibe 403 (`password-change-required`) en todo endpoint con sesión, salvo los que además llevan `@AllowedBeforePasswordChange`.
+- La sesión viaja en cookies. Lo que frena a otro sitio es `SameSite=Strict` y `OriginCheckFilter`; el token CSRF de Spring está apagado a propósito.
+
+## Datos por organización
+
+Casi todos los datos son de una organización. El aislamiento no se escribe en cada consulta: lo hace Hibernate.
+
+```java
+@TenantId
+@Column(name = "organization_id", nullable = false, updatable = false)
+private UUID organizationId;   // no se asigna: la pone Hibernate al guardar
+```
+
+- Con `@TenantId`, toda consulta (listados, búsquedas por id, JPQL) ve solo las filas de la organización del hilo, y sin organización no ve ninguna. En un pedido HTTP la organización es la del usuario.
+- Fuera de un pedido (un job, datos de arranque) se fija a mano: `TenantScope.call(organizationId, () -> ...)`. Tiene que estar fijada **antes** de abrir la transacción; cambiarla con una abierta lanza un error.
+- Una entity que no es de una organización lo dice: `@GlobalEntity("por qué")`. Sin una de las dos, el build falla.
+- El SQL nativo se saltea el filtro, así que no se usa en los módulos (`createNativeQuery`, `JdbcTemplate`, `nativeQuery = true`): también falla el build.
+- Las tablas de un módulo llevan su prefijo: `identity_account`.
+
+## Repositorios
+
+`application` no puede usar `infrastructure`, así que cada repositorio tiene su interfaz en `domain.port` y Spring Data la implementa desde `infrastructure`:
+
+```java
+public interface Accounts { Optional<Account> findById(UUID id); }                          // domain.port
+public interface AccountRepository extends Repository<Account, UUID>, Accounts { }          // infrastructure
+```
+
+Las entities no salen del módulo ni llegan a `api`: `application` devuelve records (`AccountView`) y `api` los convierte en su DTO.
+
 ## Errores
 
 Hay un solo manejador (`platform.api.error.GlobalExceptionHandler`) y un solo catálogo de tipos (`platform.spi.error.ProblemType`). Para rechazar una operación, desde cualquier capa de cualquier módulo:
@@ -54,11 +126,27 @@ throw new ProblemException(ProblemType.CONFLICT, "No alcanzan las monedas.", Map
 
 Un tipo nuevo se agrega al enum, en la sección de su módulo. Ningún módulo declara `@ControllerAdvice`, `@ExceptionHandler` ni arma un `ProblemDetail`.
 
+## Correo
+
+Un módulo manda un correo con `platform.spi.mail.MailSender`:
+
+```java
+mail.send(new Mail(account.email(), "Asunto", "Texto"));
+```
+
+- `send` vuelve enseguida: el correo sale aparte y, si el servidor falla, queda en el log y la operación sigue. Por eso quien manda un correo tiene que ofrecer una forma de pedirlo de nuevo.
+- Se llama después de guardar, fuera de la transacción: un correo no se puede deshacer.
+- Son correos de texto por SMTP. Las plantillas, los reintentos y la bandeja de salida llegan con `notifications`.
+- En los tests no sale ninguno: quedan en el bean `SentMails`.
+
 ## Tests
 
 - **Unitarios** (`*Test`): sin Spring ni Docker. Las clases corren en paralelo, así que no comparten estado.
 - **Integración** (`*IT`): llevan `@IntegrationTest` y nada más que cambie el contexto. Es la aplicación completa sobre HTTP real contra un PostgreSQL que se levanta una vez por corrida, con una base por contexto de Spring.
-- No se limpian datos: cada test crea su propia organización.
+- No se limpian datos: cada test crea su propia organización, con un usuario por rol: `organizations.create()` (`TestOrganizations`). `escuela.as(Role.ADMIN)` es un cliente HTTP con la sesión de ese usuario.
+- Los correos que manda la aplicación quedan en memoria (`SentMails`): `mails.lastCodeTo(email)` da el código del último, `mails.lastTokenTo(email)` el token de su enlace. Como las organizaciones de prueba repiten los emails, para afirmar que no se mandó nada se compara `countTo(email)` antes y después.
+- El paso del tiempo (un código que vence, un bloqueo que termina) se simula corriendo la fecha de la fila con `JdbcTemplate`; la regla del tiempo se prueba aparte, en un unitario que recibe la hora como dato.
+- Un bean que haga falta en los tests se declara en `PostgresTestConfiguration`, que es la única configuración de test.
 - `SpringContextBudgetTest` falla si aparece una segunda configuración de contexto o un `@DirtiesContext`. Cada configuración distinta es un arranque más de Spring.
 - Un controller de sonda va anidado en su clase de test; suelto, entraría al contexto de todos.
 

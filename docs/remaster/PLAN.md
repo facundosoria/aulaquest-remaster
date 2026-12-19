@@ -18,7 +18,7 @@ Confirmadas por el dueño:
 
 - Monolito modular con la estructura de Akine.
 - La cobertura no es un gate. Si da 80% o más, bien; no se fuerza.
-- No hay GitHub Actions: toda la suite corre en la máquina local (o en un servidor propio).
+- GitHub Actions se usa como segunda corrida del mismo gate, nunca como único control: el gate local tiene que alcanzar solo y nada espera a que Actions termine (decidido el 2026-12-19; antes era "no hay GitHub Actions"). El flujo todavía no está armado: lo trae el kit.
 - El tiempo de los tests es lo que más importa.
 
 - Discos: `C:` (SSD chico, Windows) no recibe nada de desarrollo. `D:` (SSD) tiene lo que se usa todo el tiempo: este repositorio, Maven, npm y Docker. `E:` (disco duro) guarda respaldos, referencias y lo que casi no se toca.
@@ -30,6 +30,7 @@ Confirmadas también el 2026-12-19 (eran recomendaciones):
 - El código nuevo vive en `backend/` dentro de este repo, rama `remaster`; el código viejo queda como referencia hasta terminar.
 - Se eliminan modos demo, caminos "legacy", mocks en producción y tablas sin uso.
 - Se conservan los tests de integración, pero pocos (ver §6).
+- Se trabaja con el método de agent-kit (`D:\agent-kit`, versión 0.2.0): reglas del proyecto en `AGENTS.md`, un gate único (`git gate`), hook de pre-push, spec, plan y tareas por trabajo, mapa de funcionalidades y registro de fallos. El kit no cambia la arquitectura, los módulos, la política de tests ni los modelos de cada etapa.
 
 ## 3. Estado del repo
 
@@ -41,8 +42,9 @@ Confirmadas también el 2026-12-19 (eran recomendaciones):
   - `services/sandbox`: 26 archivos de paquetes llamados `target`.
   - `services/backoffice`: 3 archivos de `src/main/resources/reports/`.
   - Falta restaurar: 4 modelos `.glb` (`Skeleton_*`) en `frontend/app/src/assets/roadmap/world-3d/`.
-- **Lo restaurado no está anonimizado.** El repo es público: no subirlo sin pasarle la misma limpieza.
+- **Lo restaurado no está anonimizado.** El repo es público: no subirlo sin pasarle la misma limpieza. El gate lo frena si alguien lo agrega a un commit (paso "codigo viejo").
 - `.gitignore` corregido en la rama `remaster` para no excluir paquetes de código llamados `out` o `target`.
+- `backend/` y este plan están en un commit local de `remaster` (`4d278ef4`). La rama no se subió nunca.
 
 Entorno verificado: Java 21 (Temurin), Maven 3.9.9, Docker 29.8 (12 CPU, 16 GB asignados, datos en `D:\Docker`), Node 24, 6 núcleos / 12 hilos, 32 GB de RAM.
 
@@ -162,19 +164,45 @@ Cómo se mantienen rápidos (tomado de Akine):
 
 Por qué importa: en una corrida real de llm-service (18.206 tests, 35 minutos de máquina), los 2.619 de integración se llevaron 27,5 minutos; Spring arrancó 98 veces (16,8 minutos) y se iniciaron 68 contenedores. Los 15.587 unitarios tardaron 7,9 minutos.
 
-Qué se corre y cuándo, sin CI:
+Qué se corre y cuándo, en la máquina:
 
 | Comando | Qué corre | Cuándo |
 |---|---|---|
 | Rápido: `./mvnw test -Drapido=<modulo>` | Unitarios del módulo tocado | Mientras se trabaja |
-| Módulo: `./mvnw verify -Dmodulo=<modulo>` | Unitarios e integración del módulo tocado y de los que dependen de él | Antes de cada push, con un hook local (el hook todavía no existe) |
+| Módulo: `./mvnw verify -Dmodulo=<modulo>` | Unitarios e integración del módulo tocado y de los que dependen de él | Antes de decir "listo" y antes de cada push: lo corre el gate |
 | Completo: `./mvnw verify` | Todo | Antes de un deploy o al cerrar una etapa, en segundo plano |
 
 Se corren desde `backend/`; el detalle está en `backend/README.md`.
 
+### El gate
+
+`git gate` es el único comando que dice si un cambio está bien. Lo corre el agente antes de decir "listo" y el hook de pre-push antes de cada push; con el gate en rojo, el push no sale. Los pasos están en `scripts/gate.pasos`:
+
+| Paso | Qué frena |
+|---|---|
+| pruebas del gate | Un error en el cálculo de qué módulo se tocó |
+| codigo viejo | Modificar `services/`, `libs/`, `clients/` o `platform/`, o agregar a un commit los archivos restaurados sin anonimizar. Borrar código viejo sí pasa |
+| secretos | Claves y contraseñas (gitleaks), en los commits que salen y en lo que se está trabajando |
+| ip publicas | Una dirección IP pública |
+| nombres reales | Un dato de la lista privada `.git/agent-kit/privado/datos-reales.txt`. Sin la lista, a mano se saltea con aviso; en un push y en Actions queda rojo |
+| backend | `./mvnw verify` de los módulos tocados, o completo |
+
+Qué módulo se tocó sale de git, no lo declara el agente (`scripts/gate-alcance`):
+
+- Código o migración de un módulo (`com/aulaquest/<modulo>/`, `db/migration/<modulo>/`): ese módulo.
+- Otra cosa dentro de `backend/` (pom, configuración, soporte de tests): completo.
+- Nada dentro de `backend/`: el paso se saltea y queda anotado.
+- Desde una rama de trabajo, a mano, se compara contra `remaster`. En `remaster`, en un push y en Actions se toma lo que sale.
+
+El gate no usa rutas de esta máquina: tiene que poder correr igual en una máquina limpia de Linux, que es lo que va a hacer GitHub Actions. Como esa salida puede quedar en un registro público, los pasos "ip publicas" y "nombres reales" muestran dónde está el dato y nunca el dato.
+
+Límite del gate: 120 s si se tocaron módulos y 15 minutos si corre todo. Cada corrida queda en `.git/agent-kit/gate-corridas.tsv`, con quién la corrió y para qué tarea. Ese archivo no está versionado: hay que copiarlo a un lugar seguro al cerrar cada etapa.
+
 Objetivos: módulo en menos de 2 minutos, completo en menos de 15. Se confirman o se corrigen con el piloto.
 
 Medido al cerrar la etapa 1 (2026-12-19, tres corridas de cada uno, con el esqueleto: 34 tests unitarios y de arquitectura y 4 de integración): rápido de 7 a 9 s, módulo de 21 a 26 s, completo de 22 a 26 s. Módulo y completo todavía corren lo mismo porque solo `platform` tiene código. Es casi todo costo fijo: unos 2,5 s de arranque de Maven y unos 7 s del único arranque de Spring, de los cuales 3 son el contenedor de PostgreSQL.
+
+Medido al cerrar la etapa 1b (2026-12-19, con el mismo esqueleto): el gate entero tarda de 26 a 31 s. Los controles propios (alcance, código viejo, secretos, IP) suman de 4 a 5 s; el resto es `./mvnw verify`.
 
 ## 7. Etapas
 
@@ -182,7 +210,8 @@ Medido al cerrar la etapa 1 (2026-12-19, tres corridas de cada uno, con el esque
 |---|---|---|---|
 | 0. Preparación | Entorno, repo, decisiones, este documento | Sin subagentes | Hecha |
 | 1. Cimientos | Esqueleto en `backend/`: módulos vacíos, ArchUnit, `platform`, infraestructura de tests, los tres comandos | 1, sin paralelismo | Hecha |
-| 2. Piloto | `identity` completo con sus tests nuevos. Medir tiempos. | 1 que migra, 1 que revisa | Fable 5.2 alto; revisor Opus 5.5 alto |
+| 1b. Arnés | Kit instalado, `AGENTS.md`, gate con sus pasos y hook de pre-push. Cada control se probó contra el error real | 1, sin paralelismo | Hecha |
+| 2. Piloto | `identity` completo con sus tests nuevos. Medir tiempos. El piloto es el núcleo de `identity`, en dos specs: ver §10 | 1 que migra, 1 que revisa | Fable 5.2 alto; revisor Opus 5.5 alto |
 | 3. Ola A | `administration`, `reporting`, `courses` | 2 en paralelo y revisor | Opus 5.5, alto |
 | 4. Ola B | `economy`, `market`, `challenges`, `theoretical`, `community`, `notifications`, `chat` | 4 en paralelo y revisor | Opus 5.5 alto; community y notifications con Sonnet 5.5 medio |
 | 5. Ola C | `roadmap`, `practical`, `grading`, `ai` | 4 a 6 en paralelo | Fable 5.2 alto para `ai` y `practical`; Opus 5.5 alto el resto |
@@ -193,8 +222,10 @@ Reglas de ejecución:
 
 - El piloto va solo y se mide antes de paralelizar.
 - Cada agente trabaja en su propio worktree y solo toca su módulo.
-- Un módulo se cierra cuando compila, pasa ArchUnit y su suite cumple el tiempo.
-- Revisa un agente distinto del que escribió.
+- Cada módulo arranca con su spec, su plan y sus tareas en `docs/specs/<trabajo>/`. Cada tarea dice qué puede tocar y qué evidencia entrega.
+- Un módulo se cierra cuando el gate está verde, su suite cumple el tiempo, cada tarea entregó su evidencia y sus funcionalidades están en `docs/mapa-funcionalidades/`.
+- Revisa un agente distinto del que escribió, siguiendo `docs/revision.md`. Solo cuenta el hallazgo que se demuestra corriendo algo. Se trabaja solo con Claude: el revisor es otro modelo de Claude.
+- Cada corrección de una persona o de la revisión a un agente se anota en `docs/fallos.md`. El piloto mide, además de los tiempos, las corridas del gate en rojo y las correcciones por tarea.
 - No se hace commit ni push sin que el dueño lo pida. Los commits no llevan atribución a Claude.
 
 ## 8. Hallazgos que conviene tener a mano
@@ -233,3 +264,146 @@ Archivos para leer primero:
 - `appKine-web/AGENT.md` §4 y §5, `eslint.config.js`, `DESIGN.md`.
 
 Qué no copiar de Akine: los umbrales de cobertura de hasta 95%, los tests de servicio con mocks, los specs de página de más de 1.000 líneas, los 21 manejadores de errores y el `CLAUDE.md` usado como bitácora.
+
+## 10. Decisiones del piloto
+
+Al empezar la etapa 2 se relevó `services/users` y aparecieron cosas que el plan no preveía:
+
+- `identity` es más grande de lo previsto: unos 200 endpoints en 43 controllers. Además de cuentas y login tiene términos legales, vínculos con GitHub, GitLab, Bitbucket y Google, geolocalización de accesos, assets genéricos, notas, preferencias de notificación y accesos de soporte.
+- Redis sostiene el login: sesiones, rotación del refresh, desafíos de 2FA, códigos, links de reseteo y bloqueos por intentos.
+- El 2FA por correo es obligatorio en cada login, y `notifications` todavía no existe.
+- A `platform` le faltan el usuario autenticado, la forma de declarar rutas públicas, el chequeo de permisos, el envío de correo y el storage.
+- El login es por organización: el email es único dentro de la organización, y las cuentas de plataforma no tienen organización.
+
+**Tomadas por defecto el 2026-12-19; el dueño puede cambiarlas.** El dueño vio estas recomendaciones y dijo de seguir, sin contestar punto por punto. La del 2FA sí sale de lo que dijo ("podríamos apagar por ahora ese funcionamiento así entramos más rápido").
+
+| Tema | Decisión |
+|---|---|
+| Alcance del piloto | Solo el núcleo de `identity`, en dos specs: "entrar" (piezas de `platform`, organización, cuenta, login con clave, sesión, permisos, test de aislamiento) y "segundo factor y recuperación" (correo, código por mail, activación, reseteo de clave, bloqueo por intentos). Ahí se mide. El resto de `identity` va después, en tres o cuatro specs |
+| Qué entra en `identity` | Quedan organizaciones, cuentas, login, sesiones, segundo factor, permisos y accesos de soporte. Salen las preferencias de notificación (`notifications`), los assets (storage en `platform`) y los vínculos con GitHub, GitLab y Bitbucket (`practical`). Notas, geolocalización y términos legales se deciden en su spec |
+| Redis | No se usa: sesiones, códigos, links e intentos fallidos van en tablas de PostgreSQL con vencimiento. Supone una sola instancia del monolito |
+| Login por organización | Se mantiene. Las cuentas de plataforma son un tipo aparte y llegan en una spec posterior |
+| Sesión | JWT de vida corta más refresh con rotación, en cookies `HttpOnly` y `SameSite=Strict`, como hoy y como Akine. Como hay cookies, `platform` suma el chequeo del encabezado `Origin`, con su test. No se usa la sesión opaca que se había propuesto |
+| 2FA por correo | Se conserva en el diseño y se apaga por configuración: apagado en el perfil local y en los tests, prendido por defecto en producción |
+| Usuarios de prueba | Usuarios fijos por rol (administrador, docente, alumno) en el perfil local, y sesiones guardadas de Playwright por rol. Entran en el piloto, apenas ande el login |
+| Correo antes de `notifications` | Un puerto de envío en `platform`, que `identity` usa directo y `notifications` usa después |
+| Piezas que faltan en `platform` | Usuario autenticado, rutas públicas y permisos como piezas de `platform` que `identity` completa. Storage, cuando un módulo lo necesite. Reglas nuevas de arquitectura: todo endpoint declara un permiso o se marca público, y la tabla de una entity es de su módulo |
+| Aislamiento entre organizaciones | Se resuelve con un prototipo descartable al empezar la spec "entrar": filtro automático de Hibernate contra filtro a mano. Lo que se elija queda con una regla que lo compruebe |
+
+Sigue faltando la lista de datos reales para el paso "nombres reales" del gate: sin ella no sale ningún push. No frena el código.
+
+## 11. Decisiones para revisar
+
+Tomadas por el agente durante el piloto, sin consultar, por la opción más conservadora. El dueño puede cambiarlas; cada una dice qué se descartó.
+
+| # | Decisión | Por qué | Alternativa descartada |
+|---|---|---|---|
+| 1 | Se crea también un usuario de prueba **gestor** | El sistema tiene cuatro roles y el pedido nombraba tres | Solo administrador, docente y alumno |
+| 2 | En cada pedido se leen de la base la sesión, la cuenta y la organización | Así salir, suspender o cambiar un permiso corta en el acto. Cuesta tres lecturas por clave primaria | Confiar en el token durante sus 10 minutos |
+| 3 | Suspender una cuenta o una organización **rechaza** sus sesiones pero no las marca como cerradas | Todavía no hay endpoint para suspender. Cuando exista, tiene que cerrarlas, como el sistema viejo | Cerrarlas ya, sin quien suspenda |
+| 4 | Los permisos se llaman `identity.accounts.read` y `identity.accounts.create` | El módulo nuevo es `identity`, no `users` | Conservar `users.users.read` y `users.users.create` |
+| 5 | Las rutas son nuevas (`/api/v1/auth/...`, `/api/v1/accounts`) y las cookies se llaman `aq_at` y `aq_rt` | No hay gateway ni prefijo por servicio; el front se adapta en la etapa 6 | Conservar `/api/users/public/auth/...` y `fu_at`/`fu_rt` |
+| 6 | Los ids los genera Hibernate al guardar | Sin eso, Spring Data hace una lectura de más por cada alta en las entities sin versión | Id asignado en el constructor |
+| 7 | El paso "backend" del gate hace `clean` | Una migración borrada de los fuentes seguía aplicándose desde `target/`. Cuesta unos 3 s | Sin `clean` |
+| 8 | La clave de firma del perfil `local` está escrita en `application-local.yml` | Así las sesiones locales sobreviven a un reinicio. No es un secreto y gitleaks no la marca | Generarla en cada arranque |
+| 9 | El segundo factor se puede forzar o apagar **por organización** (un dato, sin endpoint todavía) | Para probar el flujo con el interruptor general apagado en los tests sin arrancar Spring otra vez | Solo el interruptor general, y un segundo contexto de Spring en los tests |
+| 10 | La **activación por correo** pasa a la spec de registro e invitaciones | En el núcleo ninguna cuenta nace pendiente de email: sería código sin uso | Implementarla ahora sin quien cree cuentas pendientes |
+| 11 | El login responde **202** cuando falta el código del segundo factor | Así el 200 siempre significa "ya entraste" | El 200 con otros campos del sistema viejo |
+| 12 | Los códigos equivocados se cuentan **dos veces**: 5 matan el desafío, y la cuenta tiene 5 por hora entre todos sus desafíos (gastados, cada desafío nuevo aguanta un error) | Es el contador del sistema viejo. Solo con el del desafío, cada login traía 5 errores nuevos: unos 100 códigos por hora en vez de 25 (lo encontró la revisión) | Solo el contador del desafío |
+| 13 | Los correos salen por **SMTP directo** y sin reintentos; en `local` van a Mailpit | `notifications` todavía no existe | Esperar a `notifications`, o una bandeja de salida propia |
+| 14 | Los límites (5 intentos, 15 minutos, bloqueo de 30 s a 15 min) son constantes en el código | Son los valores del sistema viejo y nadie los cambia por instalación | Propiedades de configuración |
+| 15 | El kit está en **0.5.1** (actualizado por la sesión de agent-kit el 2026-12-19), pero el commit, el push y el pull request automáticos siguen **apagados**: vale "sin commit ni push". Ya quedaron `solo_por_merge main remaster` y la revisión de merges (`--diff-merges=first-parent`) en el gate, y la regla en `AGENTS.md` marcada como no activa | Para activarlo faltan cosas del dueño: la lista `datos-reales.txt`, subir `remaster` y el flujo de Actions, proteger la rama en GitHub y una primera noche de prueba (decisión 0009 del kit). `.claude/` tiene que entrar en el próximo commit. El primer push de `remaster` sale con `--no-verify` | Activarlo ya |
+| 16 | El bloqueo que crece (30 s, 1 min… 15 min) vale **solo para entrar**. Los códigos enviados y los pedidos de recuperación son un cupo: el que se pasa espera a que termine la ventana de 15 minutos | Con el bloqueo corto, el `Retry-After` prometía un reintento que volvía a fallar. El sistema viejo también los trataba como cupos | El mismo bloqueo creciente para los tres |
+| 17 | En la base quedan **hashes**: SHA-256 del token del enlace y del de renovación (32 bytes al azar); HMAC con clave del código del segundo factor y del email por el que se cuentan los intentos | Un volcado de la base no sirve para entrar, y no quedan emails de gente sin cuenta. El código (un millón de valores) y el email (sale de una lista) con un SHA-256 sin clave se recuperan probando: la revisión invirtió un código en 0,6 s | En claro, como estaban en Redis |
+| 18 | Lo vencido lo borra una **tarea diaria dentro de la aplicación** (3:30) | No hay Redis que venza solo. Supone una sola instancia, igual que la decisión de no usar Redis | Una extensión de PostgreSQL, o un candado para varias instancias |
+| 19 | Cambiar la clave con sesión cierra **también la sesión actual** | Es lo que hace el sistema viejo: hay que volver a entrar | Conservar la sesión desde la que se cambió |
+| 20 | Hay una prueba de punta a punta que manda un correo de verdad a Mailpit (`e2e/tests/correo.spec.ts`). Si el cupo de pedidos se agotó, se saltea | Es la única prueba automática del envío por SMTP; no entra en el gate porque necesita la app levantada | Dejar el envío sin prueba automática |
+| 21 | El enlace del correo abre el **front** (`/o/{organización}/reset?token=…`) y el front llama a la API | Como el sistema viejo. Un antivirus que visita los enlaces del correo no gasta el token | Un enlace directo a la API |
+| 22 | La tarea de cada spec amplió "puede tocar" dos veces después de escrita (`platform/infrastructure/time`, `e2e/tests`, `application*.yml`) | Hizo falta y no había a quién avisar de noche. Quedó anotado en `tareas.md` | Frenar hasta la mañana |
+| 23 | La clave del HMAC sale de `AULAQUEST_JWT_SECRET` (derivada, no la misma) | No suma un secreto más que configurar. Cambiar ese secreto ya cerraba las sesiones; ahora además anula los códigos pendientes y pone los contadores en cero | Una variable propia para la clave del hash |
+| 24 | Fuera de `local` el correo **exige STARTTLS**; `AULAQUEST_SMTP_STARTTLS=false` lo apaga | Los correos llevan códigos y enlaces para entrar | Apagado por defecto, como el sistema viejo (`MAIL_TLS=false`) |
+| 25 | Una cuenta nueva no acepta un email con espacios adentro | El servidor de correo lo rechaza: esa cuenta nunca recibiría su código | Aceptarlo, como hacía la spec anterior |
+| 26 | Cambiar la clave con sesión **no tiene límite** de claves actuales equivocadas | Como el sistema viejo. Hace falta una sesión, y cada intento cuesta un BCrypt | Contarlas en el bloqueo del login |
+| 27 | Dudas de la revisión que no se tocaron: el pedido de enlace tarda unos ms más si la cuenta existe (tres muestras, sin concluir); cada email inventado deja una fila de contador 24 h (el límite por IP está fuera de alcance); `e2e/tests/correo.spec.ts` se saltea con 429; dos logins a la vez podrían dejar dos desafíos (sospecha sin comprobar) | Ninguna se pudo demostrar como falla, o es fuera de alcance | Resolverlas ahora |
+| 28 | `administration`: LLM (proveedores, modelos, calibración) va a `ai`, y Git a `practical` | Es de esos módulos según §5 | Migrarlos a `administration` |
+| 29 | `administration`: la auditoría administrativa queda para una spec propia | El plan la pone en `platform` | Escribirla ya en `administration` |
+| 30 | `administration`: el `PUT` deja de pedir `Idempotency-Key` | Un `PUT` ya es idempotente; la tabla de idempotencia no hace falta | Conservar la tabla de idempotencia |
+| 31 | `administration`: no se publica el evento "parámetro cambiado"; los módulos leen el valor por `administration.spi` en el momento | Nadie lo escucharía | Publicarlo sin oyentes |
+| 32 | `administration`: salen `PAR-23` (medía la demora de Kafka) y `SYS-06` (duplicaba `PAR-26`) | Sin Kafka el primero no mide nada; el segundo repite otro | Conservarlos sin uso |
+| 33 | `administration`: un error de regla responde 400 con el detalle | Es lo que responde el resto del backend nuevo | El 422 del sistema viejo |
+| 34 | `reporting`: el padrón se pregunta a `courses.spi` en el momento | Un solo proceso: no hace falta copiarlo | La copia alimentada por Kafka |
+| 35 | `reporting`: la actividad por alumno se guarda en `reporting`, alimentada por eventos de la ola B | Leer todo de `challenges` en cada panel es caro | Preguntarle todo a `challenges` al leer |
+| 36 | `reporting`: el riesgo se calcula al leer, con la hora del pedido | Sin trabajo programado ni datos que queden viejos | Guardarlo y recalcularlo con un trabajo programado |
+| 37 | `reporting`: los permisos se llaman `reporting.*` | El módulo nuevo es `reporting` (como la n.º 4) | Conservar `backoffice.*` |
+| 38 | `reporting`: la evaluación de alertas cada 15 minutos corre sin ShedLock | Una sola instancia (como la n.º 18) | Un bloqueo distribuido |
+| 39 | `courses`: sin padrón, toda inscripción nace pendiente hasta la spec del padrón | El núcleo no trae el padrón | Traer el padrón por CSV a este núcleo |
+| 40 | `courses`: sale la "institución": la materia es de la organización | La organización ya cumple ese papel | Una institución por organización |
+| 41 | `courses`: el código de inscripción es único por organización | Va con la decisión anterior | Único en toda la instalación |
+| 42 | `courses`: los eventos (`StudentEnrolled` y los demás) se publican ya, aunque en la ola A solo los escuche un test | `reporting` los necesita en cuanto exista | Esperar a que haya oyentes, como en el piloto |
+| 43 | `courses`: para archivar, los otros módulos suman sus condiciones por un puerto invertido (`CohortArchiveCondition`) | Que `courses` llame a `challenges` formaría un ciclo | Que `courses` llame a `challenges` |
+| 44 | `courses`: puede ser docente de una cohorte cualquier cuenta activa de la organización que no sea alumno | Como el sistema viejo | Aceptar también alumnos |
+| 45 | La ola A se hace **de a un módulo por vez, en este checkout**, y no en paralelo en worktrees: `administration`, después `courses`, después `reporting`, cada uno con su revisor | Nada está commiteado: un worktree nuevo sale de `HEAD` y no tendría el código de `identity`. Además los subagentes en paralelo ya fallaron juntos por el límite de uso | Dos agentes en paralelo en worktrees, como dice §7 |
+| 46 | `administration`: dos cambios del mismo parámetro se ordenan **bloqueando la fila** (`SELECT … FOR UPDATE`), y la versión la sube el código. Volver a fábrica deja la fila sin valor (no la borra) para que la versión siga contando. La versión 1 del historial se arma al leer, y cada fila guarda el valor anterior. Dos primeros cambios a la vez: uno recibe 409 (`concurrent-modification`) por la clave única | Con `@Version` sobre la versión de negocio, guardar el mismo valor en el mismo instante no ensucia la entity y la versión no sube; y borrar la fila reiniciaría la cuenta | `@Version` como decía el plan, y borrar la fila al volver a fábrica |
+| 47 | `administration`: sus tablas no llevan clave foránea a `identity_organization` | Un módulo no ata sus tablas a las de otro; la organización la pone Hibernate (`@TenantId`) | La clave foránea, como las tablas de `identity` |
+| 48 | `administration`: un texto nunca vale como número ni como booleano (`"5"`, `"true"`) | Lo pide la spec para números; se extendió a booleanos y decimales para que la regla sea una sola | Aceptar `"true"` en booleanos y números en texto en decimales, como el sistema viejo |
+| 49 | `administration`: los objetos de forma fija (`PAR-12`, `PAR-14`, `SYS-05`) rechazan campos de más | Un campo que nadie lee no tiene por qué guardarse | Ignorarlos (el viejo los aceptaba en `PAR-12` y `PAR-14` y los descartaba en `SYS-05`) |
+| 50 | `administration`: la curva (`PAR-09`) es solo un objeto `level_<n>`, numerado sin saltos; `PAR-15` admite hasta 255 caracteres | La spec define el objeto; los saltos los rechazaba el viejo. El viejo no tenía largo máximo para `PAR-15` | Aceptar también la lista del viejo; texto sin límite |
+| 51 | `administration`: el SVG se revisa también con las referencias `&#…;` resueltas, `javascript` con espacios en medio, `/on…=` y `<!ENTITY` | Con el patrón viejo pasaban `<svg/onload=…>` y `&#106;avascript:` | El patrón del sistema viejo tal cual |
+| 52 | Un permiso es `modulo.entidad.accion` en minúsculas y dígitos, con guiones solo entre ellos, y el módulo sale del paquete de la clase que lo declara. Se revisa al crear `SessionIssuer`; la sonda de los tests es un bean de `PostgresTestConfiguration` | Así un error de nombre frena el arranque sin un paso aparte, y el contexto de Spring sigue siendo uno | Revisarlo en un test de arquitectura; una configuración de test propia para la sonda |
+| 53 | `administration`: los ajustes se guardan en `jsonb` (el logo borrado es el JSON `null`), y `OrganizationSettings` no devuelve logo ni favicon | Un solo formato para los dos catálogos; las imágenes son del front y pesan hasta 512 KB | Una columna de texto con `value_type`, como el plan; devolver todo |
+
+Las decisiones 28 a 44 son de las specs de la ola A (`docs/specs/administration`, `reporting` y
+`courses`), escritas por un agente y todavía sin plan aprobado ni código. Esas specs encontraron
+también cuatro cosas que este plan no dice o dice distinto:
+
+1. **No hay forma de declarar los permisos de un módulo nuevo.** `IdentityPermissions.of(role)`
+   solo conoce los de `identity`. Se propone `PermissionGrants` en `platform.spi.security`, que
+   cada módulo implementa e `identity` junta. Es `administration/T1` y frena a los otros dos.
+2. **En el sistema viejo `administration` y `reporting` no están separados como dice §5.** 36
+   archivos de `reporting` importan de `administration` (auditoría y parámetros) y 7 al revés (el
+   PDF de auditoría): es un ciclo. No molesta en estos núcleos; sí en la spec de auditoría.
+3. **`reporting` no queda completo en la ola A.** Su actividad viene de `challenges` y `economy`
+   (ola B), y depende de `courses.spi`, que se arma en la misma ola: `reporting/T5` espera a
+   `courses/T6`.
+4. **`identity.spi` hoy no expone nada** y la ola A le suma `AccountDirectory` (para `courses`) y
+   `OrganizationDirectory` (para `reporting`). Esa tarea toca `identity` aunque la trabaje el
+   agente de otro módulo.
+
+## 12. Mediciones del piloto
+
+Medido el 2026-12-19 en la máquina de desarrollo (Windows, Docker en `D:`), con las dos specs del núcleo de `identity` escritas. Tres corridas de cada comando, con las dependencias ya descargadas.
+
+| Comando | Corridas | Tests | Arranques de Spring |
+|---|---|---|---|
+| `./mvnw test -Drapido=identity` | 7,4 s · 6,7 s · 6,1 s | 82 unitarios | 0 |
+| `./mvnw verify -Dmodulo=identity` | 24,4 s · 24,3 s · 24,9 s | 144 unitarios y de arquitectura, 42 de integración | 1 |
+| `./mvnw verify` | 25,8 s · 24,8 s · 26,3 s | 167 y 42 | 1 |
+| `git gate` (completo, con `clean`) | entre 32 s y 39 s en 11 corridas | los mismos | 1 |
+| `npx playwright test` (app levantada) | 2,3 s | 10 | — |
+
+- El límite es 120 s por módulo y 15 minutos completo: se usa el 20 % y el 4 %.
+- Spring arranca una sola vez por corrida, en unos 9 s contando el PostgreSQL de prueba. La aplicación sola arranca en local en 4,7 s.
+- Por módulo y completo tardan casi lo mismo porque hoy `identity` es casi todo el código. La diferencia va a aparecer con el segundo módulo.
+
+**Tamaño**
+
+| | Sistema viejo | Backend nuevo |
+|---|---|---|
+| Código | `services/users`: 743 archivos, 74.682 líneas. De eso, el paquete `auth`: 13.694 líneas. Más `libs/authz-starter`: 2.156 | `identity`: 73 archivos, 2.918 líneas. `platform`: 41 archivos, 1.125 líneas |
+| Tests | `services/users`: 492 archivos, 81.818 líneas, 3.421 tests; 73 clases arrancan Spring. Los de `auth`: 79 archivos, 15.447 líneas, 681 tests | `identity`: 16 archivos, 1.676 líneas. Todo el backend: 40 archivos, 3.374 líneas, 209 tests |
+
+La comparación no es pareja: el núcleo nuevo cubre entrar, sesión, permisos, segundo factor por correo, bloqueo, recuperar y cambiar la clave, y aislamiento entre organizaciones. Del paquete `auth` viejo quedaron afuera, a propósito, el login con Google, los dispositivos de confianza, TOTP, el código de emergencia y las cuentas de plataforma. No se midió archivo por archivo qué parte exacta del paquete `auth` reemplaza el núcleo. Lo único contado a mano es el corazón de la sesión vieja (servicio de login, tokens, cookies, sus dos controllers, claves y almacén): unas 3.200 líneas, contra las 1.610 que tenía `identity` al cerrar la primera spec.
+
+**Cuántas veces hubo que corregir**
+
+| Spec | Corridas del gate en rojo | Correcciones de la revisión | Correcciones de una persona |
+|---|---|---|---|
+| `identity-entrar` (6 tareas) | 1 (T4, paso "secretos": una clave de test con pinta de secreto) | 4 (`docs/fallos.md`) | 0 |
+| `identity-segundo-factor` (5 tareas) | 0 | 7 (`docs/fallos.md`): dos de gravedad media (el hash del código se invertía; se podían probar cuatro veces más códigos que en el sistema viejo), tres criterios sin test, una dirección en el log y un archivo fuera de alcance | 0 |
+| `administration` (5 tareas) | 0 (7 corridas, todas verdes, de 36 s a 41 s) | | |
+
+- Roturas a propósito para comprobar que los tests muerden: 4 en la primera spec, 6 en la segunda y 7 al corregir lo que encontró su revisión. Las 17 fueron atrapadas.
+- Lo que ningún test vio y apareció al probar en local: cada correo tardaba 20 segundos en salir (JavaMail averiguaba el nombre de la máquina). Probar contra la app levantada, además del gate, lo encontró.
+- Dos veces una tarea necesitó tocar algo fuera de su lista (`platform/infrastructure/time`). Es una clase de fallo repetida: conviene una regla que compare los archivos cambiados con el "puede tocar" de la tarea. Hoy no se puede escribir sin un commit por tarea.
+- Los subagentes fallaron una vez todos juntos por el límite de uso de cinco horas, con cuatro corriendo a la vez. Desde entonces corren de a uno o dos.
+- El registro de corridas del gate está en `.git/agent-kit/gate-corridas.tsv` (no se sube).

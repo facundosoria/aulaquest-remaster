@@ -6,6 +6,38 @@ spring:
     username: ${AULAQUEST_DB_USER:aulaquest}
     password: ${AULAQUEST_DB_PASSWORD:aulaquest}
 
+  mail:
+    # Mailpit, de compose.yaml: recibe todo y no entrega nada. Se lee en http://localhost:8025
+    host: localhost
+    port: ${AULAQUEST_SMTP_PORT:1025}
+    properties:
+      mail.smtp:
+        # Con qué nombre se presenta al servidor de correo. Sin esto JavaMail averigua el nombre
+        # de la máquina, y en Windows eso tarda unos 10 segundos por correo.
+        localhost: localhost
+        # Mailpit no cifra.
+        starttls:
+          enable: false
+          required: false
+
   flyway:
     # Las versiones son fechas: al traer una rama puede llegar una migración anterior a la última aplicada.
     out-of-order: true
+
+aulaquest:
+  security:
+    allowed-origins: ${AULAQUEST_ALLOWED_ORIGINS:http://localhost:4200}
+  mail:
+    from: no-responder@aulaquest.test
+  identity:
+    front-url: ${AULAQUEST_FRONT_URL:http://localhost:4200}
+    second-factor:
+      # Apagado para entrar rápido mientras se desarrolla. Para probarlo:
+      # AULAQUEST_IDENTITY_SECONDFACTOR_EMAILENABLED=true
+      email-enabled: false
+    jwt:
+      # Clave fija y a la vista: sirve solo para que las sesiones locales sobrevivan a un reinicio.
+      secret: ${AULAQUEST_JWT_SECRET:clave-local-de-desarrollo-no-es-un-secreto}
+    cookies:
+      # En local no hay HTTPS, y el navegador descarta una cookie Secure que llega por HTTP.
+      secure: false

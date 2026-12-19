@@ -1,0 +1,101 @@
+# Pasos del gate de AulaQuest. Este archivo es del proyecto: el kit nunca lo pisa.
+# Lo carga scripts/gate; no se corre solo. Se corre con:  git gate
+#
+# Orden, del más rápido al más lento:
+#   1. pruebas del gate   los casos de scripts/gate-alcance
+#   2. codigo viejo       nadie modifica services/, libs/, clients/ ni platform/
+#   3. secretos           gitleaks sobre los commits que salen y sobre lo que se está trabajando
+#   4. ip publicas        ninguna dirección IP pública
+#   5. nombres reales     ningún dato de la lista privada de datos reales
+#   6. backend            ./mvnw clean verify de los módulos tocados, o completo
+
+# Carpetas del código viejo. Quedan como referencia hasta que su módulo nuevo esté revisado:
+# no se modifican ni se les agrega nada. Borrarlas sí se puede, cuando el dueño lo decida.
+VIEJO="services libs clients platform"
+
+# Rama donde se junta el trabajo. Desde otra rama, a mano, el backend se prueba solo por lo que
+# cambió respecto de esta. En esta rama, en un push y en GitHub Actions se prueba lo que sale.
+RAMA_BASE=remaster
+
+# Lista privada de datos reales (nombres, usuarios, dominios). Una expresión por línea.
+# No está en el repo porque el repo es público: vive en la carpeta privada del gate.
+DATOS_REALES=datos-reales.txt
+
+REVISION=$(git rev-parse --git-common-dir)/agent-kit/revision
+
+sin_tocar_lo_viejo() {
+  patron="^($(echo "$VIEJO" | tr ' ' '|'))/"
+  tocados=$(archivos_que_salen | grep -E "$patron" | while IFS= read -r ruta; do
+    if [ -e "$ruta" ]; then printf '%s\n' "$ruta"; fi
+  done)
+  if [ -n "$tocados" ]; then
+    echo "Estos archivos del código viejo se modificaron o se agregaron. El código viejo es solo"
+    echo "de referencia; los archivos restaurados sin anonimizar no se suben:"
+    echo
+    echo "$tocados"
+    return 1
+  fi
+}
+
+secretos() {
+  archivos_en_trabajo | sh scripts/gate-copia "$REVISION" "$VIEJO" || return 1
+  gitleaks git --no-banner --no-color --verbose --redact --log-opts="--diff-merges=first-parent $GATE_RANGO" . || return 1
+  gitleaks dir --no-banner --no-color --verbose --redact "$REVISION"
+}
+
+backend() {
+  # Con "sh" corre también donde mvnw no tiene permiso de ejecución (un clon en Linux).
+  # "clean": Maven no borra de target/ los recursos que ya no están en los fuentes, y una migración
+  # borrada o renombrada se seguiría aplicando. El gate verifica lo que hay en el repo.
+  ( cd backend && sh ./mvnw -B -q clean verify "$@" )
+}
+
+# A estas ramas no se pushea: se llega por pull request (kit 0.4.0). Corta antes de los pasos.
+# El primer push de remaster lo hace el dueño con --no-verify.
+solo_por_merge main remaster
+
+paso "pruebas del gate" sh scripts/gate-alcance-test
+paso "codigo viejo" sin_tocar_lo_viejo
+paso "secretos" secretos
+paso "ip publicas" sh scripts/gate-anonimizacion ip "$REVISION"
+
+# Sin la lista no hay contra qué comparar. A mano se avisa y se sigue; en un push y en GitHub
+# Actions, queda rojo.
+if [ -e "$PRIVADO/$DATOS_REALES" ] || [ "${GATE_ORIGEN:-manual}" != manual ]; then
+  requiere_privado "$DATOS_REALES"
+  paso "nombres reales" sh scripts/gate-anonimizacion nombres "$PRIVADO/$DATOS_REALES" "$REVISION"
+else
+  saltear "nombres reales" "falta $PRIVADO/$DATOS_REALES; el push queda bloqueado hasta que esté"
+fi
+
+# Qué cambió, para decidir qué parte del backend probar.
+rama=$(git symbolic-ref --short -q HEAD || true)
+if [ "${GATE_ORIGEN:-manual}" = manual ] && [ -n "$rama" ] && [ "$rama" != "$RAMA_BASE" ] \
+    && base=$(git merge-base HEAD "$RAMA_BASE" 2>/dev/null); then
+  cambios=$( { git diff --name-only "$base" --; git ls-files --others --exclude-standard; } )
+else
+  cambios=$(archivos_en_trabajo)
+fi
+
+modulos=""
+for carpeta in backend/src/main/java/com/aulaquest/*/; do
+  nombre=${carpeta%/}
+  modulos="$modulos ${nombre##*/}"
+done
+
+# Si no se puede calcular, se prueba todo.
+alcance=$(printf '%s\n' "$cambios" | sh scripts/gate-alcance "$modulos") || alcance=completo
+
+# Límite del gate entero: 120 s si se tocaron módulos; 15 minutos si corre todo el backend.
+# Son los objetivos de docs/remaster/PLAN.md §6.
+LIMITE_S=120
+case ",$alcance," in
+  ,nada,)
+    saltear "backend" "sin cambios en backend/" ;;
+  ,completo,)
+    LIMITE_S=900
+    paso "backend completo" backend ;;
+  *)
+    case ",$alcance," in *,platform,*) LIMITE_S=900 ;; esac
+    paso "backend $alcance" backend "-Dmodulo=$alcance" ;;
+esac

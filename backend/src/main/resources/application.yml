@@ -25,6 +25,25 @@ spring:
         jdbc:
           time_zone: UTC
 
+  mail:
+    # Usuario y clave, si el servidor los pide: SPRING_MAIL_USERNAME y SPRING_MAIL_PASSWORD.
+    host: ${AULAQUEST_SMTP_HOST}
+    port: ${AULAQUEST_SMTP_PORT:587}
+    properties:
+      # De acá sale el dominio del Message-ID. Sin esto JavaMail averigua el nombre de la máquina
+      # en cada correo, que en Windows tarda unos 10 segundos.
+      mail.from: ${aulaquest.mail.from}
+      mail.smtp:
+        # Sin estos tres, un servidor de correo colgado deja un hilo esperando para siempre.
+        connectiontimeout: 10000
+        timeout: 10000
+        writetimeout: 10000
+        # Los correos llevan códigos y enlaces para entrar: sin cifrar no salen. Se apaga solo si
+        # el servidor no lo soporta, con AULAQUEST_SMTP_STARTTLS=false.
+        starttls:
+          enable: ${AULAQUEST_SMTP_STARTTLS:true}
+          required: ${AULAQUEST_SMTP_STARTTLS:true}
+
   flyway:
     # Una carpeta por módulo dueño: db/migration/<modulo>/V<AAAAMMDDHHMM>__<descripcion>.sql
     locations: classpath:db/migration
@@ -40,6 +59,10 @@ management:
     web:
       exposure:
         include: health
+  health:
+    mail:
+      # Que el servidor de correo esté caído no hace que la aplicación se declare caída.
+      enabled: false
   endpoint:
     health:
       probes:
@@ -48,3 +71,17 @@ management:
 
 aulaquest:
   version: "@project.version@"
+  security:
+    # Orígenes del front, separados por coma. Un pedido que modifica desde otro origen se rechaza.
+    allowed-origins: ${AULAQUEST_ALLOWED_ORIGINS}
+  mail:
+    # Remitente de todos los correos.
+    from: ${AULAQUEST_MAIL_FROM}
+  identity:
+    # Dirección del front: con ella se arman los enlaces de los correos.
+    front-url: ${AULAQUEST_FRONT_URL}
+    # El código por correo al entrar está prendido salvo que se apague a propósito:
+    # aulaquest.identity.second-factor.email-enabled=false
+    jwt:
+      # Clave de firma del token de acceso: 32 bytes o más. Cambiarla cierra todas las sesiones.
+      secret: ${AULAQUEST_JWT_SECRET}
