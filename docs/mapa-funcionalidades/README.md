@@ -20,6 +20,8 @@ un módulo no se cierra sin sus funcionalidades acá.
 | Materias (crear, editar, activar, desactivar) | Administrador, gestor y docente | [`materias.md`](materias.md) | `backend/.../courses` (`CourseBaseController`, `CourseBaseService`, `NameKeys`) |
 | Cohortes (crear, activar, código, docentes, baja, archivar) | Administrador, gestor y docente; el alumno ve las que cursa | [`cohortes.md`](cohortes.md) | `backend/.../courses` (`CohortController`, `CohortService`, `CohortArchiveService`, `CohortAccess`) |
 | Inscripción (inscribirse con código, aprobar, rechazar, retirar, condición final) | Alumno; docentes de la cohorte | [`inscripcion.md`](inscripcion.md) | `backend/.../courses` (`EnrollmentController`, `EnrollmentService`, `EnrollmentRules`) |
+| Panel del docente (alumnos de una cohorte, riesgo, aprobación) | Administrador, gestor y docente | [`panel-docente.md`](panel-docente.md) | `backend/.../reporting` (`PanelController`, `CohortPanelService`, `RiskClassifier`, `ActivityRecorder`) |
+| Alertas (umbrales, evaluar, cerrar a mano, evaluación cada 15 minutos) | Administrador; el docente ve las de sus cohortes | [`alertas.md`](alertas.md) | `backend/.../reporting` (`ThresholdController`, `AlertController`, `AlertEvaluator`, `ThresholdEvaluation`) |
 
 ## Cómo entrar para probar
 

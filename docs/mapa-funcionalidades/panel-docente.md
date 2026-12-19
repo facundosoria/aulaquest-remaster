@@ -1,0 +1,69 @@
+# Panel del docente
+
+Ver cómo va cada alumno de una cohorte: su actividad, su nivel de riesgo (verde, amarillo o rojo)
+con los motivos, y cómo va la cohorte entera.
+
+## Partes
+
+- Panel de una cohorte: `GET /api/v1/reporting/cohorts/{cohortId}/panel`. Devuelve
+  `{cohortId, cohortName, students: [...], riskDistribution: {GREEN, YELLOW, RED}, approvalRate}`.
+  Cada alumno trae `accountId`, nombres, apellidos, legajo, `enrolledAt`, `lastActivityAt` (`null`
+  si nunca hizo nada), intentos, desafíos aprobados y fallados, vidas agotadas, `riskLevel` y
+  `riskFactors`.
+- Los alumnos son los del padrón de `courses` en ese momento (validados y sin retirar), en el orden
+  en que se inscribieron.
+- `approvalRate`: aprobados sobre resueltos de toda la cohorte, en porcentaje con dos decimales;
+  `null` si nadie resolvió nada.
+- Desde otro módulo, para cargar la actividad: `reporting.application.ActivityRecorder`
+  (`attempted`, `settled`, `livesExhausted`, con `cohortId`, `accountId` y la hora). Lo van a
+  llamar `challenges` y `economy` (ola B); hasta entonces nadie lo llama y todos aparecen sin
+  actividad.
+
+## Cómo se llega
+
+Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
+
+| Quién | Permiso | Qué cohortes ve |
+|---|---|---|
+| Administrador | `reporting.reports.read` y `reporting.reports.read-all` | Cualquiera de su organización |
+| Docente | `reporting.reports.read` | Donde tiene cualquier papel (`GESTOR`, `PROFESSOR`, `PROFESSOR_READ_ONLY`), también archivadas |
+| Gestor | `reporting.reports.read` | Solo donde su papel es `GESTOR` |
+| Alumno | ninguno | 403 |
+
+Una cohorte que no existe, es de otra organización o fue dada de baja responde 404; una de la
+organización donde no tiene papel, 403.
+
+Código: `backend/.../reporting` (`PanelController`, `CohortPanelService`, `CohortReportGuard`,
+`CohortStudents`, `CohortReportAccess`; la regla de riesgo en `domain/risk`: `RiskClassifier`,
+`CohortIndicators`).
+
+## Cómo se prueba
+
+Como `docente@demo.test` (cookies en `docente.jar`), con una cohorte suya activa y un alumno
+aprobado (ver [`cohortes.md`](cohortes.md) e [`inscripcion.md`](inscripcion.md)):
+
+```
+curl -b docente.jar http://localhost:8080/api/v1/reporting/cohorts/<cohorte>/panel
+```
+
+Los tests que la recorren son `PanelIT`, `ActivityRecorderIT`, `RiskClassifierTest`,
+`CohortIndicatorsTest` y `CohortReportAccessTest`: desde `backend/`,
+`./mvnw verify -Dmodulo=reporting`.
+
+## Qué prueba que funciona
+
+- El docente de la cohorte recibe 200 con sus alumnos. Uno sin actividad, inscripto hace más de 10
+  días, sale `RED` con `INACTIVITY_GT_10_DAYS`; inscripto hoy, `GREEN` con `INSUFFICIENT_SAMPLE`
+  (todavía no resolvió 3 desafíos).
+- Con actividad cargada por `ActivityRecorder` (en un test), el alumno muestra sus intentos y su
+  última actividad, y el nivel cambia según la regla.
+- El docente de otra cohorte y el alumno reciben 403.
+
+## Cuidados
+
+- Riesgo: rojo con más de 10 días sin actividad, o con 3 resueltos o más y más del 60 % fallado;
+  amarillo con 5 días o más, o más del 40 % fallado, o menos del 70 % de aprobación. Con menos de
+  3 resueltos no cuentan los porcentajes. Las vidas agotadas no cuentan (apagado, como el viejo).
+- Sin actividad, los días se cuentan desde la inscripción: hasta la ola B, en una demo se ve casi
+  todo amarillo o rojo.
+- Quién es gestor lo dice el rol de la cuenta (`PLAN.md` §11 n.º 77).
