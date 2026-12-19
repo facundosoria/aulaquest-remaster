@@ -75,9 +75,9 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
 
 - **Depende de:** T2, T3
 - **Puede tocar:** `backend/**/grading/**`, `platform/spi/error/ProblemType.java` (solo una sección
-  grading nueva), `testsupport/PostgresTestConfiguration.java` (solo el `GradingSources` de prueba,
-  programable por referencia: contenido, tamaño o falla; y una sonda que encola dentro de una
-  transacción de prueba), tests de `grading`
+  grading nueva), `testsupport/PostgresTestConfiguration.java` (solo el `GradingSources` de prueba, con
+  `requester` `prueba`, programable por referencia: contenido, tamaño o falla; y una sonda que
+  encola dentro de una transacción de prueba), tests de `grading`
 - **No puede tocar:** otros módulos
 - **Qué hacer:** todo `grading.spi` del plan, con su `package-info` (qué lanza cada método, en qué
   transacción corre, que `GradingSources.open` se llama sin transacción); `GradingQueue.submit`

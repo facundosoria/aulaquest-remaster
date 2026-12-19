@@ -114,9 +114,9 @@ commit, todos con `organizationId`, `cohortId`, `postId`, `postTitle` y `occurre
 | `CommentPosted` | Un comentario nuevo | `commentId`, `targetType` (`POST`, `ANSWER`), `targetAuthorId`, `commentAuthorId` |
 | `AnswerAccepted` | Se acepta una respuesta (no al quitarla) | `answerId`, `answerAuthorId`, `acceptedBy` |
 | `ContentValidated` | Un moderador valida (no al quitarla) | `contentType`, `contentId`, `authorId`, `validatedBy` |
-| `ContentHidden` | Un moderador oculta | `moderationActionId`, `contentType`, `contentId`, `authorId`, `reason` |
-| `ReportCreated` | Un reporte nuevo | `reportId`, `contentType`, `contentId` |
-| `ReportResolved` | Un reporte resuelto o descartado | `reportId`, `reporterId`, `status` |
+| `ContentHidden` | Un moderador oculta | `moderationActionId`, `contentType`, `contentId`, `authorId`, `reason`, `hiddenBy` |
+| `ReportCreated` | Un reporte nuevo | `reportId`, `contentType`, `contentId`, `reporterId` |
+| `ReportResolved` | Un reporte resuelto o descartado | `reportId`, `reporterId`, `status`, `resolvedBy` |
 
 `postTitle` va en el evento (hasta 255) para que `notifications` no tenga que preguntar por una
 publicación. Lo escucha `notifications` (`docs/specs/notifications/plan.md`).
@@ -232,3 +232,11 @@ normalizar: una sílaba hangul sin recomponer son tres letras y una `İ` en min�
 4. **Las notas del agente** (`com/agentnotes/`) son de `ai`, pero se muestran en el hilo: cuando
    lleguen, `community.spi` va a exponer la publicación para que `ai` la lea, y un puerto invertido
    para mostrar la nota.
+5. Alineado con `notifications`: `ContentHidden` suma `hiddenBy`, `ReportCreated` suma `reporterId` y
+   `ReportResolved` suma `resolvedBy`. `notifications` no avisa a quien causó el hecho
+   (`docs/specs/notifications/spec.md`, criterio 9; `Inbox.deliver`), y sin el actor en el evento no
+   puede saber quién fue: un moderador que oculta lo propio, o un docente que reporta, se avisaría a
+   sí mismo.
+6. Alineado con `roadmap`: para el hueco n.º 1, el vencimiento es el `dueAt` del desafío
+   (`docs/specs/roadmap/plan.md`, "Decisiones": el cierre es del desafío y el camino suma la
+   apertura).

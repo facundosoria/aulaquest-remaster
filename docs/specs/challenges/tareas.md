@@ -2,8 +2,9 @@
 
 Identificador para el gate: `challenges/T<n>`. T1 y T2 no dependen entre sí y pueden ir en
 paralelo. De T3 en adelante van de a una: comparten `challenges/application` y `challenges/api`.
-T4 espera además a `economy/T8` (vidas en juego y premio). `theoretical/T3` espera a T3 de esta spec
-(el `spi`), y `theoretical/T6` (la prueba de punta a punta) a T5.
+T4 espera además a `economy/T8` (vidas en juego y premio). `theoretical/T5` espera a T3 de esta spec
+(el `spi`), `theoretical/T6` a T4 y `theoretical/T7` (la prueba de punta a punta) a T5. Después de T5,
+`practical/T1`, `roadmap/T4` y `roadmap/T7` cambian `challenges`, de a una.
 
 Todas las tareas pueden, además, anotar en `docs/remaster/PLAN.md` §11 y §12 y en este archivo
 (`AGENTS.md`, "Cómo se trabaja" n.º 2). Cada criterio de "Listo cuando" se entrega con el nombre del
@@ -38,7 +39,8 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
 - **Puede tocar:** `backend/**/challenges/domain` (menos `domain/rules`),
   `challenges/infrastructure`, `db/migration/challenges`, tests unitarios de las entities; en
   `challenges/spi`, solo los enums que nombra el contrato (`ChallengeKind`, `ChallengeStatus`,
-  `CorrectionRelease`, `AttemptStatus`), como hizo `courses/T3` con `CohortStatus`
+  `CorrectionRelease`, `AttemptStatus`, `ClosedBy`, `ChallengeResultStatus`), como hizo `courses/T3`
+  con `CohortStatus`
 - **No puede tocar:** `domain/rules` (T1), `api`, `application`, el resto de `spi`
 - **Qué hacer:** la migración con las cuatro tablas del plan, sus `CHECK`, sus únicos (también el
   parcial de un intento abierto) y el índice de la tarea; las entities `Challenge`,

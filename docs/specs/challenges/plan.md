@@ -116,6 +116,8 @@ public record OpenAttempt(UUID attemptId, UUID challengeId, UUID cohortId, UUID 
 public record AttemptView(UUID attemptId, UUID challengeId, UUID cohortId, UUID studentId,
                           AttemptStatus status, Instant closedAt, Boolean passed) {}
 public enum AttemptStatus { OPEN, GRADED, CANCELLED }
+public enum ClosedBy { STUDENT, EXPIRY }                         // AttemptResponse y AttemptGraded
+public enum ChallengeResultStatus { IN_PROGRESS, PASSED, FAILED } // ResultResponse y ChallengeResultChanged
 
 public interface AttemptLocks {                                  // MANDATORY
     /** Bloquea el intento. NOT_FOUND si no existe o no es de ese alumno; attempt-closed si no está
@@ -158,9 +160,9 @@ Eventos (`challenges.spi.event`, después del commit, todos con `organizationId`
 
 | Evento | Cuándo | Datos extra | Quién lo va a escuchar |
 |---|---|---|---|
-| `ChallengePublished` | Se publica | `kind`, `mandatory` | `roadmap`, `notifications` |
-| `ChallengeArchived` | Se archiva | — | `roadmap` |
-| `AttemptGraded` | Un intento queda corregido | `attemptId`, `studentId`, `number`, `score`, `passed`, `closedBy`, `coinsAwarded`, `xpAwarded`, `lifeLost` | `reporting` (intentos), `roadmap` (XP), `notifications` |
+| `ChallengePublished` | Se publica | `kind`, `mandatory` | `notifications` |
+| `ChallengeArchived` | Se archiva | — | nadie todavía (`roadmap` pregunta el estado al leer) |
+| `AttemptGraded` | Un intento queda corregido | `attemptId`, `studentId`, `number`, `challengeKind`, `score`, `passed`, `closedBy`, `coinsAwarded`, `xpAwarded`, `lifeLost` | `reporting` (intentos), `notifications` |
 | `ChallengeResultChanged` | El resultado del alumno cambia de estado | `studentId`, `previousStatus` (nulo al primer intento), `status`, `countedScore` | `reporting` (aprobados y desaprobados) |
 
 Implementa `courses.spi.CohortArchiveCondition`: con un intento abierto en la cohorte (también uno
@@ -178,8 +180,8 @@ las organizaciones activas, como `reporting`).
 | Momento | Llamada |
 |---|---|
 | Abrir con vida en juego | `stakeLife(new LifeStake(cohortId, studentId, attemptId))`; si lanza `no-lives-left`, se deshace todo |
-| Corregido y aprobado | `settle(…, passed = true, coins)`: acredita las monedas (0 si no corresponden) y libera la vida |
-| Corregido y desaprobado | `settle(…, passed = false, 0)`: descuenta la vida si había una en juego |
+| Corregido y aprobado | `settle(new ChallengeSettlement(cohortId, studentId, attemptId, true, coins, description))`: acredita las monedas (0 si no corresponden) y libera la vida. `description` es el título del desafío (hasta 100, entra en el tope de `economy`) |
+| Corregido y desaprobado | `settle(new ChallengeSettlement(…, false, 0, description))`: descuenta la vida si había una en juego |
 | Cancelado | `releaseLife(cohortId, studentId, attemptId)` |
 
 Todo dentro de la transacción del intento (`Propagation.MANDATORY` en `economy`): si la corrección
@@ -307,3 +309,15 @@ en el largo máximo con caracteres de más de un byte. No se guarda ninguna clav
 6. **`attempts.archive.read`** se exigía en el viejo y no estaba en el registro
    (`ec/attempts/controller/CourseArchiveReadinessController.java:44-46`): desaparece con el puerto
    de archivo.
+7. Alineado con `roadmap`: `roadmap` no escucha `ChallengePublished`, `ChallengeArchived` ni
+   `AttemptGraded` (pregunta al leer, `docs/specs/roadmap/plan.md`, "Decisiones"); la columna "Quién lo
+   va a escuchar" ya no lo nombra. Los huecos n.º 3 y 4 los resuelve `roadmap` (`roadmap/T4` y `T7`:
+   `AttemptOpeningCondition`, intento de recuperación y `ChallengeStakes.recoverLife`).
+8. Alineado con `roadmap` y `practical`: `ClosedBy` y `ChallengeResultStatus` viven en
+   `challenges.spi` desde T2 (los usan `AttemptGraded`, `ChallengeResultChanged`,
+   `ChallengeResults.ofStudent` de `roadmap/T4` y `startGrading` de `practical/T1`).
+9. Alineado con `practical` (huecos n.º 8) y `reporting`: `AttemptGraded` lleva `challengeKind`
+   (`THEORETICAL`, `PRACTICAL`); el `attemptKind` de la recuperación lo suma `roadmap/T7` con ese
+   nombre, para que los dos "tipos" no choquen.
+10. Alineado con `economy` (código): `ChallengeStakes.settle` recibe un `ChallengeSettlement` con
+    `description` (hasta 100); va el título del desafío.

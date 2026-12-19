@@ -1,8 +1,8 @@
 # Tareas: desafíos prácticos con repositorio Git y corrección automática
 
 Identificador para el gate: `practical/T<n>`. T2, T3 y T4 no dependen entre sí y pueden ir en
-paralelo. T1 toca `challenges` y no va en paralelo con `roadmap/T4` (que también cambia
-`challenges.spi`); **no empieza sin que quien lleva `challenges` acepte el cambio** (`plan.md`, huecos
+paralelo. T1 toca `challenges` y no va en paralelo con `roadmap/T4` ni `roadmap/T7` (que también
+cambian `challenges`); **no empieza sin que quien lleva `challenges` acepte el cambio** (`plan.md`, huecos
 n.º 1). T5 a T9 van de a una: comparten `practical/application` y `practical/api`. T8 espera además a
 `grading/T4` (cola y `spi`) y a `grading/T5` (API del worker, para que el test haga de worker).
 
@@ -16,8 +16,8 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
 ## T1 — Corrección asíncrona en `challenges`
 
 - **Depende de:** `challenges` cerrado; la aceptación del cambio por quien lleva `challenges`; no en
-  paralelo con `roadmap/T4`
-- **Puede tocar:** `backend/**/challenges/spi` (`ChallengeKind`, `ClosedBy`, `GradingStart`,
+  paralelo con `roadmap/T4` ni `roadmap/T7`
+- **Puede tocar:** `backend/**/challenges/spi` (`ChallengeKind`, `GradingStart`,
   `ChallengeContent`, `AttemptCompletion`, `AttemptView`, `package-info`),
   `backend/**/challenges/application` (`AttemptCloser`, `AttemptLocks`, la tarea de vencimiento, la
   implementación de `AttemptCompletion`), `challenges/api` (solo `gradingPending` en
@@ -26,7 +26,8 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
 - **No puede tocar:** `practical`, `theoretical`, `grading`, el resto de `challenges`
 - **Qué hacer:** "Cambios en `challenges`" del plan, con su `package-info` (en qué transacción corre
   `startGrading`, que `complete` abre la suya, el orden de bloqueos). `PRACTICAL` se acepta al crear un
-  desafío con la misma configuración que `THEORETICAL`.
+  desafío con la misma configuración que `THEORETICAL`. El contenido de prueba suma uno de tipo
+  `PRACTICAL`, programable como el teórico (lo usa `ai/T6`).
 - **Listo cuando:** criterio 33 + todos los tests de `challenges` y `theoretical` siguen verdes + gate
   en verde con el backend completo.
 - **Evidencia:** nombres de los tests nuevos (`IntentosIT`: entregar con el contenido de prueba en
@@ -38,7 +39,7 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
 
 ## T2 — Reglas puras
 
-- **Depende de:** ninguna
+- **Depende de:** `grading/T2` (`GradingProfile`, para los máximos del perfil)
 - **Puede tocar:** `backend/**/practical/domain/rules`, sus tests unitarios
 - **No puede tocar:** el resto de `practical` (T3 y T4 trabajan en paralelo)
 - **Qué hacer:** `WorkspacePath` (parser por segmentos con la lista de lo permitido, `.git` y `.github`
@@ -115,7 +116,7 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
 
 ## T6 — Contenido de un desafío práctico
 
-- **Depende de:** T1, T5
+- **Depende de:** T1, T5, `grading/T2`
 - **Puede tocar:** `backend/**/practical/**` (menos `infrastructure/github`), tests de `practical`
 - **No puede tocar:** otros módulos
 - **Qué hacer:** `GET`, `PUT` y la verificación del contenido (GitHub fuera de transacción: leer y

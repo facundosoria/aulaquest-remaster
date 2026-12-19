@@ -123,7 +123,7 @@ vidas. Rutas abreviadas como en `spec.md` (`rm/`, `rm-mig/`, `rm-props`, `ec/`, 
 
 Lo demás usa los transversales: `VALIDATION_ERROR` (topes, regla mal formada, desafío de otra
 cohorte o archivado), `FORBIDDEN`, `NOT_FOUND`, `CONFLICT` (cohorte archivada).
-`student-not-enrolled` es el 409 del criterio 20 (si `platform` no lo tiene, entra en esta sección).
+`student-not-enrolled` es el 409 del criterio 20; `platform` no lo tiene, así que entra en esta sección.
 
 `challenge-locked` (409) es de la sección challenges: lo lanza `challenges` cuando una condición
 niega la apertura, con `reason` en el detalle (`RULE_NOT_MET`, `NOT_YET_OPEN`, `LIVES_AVAILABLE`).
@@ -204,7 +204,7 @@ List<ChallengeSummary> inCohort(UUID cohortId);                  // todos los es
 ```
 
 - `ChallengeResultStatus` es el estado que ya publica `ChallengeResultChanged` (`IN_PROGRESS`,
-  `PASSED`, `FAILED`); si vive en `spi.event`, pasa a `spi`.
+  `PASSED`, `FAILED`); vive en `challenges.spi` desde `challenges/T2`.
 - `xpAwarded`: la suma de `xp_awarded` de los intentos del alumno en ese desafío.
 - Al abrir un intento **nuevo**, con el resultado ya bloqueado y antes de reservar la vida,
   `challenges` llama a todas las condiciones: la primera que niega corta con 409 `challenge-locked`
@@ -216,7 +216,8 @@ List<ChallengeSummary> inCohort(UUID cohortId);                  // todos los es
 - `challenges_attempt` suma `kind` (`NORMAL` por defecto). Un intento `RECOVERY` nunca pone vida en
   juego, no cuenta para los intentos gratis, no da monedas ni XP y no cuenta como "ya aprobó".
 - Al corregirlo aprobado, llama a `ChallengeStakes.recoverLife`; desaprobado o cancelado, nada.
-- `AttemptResponse` y `AttemptGraded` suman `kind` y `lifeRecovered`.
+- `AttemptResponse` y `AttemptGraded` suman `attemptKind` y `lifeRecovered` (no `kind`: `AttemptGraded`
+  ya lleva `challengeKind`).
 
 **Cambios en `economy.spi`** (tarea T6, sobre `docs/specs/economy/plan.md`, "Vidas en juego y premio"):
 
@@ -356,3 +357,8 @@ Sin mocks de servicios (`PLAN.md` §6): los tests de apertura y recuperación pa
 6. **Los 267 escenarios BDD del viejo** (`PLAN.md` §6 los nombra como especificación) cubren mucho
    más que este núcleo (insignias, ranking, cofres, IA). Se usaron como referencia de reglas; no se
    portan como tests.
+7. Alineado con `challenges`: el tipo de intento se llama `attemptKind` en `AttemptResponse` y
+   `AttemptGraded`, porque `AttemptGraded` ya lleva `challengeKind` (`THEORETICAL`, `PRACTICAL`).
+   `ChallengeResultStatus` y `ClosedBy` ya están en `challenges.spi` (`challenges/T2`).
+8. Alineado con el código de `platform`: `student-not-enrolled` no existe en `ProblemType` y lo suma
+   `roadmap/T3` en su sección.

@@ -99,7 +99,7 @@ spec toma de `api` la cola, el reparto, los límites de los perfiles y el result
 | `grading-job-closed` | 409 | Un resultado para un trabajo que ya terminó con otro resultado (por ejemplo, `SOURCE_TOO_LARGE`) |
 | `grading-result-too-large` | 413 | El cuerpo del resultado pasa de 1 MiB |
 
-Lo demás usa los transversales: `VALIDATION_ERROR`, `FORBIDDEN`, `NOT_FOUND`, `UNAUTHORIZED`.
+Lo demás usa los transversales: `VALIDATION_ERROR`, `FORBIDDEN`, `NOT_FOUND`, `UNAUTHENTICATED` (401, ya existe).
 
 ### Permisos
 
@@ -229,10 +229,10 @@ carpeta `grader/` en la raíz, con su propio Maven (Java 21), que no es parte de
 | Parte | Cambio |
 |---|---|
 | `grading` (las cinco capas) | Todo lo de esta spec menos el worker |
-| `platform.spi.error.ProblemType` | Sección grading (cinco tipos; `UNAUTHORIZED` si no existe) |
+| `platform.spi.error.ProblemType` | Sección grading (cinco tipos; el 401 es el `UNAUTHENTICATED` que ya existe) |
 | `db/migration/grading` | Una migración con las tres tablas y la fila del candado |
 | `architecture/CodingConventionsTest.java` y `architecture/probes` | La regla "el backend no ejecuta procesos ni habla con Docker" y su test con cada forma de romperla |
-| `testsupport/PostgresTestConfiguration.java` | Un `GradingSources` de prueba programable por referencia (tamaño, contenido, falla) y la credencial del worker de los tests |
+| `testsupport/PostgresTestConfiguration.java` | Un `GradingSources` de prueba programable por referencia (tamaño, contenido, falla), con `requester` `prueba` (nunca `practical`: dos con el mismo nombre frenan el arranque), y la credencial del worker de los tests |
 | `application*.yml` | La propiedad de la credencial del worker (sin valor en `application.yml`; en `local` la toma de una variable) |
 | `grader/` (propuesta, con decisión del dueño) | El worker, sus imágenes y su prueba hostil |
 | `docs/mapa-funcionalidades` | Corrección automática (cola y worker) |
@@ -335,3 +335,7 @@ Los criterios 20 a 29 no corren en el gate de hoy: el paso "backend" corre `./mv
 8. **La "corrección" que `PLAN.md` §5 pone en `practical`** puede leerse como la ejecución. Esta spec
    la lee como "convertir el resultado en nota": la ejecución es de `grading` y del worker. Conviene
    que §5 lo diga.
+9. Alineado con el código de `platform`: el 401 del worker es `ProblemType.UNAUTHENTICATED`
+   (`unauthenticated`), que ya existe; no se suma `UNAUTHORIZED`.
+10. Alineado con `practical`: el `GradingSources` de prueba usa el `requester` `prueba`. Si usara
+    `practical`, el arranque fallaría al llegar el de `practical/T8` (dos con el mismo nombre).

@@ -124,7 +124,7 @@ Se declaran con `PermissionGrants`. Una sola clase, `PracticalAccess`, decide co
 
 ```java
 public enum ChallengeKind { THEORETICAL, PRACTICAL }
-public enum ClosedBy { STUDENT, EXPIRY }                         // ya estaba en AttemptResponse
+// ClosedBy { STUDENT, EXPIRY } ya está en challenges.spi (challenges/T2)
 public enum GradingStart { READY, PENDING }
 
 public interface ChallengeContent {
@@ -151,7 +151,10 @@ public interface AttemptCompletion {                             // REQUIRES_NEW
   `gradingPending`. El archivo de la cohorte sigue frenado por un intento abierto, en corrección o no.
 - Migración: dos columnas nulas en `challenges_attempt` y un `CHECK` (las dos juntas, y solo con
   `OPEN`).
-- El contenido de prueba de `PostgresTestConfiguration` suma `PENDING` programable.
+- El contenido de prueba de `PostgresTestConfiguration` suma `PENDING` programable, y un segundo
+  contenido de prueba de tipo `PRACTICAL`, igual al de `THEORETICAL` (programable por desafío, preferido
+  sobre el real y delega en él para lo que no se programó). Lo usan los tests de `challenges` y
+  `ai/T6` (tutor) sin GitHub.
 - `theoretical` no cambia: usa el `default`.
 
 ### Entre módulos
@@ -366,3 +369,12 @@ con selectores de más de un byte).
    ya no; `ai-evaluacion-practicos` va a necesitar un puerto de lectura en `practical.spi`.
 8. **`reporting`** espera "prácticas por cohorte" (`docs/specs/reporting/spec.md`, "Fuera de
    alcance"): puede salir de `AttemptGraded` con `kind`, si `challenges` lo suma al evento.
+9. Alineado con `challenges`: `ClosedBy` ya está en `challenges.spi` desde `challenges/T2`; T1 no lo
+   crea. El hueco n.º 8 queda resuelto: `AttemptGraded` lleva `challengeKind` desde `challenges/T4`.
+10. Alineado con `ai`: T1 deja un contenido de prueba de tipo `PRACTICAL` programable, porque `ai/T6`
+    necesita un desafío práctico publicado en sus tests y el contenido de prueba de `challenges` era
+    solo `THEORETICAL`.
+11. Alineado con `grading`: `ContentRules` (T2) y el contenido (T6) leen los máximos de
+    `grading.spi.GradingProfile`, que crea `grading/T2`: las dos tareas esperan a esa.
+12. Alineado con `roadmap`: T1 no va en paralelo con `roadmap/T4` ni con `roadmap/T7`; las tres
+    cambian `challenges` (`roadmap/T7` toca `AttemptCloser` y `AttemptGraded`).
