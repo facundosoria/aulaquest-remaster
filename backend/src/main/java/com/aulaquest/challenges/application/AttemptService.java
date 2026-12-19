@@ -1,0 +1,246 @@
+package com.aulaquest.challenges.application;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import com.aulaquest.challenges.domain.Attempt;
+import com.aulaquest.challenges.domain.Challenge;
+import com.aulaquest.challenges.domain.ChallengeVersion;
+import com.aulaquest.challenges.domain.ChallengesAccess;
+import com.aulaquest.challenges.domain.Result;
+import com.aulaquest.challenges.domain.port.Attempts;
+import com.aulaquest.challenges.domain.port.ChallengeVersions;
+import com.aulaquest.challenges.domain.port.Challenges;
+import com.aulaquest.challenges.domain.port.Results;
+import com.aulaquest.challenges.domain.port.RowLocks;
+import com.aulaquest.challenges.domain.rules.AttemptBudget;
+import com.aulaquest.challenges.domain.rules.AttemptExpiry;
+import com.aulaquest.challenges.domain.rules.ChallengeSettings;
+import com.aulaquest.challenges.domain.rules.Rewards;
+import com.aulaquest.challenges.spi.AttemptStatus;
+import com.aulaquest.challenges.spi.ChallengeContent;
+import com.aulaquest.challenges.spi.ChallengeResultStatus;
+import com.aulaquest.challenges.spi.ChallengeStatus;
+import com.aulaquest.challenges.spi.ClosedBy;
+import com.aulaquest.challenges.spi.event.ChallengeResultChanged;
+import com.aulaquest.courses.spi.CohortDirectory;
+import com.aulaquest.courses.spi.CohortMemberships;
+import com.aulaquest.courses.spi.CohortStatus;
+import com.aulaquest.courses.spi.CohortSummary;
+import com.aulaquest.economy.spi.ChallengeStakes;
+import com.aulaquest.economy.spi.LifeStake;
+import com.aulaquest.platform.spi.error.ProblemException;
+import com.aulaquest.platform.spi.error.ProblemType;
+import com.aulaquest.platform.spi.security.AuthenticatedUser;
+import com.aulaquest.platform.spi.tenant.TenantScope;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Abrir, retomar, entregar y ver intentos. Todo lo que hace un alumno en un desafío pasa con la fila de
+ * su resultado bloqueada ({@code challenges_result}); después el intento, la cohorte para compartir, lo
+ * que bloquee el contenido y al final la cuenta de {@code economy} ({@link RowLocks}).
+ *
+ * <p>Un intento abierto con la hora pasada se cierra en el primer acceso del alumno, en su propia
+ * transacción, antes de lo que haya pedido: si después abrir falla (el desafío venció, no le quedan
+ * vidas), el cierre queda hecho.
+ */
+@Service
+public class AttemptService {
+
+	private final Challenges challenges;
+	private final ChallengeVersions versions;
+	private final Attempts attempts;
+	private final Results results;
+	private final RowLocks locks;
+	private final ChallengesGuard guard;
+	private final CohortDirectory cohorts;
+	private final CohortMemberships memberships;
+	private final ChallengeContents contents;
+	private final RewardParameters parameters;
+	private final ChallengeStakes stakes;
+	private final AttemptCloser closer;
+	private final ApplicationEventPublisher events;
+	private final TransactionTemplate transaction;
+	private final TransactionTemplate readOnly;
+	private final Clock clock;
+
+	public AttemptService(Challenges challenges, ChallengeVersions versions, Attempts attempts, Results results,
+			RowLocks locks, ChallengesGuard guard, CohortDirectory cohorts, CohortMemberships memberships,
+			ChallengeContents contents, RewardParameters parameters, ChallengeStakes stakes, AttemptCloser closer,
+			ApplicationEventPublisher events, PlatformTransactionManager transactions, Clock clock) {
+		this.challenges = challenges;
+		this.versions = versions;
+		this.attempts = attempts;
+		this.results = results;
+		this.locks = locks;
+		this.guard = guard;
+		this.cohorts = cohorts;
+		this.memberships = memberships;
+		this.contents = contents;
+		this.parameters = parameters;
+		this.stakes = stakes;
+		this.closer = closer;
+		this.events = events;
+		this.transaction = new TransactionTemplate(transactions);
+		this.readOnly = new TransactionTemplate(transactions);
+		this.readOnly.setReadOnly(true);
+		this.clock = clock;
+	}
+
+	/**
+	 * Abre el intento siguiente, o devuelve el que está abierto. Dos primeras aperturas a la vez chocan
+	 * contra el único del resultado: la que pierde vuelve a empezar una vez, encuentra el resultado y
+	 * espera su bloqueo.
+	 */
+	public OpenedAttempt open(AuthenticatedUser user, UUID challengeId) {
+		closeIfExpired(challengeId, user.accountId());
+		try {
+			return transaction.execute(status -> openLocked(user, challengeId));
+		} catch (DataIntegrityViolationException createdByAnother) {
+			return transaction.execute(status -> openLocked(user, challengeId));
+		}
+	}
+
+	/** Entrega su intento. Uno ya cerrado se devuelve como quedó: entregar dos veces no corrige dos veces. */
+	public AttemptDetails submit(AuthenticatedUser user, UUID attemptId) {
+		return transaction.execute(status -> {
+			Attempt found = attempts.findById(attemptId).filter(a -> a.studentId().equals(user.accountId()))
+					.orElseThrow(AttemptService::notFound);
+			Result result = locks.lockResult(found.challengeId(), found.studentId()).orElseThrow();
+			Attempt attempt = locks.lockAttempt(attemptId).orElseThrow();
+			Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+			closer.close(result, attempt, attempt.isExpiredAt(now) ? ClosedBy.EXPIRY : ClosedBy.STUDENT, now);
+			return AttemptDetails.of(attempt);
+		});
+	}
+
+	/** Los suyos en el desafío, el más nuevo primero. Sigue viéndolos aunque ya no curse. */
+	public List<AttemptDetails> mine(AuthenticatedUser user, UUID challengeId) {
+		requireChallenge(challengeId);
+		closeIfExpired(challengeId, user.accountId());
+		return readOnly.execute(status -> attempts
+				.findByChallengeIdAndStudentIdOrderByNumberDesc(challengeId, user.accountId()).stream()
+				.map(AttemptDetails::of).toList());
+	}
+
+	/** El dueño ve el suyo (y, si venció, lo cierra); el personal con papel, los de su cohorte. */
+	public AttemptDetails get(AuthenticatedUser user, UUID attemptId) {
+		Attempt attempt = readOnly.execute(status -> attempts.findById(attemptId)).orElseThrow(AttemptService::notFound);
+		if (attempt.studentId().equals(user.accountId()) && ChallengesAccess.canSeeOwn(user.permissions())) {
+			closeIfExpired(attempt.challengeId(), attempt.studentId());
+			return readOnly.execute(status -> AttemptDetails.of(attempts.findById(attemptId).orElseThrow()));
+		}
+		if (!readOnly.execute(status -> guard.of(attempt.cohortId(), user).access().canSeeResults())) {
+			throw notFound();
+		}
+		return AttemptDetails.of(attempt);
+	}
+
+	private OpenedAttempt openLocked(AuthenticatedUser user, UUID challengeId) {
+		UUID studentId = user.accountId();
+		Challenge challenge = locks.shareChallenge(challengeId).orElseThrow(ChallengeService::notFound);
+		ChallengesGuard.Guarded guarded = guard.of(challenge.cohortId(), user);
+		if (!guarded.access().canAttempt()) {
+			throw ChallengesGuard.forbidden();
+		}
+		Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+		Optional<Result> locked = locks.lockResult(challengeId, studentId);
+		boolean fresh = locked.isEmpty();
+		Result result = locked.orElseGet(() -> results.saveAndFlush(
+				new Result(challengeId, challenge.cohortId(), studentId, now)));
+
+		Optional<Attempt> open = attempts.findFirstByChallengeIdAndStudentIdAndStatus(challengeId, studentId,
+				AttemptStatus.OPEN).flatMap(a -> locks.lockAttempt(a.id()));
+		if (open.isPresent() && open.get().isOpen()) {
+			if (!open.get().isExpiredAt(now)) {
+				return new OpenedAttempt(AttemptDetails.of(open.get()), false);
+			}
+			closer.close(result, open.get(), ClosedBy.EXPIRY, now);
+		}
+
+		requireOpenForAttempts(challenge, guarded.cohort(), now);
+		if (!memberships.confirmStudying(challenge.cohortId(), studentId)) {
+			boolean archived = cohorts.find(challenge.cohortId()).map(c -> c.status() == CohortStatus.ARCHIVED)
+					.orElse(true);
+			throw archived ? notOpen("La cohorte está archivada.") : ChallengesGuard.forbidden();
+		}
+
+		ChallengeVersion version = versions.findFirstByChallengeIdOrderByNumberDesc(challengeId).orElseThrow();
+		ChallengeSettings settings = version.settings();
+		int number = attempts.maxNumber(challengeId, studentId) + 1;
+		boolean alreadyPassed = result.hasPassed();
+		boolean lifeAtStake = AttemptBudget.lifeAtStake(number, settings.retries(), alreadyPassed);
+		int coins = Rewards.coins(settings.coins(), settings.mandatory(), parameters.challengeCoins());
+		int xpMax = Rewards.xpMax(settings.xp(), settings.difficulty(), parameters.difficultyXp());
+		Attempt attempt = attempts.saveAndFlush(new Attempt(challengeId, version.id(), challenge.cohortId(), studentId,
+				number, lifeAtStake, now, AttemptExpiry.expiresAt(now, settings.timeLimitMinutes(), settings.dueAt()),
+				coins, xpMax, alreadyPassed));
+
+		ChallengeContent content = contents.forKind(challenge.kind()).orElseThrow(
+				() -> new IllegalStateException("Sin contenido para un desafío publicado de tipo " + challenge.kind()));
+		content.prepare(AttemptsSpiService.open(attempt));
+		if (lifeAtStake) {
+			stakes.stakeLife(new LifeStake(challenge.cohortId(), studentId, attempt.id()));
+		}
+		if (fresh) {
+			events.publishEvent(new ChallengeResultChanged(TenantScope.current().orElseThrow(), challenge.cohortId(),
+					challengeId, studentId, null, ChallengeResultStatus.IN_PROGRESS, null, now));
+		} else {
+			result.opened(number, now);
+		}
+		return new OpenedAttempt(AttemptDetails.of(attempt), true);
+	}
+
+	/** Si el alumno tiene un intento abierto con la hora pasada, lo cierra en su propia transacción. */
+	private void closeIfExpired(UUID challengeId, UUID studentId) {
+		Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+		boolean expired = readOnly.execute(status -> attempts
+				.findFirstByChallengeIdAndStudentIdAndStatus(challengeId, studentId, AttemptStatus.OPEN)
+				.map(a -> a.isExpiredAt(now)).orElse(false));
+		if (!expired) {
+			return;
+		}
+		transaction.executeWithoutResult(status -> locks.lockResult(challengeId, studentId).ifPresent(result -> {
+			attempts.findFirstByChallengeIdAndStudentIdAndStatus(challengeId, studentId, AttemptStatus.OPEN)
+					.flatMap(a -> locks.lockAttempt(a.id()))
+					.filter(a -> a.isExpiredAt(now))
+					.ifPresent(a -> closer.close(result, a, ClosedBy.EXPIRY, now));
+		}));
+	}
+
+	private void requireChallenge(UUID challengeId) {
+		if (readOnly.execute(status -> challenges.findById(challengeId)).isEmpty()) {
+			throw ChallengeService.notFound();
+		}
+	}
+
+	/** Publicado, de una cohorte activa y sin vencer. */
+	private static void requireOpenForAttempts(Challenge challenge, CohortSummary cohort, Instant now) {
+		if (challenge.status() != ChallengeStatus.PUBLISHED) {
+			throw notOpen("El desafío no está publicado.");
+		}
+		if (cohort.status() != CohortStatus.ACTIVE) {
+			throw notOpen("La cohorte no está activa.");
+		}
+		Instant dueAt = challenge.settings().dueAt();
+		if (dueAt != null && !now.isBefore(dueAt)) {
+			throw notOpen("El desafío ya venció.");
+		}
+	}
+
+	private static ProblemException notOpen(String detail) {
+		return new ProblemException(ProblemType.CHALLENGE_NOT_OPEN, detail);
+	}
+
+	static ProblemException notFound() {
+		return new ProblemException(ProblemType.NOT_FOUND, "No existe ese intento.");
+	}
+}

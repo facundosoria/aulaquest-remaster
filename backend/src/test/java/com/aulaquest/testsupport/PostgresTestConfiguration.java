@@ -8,6 +8,8 @@ import java.util.Map;
 import java.util.TimeZone;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import com.aulaquest.challenges.DesafiosIT;
+import com.aulaquest.challenges.spi.ChallengeContent;
 import com.aulaquest.courses.ArchivoIT;
 import com.aulaquest.courses.CohortesIT;
 import com.aulaquest.economy.CuentasEconomiaIT;
@@ -20,6 +22,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -124,6 +127,22 @@ public class PostgresTestConfiguration {
 	@Bean
 	EconomiaSpiIT.Oyente oyenteDeEconomia() {
 		return new EconomiaSpiIT.Oyente();
+	}
+
+	/**
+	 * El contenido de prueba de {@code challenges}: teórico, {@code @Primary}, programable por desafío; lo
+	 * que nadie programó va al contenido real. Va acá por lo mismo que la sonda de permisos.
+	 */
+	@Bean
+	@Primary
+	DesafiosIT.Contenido contenidoDePrueba(ObjectProvider<ChallengeContent> todos) {
+		return new DesafiosIT.Contenido(todos);
+	}
+
+	/** Registra los eventos de {@code challenges} que llegan después del commit. Va acá por lo mismo que la sonda de permisos. */
+	@Bean
+	DesafiosIT.Oyente oyenteDeDesafios() {
+		return new DesafiosIT.Oyente();
 	}
 
 	/** En los tests ningún correo sale: quedan acá, para leer el código o el enlace que llevan. */

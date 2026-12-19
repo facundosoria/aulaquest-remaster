@@ -1,0 +1,254 @@
+package com.aulaquest.challenges.domain;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Instant;
+import java.util.Objects;
+import java.util.UUID;
+
+import com.aulaquest.challenges.domain.rules.AttemptExpiry;
+import com.aulaquest.challenges.spi.AttemptStatus;
+import com.aulaquest.challenges.spi.ClosedBy;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import org.hibernate.annotations.TenantId;
+
+/**
+ * Un intento de un alumno en un desafío, fijado a la versión que estaba publicada al abrirlo. Abierto,
+ * corregido o cancelado ({@code PLAN.md} §11 n.º 137): se cierra una sola vez. Las monedas y la XP que
+ * puede ganar se congelan al abrirlo.
+ */
+@Entity(name = "ChallengeAttempt")
+@Table(name = "challenges_attempt")
+public class Attempt {
+
+	@Id
+	@GeneratedValue(strategy = GenerationType.UUID)
+	private UUID id;
+
+	@TenantId
+	@Column(name = "organization_id", nullable = false, updatable = false)
+	private UUID organizationId;
+
+	@Column(name = "challenge_id", nullable = false, updatable = false)
+	private UUID challengeId;
+
+	@Column(name = "version_id", nullable = false, updatable = false)
+	private UUID versionId;
+
+	@Column(name = "cohort_id", nullable = false, updatable = false)
+	private UUID cohortId;
+
+	@Column(name = "student_id", nullable = false, updatable = false)
+	private UUID studentId;
+
+	@Column(nullable = false, updatable = false)
+	private int number;
+
+	@Enumerated(EnumType.STRING)
+	@Column(nullable = false, length = 20)
+	private AttemptStatus status;
+
+	@Column(name = "life_at_stake", nullable = false, updatable = false)
+	private boolean lifeAtStake;
+
+	@Column(name = "opened_at", nullable = false, updatable = false)
+	private Instant openedAt;
+
+	@Column(name = "expires_at", updatable = false)
+	private Instant expiresAt;
+
+	@Column(name = "closed_at")
+	private Instant closedAt;
+
+	@Enumerated(EnumType.STRING)
+	@Column(name = "closed_by", length = 20)
+	private ClosedBy closedBy;
+
+	@Column(precision = 5, scale = 2)
+	private BigDecimal score;
+
+	private Boolean passed;
+
+	@Column(name = "reward_coins", nullable = false, updatable = false)
+	private int rewardCoins;
+
+	@Column(name = "reward_xp_max", nullable = false, updatable = false)
+	private int rewardXpMax;
+
+	@Column(name = "rewards_suppressed", nullable = false, updatable = false)
+	private boolean rewardsSuppressed;
+
+	@Column(name = "coins_awarded")
+	private Integer coinsAwarded;
+
+	@Column(name = "xp_awarded")
+	private Integer xpAwarded;
+
+	@Column(name = "life_lost")
+	private Boolean lifeLost;
+
+	protected Attempt() {
+	}
+
+	/**
+	 * @param rewardsSuppressed el alumno ya había aprobado: no paga ni pone vida
+	 */
+	public Attempt(UUID challengeId, UUID versionId, UUID cohortId, UUID studentId, int number, boolean lifeAtStake,
+			Instant openedAt, Instant expiresAt, int rewardCoins, int rewardXpMax, boolean rewardsSuppressed) {
+		if (number < 1) {
+			throw new IllegalArgumentException("Los intentos se numeran desde 1: " + number);
+		}
+		if (lifeAtStake && rewardsSuppressed) {
+			throw new IllegalArgumentException("Quien ya aprobó no pone una vida en juego");
+		}
+		this.challengeId = Objects.requireNonNull(challengeId);
+		this.versionId = Objects.requireNonNull(versionId);
+		this.cohortId = Objects.requireNonNull(cohortId);
+		this.studentId = Objects.requireNonNull(studentId);
+		this.number = number;
+		this.status = AttemptStatus.OPEN;
+		this.lifeAtStake = lifeAtStake;
+		this.openedAt = Objects.requireNonNull(openedAt);
+		this.expiresAt = expiresAt;
+		this.rewardCoins = rewardCoins;
+		this.rewardXpMax = rewardXpMax;
+		this.rewardsSuppressed = rewardsSuppressed;
+	}
+
+	/**
+	 * Lo cierra corregido, una sola vez.
+	 *
+	 * @param score de 0 a 100 con hasta dos decimales
+	 */
+	public void grade(BigDecimal score, boolean passed, int coins, int xp, boolean lifeLost, ClosedBy by, Instant now) {
+		requireOpen();
+		Objects.requireNonNull(score);
+		if (score.signum() < 0 || score.compareTo(BigDecimal.valueOf(100)) > 0 || score.stripTrailingZeros().scale() > 2) {
+			throw new IllegalArgumentException("Una nota va de 0 a 100 con dos decimales: " + score);
+		}
+		if (!passed && (coins > 0 || xp > 0)) {
+			throw new IllegalArgumentException("Un intento desaprobado no paga");
+		}
+		if (lifeLost && (passed || !lifeAtStake)) {
+			throw new IllegalArgumentException("Solo pierde una vida un desaprobado que la tenía en juego");
+		}
+		this.status = AttemptStatus.GRADED;
+		this.score = score.setScale(2, RoundingMode.UNNECESSARY);
+		this.passed = passed;
+		this.coinsAwarded = coins;
+		this.xpAwarded = xp;
+		this.lifeLost = lifeLost;
+		this.closedBy = Objects.requireNonNull(by);
+		this.closedAt = Objects.requireNonNull(now);
+	}
+
+	/** Lo cierra sin nota (el alumno ya no cursa), una sola vez. */
+	public void cancel(ClosedBy by, Instant now) {
+		requireOpen();
+		this.status = AttemptStatus.CANCELLED;
+		this.closedBy = Objects.requireNonNull(by);
+		this.closedAt = Objects.requireNonNull(now);
+	}
+
+	public boolean isOpen() {
+		return status == AttemptStatus.OPEN;
+	}
+
+	/** Abierto y con su hora ya pasada, aunque nadie lo haya cerrado todavía. */
+	public boolean isExpiredAt(Instant now) {
+		return isOpen() && AttemptExpiry.expired(expiresAt, now);
+	}
+
+	private void requireOpen() {
+		if (!isOpen()) {
+			throw new IllegalStateException("El intento ya se cerró (" + status + ")");
+		}
+	}
+
+	public UUID id() {
+		return id;
+	}
+
+	public UUID challengeId() {
+		return challengeId;
+	}
+
+	public UUID versionId() {
+		return versionId;
+	}
+
+	public UUID cohortId() {
+		return cohortId;
+	}
+
+	public UUID studentId() {
+		return studentId;
+	}
+
+	public int number() {
+		return number;
+	}
+
+	public AttemptStatus status() {
+		return status;
+	}
+
+	public boolean lifeAtStake() {
+		return lifeAtStake;
+	}
+
+	public Instant openedAt() {
+		return openedAt;
+	}
+
+	public Instant expiresAt() {
+		return expiresAt;
+	}
+
+	public Instant closedAt() {
+		return closedAt;
+	}
+
+	public ClosedBy closedBy() {
+		return closedBy;
+	}
+
+	public BigDecimal score() {
+		return score;
+	}
+
+	public Boolean passed() {
+		return passed;
+	}
+
+	public int rewardCoins() {
+		return rewardCoins;
+	}
+
+	public int rewardXpMax() {
+		return rewardXpMax;
+	}
+
+	public boolean rewardsSuppressed() {
+		return rewardsSuppressed;
+	}
+
+	public Integer coinsAwarded() {
+		return coinsAwarded;
+	}
+
+	public Integer xpAwarded() {
+		return xpAwarded;
+	}
+
+	public Boolean lifeLost() {
+		return lifeLost;
+	}
+}

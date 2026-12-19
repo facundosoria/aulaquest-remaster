@@ -65,7 +65,15 @@ public enum ProblemType {
 	/** Vidas compradas que pasan el máximo de la organización. Nada cambió. */
 	LIFE_CAP_REACHED("life-cap-reached", 409, "Máximo de vidas alcanzado"),
 	/** Reservar una vida para un intento sin vidas disponibles. */
-	NO_LIVES_LEFT("no-lives-left", 409, "Sin vidas disponibles");
+	NO_LIVES_LEFT("no-lives-left", 409, "Sin vidas disponibles"),
+
+	// --- challenges ---
+	/** Abrir un intento en un desafío que no está publicado, ya venció o es de una cohorte que no está activa. */
+	CHALLENGE_NOT_OPEN("challenge-not-open", 409, "El desafío no admite intentos"),
+	/** Publicar un desafío sin contenido listo. Lleva {@code reason}: el motivo corto que da el contenido. */
+	CONTENT_NOT_READY("content-not-ready", 409, "El contenido del desafío no está listo"),
+	/** Guardar una respuesta en un intento cerrado o con la hora ya pasada. Nada cambió. */
+	ATTEMPT_CLOSED("attempt-closed", 409, "El intento está cerrado");
 
 	private static final String PREFIX = "urn:aulaquest:problem:";
 

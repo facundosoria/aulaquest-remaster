@@ -264,6 +264,8 @@ en el largo máximo con caracteres de más de un byte. No se guarda ninguna clav
 
 ## Decisiones para `PLAN.md` §11
 
+Pasadas a `docs/remaster/PLAN.md` §11 como las n.º 130 a 148 (la 138 corrige la cita del viejo: ver ahí); los huecos n.º 1 a 6, como los huecos n.º 12 a 17 de §11.
+
 | Decisión | Por qué | Alternativa descartada |
 |---|---|---|
 | El contenido entra por un **puerto invertido** (`challenges.spi.ChallengeContent`) que implementa `theoretical` | `challenges` es la base de `theoretical` y de `practical`; que `challenges` llame a `theoretical.spi` y `theoretical` pregunte a `challenges.spi` por la cohorte sería un ciclo (`PLAN.md` §5) | `challenges` llama a `theoretical.spi`; eventos entre los dos como el viejo (`AttemptFactTransitions.java:68-70`) |

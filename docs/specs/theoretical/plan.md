@@ -183,6 +183,8 @@ un byte. La `key` del grupo y los identificadores son ASCII por la lista de lo p
 
 ## Decisiones para `PLAN.md` §11
 
+Pasadas a `docs/remaster/PLAN.md` §11 como las n.º 149 a 163; los huecos n.º 1 a 4, como los huecos n.º 18 a 21 de §11.
+
 | Decisión | Por qué | Alternativa descartada |
 |---|---|---|
 | `theoretical` implementa el puerto invertido de `challenges` y no publica eventos | Sin ciclos y sin Kafka; el viejo hablaba con el motor por eventos y un respaldo HTTP (`th/services/EvaluationService.java:179-181`, `th/controllers/AttemptController.java:431`) | Que `challenges` use un `theoretical.spi`; eventos entre los dos |

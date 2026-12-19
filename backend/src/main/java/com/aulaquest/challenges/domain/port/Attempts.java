@@ -1,0 +1,41 @@
+package com.aulaquest.challenges.domain.port;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import com.aulaquest.challenges.domain.Attempt;
+import com.aulaquest.challenges.spi.AttemptStatus;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Query;
+
+/** Los intentos de la organización del hilo. Se cambian con el resultado y el intento bloqueados ({@link RowLocks}). */
+public interface Attempts {
+
+	/** Guarda ya: el intento necesita su id antes de preparar el contenido y poner la vida en juego. */
+	Attempt saveAndFlush(Attempt attempt);
+
+	Optional<Attempt> findById(UUID id);
+
+	/** Los del alumno en el desafío, el más nuevo primero. */
+	List<Attempt> findByChallengeIdAndStudentIdOrderByNumberDesc(UUID challengeId, UUID studentId);
+
+	List<Attempt> findByChallengeIdAndStudentIdAndStatus(UUID challengeId, UUID studentId, AttemptStatus status);
+
+	Optional<Attempt> findFirstByChallengeIdAndStudentIdAndStatus(UUID challengeId, UUID studentId, AttemptStatus status);
+
+	/** El número más alto que usó el alumno en el desafío; 0 si no tiene. */
+	@Query("select coalesce(max(a.number), 0) from ChallengeAttempt a where a.challengeId = :challengeId"
+			+ " and a.studentId = :studentId")
+	int maxNumber(UUID challengeId, UUID studentId);
+
+	boolean existsByChallengeIdAndStatus(UUID challengeId, AttemptStatus status);
+
+	long countByCohortIdAndStatus(UUID cohortId, AttemptStatus status);
+
+	/** Los de ese estado con la hora pasada, el que venció antes primero. La tarea pide los abiertos. */
+	@Query("select a.id from ChallengeAttempt a where a.status = :status and a.expiresAt <= :now"
+			+ " order by a.expiresAt, a.id")
+	List<UUID> findExpiredIds(AttemptStatus status, Instant now, Pageable pageable);
+}

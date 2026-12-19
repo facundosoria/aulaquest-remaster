@@ -1,0 +1,22 @@
+package com.aulaquest.challenges.application;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
+
+import com.aulaquest.challenges.domain.Attempt;
+import com.aulaquest.challenges.spi.AttemptStatus;
+import com.aulaquest.challenges.spi.ClosedBy;
+
+/** Un intento, sin preguntas ni respuestas (son del contenido). */
+public record AttemptDetails(UUID id, UUID challengeId, UUID studentId, int number, AttemptStatus status,
+		boolean lifeAtStake, Instant openedAt, Instant expiresAt, Instant closedAt, ClosedBy closedBy, BigDecimal score,
+		Boolean passed, Integer coinsAwarded, Integer xpAwarded, Boolean lifeLost) {
+
+	static AttemptDetails of(Attempt attempt) {
+		return new AttemptDetails(attempt.id(), attempt.challengeId(), attempt.studentId(), attempt.number(),
+				attempt.status(), attempt.lifeAtStake(), attempt.openedAt(), attempt.expiresAt(), attempt.closedAt(),
+				attempt.closedBy(), attempt.score(), attempt.passed(), attempt.coinsAwarded(), attempt.xpAwarded(),
+				attempt.lifeLost());
+	}
+}

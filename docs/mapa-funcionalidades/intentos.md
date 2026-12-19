@@ -1,0 +1,60 @@
+# Intentos de un desafío
+
+El alumno abre un intento de un desafío publicado, lo responde en el módulo del tipo y lo entrega;
+`challenges` lo corrige, paga monedas y XP y pone o devuelve la vida en juego.
+
+## Partes
+
+- Abrir: `POST /api/v1/challenges/challenges/{id}/attempts`. 201 con el intento nuevo; si ya tenía
+  uno abierto y en hora, 200 con el mismo. Antes de abrir cierra uno vencido. Congela las monedas
+  (`PAR-03` o las del desafío) y la XP máxima (`PAR-01` o la del desafío) del momento.
+- Vida en juego: desde el intento `2 + retries`, si todavía no aprobó (`economy.spi.ChallengeStakes`).
+  Sin vidas, 409 `no-lives-left`.
+- Entregar: `POST /api/v1/challenges/attempts/{id}/submit` → 200 con `score`, `passed`,
+  `coinsAwarded`, `xpAwarded`, `lifeLost`. Entregar otra vez devuelve lo mismo.
+- Ver: `GET /api/v1/challenges/attempts/{id}` (el dueño o el personal con papel) y
+  `GET .../challenges/{id}/attempts/me`.
+- Vencimiento: con tiempo o fecha límite, `expiresAt`. La tarea `AttemptExpiryJob` (cada minuto)
+  los cierra corregidos (`closedBy: EXPIRY`); el primer acceso a uno vencido también.
+- Un alumno que ya no cursa: el intento se cancela (`CANCELLED`) y la vida vuelve.
+- Recompensa: aprobar paga monedas (`CHALLENGE_CREDIT`) y XP `round(máx × nota / 100)`, con tope
+  `máx − 1` si la nota no es 100; solo la primera aprobación. Desaprobar con vida en juego la pierde
+  (`CHALLENGE_DEBIT`).
+- Eventos después del commit: `AttemptGraded`, `ChallengeResultChanged`.
+
+## Cómo se llega
+
+Solo backend. Abrir, entregar y lo propio: alumno validado de la cohorte
+(`challenges.attempts.self`). Ver un intento ajeno: personal con papel en la cohorte
+(`challenges.results.read`); el resto, 404.
+
+Código: `backend/.../challenges` (`AttemptController`, `AttemptService`, `AttemptCloser` — el único
+que cierra —, `AttemptExpirySweep`, `infrastructure/AttemptExpiryJob`; reglas en `domain/rules`:
+`AttemptBudget`, `AttemptExpiry`, `Verdict`, `Rewards`). Orden de los bloqueos: desafío → resultado →
+intento → cohorte → contenido → cuenta de `economy`.
+
+## Cómo se prueba
+
+Como `alumno@demo.test` (cookies en `alumno.jar`), con un desafío teórico publicado en una cohorte
+donde está validado (ver [`responder-desafio-teorico.md`](responder-desafio-teorico.md)):
+
+```
+curl -b alumno.jar -X POST http://localhost:8080/api/v1/challenges/challenges/<desafio>/attempts
+curl -b alumno.jar -X POST http://localhost:8080/api/v1/challenges/attempts/<intento>/submit
+curl -b alumno.jar http://localhost:8080/api/v1/economy/cohorts/<cohorte>/accounts/me
+```
+
+Tests: `IntentosIT`, `IntentosConcurrentesIT` (dos aperturas y dos entregas a la vez),
+`VencimientoIT`, `RecompensasIT` (con `EconomyInvariants`), `AttemptTest`, `AttemptBudgetTest`,
+`RewardsTest`.
+
+## Qué prueba que funciona
+
+- Reabrir da 200 con el mismo `id`; entregar da la nota y, si aprobó, el saldo en `economy` sube en
+  `coinsAwarded` con un movimiento `CHALLENGE_CREDIT` cuyo `referenceId` es el intento.
+- Un intento con vida en juego muestra `lifeAtStake: true` y `reservedLives: 1` en la cuenta.
+
+## Cuidados
+
+- En `local` la tarea de vencimiento corre cada minuto: un intento vencido puede aparecer cerrado
+  por `EXPIRY` antes de que lo pida nadie.

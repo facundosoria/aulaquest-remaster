@@ -16,13 +16,13 @@ import static org.assertj.core.api.Assertions.assertThat;
  * son la suma de su libro; las reservadas son las reservas pendientes y nunca más que las vidas.
  * Basado en {@code services/accounting/.../support/AccountInvariants.java} del sistema viejo.
  */
-final class EconomyInvariants {
+public final class EconomyInvariants {
 
 	private EconomyInvariants() {
 	}
 
 	/** Revisa todas las cuentas de la cohorte; tiene que haber al menos una. */
-	static void assertHold(JdbcTemplate jdbc, UUID cohortId) {
+	public static void assertHold(JdbcTemplate jdbc, UUID cohortId) {
 		List<Map<String, Object>> cuentas = jdbc.queryForList(
 				"SELECT id, balance, lives, reserved_lives FROM economy_account WHERE cohort_id = ?", cohortId);
 		assertThat(cuentas).as("cuentas de la cohorte " + cohortId).isNotEmpty();

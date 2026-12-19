@@ -33,6 +33,15 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   59,99 no; XP con máx 250: nota 80 da 200, 99,9 da 249, 100 da 250; vencimiento: el antes de los
   dos.
 
+- **Entregado:** `ChallengeSettings`, `AttemptBudget`, `AttemptExpiry`, `Verdict`, `Rewards`,
+  `CountedAttempt`, `ResultStatus` y `Difficulty` en `domain/rules`. Tests: `ChallengeSettingsTest`
+  (título de 100 sí, también en hangul, y 101 no; `retries` igual al techo sí y uno más no; tiempo 1 y
+  10.080 sí, 0 y 10.081 no; vencimiento futuro contra una hora dada), `AttemptBudgetTest` (con
+  `retries` 1, el 2 gratis y el 3 con vida; el 3 sin vida si ya aprobó), `AttemptExpiryTest` (el
+  antes de los dos), `RewardsTest` (umbral 60: 60 aprueba y 59,99 no; XP con máx. 250: 80 → 200,
+  99,9 → 249, 100 → 250; nada si desaprobó o ya había aprobado) y `CountedAttemptTest`.
+- **Cambió respecto del plan:** la vida en juego empieza en el intento `2 + retries` (decisión 138).
+
 ## T2 — Datos y entities
 
 - **Depende de:** ninguna
@@ -52,6 +61,15 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   vacía; las reglas de arquitectura pasan + gate en verde.
 - **Evidencia:** nombres de los tests; `\d challenges_attempt` en la base local con el único parcial;
   rotura a propósito: dejar que `Attempt` se corrija dos veces (falla `AttemptTest`).
+
+- **Entregado:** `V202612192400__challenges_nucleo.sql` (cuatro tablas; los únicos llevan
+  `organization_id`, también el parcial de un intento abierto `(organization_id, challenge_id,
+  student_id) WHERE status = 'OPEN'`); `Challenge`, `ChallengeVersion`, `Attempt`, `Result` con
+  `@TenantId`; puertos en `domain/port`; el puerto `RowLocks` con `infrastructure/ChallengeRowLocking` (bloqueo + `refresh`, como
+  `economy`). Tests: `ChallengeTest`, `AttemptTest`.
+- **Roturas a propósito:** dejar que `Attempt` se corrija dos veces (sin `requireOpen` en `grade`):
+  fallan `AttemptTest.se_corrige_una_sola_vez` y `se_cancela_una_sola_vez_y_sin_nota`. Restaurado
+  (comparado byte a byte con la copia).
 
 ## T3 — Autoría, acceso y `spi`
 
@@ -79,6 +97,28 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   `theoretical/T5`, ningún desafío se publica (409 `NO_CONTENT_MODULE`). La prueba con `curl` de
   publicar espera a esa tarea; esta entrega el 409.
 
+- **Entregado:** `ChallengesAccess`, `ChallengesPermissions` y su `PermissionGrants`; los tres tipos
+  de error (`challenge-not-open`, `content-not-ready`, `attempt-closed`); `ChallengeController` y
+  `ChallengeService`; el `spi` completo (`ChallengeDirectory`, `AttemptLocks`, `AttemptDirectory`,
+  `ChallengeContent`) con su `package-info`; `ChallengeContents` (falla al arrancar con dos del
+  mismo tipo; sin ninguno, 409 `NO_CONTENT_MODULE`); `ChallengePublished` y `ChallengeArchived`. El
+  contenido de prueba es `DesafiosIT.Contenido` (`@Primary`, programable por desafío, delega en el
+  real lo que no se programó) y el oyente `DesafiosIT.Oyente`, registrados en
+  `PostgresTestConfiguration`. `DesafiosIT` (6) cubre los criterios 1 a 6 y la autoría del 24;
+  `ChallengesAccessTest` la tabla "Quién puede qué"; `ChallengeContentsTest` los dos contenidos.
+  Con `curl` contra `demo`: crear 201, el alumno 403 al crear, el gestor sin papel 403 al publicar,
+  publicar sin composición 409 `NO_COMPOSITION` (ya con `theoretical`).
+- **Roturas a propósito:** editar un publicado (sin `requireDraft` en `Challenge.edit`): fallan
+  `ChallengeTest.publicado_no_se_edita_y_nada_cambia` y, solo con la de integración,
+  `DesafiosIT.publicar_pide_el_contenido_listo_congela_la_version_1_y_despues_no_se_edita` (200 en
+  vez de 409). Restaurado.
+- **Cambió respecto del plan:** `ChallengesSpiService` se partió en dos (`ChallengesSpiService` y
+  `AttemptsSpiService`): `ChallengeDirectory.find` y `AttemptDirectory.find` chocan en una clase
+  (n.º 171). `CohortArchiveCondition` se implementó acá y no en T5 (n.º 172).
+- **Se amplió lo que puede tocar (fuera-de-alcance):** `testsupport/.../economy/EconomyInvariants.java`
+  pasó a `public` (clase y `assertHold`) para que los tests de `challenges` la llamen al final, como
+  pide T4; es un cambio de visibilidad, sin otra línea.
+
 ## T4 — Intentos, entrega, vencimiento y liquidación
 
 - **Depende de:** T3, `economy/T8`
@@ -99,6 +139,33 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   `economy`. Roturas a propósito: abrir sin bloquear el resultado (la carrera deja dos
   intentos o dos vidas reservadas) y pagar monedas en la segunda aprobación (falla el criterio 18).
 
+- **Entregado:** `AttemptCloser` (único que cierra), `AttemptService` (abrir con un reintento si dos
+  crean el resultado a la vez, retomar, entregar, cerrar al primer acceso uno vencido),
+  `AttemptExpirySweep` y `infrastructure/AttemptExpiryJob` (`cron 0 * * * * *`), la liquidación con
+  `ChallengeStakes`, el resultado y sus transiciones, `AttemptGraded` y `ChallengeResultChanged`.
+  Orden de bloqueos: desafío (`FOR SHARE`) → resultado → intento → cohorte → contenido → cuenta.
+  Tests: `IntentosIT` (6: criterios 7, 8, 10, 11, 12, 14), `IntentosConcurrentesIT` (4: 9 y 13),
+  `VencimientoIT` (5: 15, 16 y la tarea programada), `RecompensasIT` (4: 17 a 20), con
+  `EconomyInvariants` al final de los que tocan `economy`.
+  Las carreras: dos primeras aperturas a la vez (el test inserta un resultado sin confirmar y los dos
+  esperan el único) → `{201, 200}` con el mismo id y un solo resultado; dos aperturas con vida en
+  juego → un intento, el mismo id, `reserved_lives` 1; dos entregas desaprobadas con vida → una
+  corrección, un asiento de vida, vidas 2; dos entregas aprobadas → un `CHALLENGE_CREDIT`, saldo 50.
+  El test espera en `pg_stat_activity` a que los dos pedidos estén trabados en `challenges_result`
+  antes de soltar. Con `curl` contra `demo`: abrir 201, reabrir 200, entregar 200 con nota 50 y
+  50 monedas, saldo de 0 a 50; un desafío con 0 reintentos pone la vida en juego en el intento 2
+  (`reservedLives` 1) y desaprobarlo la pierde (vidas 2).
+- **Roturas a propósito:** abrir sin bloquear el resultado (leerlo con `findByChallengeIdAndStudentId`):
+  falla `IntentosConcurrentesIT.dos_aperturas_a_la_vez_reservan_como_mucho_una_vida` (los pedidos no
+  esperan la fila; el único parcial y el reintento siguen frenando el segundo intento, así que lo que
+  ve el test es el bloqueo que falta, no dos intentos). Pagar en la segunda aprobación (intento sin
+  `rewardsSuppressed`): falla `RecompensasIT.quien_ya_aprobo_no_cobra_otra_vez_ni_pone_una_vida`.
+  Restaurados.
+- **Cambió respecto del plan:** las horas se guardan truncadas a microsegundos (lo que guarda
+  PostgreSQL): la primera entrega devolvía `closedAt` con nanosegundos y la segunda, leída de la base,
+  otro valor; lo vio `IntentosConcurrentesIT` (n.º 166). Si `economy` no acredita (saldo en el
+  máximo), `coinsAwarded` es 0 (n.º 167).
+
 ## T5 — Resultados, archivo de la cohorte, mapa y cierre
 
 - **Depende de:** T4
@@ -113,3 +180,11 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
 - **Evidencia:** resultado de `ResultadosIT`, `ArchivoCohorteIT` y `AislamientoDesafiosIT`; con
   `curl` contra `demo` (con la misma salvedad de T4): el docente ve los resultados del desafío, el alumno los suyos, archivar la
   cohorte con un intento abierto da 409 `OPEN_CHALLENGE_ATTEMPTS`; tiempo del gate.
+
+- **Entregado:** `ResultController` y `ResultService` (del desafío con nombre y legajo de
+  `CohortRoster`; los propios del alumno); `CohortArchiveCondition` (`OPEN_CHALLENGE_ATTEMPTS`).
+  Tests: `ResultadosIT` (3: criterios 21 y 22), `ArchivoCohorteIT` (23), `AislamientoDesafiosIT`
+  (24). Mapa: `desafios.md`, `intentos.md`, `resultados.md` y sus filas en el `README`. Con `curl`
+  contra `demo`: el docente ve una fila con nombre y legajo, el alumno la suya sin nombre; archivar
+  con un intento abierto da 409 `cohort-archive-blocked` con `reason: OPEN_CHALLENGE_ATTEMPTS`.
+- **Cambió respecto del plan:** nada.

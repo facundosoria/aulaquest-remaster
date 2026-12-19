@@ -1,0 +1,166 @@
+package com.aulaquest.theoretical.application;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.random.RandomGenerator;
+
+import com.aulaquest.challenges.spi.ChallengeContent;
+import com.aulaquest.challenges.spi.ChallengeKind;
+import com.aulaquest.challenges.spi.OpenAttempt;
+import com.aulaquest.theoretical.domain.Answer;
+import com.aulaquest.theoretical.domain.AttemptQuestion;
+import com.aulaquest.theoretical.domain.Composition;
+import com.aulaquest.theoretical.domain.CompositionEntry;
+import com.aulaquest.theoretical.domain.CompositionPool;
+import com.aulaquest.theoretical.domain.QuestionVersion;
+import com.aulaquest.theoretical.domain.grading.Correctors;
+import com.aulaquest.theoretical.domain.grading.Grade;
+import com.aulaquest.theoretical.domain.port.Answers;
+import com.aulaquest.theoretical.domain.port.AttemptQuestions;
+import com.aulaquest.theoretical.domain.port.CompositionEntries;
+import com.aulaquest.theoretical.domain.port.CompositionPools;
+import com.aulaquest.theoretical.domain.port.Compositions;
+import com.aulaquest.theoretical.domain.port.QuestionVersions;
+import com.aulaquest.theoretical.domain.port.TheoreticalLocks;
+import com.aulaquest.theoretical.domain.rules.Draw;
+import com.aulaquest.theoretical.domain.rules.QuestionShapes;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * El enchufe de {@code theoretical} en {@code challenges} ({@code challenges.spi.ChallengeContent}). Corre
+ * dentro de la transacción de {@code challenges} ({@code MANDATORY}): no abre otra ni publica eventos.
+ *
+ * <ul>
+ *   <li>{@code notReadyReason}: {@code NO_COMPOSITION} si el desafío no tiene composición.</li>
+ *   <li>{@code freeze}: congela la composición, con la fila bloqueada (componer la bloquea igual).</li>
+ *   <li>{@code prepare}: sortea los grupos, ordena (mezcla si corresponde) y guarda las preguntas del intento
+ *       con su versión, sus puntos y el orden mostrado de emparejar y ordenar.</li>
+ *   <li>{@code grade}: corrige cada pregunta con la versión que vio el alumno, guarda lo obtenido y devuelve la
+ *       nota. {@code challenges} lo llama con el intento bloqueado: ninguna respuesta entra en el medio.</li>
+ * </ul>
+ */
+@Service
+public class TheoreticalContent implements ChallengeContent {
+
+	static final String NO_COMPOSITION = "NO_COMPOSITION";
+
+	private final Compositions compositions;
+	private final CompositionEntries entries;
+	private final CompositionPools pools;
+	private final QuestionVersions versions;
+	private final AttemptQuestions attemptQuestions;
+	private final Answers answers;
+	private final TheoreticalLocks locks;
+	private final RandomGenerator random;
+	private final Clock clock;
+
+	public TheoreticalContent(Compositions compositions, CompositionEntries entries, CompositionPools pools,
+			QuestionVersions versions, AttemptQuestions attemptQuestions, Answers answers, TheoreticalLocks locks,
+			@Qualifier("theoreticalRandom") RandomGenerator random, Clock clock) {
+		this.compositions = compositions;
+		this.entries = entries;
+		this.pools = pools;
+		this.versions = versions;
+		this.attemptQuestions = attemptQuestions;
+		this.answers = answers;
+		this.locks = locks;
+		this.random = random;
+		this.clock = clock;
+	}
+
+	@Override
+	public ChallengeKind kind() {
+		return ChallengeKind.THEORETICAL;
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Optional<String> notReadyReason(UUID challengeId) {
+		return compositions.findByChallengeId(challengeId).isPresent() ? Optional.empty() : Optional.of(NO_COMPOSITION);
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void freeze(UUID challengeId) {
+		Composition composition = locks.lockComposition(challengeId)
+				.orElseThrow(() -> new IllegalStateException("Se congela un desafío sin composición: " + challengeId));
+		composition.freeze(clock.instant().truncatedTo(ChronoUnit.MICROS));
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void prepare(OpenAttempt attempt) {
+		Composition composition = compositions.findByChallengeId(attempt.challengeId())
+				.filter(Composition::isFrozen)
+				.orElseThrow(() -> new IllegalStateException("Un intento de un desafío sin composición congelada"));
+		List<CompositionEntry> composed = entries.findByCompositionIdOrderByPosition(composition.id());
+		Map<UUID, String> poolKeys = new HashMap<>();
+		Map<String, Integer> drawCounts = new HashMap<>();
+		for (CompositionPool pool : pools.findByCompositionId(composition.id())) {
+			poolKeys.put(pool.id(), pool.key());
+			drawCounts.put(pool.key(), pool.drawCount());
+		}
+		Map<Integer, CompositionEntry> byPosition = new HashMap<>();
+		List<Draw.Candidate> candidates = new ArrayList<>();
+		for (CompositionEntry entry : composed) {
+			byPosition.put(entry.position(), entry);
+			candidates.add(new Draw.Candidate(entry.position(), entry.poolId() == null ? null : poolKeys.get(entry.poolId())));
+		}
+		Map<UUID, QuestionVersion> byId = new HashMap<>();
+		versions.findByIdIn(composed.stream().map(CompositionEntry::questionVersionId).toList())
+				.forEach(version -> byId.put(version.id(), version));
+
+		List<Integer> drawn = Draw.questions(candidates, drawCounts, composition.shuffleQuestions(), random);
+		for (int i = 0; i < drawn.size(); i++) {
+			CompositionEntry entry = byPosition.get(drawn.get(i));
+			QuestionVersion version = byId.get(entry.questionVersionId());
+			attemptQuestions.save(new AttemptQuestion(attempt.attemptId(), i + 1, version.id(), entry.points(),
+					displayOrder(version)));
+		}
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public BigDecimal grade(UUID attemptId) {
+		List<AttemptQuestion> asked = attemptQuestions.findByAttemptIdOrderByPosition(attemptId);
+		Map<UUID, QuestionVersion> byId = new HashMap<>();
+		versions.findByIdIn(asked.stream().map(AttemptQuestion::questionVersionId).toList())
+				.forEach(version -> byId.put(version.id(), version));
+		Map<Integer, Answer> given = new HashMap<>();
+		answers.findByAttemptId(attemptId).forEach(answer -> given.put(answer.position(), answer));
+
+		List<BigDecimal> earned = new ArrayList<>();
+		List<BigDecimal> possible = new ArrayList<>();
+		for (AttemptQuestion question : asked) {
+			QuestionVersion version = byId.get(question.questionVersionId());
+			Answer answer = given.get(question.position());
+			BigDecimal fraction = Correctors.of(version.type()).score(version.answerKey(),
+					answer == null ? null : answer.answer());
+			BigDecimal points = Grade.earned(question.points(), fraction);
+			question.grade(points);
+			earned.add(points);
+			possible.add(question.points());
+		}
+		return Grade.of(earned, possible);
+	}
+
+	/** El orden que va a ver el alumno: la derecha mezclada en emparejar; en ordenar, nunca el correcto. */
+	private List<String> displayOrder(QuestionVersion version) {
+		return switch (version.type()) {
+			case MATCHING -> Draw.shuffled(QuestionShapes.orderedIds(version.payload().path("right")), random);
+			case ORDERING -> Draw.neverCorrect(version.answerKey().path("order").valueStream()
+					.map(id -> id.stringValue("")).toList(), random);
+			default -> null;
+		};
+	}
+}

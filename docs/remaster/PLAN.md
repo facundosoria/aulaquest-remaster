@@ -427,9 +427,62 @@ Tomadas por el agente durante el piloto, sin consultar, por la opción más cons
 | 127 | `economy`: vidas compradas con una referencia ya usada y **otra cantidad** responden 409 `conflict` | Lo mismo que el cobro (n.º 112); antes devolvía el asiento viejo sin mirar la cantidad (revisión, hallazgo 7) | Devolver el asiento viejo |
 | 128 | `economy`: `CoinsMoved` suma `actorId` (quien hizo el ajuste o la anulación; `null` cuando es el sistema: una compra, un premio) | `notifications` promete no avisarle a quien se da monedas a sí mismo (`docs/specs/orden-de-implementacion.md` §5, n.º 9) | Que `notifications` saque esa promesa |
 | 129 | `economy`: anular un ajuste con la cohorte archivada responde 409 `conflict`, después de mirar si el `voidId` ya se usó | Como el viejo (`acc/services/impl/coins/CoinGrantVoider.java:82-87`). Antes dependía de que el oyente de `CohortArchived` hubiera cerrado la cuenta | Confiar en la cuenta cerrada |
+| 130 | `challenges`: el contenido entra por un **puerto invertido** (`challenges.spi.ChallengeContent`) que implementa `theoretical` | `challenges` es la base de `theoretical` y de `practical`; que `challenges` llame a `theoretical.spi` y `theoretical` pregunte a `challenges.spi` por la cohorte sería un ciclo (§5) | `challenges` llama a `theoretical.spi`; eventos entre los dos como el viejo (`ec/attempts/service/AttemptFactTransitions.java:68-70`) |
+| 131 | `challenges`: la entrega es de `challenges` (`POST /attempts/{id}/submit`), y corregir es una llamada al contenido en la misma transacción | Una sola puerta para teóricos y prácticos, y la nota, la vida y las monedas se deciden juntas; en el viejo la entrega era de `theoretical-challenge` y viajaba por Kafka | La entrega en `theoretical` y un evento hacia `challenges` |
+| 132 | `challenges`: todo desafío es de una cohorte | Sin cohorte no hay alumnos ni papel; el viejo admitía desafíos del autor solo (`ec-mig/V86:3`) | Desafíos personales sin cohorte |
+| 133 | `challenges`: la descripción es texto plano | El viejo guardaba HTML crudo y le dejaba la limpieza al cliente (`ec/shared/api/challenges/ChallengeIntroResponse.java:14-15`); una regla de contenido activo va por lista de lo permitido (`AGENTS.md`, "Cómo se trabaja" n.º 7) y no hace falta en el núcleo | HTML con sanitizador ya; HTML crudo como el viejo |
+| 134 | `challenges`: obligatorio y vencimiento son datos del desafío | `roadmap` es de la ola C y en el viejo los ponía el nodo (`ec/attempts/service/AttemptOpeningTransactions.java:997`, `ec/attempts/service/AttemptOpeningService.java:108-112`) | Esperar a `roadmap` para abrir intentos |
+| 135 | `challenges`: se edita solo en borrador; publicar congela la versión 1 | Editar con versiones nuevas es `challenges-versiones`; la tabla de versiones ya queda para eso | Versionar ya; sin tabla de versiones |
+| 136 | `challenges`: archivar un desafío con intentos abiertos es 409 | Un intento abierto de un desafío archivado no se podría entregar sin reglas nuevas; el viejo no lo revisaba (`ec/challenges/service/ChallengePublicationTransactions.java:69-99`) | Archivar igual, como el viejo |
+| 137 | `challenges`: el intento tiene tres estados (`OPEN`, `GRADED`, `CANCELLED`) | Los otros cuatro del viejo seguían la saga entre servicios (`ec/shared/domain/enums/AttemptStatus.java:8-21`) | Conservar los siete |
+| 138 | `challenges`: la vida se pone en juego **desde el intento `2 + retries`**, salvo si ya aprobó; sin vidas, no se abre. **Cambia respecto del viejo:** el viejo la ponía desde el intento `1 + retries` (`ec/attempts/service/AttemptOpeningTransactions.java:756`, `attemptNumber >= 1 + effectiveRetries`, "issue #449"), así que con 0 reintentos (el valor por defecto, `ec-mig/V4__challenge_version_academic_fields.sql:7`) el primer intento ya ponía una vida. La spec dice "los primeros `1 + retries` son gratis" (criterio 10) y citaba esa línea como si dijera lo mismo: se respeta el criterio y se corrige la cita | El tope y la vida del viejo tal cual (con `retries` 0, todo intento pone una vida); un tope duro de intentos |
+| 139 | `challenges`: la vida se **reserva** al abrir y se descuenta o se libera al cerrar, en `economy` | Así "vidas agotadas" significa que las perdió, no que las tiene en juego; como el viejo (`acc-mig/V6__create_life_holds.sql:5-34`) | Descontarla al abrir y devolverla al aprobar |
+| 140 | `challenges`: al vencer, el intento se entrega solo con lo guardado, por una tarea cada minuto y en el primer acceso | Es la acción por defecto de los teóricos (`ec/attempts/service/AttemptExpirationPolicy.java:25-33`); sin la tarea, un intento abandonado frenaría el archivo para siempre | Cerrar solo en el primer acceso; `MARK_LATE` |
+| 141 | `challenges`: un alumno retirado con un intento abierto: el intento se cancela, sin nota y con la vida liberada | No cursa más: no puede ganar ni perder; `economy` ya cerró su cuenta | Corregirlo igual |
+| 142 | `challenges`: XP = `round(máx × nota / 100)`, con tope `máx − 1` si la nota no es 100; sin IA, ítems, penalidad ni rachas | Es el núcleo del cálculo viejo (`ec/attempts/service/experience/ExperienceEngine.java:41-82`); lo demás depende de `ai`, `economy-items` y `roadmap` | El cálculo viejo completo |
+| 143 | `challenges`: la XP se calcula y se publica en `AttemptGraded`, pero no se acredita | La acredita `roadmap` (ola C), como en el viejo (`services/roadmap/src/main/java/com/utn/tpi/roadmap/services/ProgressService.java:200`) | Guardar la XP del alumno en `challenges` |
+| 144 | `challenges`: `PAR-04` no se usa | Tampoco en el viejo (`ec/shared/domain/model/AttemptRewardParametersSnapshot.java:32`, `:70`) | Implementarlo |
+| 145 | `challenges`: sin oyentes de eventos; pregunta a `courses.spi` en el momento | Un oyente que falla pierde el evento (no hay outbox entre módulos); preguntar no se pierde | Escuchar `StudentUnenrolled` y `CohortArchived` |
+| 146 | `challenges`: crear un desafío no pide `Idempotency-Key` | Un doble clic deja dos borradores, que se archivan; la tabla de idempotencia no vale lo que cuesta (como la n.º 30) | Conservarla (`ec/challenges/controller/ChallengeController.java:117-120`) |
+| 147 | `challenges`: permisos nuevos `challenges.*` (cinco) | El módulo nuevo es `challenges` (como la n.º 4); el viejo tenía 20 | Conservar `engine-challenge.*` |
+| 148 | `challenges`: se publican `ChallengePublished` y `ChallengeArchived` aunque en esta ola nadie los escuche | Los van a necesitar `roadmap` y `notifications` con la forma fija (como la n.º 42) | No publicar sin oyentes |
+| 149 | `theoretical`: implementa el puerto invertido de `challenges` y no publica eventos | Sin ciclos y sin Kafka; el viejo hablaba con el motor por eventos y un respaldo HTTP (`th/services/EvaluationService.java:179-181`, `th/controllers/AttemptController.java:431`) | Que `challenges` use un `theoretical.spi`; eventos entre los dos |
+| 150 | `theoretical`: el banco es de la cohorte; sin banco personal | Es el que comparten los docentes de la cohorte (`th/services/impl/BankContentComposer.java:375-381`); el personal llega con `theoretical-banco` | Las dos formas del viejo ya |
+| 151 | `theoretical`: seis tipos en el núcleo | Son los de corrección automática simple; los otros nueve piden imágenes, fórmulas o corrección manual (`th/models/ItemType.java:28-102`) | Los quince del viejo |
+| 152 | `theoretical`: opción múltiple solo con `SINGLE` y `WEIGHTED` | Cubren la correcta única y el puntaje parcial; los otros dos modos van con `theoretical-tipos` (`th/models/ScoringMode.java:27-33`) | Los cuatro modos |
+| 153 | `theoretical`: `payload` y clave separados, cada uno con lista de lo permitido por tipo, también al escribir | Un campo de más no se guarda (como la n.º 49), y la clave no puede viajar dentro de lo público; el viejo filtraba solo al leer (`th/services/impl/PublicPayload.java:10-16`) | Filtrar solo al mostrar |
+| 154 | `theoretical`: topes nuevos: 20 opciones, 1.000 caracteres por opción, 20 respuestas aceptadas, 100 preguntas y 20 grupos por composición | El viejo no tenía tope (`th/validation/impl/MultipleChoicePayloadValidator.java:34`), y una lista sin tope es una entrada sin límite (fallo `entrada-sin-limite`) | Sin tope |
+| 155 | `theoretical`: la composición apunta a la versión de la pregunta, y publicar la congela | Una versión no cambia, así que no hace falta copiar la pregunta (`th/services/impl/BankContentComposer.java:236`) ni recalcular notas (`th/services/GradingService.java:66-71`) | Copiar la pregunta; corregir con la vigente |
+| 156 | `theoretical`: se corrige con la versión que vio el alumno | Va con la anterior; el recálculo es `theoretical-correccion` | Corregir con la vigente, como el viejo |
+| 157 | `theoretical`: las respuestas se guardan de a una y la entrega es de `challenges` | El borrador entero (hasta 200.000 caracteres, `th-props:206`) pisaba respuestas en carrera; con una por pregunta, el bloqueo del intento ordena todo | Borrador completo con `PUT` |
+| 158 | `theoretical`: el orden mostrado se guarda por intento; en ordenar, nunca sale igual al correcto | Mostrar el orden correcto regala la respuesta; el viejo derivaba el orden de una semilla HMAC y podía coincidir (`th/services/impl/ShuffleSeed.java:28-47`) | La semilla del viejo |
+| 159 | `theoretical`: sin modo "equilibrado" de sorteo | El aleatorio alcanza para el núcleo (`th/models/DistributionMode.java:9`, `:15`) | Los dos modos |
+| 160 | `theoretical`: en la revisión, los puntos por pregunta se ven solo con la corrección visible | Los puntos por pregunta dicen qué estuvo bien; con `NEVER` solo queda la nota total | Mostrarlos siempre |
+| 161 | `theoretical`: el administrador ve composiciones y respuestas, pero no el banco ni compone | Como el viejo (`reg:1414-1427`, `:1488-1501`; `th/services/ContentAccessGuard.java:104`) | Darle todo |
+| 162 | `theoretical`: sin `Idempotency-Key` al crear una pregunta | Un doble clic deja dos preguntas iguales, que se borran; la tabla no vale lo que cuesta (como la n.º 30) | Conservarla (`th/models/IdempotentOperation.java:8-10`) |
+| 163 | `theoretical`: permisos nuevos `theoretical.*` (siete) | El módulo nuevo es `theoretical` (como la n.º 4) | Conservar `theoretical-challenge.*` |
+| 164 | `challenges`: abrir toma el desafío `FOR SHARE` y archivarlo `FOR UPDATE`; la cohorte, `FOR SHARE` por `confirmStudying`, después del resultado y del intento | Un intento no se abre en un desafío o una cohorte que se están archivando, y el orden fijo (desafío → resultado → intento → cohorte → contenido → cuenta) no traba | Revisar el estado sin bloquear |
+| 165 | `challenges`: la fila del resultado es el bloqueo del alumno en el desafío; si no existe se crea con `saveAndFlush` y, si choca con el único, se reintenta una vez | Dos primeras aperturas a la vez no dejan dos intentos ni dos vidas; lo prueba `IntentosConcurrentesIT` | Bloquear la cohorte o la cuenta |
+| 166 | `challenges` y `theoretical`: las horas se guardan truncadas a microsegundos | Es lo que guarda PostgreSQL: la respuesta dice lo mismo que la base (dos entregas iguales devolvían `closedAt` distintos); como `courses` y `economy` | Instantes con nanosegundos |
+| 167 | `challenges`: `coinsAwarded` es 0 si `economy` no acredita (saldo en el máximo) | El intento dice lo que se pagó, no lo que se iba a pagar | Lo calculado |
+| 168 | `theoretical`: componer bloquea la composición antes de leer el desafío | Si lee primero, el estado del desafío puede ser el de antes de que se publicara (caché de primer nivel) | Leer el desafío y después bloquear |
+| 169 | `theoretical`: pedir las preguntas del intento también pasa por `AttemptLocks.lockOpen` | Un intento cerrado o vencido responde 409 igual que al guardar, y el vencido no se muestra | Leer sin bloquear |
+| 170 | `theoretical`: componer un desafío que no es teórico responde 409 | El desafío existe pero no es de este módulo | 404 |
+| 171 | `challenges`: el `spi` lo implementan dos clases (`ChallengesSpiService`, `AttemptsSpiService`) | `ChallengeDirectory.find` y `AttemptDirectory.find` tienen la misma firma | Renombrar métodos del contrato |
+| 172 | `challenges`: `CohortArchiveCondition` se implementó con la autoría (T3) | Con intentos abriéndose en T4, el archivo de la cohorte tenía que frenar desde el primer intento | Esperar a T5 |
+| 173 | `theoretical`: el personal con papel ve la revisión siempre con la clave y los puntos | Es lo que pide "Quién puede qué"; `correctionVisible` es solo para el alumno | Aplicarle la misma regla |
+| 174 | `theoretical`: la columna del grupo de la composición se llama `key` | Es el nombre del contrato (`pools[].key`) | `pool_key` |
+| 175 | `theoretical`: la pregunta nace con su versión 1 (`Question.firstVersion`) | El `CHECK current_version >= 1` no deja insertarla con 0 y subirla en la misma transacción | Bajar el `CHECK` a 0 |
+| 176 | `theoretical`: el tope de 5.000 caracteres de una respuesta se mide antes de la forma | Ninguna forma válida llega a 5.000 (la respuesta corta tiene tope 500): el criterio 13 se prueba en el borde con la regla y por la API solo con 5.001 | Cambiar el criterio |
+| 177 | `challenges`: la tarea de vencimiento cierra hasta 100 intentos por organización por corrida, cada uno en su transacción, y sigue si uno falla | Un intento que no se puede cerrar no frena a los demás; el resto lo cierra la corrida siguiente o el primer acceso | Una transacción por corrida |
 
 En las decisiones 86 a 129 (spec `economy`, ola B; de la 121 en adelante, de su revisión), `acc/`, `acc-mig/`, `acc-props` y `reg` son las
 rutas abreviadas del sistema viejo que define `docs/specs/economy/spec.md`.
+
+En las decisiones 130 a 148 (spec `challenges`, ola B) `ec/`, `ec-mig/` y `acc-mig/` son las rutas abreviadas
+que define `docs/specs/challenges/spec.md`; en las 149 a 163 (spec `theoretical`), `th/`, `th-mig/`,
+`th-props` y `reg`, las de `docs/specs/theoretical/spec.md`. Las 164 a 177 son de la implementación
+de las dos specs.
 
 Las decisiones 28 a 44 son de las specs de la ola A (`docs/specs/administration`, `reporting` y
 `courses`), escritas por un agente y todavía sin plan aprobado ni código. Esas specs encontraron
@@ -480,6 +533,37 @@ La spec de `economy` (ola B) encontró, además, estos huecos (eran los n.º 1 a
 11. **`ModuleStructureTest` no ve funciones ni triggers** en las migraciones: el prefijo del módulo
     no se comprueba ahí (la función y los triggers de `economy` lo llevan porque lo pone la tarea).
 
+Las specs de `challenges` y `theoretical` (ola B) dejaron estos huecos (los n.º 1 a 6 de
+`docs/specs/challenges/plan.md` y los n.º 1 a 4 de `docs/specs/theoretical/plan.md`, en ese orden;
+los n.º 7 a 10 de `challenges` son alineaciones ya resueltas con otras specs):
+
+12. **`reporting` no escucha a nadie todavía.** Tiene que sumar un oyente de `AttemptGraded`
+    (→ `attempted`) y de `ChallengeResultChanged` (→ `settled`). Un resultado puede pasar de
+    desaprobado a aprobado (con una vida): `settled` suma y no resta, y el panel contaría el desafío
+    dos veces. Es la tarea de oyentes de `reporting` (n.º 6).
+13. **Si el oyente de `reporting` falla, se pierde la actividad.** Necesitaría recalcular desde
+    `challenges.spi`; `challenges` puede exponer el resultado por alumno (`challenges_result`) cuando
+    `reporting` lo pida.
+14. **Ventana, obligatoriedad y recuperación de vidas son de `roadmap`** en el viejo. `challenges` pone
+    obligatorio y vencimiento en el desafío y deja afuera la recuperación; lo resuelven `roadmap/T4` y
+    `T7`.
+15. **Sin recuperación de vidas, las vidas solo bajan** (salvo comprarlas en `market`), hasta
+    `roadmap/T6` y `T7`.
+16. **El tutorial del IDE y los desafíos personalizados** (`PAR-02`, `PAR-22`) no tienen dueño: el
+    primero parece de `practical`, los segundos de `ai`.
+17. **`attempts.archive.read`** se exigía en el viejo y no estaba en el registro
+    (`ec/attempts/controller/CourseArchiveReadinessController.java:44-46`): desaparece con el puerto de
+    archivo.
+18. **El README viejo de `theoretical-challenge` dice que "no modela intentos"** y el código sí los
+    tiene. `theoretical` suma las preguntas del intento y las respuestas, y le deja a `challenges` la
+    entrega y la nota.
+19. **La corrección manual cruza `theoretical` y `challenges`**: una abierta deja el intento
+    "pendiente", estado que `challenges` no tiene en el núcleo. `theoretical-correccion` y
+    `challenges-notas` se escriben juntas.
+20. **Compartir preguntas entre cohortes y organizaciones** (el mercado de preguntas del viejo) choca
+    con el aislamiento por organización: necesita una decisión del plan.
+21. **`ai` va a necesitar leer preguntas**: cuando llegue, a `theoretical` le hace falta un `spi`.
+
 ## 12. Mediciones del piloto
 
 Medido el 2026-12-19 en la máquina de desarrollo (Windows, Docker en `D:`), con las dos specs del núcleo de `identity` escritas. Tres corridas de cada comando, con las dependencias ya descargadas.
@@ -515,6 +599,7 @@ La comparación no es pareja: el núcleo nuevo cubre entrar, sesión, permisos, 
 | `courses` (7 tareas) | 0 (7 corridas, todas verdes, de 42 s a 50 s) | 4 (`docs/fallos.md`): una materia desactivada podía quedar con una cohorte activa y recibir alumnos; retirar no bloqueaba la cohorte y podía cruzarse con el archivo; un nombre en hangul válido respondía 409 "nombre en uso"; la spec y la decisión 59 describían mal qué hacía el viejo con el administrador | |
 | `reporting` (6 tareas) | 0 (5 corridas, todas verdes, de 52 s a 59 s; T1 y T2 las cubrió la de T3) | 4 (`docs/fallos.md`): seis reglas sin test (cerrar a mano, borrar, la ventana, el umbral apagado bajo el bloqueo, la cohorte archivada); la evaluación aplicaba la hora y el valor de antes de esperar el bloqueo; una duración con decimales se truncaba sin avisar; un archivo de `identity` fuera de alcance. Además, la decisión 70 volvió a lo que hacía el viejo | |
 | `economy` (9 tareas) | 0 (la corrida de T9 cubre las nueve; verde en 75 s, "backend completo" 68 s) | 8 (`docs/fallos.md`): el bloqueo devolvía la cuenta con el saldo de antes de esperar y pasaban dos cobros que no alcanzaban; un intento sin reserva se liquidaba dos veces; liberar y después mover en la misma transacción se trababa; un primer uso cruzado con un retiro dejaba abierta la cuenta del retirado; el retirado veía su cuenta después del archivo; tres decisiones sin test (98, 105, 117); vidas con la misma referencia y otra cantidad; ids únicos en toda la base. Además, la anulación no miraba el archivo y el oyente podía lanzar | |
+| `challenges` y `theoretical` (5 y 7 tareas, juntas) | 0 (una corrida al final, con la app parada: verde en 95 s, "backend completo" 87 s) | Pendiente de revisión | |
 
 - Roturas a propósito para comprobar que los tests muerden: 4 en la primera spec, 6 en la segunda y 7 al corregir lo que encontró su revisión. Las 17 fueron atrapadas.
 - En `courses`, 15 roturas a propósito (de 1 a 3 por tarea), todas atrapadas. Probar en local encontró un solo detalle del backend: el texto de dos motivos de bloqueo del archivo.
@@ -527,4 +612,6 @@ La comparación no es pareja: el núcleo nuevo cubre entrar, sesión, permisos, 
 - Lo que ningún test vio y apareció al probar en local: cada correo tardaba 20 segundos en salir (JavaMail averiguaba el nombre de la máquina). Probar contra la app levantada, además del gate, lo encontró.
 - Dos veces una tarea necesitó tocar algo fuera de su lista (`platform/infrastructure/time`). Es una clase de fallo repetida: conviene una regla que compare los archivos cambiados con el "puede tocar" de la tarea. Hoy no se puede escribir sin un commit por tarea.
 - Los subagentes fallaron una vez todos juntos por el límite de uso de cinco horas, con cuatro corriendo a la vez. Desde entonces corren de a uno o dos.
+- En `challenges` y `theoretical` (implementadas juntas, 12 tareas), 10 reglas rotas a propósito, de a una (una corrida por rotura, de una clase), todas atrapadas. Dos de las carreras (abrir sin bloquear el resultado, guardar sin bloquear el intento) las atrapa la espera en `pg_stat_activity` y no un dato roto: el único parcial y el reintento siguen frenando el segundo intento. `./mvnw verify -Drapido=challenges,theoretical` tarda 50 s (97 unitarios y de arquitectura, 52 de integración). `challenges`: 73 archivos (con la migración) y 3.341 líneas; sus tests, 45 unitarios y 30 de integración en 18 archivos y 2.158 líneas. `theoretical`: 71 archivos y 3.403 líneas; sus tests, 48 unitarios y 22 de integración en 23 archivos y 2.081 líneas. El viejo `services/engine-challenge` tiene 723 archivos Java y 69.701 líneas (tests: 477 y 135.445) y `services/theoretical-challenge`, 724 y 74.073 (tests: 482 y 106.192); la comparación no es pareja (n.º 151 y los "Fuera de alcance" de las dos specs).
+- Lo que encontraron los tests de integración y no las reglas puras: la pregunta no se podía guardar (el `CHECK` de la versión, n.º 175) y dos entregas iguales devolvían horas distintas (n.º 166). Probar contra la app en `local` no encontró nada del backend; sí que `curl` en Windows no manda en UTF-8 un cuerpo con tildes pasado como argumento (400 "el cuerpo no se puede interpretar"), y un `\u00bf` escrito en el argumento llega sin la barra; con el cuerpo en un archivo (`--data-binary @archivo`) o sin tildes, pasa.
 - El registro de corridas del gate está en `.git/agent-kit/gate-corridas.tsv` (no se sube).
