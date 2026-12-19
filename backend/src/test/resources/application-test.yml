@@ -1,0 +1,11 @@
+# Perfil de los tests de integración (lo activa @IntegrationTest).
+
+spring:
+  datasource:
+    # No se usa: la conexión la da PostgresTestConfiguration. Si ese cableado se rompe, el contexto
+    # falla contra este host inexistente en vez de migrar una base real.
+    url: jdbc:postgresql://testcontainers.invalid/sin-uso
+    username: sin-uso
+    password: sin-uso
+  main:
+    banner-mode: off

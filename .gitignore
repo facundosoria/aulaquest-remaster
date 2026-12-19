@@ -5,6 +5,10 @@ dist/
 out/
 .angular/
 coverage/
+# Excepcion: paquetes de codigo fuente que se llaman igual que una salida de build
+# (por ejemplo adapter/out y port/out en llm-service, o grading/.../target en sandbox).
+!**/src/**/out/
+!**/src/**/target/
 
 # Entornos locales (los .env.example y .env.demo sí se versionan)
 .env
@@ -16,3 +20,6 @@ coverage/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Boveda de notas: es un repo privado aparte (facundosoria/aulaquest-notas). No se sube a este repo publico.
+/notas/

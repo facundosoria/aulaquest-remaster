@@ -1,0 +1,136 @@
+package com.aulaquest.platform.api.error;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import com.aulaquest.platform.spi.error.ProblemException;
+import com.aulaquest.platform.spi.error.ProblemType;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.web.ErrorResponse;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+
+/**
+ * El único manejador de errores del backend. Ningún módulo declara el suyo: lanza
+ * {@link ProblemException} con un tipo del catálogo (lo verifica ArchUnit).
+ *
+ * <p>La respuesta nunca lleva mensajes de excepciones ajenas, SQL, nombres de clase ni nada de lo que
+ * llegó en el pedido: el detalle real va al log.
+ */
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+	private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+	@ExceptionHandler(ProblemException.class)
+	public ProblemDetail handleProblem(ProblemException exception) {
+		ProblemDetail problem = problem(exception.type(), exception.getMessage());
+		exception.properties().forEach(problem::setProperty);
+		return problem;
+	}
+
+	/** Devuelve los campos rechazados: es lo que el cliente necesita para corregir. */
+	@ExceptionHandler(MethodArgumentNotValidException.class)
+	public ProblemDetail handleValidation(MethodArgumentNotValidException exception) {
+		Map<String, String> errors = new LinkedHashMap<>();
+		exception.getBindingResult().getFieldErrors().forEach(error ->
+				errors.putIfAbsent(error.getField(), error.getDefaultMessage()));
+
+		ProblemDetail problem = problem(ProblemType.VALIDATION_ERROR, "La solicitud contiene campos inválidos.");
+		problem.setProperty("errors", errors);
+		return problem;
+	}
+
+	@ExceptionHandler(HttpMessageNotReadableException.class)
+	public ProblemDetail handleUnreadableBody(HttpMessageNotReadableException exception) {
+		log.info("Cuerpo ilegible: {}", exception.getMessage());
+		return problem(ProblemType.VALIDATION_ERROR, "El cuerpo de la solicitud no se puede interpretar.");
+	}
+
+	@ExceptionHandler(MethodArgumentTypeMismatchException.class)
+	public ProblemDetail handleTypeMismatch(MethodArgumentTypeMismatchException exception) {
+		return problem(ProblemType.VALIDATION_ERROR,
+				"El parámetro '" + exception.getName() + "' no tiene el formato esperado.");
+	}
+
+	/** También recibe lo que la cadena de seguridad rechaza antes del controller. */
+	@ExceptionHandler(AuthenticationException.class)
+	public ProblemDetail handleUnauthenticated(AuthenticationException exception) {
+		return problem(ProblemType.UNAUTHENTICATED, "Hace falta iniciar sesión para esta operación.");
+	}
+
+	@ExceptionHandler(AccessDeniedException.class)
+	public ProblemDetail handleAccessDenied(AccessDeniedException exception) {
+		log.info("Acceso denegado: {}", exception.getMessage());
+		return problem(ProblemType.FORBIDDEN, "No tiene permiso para realizar esta operación.");
+	}
+
+	@ExceptionHandler({OptimisticLockingFailureException.class, PessimisticLockingFailureException.class})
+	public ProblemDetail handleConcurrentModification(RuntimeException exception) {
+		log.info("Modificación concurrente: {}", exception.getMessage());
+		return problem(ProblemType.CONCURRENT_MODIFICATION,
+				"Otra operación modificó este registro. Vuelva a cargarlo e intente de nuevo.");
+	}
+
+	@ExceptionHandler(DataIntegrityViolationException.class)
+	public ProblemDetail handleDataIntegrity(DataIntegrityViolationException exception) {
+		log.warn("Violación de integridad al persistir", exception);
+		return problem(ProblemType.CONFLICT, "La operación choca con un dato ya existente.");
+	}
+
+	@ExceptionHandler({CannotCreateTransactionException.class, DataAccessResourceFailureException.class})
+	public ProblemDetail handleUnavailable(RuntimeException exception) {
+		log.error("La base no respondió", exception);
+		return problem(ProblemType.SERVICE_UNAVAILABLE,
+				"El servicio no pudo atender el pedido. Intente de nuevo en unos segundos.");
+	}
+
+	/**
+	 * Todo lo demás. Lo que Spring MVC ya clasificó (ruta inexistente, método no permitido, parámetro
+	 * ausente) trae su status; cualquier otra cosa es un bug y se loguea completa.
+	 */
+	@ExceptionHandler(Exception.class)
+	public ResponseEntity<ProblemDetail> handleOther(Exception exception) {
+		if (exception instanceof ErrorResponse response) {
+			ProblemType type = typeForStatus(response.getStatusCode().value());
+			return ResponseEntity.status(type.status())
+					.headers(response.getHeaders())
+					.body(problem(type, "La solicitud no se puede procesar tal como fue enviada."));
+		}
+		log.error("Excepción no controlada", exception);
+		return ResponseEntity.status(ProblemType.INTERNAL_ERROR.status())
+				.body(problem(ProblemType.INTERNAL_ERROR, "Ocurrió un error inesperado."));
+	}
+
+	private static ProblemType typeForStatus(int status) {
+		return switch (status) {
+			case 404 -> ProblemType.NOT_FOUND;
+			case 405 -> ProblemType.METHOD_NOT_ALLOWED;
+			case 406 -> ProblemType.NOT_ACCEPTABLE;
+			case 415 -> ProblemType.UNSUPPORTED_MEDIA_TYPE;
+			case 503 -> ProblemType.SERVICE_UNAVAILABLE;
+			default -> status < 500 ? ProblemType.VALIDATION_ERROR : ProblemType.INTERNAL_ERROR;
+		};
+	}
+
+	private static ProblemDetail problem(ProblemType type, String detail) {
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(type.status()), detail);
+		problem.setType(type.uri());
+		problem.setTitle(type.title());
+		return problem;
+	}
+}

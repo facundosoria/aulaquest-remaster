@@ -1,0 +1,50 @@
+# Sin secretos: todo valor sensible llega por variable de entorno.
+# El perfil de desarrollo se pide explícitamente:
+#   ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
+
+spring:
+  application:
+    name: aulaquest
+
+  autoconfigure:
+    # Sin esto Spring Security inventa un usuario con contraseña generada. La autenticación la define identity.
+    exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
+
+  datasource:
+    url: ${AULAQUEST_DB_URL}
+    username: ${AULAQUEST_DB_USER}
+    password: ${AULAQUEST_DB_PASSWORD}
+
+  jpa:
+    # Flyway es la única autoridad sobre el esquema: si falta una tabla, falta una migración.
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+  flyway:
+    # Una carpeta por módulo dueño: db/migration/<modulo>/V<AAAAMMDDHHMM>__<descripcion>.sql
+    locations: classpath:db/migration
+
+server:
+  port: ${AULAQUEST_PORT:8080}
+  error:
+    include-stacktrace: never
+    include-message: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
+aulaquest:
+  version: "@project.version@"

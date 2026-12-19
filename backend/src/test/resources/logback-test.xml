@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Salida corta: lo que importa de una corrida es qué falló y cuánto tardó. -->
+<configuration>
+	<include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+	<include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+	<root level="WARN">
+		<appender-ref ref="CONSOLE"/>
+	</root>
+	<!-- Deja ver la línea "Started ... in N seconds": cada una es un arranque de Spring. -->
+	<logger name="com.aulaquest" level="INFO"/>
+</configuration>

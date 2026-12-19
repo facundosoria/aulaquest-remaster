@@ -1,0 +1,26 @@
+# Base local para ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
+#
+#   docker compose up -d
+#   docker compose down -v     # borra los datos
+#
+# Las credenciales son de una base local con datos sintéticos; no son secretos.
+# Los tests no usan este servicio: levantan su propio PostgreSQL con Testcontainers.
+
+services:
+  postgres:
+    # La misma imagen que usan los tests de integración. Trae pgvector para el módulo ai.
+    image: pgvector/pgvector:0.8.7-pg18-trixie
+    container_name: aulaquest-postgres
+    environment:
+      POSTGRES_DB: aulaquest_local
+      POSTGRES_USER: aulaquest
+      POSTGRES_PASSWORD: aulaquest
+      TZ: UTC
+    command: ["postgres", "-c", "timezone=UTC"]
+    ports:
+      - "${AULAQUEST_DB_PORT:-5432}:5432"
+    volumes:
+      - aulaquest-postgres-data:/var/lib/postgresql
+
+volumes:
+  aulaquest-postgres-data:

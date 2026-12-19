@@ -1,0 +1,11 @@
+# Perfil de desarrollo. Los valores son los de compose.yaml: una base local con datos sintéticos.
+
+spring:
+  datasource:
+    url: ${AULAQUEST_DB_URL:jdbc:postgresql://localhost:${AULAQUEST_DB_PORT:5432}/aulaquest_local}
+    username: ${AULAQUEST_DB_USER:aulaquest}
+    password: ${AULAQUEST_DB_PASSWORD:aulaquest}
+
+  flyway:
+    # Las versiones son fechas: al traer una rama puede llegar una migración anterior a la última aplicada.
+    out-of-order: true
