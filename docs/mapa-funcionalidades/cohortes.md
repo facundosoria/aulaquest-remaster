@@ -30,7 +30,9 @@ puede intentar; el papel en la cohorte, en cuál.
 |---|---|---|
 | Ver una | `courses.cohorts.read` | Quien tiene papel, el alumno validado, el administrador |
 | Crear | `courses.cohorts.create` | Administrador, gestor y docente |
-| Editar, activar, código, docentes, baja | `courses.cohorts.write` | Papel `GESTOR` o `PROFESSOR`; administrador y gestor de la organización en cualquiera |
+| Editar y cambiar el código | `courses.cohorts.write` | Papel `GESTOR` o `PROFESSOR`; administrador en cualquiera (`courses.cohorts.write-all`) |
+| Activar, dar de baja, sumar, cambiar y quitar docentes | `courses.cohorts.write` | Papel `GESTOR` o `PROFESSOR`; administrador y gestor de la organización en cualquiera (`courses.cohorts.manage-all`) |
+| Ver los docentes | `courses.cohorts.read` | Quien ve la cohorte, y el gestor y el administrador en cualquiera |
 | Archivar | `courses.cohorts.write` | Papel `GESTOR` o `PROFESSOR`; administrador en cualquiera |
 
 Código: `backend/.../courses` (`CohortController`, `CohortService`, `CohortArchiveService`,
@@ -69,7 +71,11 @@ Los tests que la recorren son `CohortesIT`, `ArchivoIT`, `CursosSpiIT`, `Aislami
   servidor.
 - El código no se repite entre las cohortes vivas (borrador o activa) de la organización; se
   guarda en mayúsculas.
-- El gestor de la organización edita y activa cualquier cohorte, pero sin papel en ella no la ve
-  ni la lista.
+- El gestor de la organización activa, da de baja y maneja los docentes de cualquier cohorte, pero
+  sin papel en ella no la ve, no la lista, no la edita (`PATCH`, también vacío) ni le cambia el
+  código: 403, como en el sistema viejo.
+- Activar pide que la materia esté activa (409 si no).
 - El nombre visible de una archivada sigue tomado.
-- Hasta 50 docentes por cohorte; no se quita al último.
+- Hasta 50 docentes por cohorte; no se quita al último, y siempre queda un `GESTOR` o `PROFESSOR`:
+  quitar al último con escritura o pasarlo a `PROFESSOR_READ_ONLY` responde 409.
+- Dar de baja una cohorte activa con alumnos no publica ningún evento (`PLAN.md` §11 n.º 65).

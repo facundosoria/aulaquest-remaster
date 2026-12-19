@@ -43,8 +43,11 @@ Los tests que la recorren son `MateriasIT` y `NameKeysTest`: desde `backend/`,
 
 - La primera responde 201 con `active: true`; la segunda, 409 `name-taken` con `field: name`
   (mismo nombre sin tildes, mayúsculas, espacios ni guiones).
-- Desactivar una materia con una cohorte activa responde 409; sin cohortes activas, 200, y ya no se
-  puede crear una cohorte con ella (404).
+- Desactivar una materia con alguna cohorte sin dar de baja (borrador, activa o archivada) responde
+  409; sin cohortes, o con todas dadas de baja, 200, y ya no se puede crear una cohorte con ella
+  (404).
+- Un nombre de 200 caracteres en hangul (o 50 en el nombre corto) responde 201: la clave de
+  comparación puede ser hasta tres veces más larga que el nombre, y su columna es `text`.
 - El alumno recibe 403 en todos.
 
 ## Cuidados
@@ -53,3 +56,4 @@ Los tests que la recorren son `MateriasIT` y `NameKeysTest`: desde `backend/`,
   la organización; "Inglés I", "ingles-i" e "INGLES_I" son el mismo. Otra organización puede usar
   el mismo nombre.
 - Otra organización recibe 404 por id, no 403.
+- Una cohorte en borrador no se activa si su materia está desactivada (409).

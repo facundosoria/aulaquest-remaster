@@ -58,6 +58,9 @@ public class CohortService {
 	private static final UUID NO_ID = new UUID(0L, 0L);
 	private static final int CODE_ATTEMPTS = 10;
 	private static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("startDate"), Sort.Order.asc("id"));
+	/** Los índices únicos de la migración {@code courses_nucleo}. */
+	private static final String DISPLAY_NAME_KEY_INDEX = "courses_cohort_display_name_key";
+	private static final String INVITATION_CODE_KEY_INDEX = "courses_cohort_invitation_code_key";
 
 	private final Cohorts cohorts;
 	private final CourseBases courseBases;
@@ -135,7 +138,7 @@ public class CohortService {
 	/** Un campo que no viene queda como estaba. */
 	@Transactional
 	public CohortView update(AuthenticatedUser user, UUID id, CohortChanges changes) {
-		Cohort cohort = guard.require(id, user, CohortAccess::canManage).cohort();
+		Cohort cohort = guard.require(id, user, CohortAccess::canEdit).cohort();
 		EnrollmentRules current = cohort.enrollmentRules();
 		String displayName = changes.displayName() != null ? changes.displayName() : cohort.displayName();
 		if (changes.displayName() != null) {
@@ -172,7 +175,7 @@ public class CohortService {
 
 	@Transactional
 	public CohortView regenerateCode(AuthenticatedUser user, UUID id) {
-		Cohort cohort = guard.require(id, user, CohortAccess::canManage).cohort();
+		Cohort cohort = guard.require(id, user, CohortAccess::canEdit).cohort();
 		requireNotArchived(cohort);
 		cohort.changeInvitationCode(freeGeneratedCode(id), user.accountId(), time.now());
 		Cohort saved = save(cohort);
@@ -182,7 +185,7 @@ public class CohortService {
 	/** Un código propio: de 1 a 20 letras, dígitos, {@code -} o {@code _}; se guarda en mayúsculas. */
 	@Transactional
 	public CohortView changeCode(AuthenticatedUser user, UUID id, String rawCode) {
-		Cohort cohort = guard.require(id, user, CohortAccess::canManage).cohort();
+		Cohort cohort = guard.require(id, user, CohortAccess::canEdit).cohort();
 		String code = InvitationCodes.normalize(rawCode).orElseThrow(() -> new ProblemException(
 				ProblemType.VALIDATION_ERROR, "El código lleva de 1 a " + InvitationCodes.MAX_LENGTH
 						+ " letras sin tilde, dígitos, guiones o guiones bajos."));
@@ -197,7 +200,7 @@ public class CohortService {
 
 	@Transactional(readOnly = true)
 	public List<ProfessorView> professors(AuthenticatedUser user, UUID id) {
-		Cohort cohort = guard.require(id, user, CohortAccess::canView).cohort();
+		Cohort cohort = guard.require(id, user, CohortAccess::canSeeProfessors).cohort();
 		List<CohortProfessor> professors = cohort.professors();
 		Map<UUID, AccountSummary> accounts = professorAccounts.byId(
 				professors.stream().map(CohortProfessor::accountId).toList());
@@ -270,13 +273,23 @@ public class CohortService {
 		}
 	}
 
-	/** Lo que choca contra un índice único al guardar (nombre o código tomado a la vez) es un 409. */
+	/**
+	 * Un nombre o un código que otra cohorte tomó al mismo tiempo choca contra su índice único: es un
+	 * 409. Cualquier otra violación sigue hasta el manejador de errores.
+	 */
 	private Cohort save(Cohort cohort) {
 		try {
 			return cohorts.saveAndFlush(cohort);
 		} catch (DataIntegrityViolationException e) {
-			throw new ProblemException(ProblemType.CONFLICT,
-					"Otra cohorte tomó ese nombre o ese código al mismo tiempo. Intente de nuevo.");
+			if (UniqueKeys.violated(e, DISPLAY_NAME_KEY_INDEX)) {
+				throw new ProblemException(ProblemType.NAME_TAKEN, "Otra cohorte tomó ese nombre al mismo tiempo.",
+						Map.of("field", "displayName"));
+			}
+			if (UniqueKeys.violated(e, INVITATION_CODE_KEY_INDEX)) {
+				throw new ProblemException(ProblemType.CONFLICT,
+						"Otra cohorte tomó ese código al mismo tiempo. Intente de nuevo.");
+			}
+			throw e;
 		}
 	}
 

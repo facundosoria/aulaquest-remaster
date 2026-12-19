@@ -15,8 +15,13 @@ public final class CoursesPermissions {
 	public static final String COHORTS_CREATE = "courses.cohorts.create";
 	/** Editar, activar, dar de baja, docentes y código: donde tenga papel de gestor o docente. */
 	public static final String COHORTS_WRITE = "courses.cohorts.write";
-	/** Lo mismo que el anterior en cualquier cohorte de la organización. */
+	/** Activar, dar de baja y manejar los docentes de cualquier cohorte de la organización. */
 	public static final String COHORTS_MANAGE_ALL = "courses.cohorts.manage-all";
+	/**
+	 * Editar, cambiar el código y resolver inscripciones (aprobar, rechazar, retirar, condición final)
+	 * en cualquier cohorte de la organización, también donde tiene papel de solo lectura.
+	 */
+	public static final String COHORTS_WRITE_ALL = "courses.cohorts.write-all";
 	/** Archivar cualquier cohorte de la organización. */
 	public static final String COHORTS_ARCHIVE_ALL = "courses.cohorts.archive-all";
 	public static final String ENROLLMENTS_READ = "courses.enrollments.read";

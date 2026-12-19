@@ -115,25 +115,56 @@ class MateriasIT {
 		get(docente, MATERIAS + "/{id}", vieja).expectStatus().isOk().expectBody().jsonPath("$.active").isEqualTo(false);
 	}
 
-	/** Criterio 2. */
+	/**
+	 * Criterio 2. Cualquier cohorte sin dar de baja la frena, también un borrador o una archivada, como el
+	 * sistema viejo: con un borrador desactivado, se activaba una cohorte de una materia desactivada y
+	 * los alumnos se inscribían (revisión de courses, H1).
+	 */
 	@Test
-	void con_una_cohorte_activa_no_se_desactiva_y_desactivada_no_recibe_cohortes() {
+	void con_cohortes_sin_dar_de_baja_no_se_desactiva_y_desactivada_no_recibe_cohortes() {
 		TestOrganization escuela = organizations.create();
 		RestTestClient docente = escuela.as(Role.PROFESSOR);
 		UUID quimica = materia(docente, "Química");
 		UUID cohort = cursos.cohorte(escuela, docente, quimica);
-		// Una en borrador no la frena; una activa sí.
 		post(docente, MATERIAS + "/{id}/activate", Map.of(), quimica).expectStatus().isOk();
-		post(docente, "/cohorts/{id}/activate", Map.of(), cohort).expectStatus().isOk();
 
 		post(docente, MATERIAS + "/{id}/deactivate", Map.of(), quimica).expectStatus().isEqualTo(409)
 				.expectBody().jsonPath("$.type").isEqualTo(PROBLEM + "conflict");
+		post(docente, "/cohorts/{id}/activate", Map.of(), cohort).expectStatus().isOk();
+		post(docente, MATERIAS + "/{id}/deactivate", Map.of(), quimica).expectStatus().isEqualTo(409);
+		post(docente, "/cohorts/{id}/archive", Map.of(), cohort).expectStatus().isOk();
+		post(docente, MATERIAS + "/{id}/deactivate", Map.of(), quimica).expectStatus().isEqualTo(409);
+		get(docente, MATERIAS + "/{id}", quimica).expectStatus().isOk().expectBody().jsonPath("$.active").isEqualTo(true);
 
 		UUID fisica = materia(docente, "Física");
-		cursos.cohorte(escuela, docente, fisica);
+		UUID borrador = cursos.cohorte(escuela, docente, fisica);
+		docente.delete().uri(BASE + "/cohorts/{id}", borrador).exchange().expectStatus().isNoContent();
 		post(docente, MATERIAS + "/{id}/deactivate", Map.of(), fisica).expectStatus().isOk();
 		crearCohorte(docente, cursos.nuevaCohorte(escuela, fisica)).expectStatus().isNotFound();
 		crearCohorte(docente, cursos.nuevaCohorte(escuela, UUID.randomUUID())).expectStatus().isNotFound();
+	}
+
+	/**
+	 * Revisión de courses, H3: la clave de un nombre en hangul es hasta tres veces más larga que el nombre
+	 * (cada sílaba se descompone en tres letras). Con el largo máximo entra, y repetido choca por su clave.
+	 */
+	@Test
+	void un_nombre_en_hangul_del_largo_maximo_entra_y_repetido_choca() {
+		RestTestClient docente = organizations.create().as(Role.PROFESSOR);
+		String nombre = "한".repeat(200);
+		String corto = "글".repeat(50);
+
+		Map<String, Object> created = body(post(docente, MATERIAS, Map.of("name", nombre, "shortName", corto))
+				.expectStatus().isCreated());
+		assertThat(created).containsEntry("name", nombre).containsEntry("shortName", corto);
+
+		post(docente, MATERIAS, Map.of("name", nombre)).expectStatus().isEqualTo(409).expectBody()
+				.jsonPath("$.type").isEqualTo(PROBLEM + "name-taken").jsonPath("$.field").isEqualTo("name");
+		post(docente, MATERIAS, Map.of("name", "Otra", "shortName", corto)).expectStatus().isEqualTo(409).expectBody()
+				.jsonPath("$.field").isEqualTo("shortName");
+		docente.put().uri(BASE + MATERIAS + "/{id}", created.get("id")).contentType(MediaType.APPLICATION_JSON)
+				.body(Map.of("name", "한글".repeat(100), "shortName", "한".repeat(50))).exchange()
+				.expectStatus().isOk();
 	}
 
 	/** Criterio 3. */

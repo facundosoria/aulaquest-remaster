@@ -169,24 +169,38 @@ public class CohortesIT {
 		assertThat(oyente.about(cohort)).filteredOn(CohortActivated.class::isInstance).hasSize(1);
 	}
 
-	/** Criterio 7: el gestor de la organización maneja una cohorte en la que no tiene papel. */
+	/**
+	 * Criterio 7. Como el sistema viejo: el gestor de la organización activa, da de baja y maneja los
+	 * docentes de una cohorte en la que no tiene papel, pero no la ve, no la edita ni le cambia el código
+	 * ({@code canWrite} de {@code CohortMembershipResolver}); el administrador, todo.
+	 */
 	@Test
-	void el_gestor_de_la_organizacion_edita_y_activa_cualquiera() {
+	void el_gestor_de_la_organizacion_activa_cualquiera_pero_sin_papel_no_la_edita() {
 		TestOrganization escuela = organizations.create();
 		RestTestClient docente = escuela.as(Role.PROFESSOR);
 		UUID cohort = cursos.cohorte(escuela, docente, materia(docente, "Geografía"));
 		RestTestClient gestor = escuela.as(Role.GESTOR);
+		RestTestClient admin = escuela.as(Role.ADMIN);
 
-		patch(gestor, cohort, Map.of("displayName", "Geografía 2027", "maxStudents", 40)).expectStatus().isOk()
+		// Un PATCH vacío respondía 200 con toda la cohorte, código incluido, a quien no la puede ver.
+		patch(gestor, cohort, Map.of()).expectStatus().isForbidden();
+		patch(gestor, cohort, Map.of("displayName", "Geografía 2027")).expectStatus().isForbidden();
+		code(gestor, cohort, "GEO-2027").expectStatus().isForbidden();
+		post(gestor, "/cohorts/{id}/invitation-code", Map.of(), cohort).expectStatus().isForbidden();
+		get(gestor, "/cohorts/{id}", cohort).expectStatus().isForbidden();
+		// Los docentes sí: los maneja en cualquiera.
+		get(gestor, "/cohorts/{id}/professors", cohort).expectStatus().isOk().expectBody().jsonPath("$.length()").isEqualTo(1);
+		post(gestor, "/cohorts/{id}/activate", Map.of(), cohort).expectStatus().isOk()
+				.expectBody().jsonPath("$.invitationCode").value(code -> assertThat((String) code).matches(ALFABETO));
+
+		patch(admin, cohort, Map.of("displayName", "Geografía 2027", "maxStudents", 40)).expectStatus().isOk()
 				.expectBody().jsonPath("$.displayName").isEqualTo("Geografía 2027")
 				.jsonPath("$.maxStudents").isEqualTo(40)
 				.jsonPath("$.myRole").doesNotExist();
-		post(gestor, "/cohorts/{id}/activate", Map.of(), cohort).expectStatus().isOk()
-				.expectBody().jsonPath("$.invitationCode").value(code -> assertThat((String) code).matches(ALFABETO));
-		// Sin papel no la ve: ver una cohorte es de quien la da, quien la cursa o el administrador.
-		get(gestor, "/cohorts/{id}", cohort).expectStatus().isForbidden();
+		code(admin, cohort, "GEO-2027").expectStatus().isOk();
 		get(docente, "/cohorts/{id}", cohort).expectStatus().isOk().expectBody()
-				.jsonPath("$.displayName").isEqualTo("Geografía 2027").jsonPath("$.status").isEqualTo("ACTIVE");
+				.jsonPath("$.displayName").isEqualTo("Geografía 2027").jsonPath("$.status").isEqualTo("ACTIVE")
+				.jsonPath("$.invitationCode").isEqualTo("GEO-2027");
 	}
 
 	/** Criterio 8. */
@@ -296,6 +310,23 @@ public class CohortesIT {
 		docente.delete().uri(BASE + "/cohorts/{id}", primera).exchange().expectStatus().isNoContent();
 		get(docente, "/cohorts/{id}", primera).expectStatus().isNotFound();
 		crearCohorte(docente, pedido).expectStatus().isCreated();
+	}
+
+	/** Revisión de courses, H3: un nombre visible en hangul del largo máximo entra, al crear y al editar. */
+	@Test
+	void un_nombre_visible_en_hangul_del_largo_maximo_entra() {
+		TestOrganization escuela = organizations.create();
+		RestTestClient docente = escuela.as(Role.PROFESSOR);
+		Map<String, Object> pedido = cursos.nuevaCohorte(escuela, materia(docente, "Coreano"));
+		pedido.put("displayName", "한".repeat(200));
+		UUID primera = id(crearCohorte(docente, pedido).expectStatus().isCreated());
+
+		crearCohorte(docente, pedido).expectStatus().isEqualTo(409).expectBody()
+				.jsonPath("$.type").isEqualTo(PROBLEM + "name-taken").jsonPath("$.field").isEqualTo("displayName");
+		UUID segunda = cursos.cohorte(escuela, docente, materia(docente, "Coreano II"));
+		patch(docente, segunda, Map.of("displayName", "글".repeat(200))).expectStatus().isOk();
+		patch(docente, primera, Map.of("displayName", "글".repeat(200))).expectStatus().isEqualTo(409)
+				.expectBody().jsonPath("$.field").isEqualTo("displayName");
 	}
 
 	private void invalid(RestTestClient client, TestOrganization organization, UUID courseBase, Map<String, Object> changes) {

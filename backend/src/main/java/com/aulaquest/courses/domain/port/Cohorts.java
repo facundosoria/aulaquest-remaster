@@ -48,7 +48,8 @@ public interface Cohorts {
 
 	boolean existsByDisplayNameKeyAndActiveTrueAndIdNot(String displayNameKey, UUID exceptId);
 
-	boolean existsByCourseBase_IdAndStatusAndActiveTrue(UUID courseBaseId, CohortStatus status);
+	/** Si la materia tiene alguna cohorte sin dar de baja, en cualquier estado. */
+	boolean existsByCourseBase_IdAndActiveTrue(UUID courseBaseId);
 
 	List<Cohort> findByStatusAndActiveTrue(CohortStatus status);
 

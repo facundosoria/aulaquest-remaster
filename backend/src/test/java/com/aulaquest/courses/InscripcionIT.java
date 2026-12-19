@@ -1,15 +1,26 @@
 package com.aulaquest.courses;
 
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import com.aulaquest.administration.spi.OrganizationSettings;
+import com.aulaquest.courses.domain.Cohort;
+import com.aulaquest.courses.domain.port.Cohorts;
 import com.aulaquest.courses.spi.event.StudentEnrolled;
 import com.aulaquest.courses.spi.event.StudentUnenrolled;
 import com.aulaquest.identity.application.AccountService;
 import com.aulaquest.identity.domain.Role;
+import com.aulaquest.platform.spi.tenant.TenantScope;
 import com.aulaquest.testsupport.IntegrationTest;
 import com.aulaquest.testsupport.TestOrganization;
 import com.aulaquest.testsupport.TestOrganizations;
@@ -18,6 +29,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static com.aulaquest.courses.Cursos.PROBLEM;
 import static com.aulaquest.courses.Cursos.body;
@@ -36,14 +49,19 @@ class InscripcionIT {
 	private final Cursos cursos;
 	private final CohortesIT.Oyente oyente;
 	private final JdbcTemplate jdbc;
+	private final Cohorts cohorts;
+	private final TransactionTemplate transaction;
 
 	@Autowired
 	InscripcionIT(TestOrganizations organizations, AccountService accounts, OrganizationSettings settings,
-			RestTestClient http, CohortesIT.Oyente oyente, JdbcTemplate jdbc) {
+			RestTestClient http, CohortesIT.Oyente oyente, JdbcTemplate jdbc, Cohorts cohorts,
+			PlatformTransactionManager transactions) {
 		this.organizations = organizations;
 		this.cursos = new Cursos(accounts, settings, http);
 		this.oyente = oyente;
 		this.jdbc = jdbc;
+		this.cohorts = cohorts;
+		this.transaction = new TransactionTemplate(transactions);
 	}
 
 	/** Criterio 10. */
@@ -234,20 +252,74 @@ class InscripcionIT {
 		post(lector.client(), "/enrollments/{id}/reject", Map.of("reason", "no"), pendiente).expectStatus().isForbidden();
 		post(lector.client(), "/enrollments/{id}/withdraw", Map.of("reason", "no"), otra).expectStatus().isForbidden();
 
-		// Sin papel no las ve ni las resuelve; el administrador las ve pero no las resuelve sin papel.
+		// Sin papel no las ve ni las resuelve, tampoco el gestor de la organización.
 		RestTestClient ajeno = cursos.cuenta(escuela, Role.PROFESSOR, "Ajeno").client();
 		get(ajeno, "/cohorts/{id}/enrollments", cohort.id()).expectStatus().isForbidden();
 		post(ajeno, "/enrollments/{id}/approve", Map.of("reason", "no"), pendiente).expectStatus().isForbidden();
-		get(escuela.as(Role.GESTOR), "/cohorts/{id}/enrollments", cohort.id()).expectStatus().isForbidden();
-		get(escuela.as(Role.ADMIN), "/cohorts/{id}/enrollments", cohort.id()).expectStatus().isOk();
-		post(escuela.as(Role.ADMIN), "/enrollments/{id}/approve", Map.of("reason", "no"), pendiente)
-				.expectStatus().isForbidden();
+		RestTestClient gestor = escuela.as(Role.GESTOR);
+		get(gestor, "/cohorts/{id}/enrollments", cohort.id()).expectStatus().isForbidden();
+		post(gestor, "/enrollments/{id}/approve", Map.of("reason", "no"), pendiente).expectStatus().isForbidden();
+		post(gestor, "/enrollments/{id}/withdraw", Map.of("reason", "no"), otra).expectStatus().isForbidden();
 		// El alumno no ve las de la cohorte ni resuelve la suya.
 		get(escuela.as(Role.STUDENT), "/cohorts/{id}/enrollments", cohort.id()).expectStatus().isForbidden();
 		post(escuela.as(Role.STUDENT), "/enrollments/{id}/approve", Map.of("reason", "yo"), pendiente)
 				.expectStatus().isForbidden();
 		// Y el docente no se inscribe.
 		enroll(docente, cohort.code(), "3").expectStatus().isForbidden();
+		// El administrador las ve y las resuelve sin papel, como en el sistema viejo (revisión de courses, H4).
+		RestTestClient admin = escuela.as(Role.ADMIN);
+		get(admin, "/cohorts/{id}/enrollments", cohort.id()).expectStatus().isOk();
+		post(admin, "/enrollments/{id}/approve", Map.of("reason", "Verificado por la dirección"), pendiente)
+				.expectStatus().isOk().expectBody().jsonPath("$.status").isEqualTo("VALIDATED");
+		post(admin, "/enrollments/{id}/withdraw", Map.of("reason", "Pidió la baja"), otra)
+				.expectStatus().isOk().expectBody().jsonPath("$.active").isEqualTo(false);
+	}
+
+	/**
+	 * Revisión de courses, H2: retirar bloquea la cohorte, como archivar. Con la cohorte tomada por un
+	 * archivo que todavía no terminó, el retiro espera; al terminar, responde 409. Sin el bloqueo, leía
+	 * la cohorte activa, retiraba y quedaba una cohorte archivada con un alumno retirado después.
+	 */
+	@Test
+	void retirar_espera_al_archivo_y_con_la_cohorte_archivada_responde_409() throws Exception {
+		TestOrganization escuela = organizations.create();
+		RestTestClient docente = escuela.as(Role.PROFESSOR);
+		Cursos.Activa cohort = cursos.cohorteActiva(escuela, docente);
+		UUID enrollment = id(enroll(escuela.as(Role.STUDENT), cohort.code(), "1").expectStatus().isCreated());
+		post(docente, "/enrollments/{id}/approve", Map.of("reason", "ok"), enrollment).expectStatus().isOk();
+		CountDownLatch tomada = new CountDownLatch(1);
+		CompletableFuture<Integer> retiro = new CompletableFuture<>();
+		ExecutorService hilos = Executors.newFixedThreadPool(2);
+		try {
+			// El archivo: toma la fila de la cohorte, la archiva y no confirma hasta que el retiro termine o
+			// pase un segundo (con el bloqueo, el retiro no puede terminar antes).
+			Future<?> archivo = hilos.submit(() -> TenantScope.run(escuela.id(), () -> transaction.executeWithoutResult(tx -> {
+				Cohort locked = cohorts.findForUpdateByIdAndActiveTrue(cohort.id()).orElseThrow();
+				locked.archive(escuela.user(Role.PROFESSOR).id(), Instant.now());
+				cohorts.saveAndFlush(locked);
+				tomada.countDown();
+				try {
+					retiro.get(1, TimeUnit.SECONDS);
+				} catch (TimeoutException esperado) {
+					// El retiro está esperando la fila: se confirma el archivo.
+				} catch (Exception e) {
+					throw new IllegalStateException(e);
+				}
+			})));
+			assertThat(tomada.await(10, TimeUnit.SECONDS)).isTrue();
+			hilos.submit(() -> retiro.complete(post(docente, "/enrollments/{id}/withdraw", Map.of("reason", "Se fue"),
+					enrollment).expectBody().returnResult().getStatus().value()));
+
+			archivo.get(10, TimeUnit.SECONDS);
+			assertThat(retiro.get(10, TimeUnit.SECONDS)).isEqualTo(409);
+		} finally {
+			hilos.shutdownNow();
+		}
+		assertThat(jdbc.queryForObject("select count(*) from courses_enrollment_withdrawal where enrollment_id = ?",
+				Long.class, enrollment)).isZero();
+		assertThat(jdbc.queryForObject("select active from courses_enrollment where id = ?", Boolean.class, enrollment))
+				.isTrue();
+		assertThat(oyente.about(cohort.id())).noneMatch(StudentUnenrolled.class::isInstance);
 	}
 
 	private static RestTestClient.ResponseSpec enroll(RestTestClient client, String code, String studentNumber) {

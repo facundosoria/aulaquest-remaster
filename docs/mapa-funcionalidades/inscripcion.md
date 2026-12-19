@@ -23,7 +23,7 @@ Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
 |---|---|---|
 | Inscribirse y ver las propias | `courses.enrollments.self` | Alumno y administrador |
 | Ver las de una cohorte | `courses.enrollments.read` | Quien tiene papel en la cohorte (también el de solo lectura); el administrador en cualquiera |
-| Aprobar, rechazar, retirar, condición final | `courses.enrollments.write` | Papel `GESTOR` o `PROFESSOR` en la cohorte |
+| Aprobar, rechazar, retirar, condición final | `courses.enrollments.write` | Papel `GESTOR` o `PROFESSOR` en la cohorte; el administrador en cualquiera |
 
 Código: `backend/.../courses` (`EnrollmentController`, `EnrollmentService`, `Enrollment`, reglas en
 `domain/rules/EnrollmentRules` y `domain/FinalStatusBatch`).
@@ -67,6 +67,9 @@ Los tests que la recorren son `InscripcionIT`, `ArchivoIT`, `EnrollmentTest`,
   cambia nada.
 - El lote de condiciones finales lleva de 1 a 500 ítems, sin repetir una inscripción (400).
 - El docente de solo lectura ve las inscripciones pero recibe 403 al resolverlas; el administrador
-  las ve pero no las resuelve sin papel.
+  las ve y las resuelve en cualquier cohorte, como en el sistema viejo; el gestor sin papel no las
+  ve ni las resuelve.
+- Retirar bloquea la fila de la cohorte, como archivar y la condición final: si el archivo entra a
+  la vez, el retiro espera y responde 409.
 - Solo se anuncian la aprobación (`StudentEnrolled`) y el retiro de una validada
   (`StudentUnenrolled`).

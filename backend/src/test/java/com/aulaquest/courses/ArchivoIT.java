@@ -108,7 +108,7 @@ public class ArchivoIT {
 		finalStatuses(docente, cohort.id(), List.of(item(ana, "REGULAR"))).expectStatus().isOk();
 		assertThat(finalStatusOf(docente, cohort.id(), ana)).isEqualTo("REGULAR");
 
-		// Quién: el de solo lectura y el alumno no; el docente de otra cohorte tampoco.
+		// Quién: el de solo lectura y el alumno no; el docente y el gestor sin papel tampoco.
 		Cursos.Cuenta lector = cursos.cuenta(escuela, Role.PROFESSOR, "Lector");
 		post(docente, "/cohorts/{id}/professors", Map.of("accountId", lector.id(), "role", "PROFESSOR_READ_ONLY"),
 				cohort.id()).expectStatus().isCreated();
@@ -116,8 +116,11 @@ public class ArchivoIT {
 		finalStatuses(escuela.as(Role.STUDENT), cohort.id(), List.of(item(ana, "PROMOTED"))).expectStatus().isForbidden();
 		finalStatuses(cursos.cuenta(escuela, Role.PROFESSOR, "Ajeno").client(), cohort.id(),
 				List.of(item(ana, "NOT_REGULAR"))).expectStatus().isForbidden();
-		finalStatuses(escuela.as(Role.ADMIN), cohort.id(), List.of(item(ana, "NOT_REGULAR"))).expectStatus().isForbidden();
+		finalStatuses(escuela.as(Role.GESTOR), cohort.id(), List.of(item(ana, "NOT_REGULAR"))).expectStatus().isForbidden();
 		assertThat(finalStatusOf(docente, cohort.id(), ana)).isEqualTo("REGULAR");
+		// El administrador sí, sin papel, como en el sistema viejo (revisión de courses, H4).
+		finalStatuses(escuela.as(Role.ADMIN), cohort.id(), List.of(item(ana, "NOT_REGULAR"))).expectStatus().isOk();
+		assertThat(finalStatusOf(docente, cohort.id(), ana)).isEqualTo("NOT_REGULAR");
 
 		// En un borrador no hay a quién.
 		UUID borrador = cursos.cohorte(escuela, docente, Cursos.materia(docente, "Borrador"));

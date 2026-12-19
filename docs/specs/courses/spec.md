@@ -63,8 +63,10 @@ GitHub y repositorios de contenidos (`practical`, ola C), indexado de materiales
 - Nombre y nombre corto son únicos en la organización entre las materias activas, comparados sin
   tildes, sin mayúsculas y tomando espacios, `_` y `-` como iguales ("Inglés I" choca con
   "ingles-i").
-- Se activa y se desactiva. No se desactiva con cohortes activas (409). Sobre una materia
-  desactivada no se crean cohortes.
+- Se activa y se desactiva. No se desactiva mientras tenga una cohorte sin dar de baja, en
+  cualquier estado (409), como el sistema viejo (`services/course/.../courseBase/CourseBaseService.java:257`,
+  `existsByCourseBaseIdAndActiveTrue`). Sobre una materia desactivada no se crean cohortes ni se
+  activa un borrador.
 - *Cambia:* la materia es de la organización y no de una "institución". En el sistema viejo había
   una tabla global de instituciones sin forma de crearlas por la API.
 
@@ -82,7 +84,9 @@ GitHub y repositorios de contenidos (`practical`, ola C), indexado de materiales
 - **Baja lógica:** una cohorte se puede dar de baja en cualquier estado; deja de verse.
 - **Docentes:** al menos uno. Quien la crea queda asignado: como gestor si puede manejar todas las
   cohortes, si no como docente. Papeles: gestor, docente y docente de solo lectura. Un docente no
-  se repite. Tienen que ser cuentas de la organización.
+  se repite. Tienen que ser cuentas de la organización. Siempre queda un gestor o docente: al
+  último no se lo quita ni se lo pasa a solo lectura (409), como el sistema viejo
+  (`CohortParticipantRoleManager.java:295-300` y `:388`, `ensureAnotherResponsible`).
 - **Código de inscripción:** se crea al activarla, de 10 caracteres sin los que se confunden
   (`ABCDEFGHJKLMNPQRSTUVWXYZ23456789`). Se puede pedir otro o poner uno propio de 1 a 20 letras,
   dígitos, `-` o `_`. Se guarda en mayúsculas y se compara sin espacios ni mayúsculas. No se
@@ -112,14 +116,27 @@ GitHub y repositorios de contenidos (`practical`, ola C), indexado de materiales
 
 **Quién puede qué** (del catálogo de permisos viejo; papel = asignación en la cohorte)
 
+Para el administrador y el gestor sin papel, lo mismo que el sistema viejo. Ahí, cada acción sobre
+una cohorte pide `membership.isCanWrite()` (`services/course/.../courseCohort/CohortMembershipResolver.java:110-145`):
+con papel, `canWrite` es tener papel de gestor o docente **o** `course.cohort-content.write`
+(solo ADMIN, línea 124); sin papel, el que tiene `course.cohort-scope.read` (solo ADMIN) recibe
+`canWrite = canWriteAnyCohort()` (líneas 131-133 y 200-202), verdadero para ADMIN; el gestor sin
+papel no tiene `membership` (403). Activar y dar de baja usan en cambio
+`canChangeAnyCohortLifecycle()` (`course.cohort-lifecycle.write`: GESTOR y ADMIN;
+`CourseCohortService.java:135` y `:484`), y los docentes, `canManageAnyCohort()`
+(`course.cohort-management.write`: GESTOR y ADMIN; `CohortParticipantRoleManager.java:150`).
+Los paquetes por rol están en `platform/registry/services.yml:655-661` y `:843-882`.
+
 | Acción | Quién |
 |---|---|
 | Ver y editar materias | administrador, gestor, docente |
 | Crear cohortes | administrador, gestor, docente |
 | Ver una cohorte | quien tiene papel en ella, el alumno validado, o el administrador |
-| Editar, activar, dar de baja, manejar docentes y código | papel de gestor o docente en la cohorte; o administrador o gestor de la organización, en cualquiera |
-| Archivar | papel de gestor o docente en la cohorte; o administrador, en cualquiera |
-| Ver, aprobar, rechazar y retirar inscripciones, cargar condición final | papel de gestor o docente en la cohorte; el docente de solo lectura solo ve |
+| Editar una cohorte y cambiar su código | papel de gestor o docente en la cohorte; o administrador, en cualquiera (`CourseCohortConfigurationService.java:135`, `CourseCohortService.java:265-266`) |
+| Activar, dar de baja y manejar docentes (y ver la lista) | papel de gestor o docente en la cohorte; o administrador o gestor de la organización, en cualquiera |
+| Archivar | papel de gestor o docente en la cohorte; o administrador, en cualquiera (`CourseCohortArchiveService.java:109`) |
+| Ver las inscripciones de una cohorte | cualquier papel en la cohorte (también solo lectura); o administrador, en cualquiera (`EnrollmentService.java:112-113`) |
+| Aprobar, rechazar, retirar, cargar condición final | papel de gestor o docente en la cohorte; o administrador, en cualquiera, también con papel de solo lectura (`enrollment/EnrollmentService.java:155-157`, `EnrollmentWithdrawalService.java:97`, `FinalAcademicStatusService.java:101`) |
 | Inscribirse y ver las propias | alumno (y administrador, como hoy) |
 
 ## Criterios de aceptación
@@ -128,8 +145,8 @@ GitHub y repositorios de contenidos (`practical`, ola C), indexado de materiales
 
 1. Dado un docente, cuando crea una materia "Inglés I", entonces recibe 201; cuando crea otra
    "ingles-i", recibe 409.
-2. Dada una materia con una cohorte activa, cuando la quieren desactivar, entonces recibe 409.
-   Desactivada, crear una cohorte sobre ella responde 404.
+2. Dada una materia con una cohorte sin dar de baja (en borrador, activa o archivada), cuando la
+   quieren desactivar, entonces recibe 409. Desactivada, crear una cohorte sobre ella responde 404.
 3. Dado un alumno, cuando pide las materias, entonces recibe 403.
 
 **Cohortes**
@@ -142,7 +159,8 @@ GitHub y repositorios de contenidos (`practical`, ola C), indexado de materiales
 6. Dada una cohorte en borrador, cuando un docente asignado la activa, entonces pasa a activa y
    tiene un código de 10 caracteres del alfabeto. Activarla de nuevo responde 409.
 7. Dado un docente sin papel en la cohorte, cuando intenta activarla o editarla, entonces recibe
-   403; un gestor de la organización sí puede.
+   403; un gestor de la organización puede activarla, pero editarla o cambiarle el código le da 403;
+   el administrador puede las dos cosas.
 8. Dado un código propio `ingles-2027`, cuando se lo pone a una cohorte, entonces queda
    `INGLES-2027`; si otra cohorte viva ya lo tiene, recibe 409; con `ñandú` recibe 400.
 9. Dado un docente, cuando lista cohortes, entonces ve solo aquellas donde tiene papel; el

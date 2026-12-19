@@ -114,6 +114,22 @@ class CohortTest {
 		rejected(() -> cohort.activate("OTRO", CREATOR, NOW), ProblemType.CONFLICT);
 	}
 
+	/** Revisión de courses, H1: un borrador no se activa sobre una materia desactivada. */
+	@Test
+	void no_se_activa_si_su_materia_esta_desactivada() {
+		CourseBase quimica = new CourseBase("Química", null, null, null, CREATOR, NOW);
+		Cohort cohort = new Cohort(quimica, START, END, null, null, creator(), TODAY, CREATOR, NOW);
+		quimica.deactivate(CREATOR, NOW);
+
+		rejected(() -> cohort.activate("ABCDEFGHJK", CREATOR, NOW), ProblemType.CONFLICT);
+		assertThat(cohort.status()).isEqualTo(CohortStatus.DRAFT);
+		assertThat(cohort.invitationCode()).isNull();
+
+		quimica.activate(CREATOR, NOW);
+		cohort.activate("ABCDEFGHJK", CREATOR, NOW);
+		assertThat(cohort.status()).isEqualTo(CohortStatus.ACTIVE);
+	}
+
 	@Test
 	void un_codigo_propio_puesto_en_borrador_se_conserva_al_activar() {
 		Cohort cohort = cohort(null, null);
@@ -179,6 +195,32 @@ class CohortTest {
 		rejected(() -> cohort.unassign(other, CREATOR, NOW), ProblemType.CONFLICT);
 		rejected(() -> cohort.unassign(UUID.randomUUID(), CREATOR, NOW), ProblemType.NOT_FOUND);
 		assertThat(cohort.professors()).hasSize(1);
+	}
+
+	/** Como el sistema viejo ({@code ensureAnotherResponsible}): siempre queda un gestor o docente con escritura. */
+	@Test
+	void el_ultimo_con_escritura_no_pasa_a_solo_lectura_ni_se_quita() {
+		Cohort cohort = cohort(null, null);
+		UUID lector = UUID.randomUUID();
+		cohort.assign(professor(lector, StaffRole.PROFESSOR_READ_ONLY), CREATOR, NOW);
+
+		rejected(() -> cohort.changeRole(CREATOR, StaffRole.PROFESSOR_READ_ONLY, CREATOR, NOW), ProblemType.CONFLICT);
+		rejected(() -> cohort.unassign(CREATOR, CREATOR, NOW), ProblemType.CONFLICT);
+		assertThat(cohort.roleOf(CREATOR)).contains(StaffRole.PROFESSOR);
+		// Entre gestor y docente sí: los dos escriben.
+		cohort.changeRole(CREATOR, StaffRole.GESTOR, CREATOR, NOW);
+		// El de solo lectura se quita siempre que no sea el único.
+		cohort.unassign(lector, CREATOR, NOW);
+
+		// Con otro que escribe, el primero puede pasar a solo lectura o irse.
+		UUID otro = UUID.randomUUID();
+		cohort.assign(professor(otro, StaffRole.PROFESSOR), CREATOR, NOW);
+		cohort.changeRole(CREATOR, StaffRole.PROFESSOR_READ_ONLY, CREATOR, NOW);
+		assertThat(cohort.roleOf(CREATOR)).contains(StaffRole.PROFESSOR_READ_ONLY);
+		rejected(() -> cohort.changeRole(otro, StaffRole.PROFESSOR_READ_ONLY, CREATOR, NOW), ProblemType.CONFLICT);
+		rejected(() -> cohort.unassign(otro, CREATOR, NOW), ProblemType.CONFLICT);
+		cohort.unassign(CREATOR, CREATOR, NOW);
+		assertThat(cohort.professors()).extracting(CohortProfessor::accountId).containsExactly(otro);
 	}
 
 	@Test

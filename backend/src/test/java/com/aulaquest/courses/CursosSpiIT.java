@@ -117,6 +117,10 @@ class CursosSpiIT {
 		assertThat(TenantScope.call(escuela.id(), () -> memberships.staffRole(borrador, docenteId))).isEmpty();
 		assertThat(TenantScope.call(escuela.id(), () -> memberships.cohortsWhereStaff(docenteId)))
 				.containsExactly(activa.id());
+		// Archivada, la sigue dando: de cualquier estado, como el sistema viejo (getCohortsForProfessor sin estado).
+		post(docente, "/cohorts/{id}/archive", Map.of(), activa.id()).expectStatus().isOk();
+		assertThat(TenantScope.call(escuela.id(), () -> memberships.cohortsWhereStaff(docenteId)))
+				.containsExactly(activa.id());
 
 		TestOrganization otra = organizations.create();
 		assertThat(TenantScope.call(otra.id(), () -> memberships.staffRole(activa.id(), docenteId))).isEmpty();

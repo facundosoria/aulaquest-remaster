@@ -71,10 +71,15 @@ necesita Docker encendido cuando hay cambios en `backend/`.
 7. Una regla de seguridad (contenido activo, permisos, límites) se escribe con un parser o con
    la lista de lo permitido, nunca buscando lo prohibido con expresiones regulares, y pasa por un
    solo punto que revisa todo, también lo del propio módulo (`regla-con-huecos`, `docs/fallos.md`).
-8. Si una persona o la revisión te corrigen algo, agregá una fila en `docs/fallos.md` en el mismo
+8. Toda entrada que llega de afuera (texto, lista, página, cuerpo) tiene un tope, y la columna
+   que la guarda alcanza para el valor ya normalizado, con un test en el largo máximo
+   (`entrada-sin-limite`).
+9. Lo que una spec o `PLAN.md` §11 dice del sistema viejo cita archivo y línea; sin cita, no se
+   afirma (`afirmacion-sin-medir`).
+10. Si una persona o la revisión te corrigen algo, agregá una fila en `docs/fallos.md` en el mismo
    cambio. Si esa clase de fallo ya estaba anotada, avisá: toca convertirla en regla.
-9. Al correr el gate para una tarea, indicá quién sos y cuál es:
+11. Al correr el gate para una tarea, indicá quién sos y cuál es:
    `git gate --agente=<modelo>-<esfuerzo> --tarea=<spec>/T<n>`.
-10. **Todavía no activo** (kit 0.4.0, `PLAN.md` §11 n.º 15): cuando el dueño lo active, cada tarea
+12. **Todavía no activo** (kit 0.4.0, `PLAN.md` §11 n.º 15): cuando el dueño lo active, cada tarea
    va en su rama, el agente hace commit, push de esa rama y pull request, y el dueño decide el
    merge. Hasta entonces vale la regla de arriba: sin commit ni push.

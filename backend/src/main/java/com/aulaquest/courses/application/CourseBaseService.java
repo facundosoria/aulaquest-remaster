@@ -8,7 +8,6 @@ import com.aulaquest.courses.domain.CourseBase;
 import com.aulaquest.courses.domain.port.CourseBases;
 import com.aulaquest.courses.domain.port.Cohorts;
 import com.aulaquest.courses.domain.rules.NameKeys;
-import com.aulaquest.courses.spi.CohortStatus;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
 import com.aulaquest.platform.spi.page.Pages;
@@ -26,6 +25,9 @@ public class CourseBaseService {
 	/** Para preguntar "otra con ese nombre" cuando la materia todavía no tiene id. */
 	private static final UUID NO_ID = new UUID(0L, 0L);
 	private static final Sort BY_NAME = Sort.by("name", "id");
+	/** Los índices únicos de la migración {@code courses_nucleo}. */
+	private static final String NAME_KEY_INDEX = "courses_course_base_name_key";
+	private static final String SHORT_NAME_KEY_INDEX = "courses_course_base_short_name_key";
 
 	private final CourseBases courseBases;
 	private final Cohorts cohorts;
@@ -78,11 +80,17 @@ public class CourseBaseService {
 		return CourseBaseView.of(save(base));
 	}
 
+	/**
+	 * Con alguna cohorte sin dar de baja (borrador, activa o archivada) no se desactiva, como el sistema
+	 * viejo ({@code CourseBaseService.delete}): si no, un borrador se podría activar sobre una materia
+	 * desactivada.
+	 */
 	@Transactional
 	public CourseBaseView deactivate(UUID id, UUID by) {
 		CourseBase base = find(id);
-		if (cohorts.existsByCourseBase_IdAndStatusAndActiveTrue(id, CohortStatus.ACTIVE)) {
-			throw new ProblemException(ProblemType.CONFLICT, "La materia tiene cohortes activas: no se puede desactivar.");
+		if (cohorts.existsByCourseBase_IdAndActiveTrue(id)) {
+			throw new ProblemException(ProblemType.CONFLICT,
+					"La materia tiene cohortes: no se puede desactivar. Antes hay que dar de baja cada una.");
 		}
 		base.deactivate(by, time.now());
 		return CourseBaseView.of(save(base));
@@ -105,12 +113,21 @@ public class CourseBaseService {
 		}
 	}
 
-	/** Dos con el mismo nombre a la vez: la segunda choca contra el índice único. */
+	/**
+	 * Dos con el mismo nombre a la vez: la segunda choca contra el índice único. Solo ese choque es
+	 * "nombre en uso"; cualquier otra violación sigue hasta el manejador de errores.
+	 */
 	private CourseBase save(CourseBase base) {
 		try {
 			return courseBases.saveAndFlush(base);
 		} catch (DataIntegrityViolationException e) {
-			throw nameTaken("name", "Ya hay una materia activa con ese nombre o nombre corto.");
+			if (UniqueKeys.violated(e, NAME_KEY_INDEX)) {
+				throw nameTaken("name", "Ya hay una materia activa con ese nombre.");
+			}
+			if (UniqueKeys.violated(e, SHORT_NAME_KEY_INDEX)) {
+				throw nameTaken("shortName", "Ya hay una materia activa con ese nombre corto.");
+			}
+			throw e;
 		}
 	}
 

@@ -127,11 +127,16 @@ public class EnrollmentService {
 		return EnrollmentView.of(enrollments.saveAndFlush(enrollment));
 	}
 
-	/** Retira una pendiente o una validada. Solo la validada se anuncia: la pendiente nunca cursó. */
+	/**
+	 * Retira una pendiente o una validada. Solo la validada se anuncia: la pendiente nunca cursó.
+	 * Bloquea la cohorte, como archivar: si el archivo entra a la vez, uno espera al otro y no queda
+	 * una cohorte archivada con un alumno retirado después ({@code StudentUnenrolled} tras
+	 * {@code CohortArchived}).
+	 */
 	@Transactional
 	public EnrollmentView withdraw(AuthenticatedUser user, UUID enrollmentId, String reason) {
 		Enrollment enrollment = find(enrollmentId);
-		Cohort cohort = guard.require(enrollment.cohortId(), user, CohortAccess::canWriteEnrollments).cohort();
+		Cohort cohort = guard.requireLocked(enrollment.cohortId(), user, CohortAccess::canWriteEnrollments).cohort();
 		if (cohort.status() == CohortStatus.ARCHIVED) {
 			throw new ProblemException(ProblemType.CONFLICT, "La cohorte está archivada: sus inscripciones no cambian.");
 		}

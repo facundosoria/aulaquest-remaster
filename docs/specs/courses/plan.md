@@ -37,22 +37,22 @@ clases: materia, cohorte, docentes, código, inscripción, retiro, condición fi
 | `GET /cohorts?status=&courseBaseId=&page=&size=` | `courses.cohorts.read` | — | 200 `PageResponse<CohortResponse>` (las visibles) |
 | `GET /cohorts/{id}` | `courses.cohorts.read` + papel | — | 200 `CohortResponse` con `myRole` |
 | `POST /cohorts` | `courses.cohorts.create` | `CohortCreateRequest` | 201 `CohortResponse` |
-| `PATCH /cohorts/{id}` | `courses.cohorts.write` + papel | `CohortUpdateRequest` | 200 |
-| `POST /cohorts/{id}/activate` | `courses.cohorts.write` + papel | — | 200 (con `invitationCode`) |
+| `PATCH /cohorts/{id}` | `courses.cohorts.write` + papel, o `courses.cohorts.write-all` | `CohortUpdateRequest` | 200 |
+| `POST /cohorts/{id}/activate` | `courses.cohorts.write` + papel, o `courses.cohorts.manage-all` | — | 200 (con `invitationCode`); 409 si la materia está desactivada |
 | `POST /cohorts/{id}/archive` | `courses.cohorts.write` + papel, o `courses.cohorts.archive-all` | — | 200 |
-| `DELETE /cohorts/{id}` | `courses.cohorts.write` + papel | — | 204 (baja lógica) |
-| `POST /cohorts/{id}/invitation-code` | `courses.cohorts.write` + papel | — | 200 código nuevo |
-| `PUT /cohorts/{id}/invitation-code` | `courses.cohorts.write` + papel | `{code}` | 200 |
-| `GET /cohorts/{id}/professors` | `courses.cohorts.read` + papel | — | 200 `[ProfessorResponse]` |
-| `POST /cohorts/{id}/professors` | `courses.cohorts.write` + papel | `{accountId, role}` | 201 |
-| `PATCH /cohorts/{id}/professors/{accountId}` | `courses.cohorts.write` + papel | `{role}` | 200 |
-| `DELETE /cohorts/{id}/professors/{accountId}` | `courses.cohorts.write` + papel | — | 204 (no deja la cohorte sin docentes: 409) |
-| `GET /cohorts/{id}/enrollments?status=&page=&size=` | `courses.enrollments.read` + papel | — | 200 `PageResponse<EnrollmentResponse>` |
-| `PUT /cohorts/{id}/final-statuses` | `courses.enrollments.write` + papel | `{items: [{enrollmentId, status}]}` | 200 |
+| `DELETE /cohorts/{id}` | `courses.cohorts.write` + papel, o `courses.cohorts.manage-all` | — | 204 (baja lógica) |
+| `POST /cohorts/{id}/invitation-code` | `courses.cohorts.write` + papel, o `courses.cohorts.write-all` | — | 200 código nuevo |
+| `PUT /cohorts/{id}/invitation-code` | `courses.cohorts.write` + papel, o `courses.cohorts.write-all` | `{code}` | 200 |
+| `GET /cohorts/{id}/professors` | `courses.cohorts.read` + papel, o quien maneja sus docentes | — | 200 `[ProfessorResponse]` |
+| `POST /cohorts/{id}/professors` | `courses.cohorts.write` + papel, o `courses.cohorts.manage-all` | `{accountId, role}` | 201 |
+| `PATCH /cohorts/{id}/professors/{accountId}` | `courses.cohorts.write` + papel, o `courses.cohorts.manage-all` | `{role}` | 200 (no deja la cohorte sin gestor ni docente: 409) |
+| `DELETE /cohorts/{id}/professors/{accountId}` | `courses.cohorts.write` + papel, o `courses.cohorts.manage-all` | — | 204 (no deja la cohorte sin docentes ni sin gestor o docente: 409) |
+| `GET /cohorts/{id}/enrollments?status=&page=&size=` | `courses.enrollments.read` + papel, o `courses.cohorts.read-all` | — | 200 `PageResponse<EnrollmentResponse>` |
+| `PUT /cohorts/{id}/final-statuses` | `courses.enrollments.write` + papel, o `courses.cohorts.write-all` | `{items: [{enrollmentId, status}]}` | 200 |
 | `POST /enrollments` | `courses.enrollments.self` | `{invitationCode, studentNumber}` | 201 `EnrollmentResponse` |
 | `GET /enrollments/me` | `courses.enrollments.self` | — | 200 `[EnrollmentResponse]` (activas: pendientes y validadas) |
-| `POST /enrollments/{id}/approve` · `/reject` | `courses.enrollments.write` + papel | `{reason}` | 200 |
-| `POST /enrollments/{id}/withdraw` | `courses.enrollments.write` + papel | `{reason}` | 200 |
+| `POST /enrollments/{id}/approve` · `/reject` | `courses.enrollments.write` + papel, o `courses.cohorts.write-all` | `{reason}` | 200 |
+| `POST /enrollments/{id}/withdraw` | `courses.enrollments.write` + papel, o `courses.cohorts.write-all` | `{reason}` | 200 |
 
 - `CourseBaseRequest`: `{name, shortName?, shortDescription?, longDescription?}`.
 - `CohortCreateRequest`: `{courseBaseId, startDate, endDate, displayName?, enrollmentStartDate?,
@@ -87,7 +87,8 @@ que no corresponde, código o legajo repetido, ya inscripto).
 | `courses.cohorts.read-all` | administrador | `course.cohort-scope.read` |
 | `courses.cohorts.create` | administrador, gestor, docente | `course.cohort-creation.write` |
 | `courses.cohorts.write` | administrador, gestor, docente (filtrado por papel) | `course.cohort.write` |
-| `courses.cohorts.manage-all` | administrador, gestor | `course.cohort-lifecycle.write` |
+| `courses.cohorts.manage-all` | administrador, gestor | `course.cohort-lifecycle.write` y `course.cohort-management.write` |
+| `courses.cohorts.write-all` | administrador | `course.cohort-content.write` y el `canWrite` de `course.cohort-scope.read` (`CohortMembershipResolver.java:124` y `:131-133`) |
 | `courses.cohorts.archive-all` | administrador | `course.cohort-archive.write` |
 | `courses.enrollments.read` | administrador, gestor, docente | `course.enrollments.read` |
 | `courses.enrollments.write` | administrador, gestor, docente (filtrado por papel) | `course.enrollment.write` |

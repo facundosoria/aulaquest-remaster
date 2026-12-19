@@ -150,13 +150,17 @@ public class Cohort {
 	}
 
 	/**
-	 * Borrador a activa. Si ya tenía un código propio lo conserva; si no, toma el que se le pasa.
+	 * Borrador a activa, si su materia está activa. Si ya tenía un código propio lo conserva; si no,
+	 * toma el que se le pasa.
 	 *
 	 * @param generatedCode un código libre, ya normalizado
 	 */
 	public void activate(String generatedCode, UUID by, Instant now) {
 		if (status != CohortStatus.DRAFT) {
 			throw new ProblemException(ProblemType.CONFLICT, "Solo se activa una cohorte en borrador; esta está " + status + ".");
+		}
+		if (!courseBase.isActive()) {
+			throw new ProblemException(ProblemType.CONFLICT, "La materia de la cohorte está desactivada: no se activa.");
 		}
 		this.status = CohortStatus.ACTIVE;
 		if (invitationCode == null) {
@@ -200,22 +204,31 @@ public class Cohort {
 		touch(by, now);
 	}
 
+	/** Pasar a solo lectura al último gestor o docente es 409, como en el sistema viejo. */
 	public void changeRole(UUID accountId, StaffRole role, UUID by, Instant now) {
 		requireNotArchived();
 		if (role == null) {
 			throw new ProblemException(ProblemType.VALIDATION_ERROR, "Falta el papel en la cohorte.");
 		}
-		professor(accountId).changeRole(role);
+		CohortProfessor professor = professor(accountId);
+		if (!role.canWrite()) {
+			requireAnotherWriter(professor);
+		}
+		professor.changeRole(role);
 		touch(by, now);
 	}
 
-	/** Una cohorte nunca queda sin docentes: quitar al último es 409. */
+	/**
+	 * Una cohorte nunca queda sin docentes ni sin un gestor o docente que la maneje: quitar al último
+	 * es 409, como en el sistema viejo.
+	 */
 	public void unassign(UUID accountId, UUID by, Instant now) {
 		requireNotArchived();
 		CohortProfessor professor = professor(accountId);
 		if (professors.size() == 1) {
 			throw new ProblemException(ProblemType.CONFLICT, "Es el único docente: la cohorte no puede quedar sin docentes.");
 		}
+		requireAnotherWriter(professor);
 		professors.remove(professor);
 		touch(by, now);
 	}
@@ -280,6 +293,16 @@ public class Cohort {
 			if (!seen.add(professor.accountId())) {
 				throw new ProblemException(ProblemType.VALIDATION_ERROR, "Un docente está repetido en la lista.");
 			}
+		}
+	}
+
+	/** Si {@code leaving} escribe, que quede otro que escriba (sistema viejo: {@code ensureAnotherResponsible}). */
+	private void requireAnotherWriter(CohortProfessor leaving) {
+		boolean anotherWrites = professors.stream()
+				.anyMatch(other -> other != leaving && other.role().canWrite());
+		if (leaving.role().canWrite() && !anotherWrites) {
+			throw new ProblemException(ProblemType.CONFLICT,
+					"Es el único gestor o docente con escritura: la cohorte no puede quedar sin quien la maneje.");
 		}
 	}
 

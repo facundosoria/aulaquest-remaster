@@ -143,7 +143,8 @@ espera a T6 de esta spec.
   después del fin, cierre antes de la apertura, máximo 0, docente de otra organización, repetido,
   alumno, papel inexistente; empezar hoy sí), 6 (código de 10 del alfabeto, `CohortActivated`,
   activar de nuevo 409 sin otro evento), 7 (docente sin papel 403 al activar, editar y ver; el
-  gestor de la organización edita y activa), 8 (`ingles-2027` queda `INGLES-2027`, otra viva 409,
+  gestor de la organización edita y activa; *la revisión lo cambió: sin papel, el gestor activa pero
+  no edita*), 8 (`ingles-2027` queda `INGLES-2027`, otra viva 409,
   `ñandú` y otros tres 400; otra organización lo puede usar; al cambiarlo queda libre), 9 (cada
   docente ve las suyas, el administrador todas sin `myRole`, gestor y alumno ninguna). Con `curl`
   contra `demo` (app levantada con `local`): el docente crea `Inglés I` (201) e `ingles-i` (409
@@ -217,7 +218,8 @@ espera a T6 de esta spec.
   - El código que solo tiene una cohorte archivada responde 409 `NOT_ACTIVE` y no 404: queda
     escrito en la cohorte archivada, pero libre para otra viva.
   - El administrador lista las inscripciones de cualquier cohorte (como en el sistema viejo) pero
-    no las aprueba, rechaza ni retira sin papel: n.º 59 de `PLAN.md` §11.
+    no las aprueba, rechaza ni retira sin papel: n.º 59 de `PLAN.md` §11. *La revisión mostró que el
+    viejo sí lo dejaba resolver; corregido (ver "Después de la revisión", hallazgo 4).*
 - **Se amplió lo que puede tocar:** nada. `CohortesIT.Oyente` ahora también escucha
   `StudentEnrolled` y `StudentUnenrolled` (el bean ya estaba registrado en T4).
 
@@ -241,7 +243,8 @@ espera a T6 de esta spec.
   en el orden en que se inscribieron, con nombre, apellido, legajo y fecha; `isValidatedStudent` da
   sí solo para ellos; el papel es `PROFESSOR` para quien creó, `PROFESSOR_READ_ONLY` para el lector
   y vacío para el administrador y para una cohorte en la que no está; `cohortsWhereStaff` trae
-  activas y borradores, y deja de traer la que se dio de baja; desde otra organización todo da vacío;
+  las de cualquier estado (el test probaba borrador y activa; la archivada se sumó en la revisión,
+  `PLAN.md` §11 n.º 64), y deja de traer la que se dio de baja; desde otra organización todo da vacío;
   `CohortSummary` trae el nombre visible o el de la materia, estado y fechas, y `active()` solo las
   activas. Criterio 19: el administrador de otra organización recibe 404 al ver, editar y desactivar
   la materia, al ver, editar, cambiar el código, ver y sumar docentes, dar de baja y listar las
@@ -320,3 +323,84 @@ espera a T6 de esta spec.
   evento `spi/event/CohortArchived` (lo pide la misma tarea) y el `package-info` del `spi` (para
   nombrar la condición y el evento); `testsupport/PostgresTestConfiguration.java`, para registrar
   `ArchivoIT.Bloqueo` (la condición de prueba) como bean, igual que el oyente en T4.
+
+## Después de la revisión
+
+Revisó otro agente siguiendo `docs/revision.md` y encontró cuatro cosas. Están en `docs/fallos.md`
+y corregidas (gate verde en 51 s, `courses/T7`); cada corrección se comprobó rompiendo el código a
+propósito (ocho roturas, ocho atrapadas) y probando contra la app levantada en `local`:
+
+1. **Una materia desactivada podía quedar con una cohorte activa, y los alumnos se inscribían**
+   (T4). Desactivar solo miraba las cohortes activas y activar un borrador no miraba la materia.
+   Ahora, como el viejo (`services/course/.../courseBase/CourseBaseService.java:257`), una materia no
+   se desactiva mientras tenga una cohorte sin dar de baja, en cualquier estado (archivadas
+   incluidas), y `Cohort.activate` pide la materia activa (409). Tests:
+   `MateriasIT.con_cohortes_sin_dar_de_baja_no_se_desactiva_y_desactivada_no_recibe_cohortes`
+   (borrador, activa y archivada frenan con 409; dada de baja, no) y
+   `CohortTest.no_se_activa_si_su_materia_esta_desactivada`. **Cambió:** el criterio 2 y la regla de
+   la materia en `spec.md`; antes un borrador no frenaba. Roturas: no mirar las cohortes al desactivar
+   (falla el de `MateriasIT`: 200 en vez de 409) y no mirar la materia al activar (falla el de
+   `CohortTest`). Con `curl`: el docente crea una materia y un borrador; desactivar la materia
+   responde 409 `conflict`; ya archivada la cohorte, también 409.
+2. **Carrera entre retirar y archivar** (T5). `withdraw` usa `guard.requireLocked`, como la
+   condición final y el archivo. El revisor decía "como aprobar y rechazar", pero esos no bloquean
+   (T7, "Cambió respecto del plan": el archivo igual no pasa con una pendiente), y se dejaron así.
+   Test: `InscripcionIT.retirar_espera_al_archivo_y_con_la_cohorte_archivada_responde_409` reproduce
+   la carrera: un hilo toma la fila de la cohorte, la archiva y no confirma hasta que el retiro
+   termine o pase un segundo; el retiro tiene que responder 409, sin fila en
+   `courses_enrollment_withdrawal` ni `StudentUnenrolled`. Rotura: volver a `guard.require` (el retiro
+   responde 200 con el archivo a medias). Con `curl`: retirar de una cohorte archivada, 409.
+3. **Un nombre válido en hangul respondía 409 "nombre en uso"** (T3). Migración nueva
+   `V202612192100__courses_claves_de_nombre.sql`: `name_key`, `short_name_key` y `display_name_key`
+   pasan a `text` (la de T3 no se tocó: la base local ya la había aplicado). `CourseBaseService` y
+   `CohortService` traducen a "nombre en uso" (o a "código en uso") solo la violación de ese índice
+   único, por el nombre de la restricción (`application/UniqueKeys`); cualquier otra sigue al
+   manejador de errores. Tests: `MateriasIT.un_nombre_en_hangul_del_largo_maximo_entra_y_repetido_choca`
+   (200 sílabas en el nombre y 50 en el corto: 201; repetidos, 409 `name-taken` con su `field`;
+   editar con 200, 200), `CohortesIT.un_nombre_visible_en_hangul_del_largo_maximo_entra` (crear y
+   `PATCH` con 200 sílabas) y `UniqueKeysTest` (2). Roturas: sin la migración nueva (fallan los dos
+   IT: 409 en vez de 201; hizo falta `clean`, porque la migración quedaba en `target/classes`) y que
+   `UniqueKeys` acepte cualquier violación (falla `UniqueKeysTest`). Con `curl`: una materia de 70
+   sílabas y nombre corto de 20, 201; repetida, 409 `name-taken`; el `PATCH` de un nombre visible de
+   70 sílabas, 200. En la base local las tres columnas quedaron `text`.
+4. **La tabla "Quién puede qué" y la decisión 59 describían mal el viejo** (T4). En el viejo el
+   administrador aprobaba, rechazaba, retiraba y cargaba la condición final en cualquier cohorte
+   (`CohortMembershipResolver.java:124` y `:131-133`; `enrollment/EnrollmentService.java:155-157`).
+   `CohortAccess` hace ahora lo mismo que el viejo para administrador y gestor: permiso nuevo
+   `courses.cohorts.write-all` (administrador) para editar, el código y resolver inscripciones en
+   cualquiera; `canEdit` se separa de `canManage` (activar, dar de baja y docentes, que el gestor
+   sigue haciendo en cualquiera), y `canSeeProfessors` deja al que maneja los docentes ver la lista.
+   La tabla de `spec.md` cita archivo y línea de cada fila; `plan.md` (accesos y permisos) y la n.º
+   59 de `PLAN.md` §11, reescrita, también. Tests: `CohortAccessTest` cubre la tabla nueva (ocho
+   columnas, doce filas); `InscripcionIT` (el administrador aprueba y retira sin papel; el gestor sin
+   papel, 403) y `ArchivoIT` (el administrador carga la condición final). Rotura: que resolver
+   inscripciones vuelva a pedir papel (fallan las dos filas del administrador sin papel y con papel de
+   solo lectura). Con `curl`: el gestor recibe 403 al aprobar y el administrador aprueba (200) y carga
+   la condición final (200).
+
+De las dudas del revisor, se cerraron las cuatro por la opción del viejo:
+
+- **El gestor sin papel y el `PATCH`** (n.º 62): editar y cambiar el código le dan 403, como en el
+  viejo (`CourseCohortConfigurationService.java:135`); activar y los docentes, no.
+  `CohortesIT.el_gestor_de_la_organizacion_activa_cualquiera_pero_sin_papel_no_la_edita` (antes
+  `…edita_y_activa_cualquiera`): `PATCH {}`, `PATCH` con datos y los dos cambios de código, 403; ver
+  los docentes y activar, 200; el administrador edita y pone el código. **Cambió** el criterio 7. Rotura:
+  que el `PATCH` pida `canManage` (200 en vez de 403). Con `curl`: `PATCH {}` del gestor, 403.
+- **El último con escritura** (n.º 63): no se pasa a solo lectura ni se quita, como el viejo
+  (`CohortParticipantRoleManager.java:295-300` y `:388`).
+  `CohortTest.el_ultimo_con_escritura_no_pasa_a_solo_lectura_ni_se_quita`. Rotura: no revisarlo al
+  cambiar el papel (falla). Con `curl`: el docente que se pasa a solo lectura, 409.
+- **`cohortsWhereStaff` y las archivadas** (n.º 64): el código ya hacía lo del viejo (todas las que
+  no se dieron de baja); se corrigió el texto de T6 y `CursosSpiIT` archiva la cohorte y comprueba
+  que sigue.
+- **La baja de una cohorte activa no publica evento** (n.º 65): no se cambió. El viejo sí publicaba
+  `COURSE_COHORT_DEACTIVATED`, que escuchaba `notifications`: queda anotado para cuando exista.
+
+**Fuera de alcance de T1** (`docs/fallos.md`): T1 tocó `identity/domain/port/Accounts.java` (sumó
+`findByIdIn`) con "No puede tocar: el resto de `identity`". Lo anotó en "Se amplió lo que puede
+tocar" pero no avisó antes de hacerlo. Queda dicho: T1 tocó también ese archivo.
+
+**Se amplió lo que puede tocar** para estas correcciones: `docs/specs/courses/spec.md` y `plan.md`
+(hallazgos 1 y 4 y las dudas), `docs/fallos.md`, `PLAN.md` §11 (n.º 59 y 62 a 67) y §12, y el mapa
+(`materias.md`, `cohortes.md`, `inscripcion.md`). La base local quedó como estaba (sin filas de
+`courses`), con la migración nueva aplicada.

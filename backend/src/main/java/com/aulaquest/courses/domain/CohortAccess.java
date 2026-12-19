@@ -10,6 +10,7 @@ import static com.aulaquest.courses.domain.CoursesPermissions.COHORTS_MANAGE_ALL
 import static com.aulaquest.courses.domain.CoursesPermissions.COHORTS_READ;
 import static com.aulaquest.courses.domain.CoursesPermissions.COHORTS_READ_ALL;
 import static com.aulaquest.courses.domain.CoursesPermissions.COHORTS_WRITE;
+import static com.aulaquest.courses.domain.CoursesPermissions.COHORTS_WRITE_ALL;
 import static com.aulaquest.courses.domain.CoursesPermissions.ENROLLMENTS_READ;
 import static com.aulaquest.courses.domain.CoursesPermissions.ENROLLMENTS_WRITE;
 
@@ -20,6 +21,11 @@ import static com.aulaquest.courses.domain.CoursesPermissions.ENROLLMENTS_WRITE;
  *
  * <p>Cada método exige el permiso de la acción <em>y</em> el alcance: un papel en la cohorte o el
  * permiso de alcance sobre toda la organización. Nada se concede por no estar prohibido.
+ *
+ * <p>Para el administrador y el gestor sin papel hace lo mismo que el sistema viejo
+ * ({@code CohortMembershipResolver.getMembership}, {@code canWrite}): el administrador edita, cambia
+ * el código y resuelve inscripciones en cualquiera; el gestor activa, da de baja y maneja docentes en
+ * cualquiera, pero editar, el código y las inscripciones le piden papel de gestor o docente.
  *
  * @param role su papel en la cohorte, si la da
  * @param validatedStudent si la cursa: inscripción validada y sin retirar
@@ -39,9 +45,19 @@ public record CohortAccess(Optional<StaffRole> role, boolean validatedStudent, S
 		return has(COHORTS_READ) && (role.isPresent() || validatedStudent || has(COHORTS_READ_ALL));
 	}
 
-	/** Editar, activar, dar de baja, docentes y código. */
+	/** Editar sus datos y cambiar el código: papel con escritura, o el administrador en cualquiera. */
+	public boolean canEdit() {
+		return has(COHORTS_WRITE) && (writesHere() || has(COHORTS_WRITE_ALL));
+	}
+
+	/** Activar, dar de baja y manejar docentes: papel con escritura, o gestor y administrador en cualquiera. */
 	public boolean canManage() {
 		return has(COHORTS_WRITE) && (writesHere() || has(COHORTS_MANAGE_ALL));
+	}
+
+	/** La lista de docentes: quien ve la cohorte, o quien maneja sus docentes. */
+	public boolean canSeeProfessors() {
+		return canView() || canManage();
 	}
 
 	public boolean canArchive() {
@@ -53,9 +69,9 @@ public record CohortAccess(Optional<StaffRole> role, boolean validatedStudent, S
 		return has(ENROLLMENTS_READ) && (role.isPresent() || has(COHORTS_READ_ALL));
 	}
 
-	/** Aprobar, rechazar, retirar y cargar la condición final: solo gestor o docente de la cohorte. */
+	/** Aprobar, rechazar, retirar y cargar la condición final: gestor o docente de la cohorte, o el administrador. */
 	public boolean canWriteEnrollments() {
-		return has(ENROLLMENTS_WRITE) && writesHere();
+		return has(ENROLLMENTS_WRITE) && (writesHere() || has(COHORTS_WRITE_ALL));
 	}
 
 	/** El código es para el personal: quien da la cohorte o quien puede ver o manejar todas. */

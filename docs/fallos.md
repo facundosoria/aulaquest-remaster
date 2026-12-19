@@ -41,6 +41,11 @@ Lo que frena el gate no se anota acá: el gate ya lleva su propio registro.
 | 2026-12-19 | administration/T1 | `regla-con-huecos` | La regla de nombre y prefijo de los permisos revisaba los de los demás módulos y no los de `identity`: uno ajeno o mal formado en `IdentityPermissions.of` dejaba arrancar | revision | regla: AGENTS.md |
 | 2026-12-19 | administration/T4 | `entrada-sin-limite` | El historial respondía 500 con `page=21474837&size=100`: `Pages` no acotaba `page*size` y JPA lanzaba | revision | corregido |
 | 2026-12-19 | administration/T1-T5 | `fuera-de-alcance` | Las cinco tareas editaron `docs/remaster/PLAN.md` y ninguna lo tenía en "Puede tocar" | revision | regla: AGENTS.md |
+| 2026-12-19 | courses/T4 | `regla-perdida-del-viejo` | Desactivar una materia solo miraba sus cohortes activas y activar un borrador no miraba la materia: se desactivaba la materia con un borrador, el borrador se activaba (200) y el alumno se inscribía (201). El viejo no dejaba desactivar con cualquier cohorte sin dar de baja (`CourseBaseService.java:257`) | revision | corregido |
+| 2026-12-19 | courses/T5 | `carrera-sin-bloqueo` | Retirar leía la cohorte sin bloquearla: con un archivo en el medio quedaba una cohorte archivada con una inscripción validada retirada después, y `StudentUnenrolled` salía tras `CohortArchived` | revision | corregido |
+| 2026-12-19 | courses/T3 | `entrada-sin-limite` | Las columnas de las claves de nombre tenían el largo del nombre, y en hangul la clave (NFD) sale hasta tres veces más larga: PostgreSQL la rechazaba y el `catch` de `DataIntegrityViolationException` respondía 409 "nombre en uso" a un nombre válido | revision | regla: AGENTS.md ("Cómo se trabaja", n.º 8) |
+| 2026-12-19 | courses/T4 | `afirmacion-sin-medir` | La tabla "Quién puede qué" de la spec y la decisión 59 de `PLAN.md` decían que el viejo no dejaba al administrador aprobar, rechazar, retirar ni cargar la condición final sin papel; sí lo dejaba (`CohortMembershipResolver.java:124` y `:131-133`) | revision | regla: AGENTS.md ("Cómo se trabaja", n.º 9) |
+| 2026-12-19 | courses/T1 | `fuera-de-alcance` | Se tocó `identity/domain/port/Accounts.java` (sumó `findByIdIn`) y la tarea decía "No puede tocar: el resto de `identity`" | revision | corregido en `tareas.md`: T1 ya lo anotaba en "Se amplió lo que puede tocar" (sin eso, `findAll` hacía una consulta por cuenta, y nadie más trabajaba en `identity`), pero lo hizo sin avisar antes; la sección "Después de la revisión" lo deja dicho |
 
 **Clases que ya se repiten y esperan su regla** (anotado el 2026-12-19, sin resolver: lo decide el
 dueño):
@@ -60,3 +65,11 @@ dueño):
   §12 y en el `tareas.md` de su spec. Lo demás fuera de "Puede tocar" sigue siendo un fallo.
 - `regla-con-huecos` (cuatro veces): una regla de seguridad se escribe con un parser o con la lista
   de lo permitido, y pasa por un solo punto que revisa todo, también lo del propio módulo.
+
+**Reglas escritas después de la revisión de `courses`** (2026-12-19), en `AGENTS.md`, "Cómo se
+trabaja" (las escribió la coordinación):
+
+- `entrada-sin-limite` (dos veces): n.º 8, toda entrada de afuera tiene tope y la columna alcanza
+  para el valor ya normalizado, con un test en el largo máximo.
+- `afirmacion-sin-medir` (dos veces): n.º 9, lo que una spec o `PLAN.md` §11 dice del sistema viejo
+  cita archivo y línea.
