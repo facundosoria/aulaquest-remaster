@@ -279,10 +279,20 @@ el valor.
   al primer uso, así que un evento perdido de alta o de reinscripción se corrige solo. Un retiro o un
   archivo perdido deja la cuenta abierta: no se corrige solo, pero tampoco se usa, porque `market` y
   `challenges` preguntan a `courses.spi` si el alumno cursa antes de cobrar o pagar.
+  **Comprobado en T3** (`CuentasEconomiaIT.un_oyente_que_lanza_no_rompe_la_aprobacion`): Spring
+  registra la excepción (`TransactionSynchronization.afterCompletion threw exception`) y sigue; quien
+  aprobó recibe 200 y los demás oyentes corren igual (`PLAN.md` §11 n.º 120).
 - **Asegurar abre una segunda conexión.** La transacción propia de `AccountOpener` toma otra
   conexión del pool mientras la de quien llama sigue tomada. Con un pool chico y muchos primeros usos
   a la vez, se agota. Pasa una vez por alumno y cohorte (después la cuenta existe); se mide en T7 con
   el pool de `local`.
+  **Medido en T7** con la app en `local` y el pool en 2 conexiones
+  (`spring.datasource.hikari.maximum-pool-size=2`): el primer uso por `GET /accounts/me` (y por el
+  `spi`, dentro de la transacción de quien llama) toma **2** conexiones y pasa (200 en 0,08 s); el alta
+  por el oyente de `StudentEnrolled` toma **3** (la del pedido que aprobó sigue tomada después del
+  commit, más la de `AccountLifecycle` y la de `AccountOpener`): con 2, el oyente espera el
+  `connection-timeout` y falla, la aprobación responde 200 igual y la cuenta la abre el primer uso.
+  Con el pool por defecto (10) no se nota; con muchos alumnos aprobados a la vez puede pesar.
 - **Una liquidación sobre una cuenta que se cerró entre medio** responde `account-closed`, y
   `challenges` deshace la entrega. Ver los riesgos de `docs/specs/challenges/plan.md`.
 - **`TenantScope` en el oyente.** El evento trae la organización; el oyente corre en el hilo del
@@ -300,58 +310,11 @@ el valor.
 
 ## Decisiones para `PLAN.md` §11
 
-| Decisión | Por qué | Alternativa descartada |
-|---|---|---|
-| La compra directa no usa reservas: cobrar y entregar es una sola transacción, y el `spi` corre en la transacción de quien llama | En un proceso no hay saga que coordinar; el viejo necesitaba reserva, confirmación, vencimiento a los 300 s y devolución porque eran dos servicios (`acc-props:130`, `acc/controllers/coinholds/CoinHoldCommandController.java:54-81`) | Conservar las reservas en dos fases para la compra directa |
-| El saldo **nunca** es negativo, tampoco por una anulación: lo que lo dejaría negativo es 409 | Lo pide la coordinación; el viejo lo permitía a propósito (`acc-mig/V1__create_student_accounts.sql:31`) aunque ya frenaba el débito manual y la anulación de un ajuste gastado (`CoinGrantWriter.java:239-245`, `CoinGrantVoider.java:111-115`) | Saldo negativo por reversión, como el viejo |
-| Montos `numeric(12,2)` con tope 9.999.999.999,99 | Como el viejo (`acc-mig/V1__create_student_accounts.sql:10-11`, `CoinBalances.java:9`) | Monedas enteras (los precios y `PAR-03` son enteros) |
-| `PAR-12` se lee de la organización por `administration.spi.Parameters` hasta `courses-configuracion` | El valor por cohorte todavía no existe en el backend nuevo; el viejo lo pedía por cohorte (`CourseLifeParametersClient.java:24-26`) | Esperar a la configuración por cohorte para abrir cuentas |
-| El inventario queda en `economy` | Era de `accounting` (`acc/entity/inventory/InventoryItemEntity.java`) y lo usan los desafíos, no solo el mercado | Moverlo a `market` |
-| El libro no se edita tampoco en la base: trigger que rechaza `UPDATE` y `DELETE` | Como el viejo (`acc-mig/V20261117184244__ledgers_db_immutability.sql:80-94`); `@Immutable` solo protege del código Java | Solo `@Immutable` |
-| Se publican `CoinsMoved` y `LivesMoved`, uno por asiento, aunque en esta ola nadie los escuche | El viejo publicaba uno por asiento (`AccountInvariants.java:122-135`); `reporting` y `notifications` los van a necesitar con la forma fija (como la n.º 42) | No publicar sin oyentes (como la n.º 31) |
-| Permisos nuevos `economy.*` (cinco en vez de dieciséis) | El módulo nuevo es `economy` (como la n.º 4); los permisos de lectura propia del viejo eran cuatro para lo mismo (`reg:1628-1662`) | Conservar `accounting.*` uno por uno |
-| La lista de saldos de una cohorte la ve cualquier papel (también el gestor), con `economy.accounts.read` | El gestor con papel ya veía cada cuenta (`AccountAuthorizationServiceImpl.java:117-125`); la lista vieja pedía `accounting.coins.grant` (`acc/controllers/coins/CourseBalanceController.java:49-56`) solo porque era la pantalla del ajuste | Lista solo para docente y administrador, como el viejo |
-| Los movimientos y el inventario de un alumno los ve solo el administrador | Como el viejo (`reg:1556`, `:1579`, `:1586`) | Que los vea también el docente de la cohorte |
-| La cuenta propia la ve solo el rol alumno | Como el viejo (`AccountAuthorizationServiceImpl.java:106-108`): un administrador inscripto como alumno no la ve | Que la vea cualquiera con cuenta |
-| Tope del ajuste: 1.000.000 por alumno y 200 alumnos, como constantes | Son los valores de fábrica del viejo (`ParameterCatalog.java:35-37`, `acc-props:109`) y el parámetro `t08.coin_grants.max_amount` no está en el catálogo de `administration` (como la n.º 14) | Un parámetro nuevo en `administration` |
-| Un ajuste bloquea las cuentas en orden de id | Dos ajustes cruzados sobre los mismos alumnos no se traban. El viejo las bloqueaba en el orden del pedido (`CoinGrantWriter.java:163-164`) | El orden del pedido |
-| Vidas compradas que pasan el máximo: se rechaza la compra entera (409) y no se cobra | Como el control previo del mercado viejo (`PurchaseValidationServiceImpl.java:137-142`); en una transacción el control y el crédito son lo mismo | Cortar en el máximo y cobrar igual, como el crédito del viejo (`StudentAccountEntity.java:272-276`) |
-| Los oyentes de `courses` corren después del commit, en una transacción nueva, sin reintento, **y la cuenta se asegura además al primer uso** (`AccountOpener`, en su propia transacción, si `courses.spi` confirma que el alumno cursa) | Un oyente que falla pierde el evento y no hay outbox entre módulos (`PLAN.md` §5: queda uno, solo para lo que sale del proceso). Preguntar a `courses` en el momento no se pierde. Es la opción conservadora que pidió la coordinación, y la que siguen `challenges` y `theoretical`: no escuchan eventos | Solo el oyente (versión anterior de esta decisión); una cola interna en PostgreSQL; reintentos propios |
-| Asegurar también reabre una cuenta cerrada por retiro si `courses` dice que el alumno cursa, pero nunca cierra | Es el mismo caso (una reinscripción cuyo evento se perdió). Cerrar al primer uso pediría preguntar a `courses` en cada lectura, y los que cobran ya lo preguntan | Solo crear; también cerrar |
-| La vida en juego es una **reserva** por intento (`economy_life_hold`, `reserved_lives`), que se cumple con un asiento o se libera sin asiento | Así las vidas solo bajan cuando se pierden, y "vidas agotadas" es perderlas; como el viejo (`acc-mig/V6__create_life_holds.sql:5-34`, `LifeHoldTransactionServiceImpl.java:86-88`) | Descontar al abrir y devolver al aprobar |
-| La reserva no vence ni la libera un trabajo programado | Abrir y cerrar el intento son del mismo proceso; el viejo necesitaba el trabajo porque el cierre podía no llegar (`StaleReservationRule.java:41-54`) | Conservar el trabajo de reservas viejas |
-| El premio de un desafío se acredita cortado en el máximo de saldo | Rechazarlo desharía la entrega del alumno por un tope de 9.999.999.999,99; el ajuste manual sí rechaza (`balance-limit`) porque lo hace un docente que puede corregir | Rechazar con `balance-limit` |
-| Cerrar una cuenta libera sus reservas pendientes | Como el viejo (`ACCOUNT_DEACTIVATED`, `acc-mig/V6__create_life_holds.sql:14`); un alumno retirado no pierde una vida por un intento que ya no va a entregar | Dejarlas hasta que `challenges` las libere |
-| `economy` publica `LivesExhausted` cuando un asiento deja las vidas en 0 | `reporting` lo espera (`docs/specs/reporting/spec.md`, "Fuera de alcance"); un evento con nombre propio es más claro que mirar `livesAfter` en cada `LivesMoved`. El viejo no lo tenía | Que `reporting` filtre `LivesMoved` con `livesAfter = 0` (versión anterior de este plan) |
-| Quedan fuera del núcleo: ítems en juego (escudo, multiplicadores), reservas largas de monedas, reportes, auditoría, cofres. La vida en juego y el premio de un desafío entran (T7 a T9) | Cada una depende de otro módulo o es lectura; ver "Fuera de alcance" de `spec.md`. Sin la vida en juego, `challenges` no tiene vidas en esta ola | Migrar `accounting` entero en una spec; dejar las vidas en juego para otra spec |
-| Salen la reversión administrativa por evento y el casino | Estaban apagados o retirados (`acc-props:69-73`, `HoldTransactionServiceImpl.java:81-84`) | Conservarlos sin uso |
+Pasaron a `PLAN.md` §11 como n.º 86 a 108, en el orden en que estaban acá. Las que tomó la
+implementación siguen desde la 109.
 
 ## Huecos del plan
 
-1. **No hay reintento para un oyente que falla** (resuelto en esta spec para `economy`, T7). `PLAN.md`
-   §5 deja un outbox "solo para lo que sale del proceso"; entre módulos los eventos son
-   `AFTER_COMMIT` sin cola. `economy` asegura la cuenta al primer uso, y `challenges` y `theoretical`
-   no escuchan eventos. Queda abierto para quien cuente eventos, como `reporting`: un evento perdido
-   es una actividad que falta, y asegurar al primer uso no la recupera (haría falta recalcular desde
-   el `spi` de quien publica). Conviene que el plan lo diga como regla general: "un oyente entre
-   módulos es idempotente y lo que necesita se puede reconstruir preguntando al dueño".
-2. **`reporting` espera "vidas agotadas"** (`docs/specs/reporting/spec.md`, "Fuera de alcance").
-   `economy` lo publica desde T9 (`LivesExhausted`). **Tarea anotada para `reporting`**, cuando
-   termine su núcleo (no se toca `docs/specs/reporting/` desde acá): un oyente
-   `@TransactionalEventListener(AFTER_COMMIT)` de `economy.spi.event.LivesExhausted` que, en la
-   organización del evento, llama a `ActivityRecorder.livesExhausted(cohortId, studentId,
-   occurredAt)`. En la misma tarea, los oyentes de `challenges` (`AttemptGraded`,
-   `ChallengeResultChanged`; ver los huecos de `docs/specs/challenges/plan.md`).
-3. **`challenges` necesita vidas en juego** (resuelto: T8, escrito junto con
-   `docs/specs/challenges/`). Quedan afuera el escudo y los multiplicadores (`economy-items`) y la
-   recuperación de vidas por desafío (con `roadmap`): hasta entonces, las vidas solo bajan o se
-   compran.
-4. **`PAR-12` por cohorte** depende de `courses-configuracion`, que no tiene fecha.
-5. **El premio del minijuego de cofres** lo pide `roadmap` (ola C;
-   `acc/controllers/coins/ChestRewardController.java:46-49`): le va a sumar un `ChargeKind` de
-   crédito al `spi`.
-6. **Otros módulos leían cuentas por scope** (`accounting.account.read`: `notifications`, `ai`,
-   `challenges`, `roadmap` y `reporting`, `reg:305`, `:911`, `:2163`, `:2362`, `:2587`). Este núcleo
-   da `EconomyAccounts.find`; el ranking de una cohorte llega con `economy-reportes`.
-7. **`ModuleStructureTest` no ve funciones ni triggers** en las migraciones: el prefijo del módulo no
-   se comprueba ahí.
+Pasaron a la lista de huecos de `PLAN.md` §11 como n.º 5 a 11: el n.º 1 de esta lista es el 5 de
+§11, el 2 es el 6, y así hasta el 7, que es el 11. Las citas de `tareas.md` a "huecos del plan, n.º 2"
+son, por eso, al n.º 6 de §11.

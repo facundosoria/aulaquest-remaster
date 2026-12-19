@@ -22,6 +22,9 @@ un módulo no se cierra sin sus funcionalidades acá.
 | Inscripción (inscribirse con código, aprobar, rechazar, retirar, condición final) | Alumno; docentes de la cohorte | [`inscripcion.md`](inscripcion.md) | `backend/.../courses` (`EnrollmentController`, `EnrollmentService`, `EnrollmentRules`) |
 | Panel del docente (alumnos de una cohorte, riesgo, aprobación) | Administrador, gestor y docente | [`panel-docente.md`](panel-docente.md) | `backend/.../reporting` (`PanelController`, `CohortPanelService`, `RiskClassifier`, `ActivityRecorder`) |
 | Alertas (umbrales, evaluar, cerrar a mano, evaluación cada 15 minutos) | Administrador; el docente ve las de sus cohortes | [`alertas.md`](alertas.md) | `backend/.../reporting` (`ThresholdController`, `AlertController`, `AlertEvaluator`, `ThresholdEvaluation`) |
+| Cuenta del alumno (monedas, vidas, movimientos, apertura y cierre, cuenta asegurada al primer uso, vidas en juego, `LivesExhausted`) | Alumno; docentes de la cohorte; administrador; `market` y `challenges` por el `spi` | [`cuenta-economia.md`](cuenta-economia.md) | `backend/.../economy` (`EconomyAccountController`, `EconomyAccountService`, `AccountOpener`, `Ledger`, `EconomySpiService`) |
+| Ajuste manual de monedas (dar, quitar, anular) | Docente con escritura en la cohorte; administrador | [`ajuste-manual.md`](ajuste-manual.md) | `backend/.../economy` (`GrantController`, `GrantService`, `Ledger`) |
+| Inventario (ítems del alumno, entrega por orden) | Alumno; administrador; `market` por el `spi` | [`inventario.md`](inventario.md) | `backend/.../economy` (`EconomyAccountController`, `EconomySpiService`, `Item`) |
 
 ## Cómo entrar para probar
 

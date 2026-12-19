@@ -53,7 +53,19 @@ public enum ProblemType {
 	/** Archivar con algo pendiente. Lleva {@code reason} y, si se puede contar, {@code count}. */
 	COHORT_ARCHIVE_BLOCKED("cohort-archive-blocked", 409, "La cohorte no se puede archivar"),
 	/** Nombre de materia, nombre corto o nombre de cohorte que ya usa otra. Lleva {@code field}. */
-	NAME_TAKEN("name-taken", 409, "Nombre en uso");
+	NAME_TAKEN("name-taken", 409, "Nombre en uso"),
+
+	// --- economy ---
+	/** Un cobro o una anulación dejaría el saldo negativo. Nada cambió. */
+	INSUFFICIENT_FUNDS("insufficient-funds", 409, "Saldo insuficiente"),
+	/** Un crédito dejaría el saldo por encima de 9.999.999.999,99. Nada cambió. */
+	BALANCE_LIMIT("balance-limit", 409, "Saldo máximo alcanzado"),
+	/** Un movimiento sobre una cuenta cerrada (alumno retirado o cohorte archivada). */
+	ACCOUNT_CLOSED("account-closed", 409, "Cuenta cerrada"),
+	/** Vidas compradas que pasan el máximo de la organización. Nada cambió. */
+	LIFE_CAP_REACHED("life-cap-reached", 409, "Máximo de vidas alcanzado"),
+	/** Reservar una vida para un intento sin vidas disponibles. */
+	NO_LIVES_LEFT("no-lives-left", 409, "Sin vidas disponibles");
 
 	private static final String PREFIX = "urn:aulaquest:problem:";
 

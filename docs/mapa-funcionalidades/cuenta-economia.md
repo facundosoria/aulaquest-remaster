@@ -1,0 +1,95 @@
+# Cuenta del alumno (monedas y vidas)
+
+Cada alumno tiene una cuenta por cohorte con su saldo de monedas, sus vidas y sus movimientos. El
+alumno ve la suya; el personal de la cohorte ve las de todos.
+
+## Partes
+
+- **Se abre sola** cuando el docente aprueba la inscripción (evento `StudentEnrolled` de
+  `courses`): 0 monedas y las vidas iniciales de `PAR-12` de la organización, con un asiento
+  `INITIAL_CREDIT` en el libro de vidas.
+- **Se cierra** al retirar al alumno (`UNENROLLED`) o al archivar la cohorte (`ARCHIVED`). Cerrar
+  libera las vidas en juego. Si el alumno vuelve y lo aprueban, la misma cuenta se reabre con lo
+  que tenía, sin asiento. La archivada no se reabre nunca.
+- **Se asegura al primer uso**: si el evento se perdió, la abre (o la reabre) quien la necesita —
+  `GET /accounts/me` o el `spi` de otro módulo— solo si `courses` dice que el alumno cursa
+  (`AccountOpener.ensure`).
+- Cuenta propia: `GET /api/v1/economy/cohorts/{cohortId}/accounts/me` →
+  `{cohortId, studentId, balance, lives, reservedLives, maxLives, status, closedAt}`.
+- Movimientos propios: `GET .../accounts/me/coin-movements` (tipo, monto con signo, saldo que dejó,
+  texto, `reversalOf`, `voided`) y `GET .../accounts/me/life-movements` (tipo, cantidad, vidas que
+  dejó). Paginados (`page`, `size` hasta 100), del más nuevo al más viejo.
+- Cuentas de la cohorte: `GET .../accounts` y `GET .../accounts/{studentId}`, con nombre, apellido
+  y legajo del padrón de `courses`.
+- Movimientos de un alumno: `GET .../accounts/{studentId}/coin-movements` y `.../life-movements`.
+- **Vidas en juego** (solo por el `spi`, para `challenges`): `ChallengeStakes.stakeLife` reserva una
+  vida para un intento (`reservedLives` sube, las vidas no); `settle` la pierde si desaprueba
+  (asiento `CHALLENGE_DEBIT` de -1) o la libera y paga el premio si aprueba (`CHALLENGE_CREDIT`,
+  cortado en el saldo máximo); `releaseLife` la libera sin asiento si se cancela.
+- Desde otros módulos (`economy.spi`): `EconomyAccounts.find` (lectura), `EconomyLedger.charge`
+  (cobro), `creditPurchasedLives` (vidas compradas, todas o ninguna hasta `max_lives`),
+  `deliverItem` (ver [`inventario.md`](inventario.md)). Todos piden la transacción de quien llama.
+- Eventos después del commit (`economy.spi.event`): `CoinsMoved`, `LivesMoved` y `LivesExhausted`
+  (cuando un asiento deja las vidas en 0, una vez por asiento; reservar la última no avisa).
+
+## Cómo se llega
+
+Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
+
+| Quién | Permiso | Qué puede |
+|---|---|---|
+| Alumno | `economy.accounts.self` | Su cuenta y sus movimientos, en una cohorte que cursa o que se archivó |
+| Docente o gestor con papel en la cohorte (también solo lectura) | `economy.accounts.read` | Las cuentas de la cohorte, sin movimientos |
+| Administrador | `economy.accounts.read` y `economy.accounts.read-all` | Las cuentas y los movimientos de cualquier alumno de su organización |
+
+Una cohorte que no existe o es de otra organización responde 404; una de la organización donde no
+tiene papel, 403. El alumno que no cursa la cohorte (pendiente, retirado, de otra cohorte) recibe
+404.
+
+Código: `backend/.../economy` (`EconomyAccountController`, `EconomyAccountService`,
+`AccountOpener`, `AccountLifecycle`, `Ledger`, `EconomySpiService`, `EconomyGuard`; los permisos en
+`domain/EconomyAccess` y `infrastructure/EconomyPermissionGrants`; las tablas en
+`db/migration/economy`).
+
+## Cómo se prueba
+
+Como `docente@demo.test` (cookies en `docente.jar`) y `alumno@demo.test` (`alumno.jar`), con una
+cohorte activa del docente (ver [`cohortes.md`](cohortes.md)):
+
+```
+curl -b alumno.jar -H 'Content-Type: application/json' \
+  -d '{"invitationCode":"<código>","studentNumber":"5001"}' http://localhost:8080/api/v1/courses/enrollments
+curl -b docente.jar -H 'Content-Type: application/json' -d '{"reason":"ok"}' \
+  http://localhost:8080/api/v1/courses/enrollments/<inscripción>/approve
+curl -b alumno.jar http://localhost:8080/api/v1/economy/cohorts/<cohorte>/accounts/me
+curl -b docente.jar http://localhost:8080/api/v1/economy/cohorts/<cohorte>/accounts
+```
+
+Los tests que la recorren son `CuentasEconomiaIT`, `LibroIT`, `EconomiaSpiIT`, `CuentaAseguradaIT`,
+`VidasEnJuegoIT` y `AislamientoEconomiaIT` (todos validan las invariantes con
+`EconomyInvariants`), más `EconomyAccessTest`, `AccountTest` y los de `domain/rules`: desde
+`backend/`, `./mvnw verify -Dmodulo=economy`.
+
+## Qué prueba que funciona
+
+- Antes de aprobar, `GET .../accounts/me` da 404; después, 200 con `balance` 0 y `lives` igual a
+  `initial_lives` de `PAR-12`, y `life-movements` muestra un `INITIAL_CREDIT`.
+- En la base: `economy_account` tiene una fila; el saldo es siempre la suma de `economy_coin_entry`
+  de la cuenta, y las vidas, la de `economy_life_entry`. Un `UPDATE` o `DELETE` sobre un asiento lo
+  rechaza el trigger (`Los asientos de economy_coin_entry no se cambian ni se borran`); un saldo
+  negativo, `economy_account_balance_check`.
+- Con la cuenta borrada a mano (`DELETE FROM economy_account ...`, posible solo si no tiene
+  asientos: con `PAR-12` en 0 vidas iniciales), `GET .../accounts/me` responde 200 y la fila vuelve.
+- El alumno que lista las cuentas de la cohorte recibe 403.
+
+## Cuidados
+
+- Las vidas iniciales salen de `PAR-12` de la organización (todavía no por cohorte). Para un
+  borde, cambiarlo antes de aprobar: `PUT /api/v1/administration/parameters/PAR-12` con
+  `{"value":{"initial_lives":1,"max_lives":3},"reason":"..."}`.
+- Los asientos no se borran: para limpiar la base local después de una prueba hace falta
+  `SET LOCAL session_replication_role = replica` en la misma transacción, o `docker compose down -v`.
+- El alta por el oyente toma 3 conexiones del pool a la vez; el primer uso, 2 (`plan.md` de la spec,
+  "Riesgos").
+- La cuenta de una cohorte archivada se ve pero no se mueve: el `spi` responde 409
+  `account-closed`.

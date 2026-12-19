@@ -28,6 +28,29 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   sí y 101 no (también 100 en hangul); 200 alumnos sí y 201 no; un id repetido no; 2 vidas con 1 de
   3 sí y con 2 de 3 no en modo compra; fuera de compra, 2 con 2 de 3 entra 1.
 
+- **Entregado:** `domain/rules`: `Coins` (monto positivo, hasta dos decimales sin contar los ceros
+  finales, hasta un tope; saldo de 0 a 9.999.999.999,99; lo que entra hasta el máximo), `GrantConcept`
+  (los 16 conceptos del viejo con su texto y para qué operación vale cada uno), `GrantConcepts`
+  (motivo solo con `OTHER`, obligatorio con él, hasta 100 caracteres contados en code points ya
+  recortado), `GrantLimits` (de 1 a 200 alumnos sin repetir, en el orden del pedido; monto hasta
+  1.000.000), `LivesCap` (cuántas entran; en compra, todas o ninguna). `CoinsTest` (12),
+  `GrantConceptsTest` (7), `GrantLimitsTest` (5) y `LivesCapTest` (3) pasan. Bordes:
+  `un_centavo_pasa_y_queda_con_dos_decimales` y `cero_negativo_o_con_tres_decimales_no_pasa_y_nunca_se_redondea`
+  (0,01 sí, 0 no, tres decimales no); `el_monto_va_de_un_centavo_a_un_millon` (1.000.000 sí,
+  1.000.000,01 no); `el_tope_justo_pasa_y_un_centavo_mas_no` (9.999.999.999,99 sí y un centavo más
+  no); `el_motivo_tiene_hasta_cien_caracteres_tambien_en_hangul` (100 sí, 101 no, 100 en hangul sí);
+  `doscientos_alumnos_pasan_y_doscientos_uno_no`; `un_alumno_repetido_o_vacio_no_pasa`;
+  `en_una_compra_entran_todas_o_ninguna` (2 con 1 de 3 sí, con 2 de 3 no) y
+  `fuera_de_una_compra_se_corta_en_el_maximo` (2 con 2 de 3 entra 1). Gate: ver T9.
+- **Roturas a propósito:** `MAX_STUDENTS` en 201: falla `doscientos_alumnos_pasan_y_doscientos_uno_no`.
+  El motivo contado en bytes UTF-8: falla `el_motivo_tiene_hasta_cien_caracteres_tambien_en_hangul`.
+  Contado en `char` de Java en vez de letras: el hangul no lo ve (una letra es un `char`), así que se
+  sumó al mismo test un motivo de 100 letras fuera del plano básico (dos `char` cada una), y con eso
+  falla. Restaurado y comparado con la copia (`cmp`).
+- **Cambió respecto del plan:** un monto con ceros de más (`1.500`) vale como `1.50` (`PLAN.md` §11
+  n.º 114).
+- **Se amplió lo que puede tocar:** nada.
+
 ## T2 — Datos y entities
 
 - **Depende de:** ninguna
@@ -47,6 +70,27 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
 - **Ojo:** los enums que va a nombrar el `spi` (`ItemKind`, `ChallengeScope`, `ConsumptionRule`) se
   definen en `economy/spi` y no en `domain`, como hizo `courses/T3` con `CohortStatus`. Esta tarea
   puede crear esos tres archivos en `economy/spi`, y nada más ahí.
+
+- **Entregado:** `V202612192300__economy_nucleo.sql` con las cinco tablas (`economy_account`,
+  `economy_coin_entry`, `economy_life_entry`, `economy_coin_grant`, `economy_item`), sus `CHECK` y
+  únicos, la función `economy_reject_ledger_change()` y los triggers `economy_coin_entry_immutable` y
+  `economy_life_entry_immutable`. Las entities con `@TenantId` (`Account`, `CoinEntry` y `LifeEntry`
+  con `@Immutable`, `CoinGrant`, `Item`), los puertos en `domain/port` (la cuenta por id y por
+  cohorte y alumno con `PESSIMISTIC_WRITE`) y sus repositorios en `infrastructure`; `ItemKind`,
+  `ChallengeScope` y `ConsumptionRule` en `economy/spi`. `AccountTest` (7) e `ItemTest` (5) pasan; la
+  aplicación arranca sobre la base vacía y Hibernate valida el esquema
+  (`AulaQuestApplicationIT.flyway_aplica_las_migraciones_sobre_una_base_vacia`); las reglas de
+  arquitectura pasan. En la base local, `\d economy_coin_entry` muestra sus `CHECK`
+  (`economy_coin_entry_amount_check`, `_balance_check`, `_type_check`, `_sign_check`,
+  `_reversal_check`) y `Triggers: economy_coin_entry_immutable BEFORE DELETE OR UPDATE ON
+  economy_coin_entry FOR EACH ROW EXECUTE FUNCTION economy_reject_ledger_change()`.
+- **Roturas a propósito:** sin `@TenantId` en `CoinEntry`: falla
+  `DataOwnershipTest.toda_entity_es_de_una_organizacion_o_se_declara_global`. Restaurado (`cmp`).
+- **Cambió respecto del plan:** `economy_coin_grant.skipped` es texto y no `jsonb`, y
+  `request_hash` es `varchar(64)` (n.º 110); `economy_account.enrollment_id` admite nulo (n.º 109);
+  la entity se llama `EconomyAccount` y el repositorio `EconomyAccountRepository`, porque `identity`
+  ya tiene los dos nombres (n.º 119).
+- **Se amplió lo que puede tocar:** nada.
 
 ## T3 — Cuentas
 
@@ -69,6 +113,37 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   `PAR-12`), el docente lista las cuentas de la cohorte, otro alumno recibe 403; y qué respondió el
   pedido del docente con un oyente que lanza.
 
+- **Entregado:** `infrastructure/CoursesEvents` (oyentes de `StudentEnrolled`, `StudentUnenrolled` y
+  `CohortArchived`, después del commit, en la organización del evento), `AccountLifecycle` (cada uno en
+  `REQUIRES_NEW`, idempotentes), `LivesParameters` (`PAR-12`), `EconomyAccess`, `EconomyPermissions`,
+  `EconomyPermissionGrants`, `EconomyGuard`, los cinco tipos de error en `ProblemType` y `GET
+  /accounts/me`, `GET /accounts` y `GET /accounts/{studentId}` (`EconomyAccountController`,
+  `EconomyAccountService`). `CuentasEconomiaIT` (5) y `EconomyAccessTest` (5) pasan: criterio 1
+  (`al_aprobar_la_inscripcion_la_cuenta_abre_con_las_vidas_de_par_12`, con `PAR-12` en 2/5), 2
+  (`retirar_cierra_la_cuenta_y_volver_la_reabre_igual`), 3
+  (`archivar_la_cohorte_cierra_todas_las_cuentas_para_siempre`), 4 y la parte de cuentas del 20
+  (`cada_uno_ve_solo_lo_suyo`). `EconomyAccessTest` recorre la tabla "Quién puede qué" con los
+  permisos reales de cada rol y cada papel.
+
+  **Un oyente que lanza** (`un_oyente_que_lanza_no_rompe_la_aprobacion`): otro oyente de
+  `StudentEnrolled` que lanza después del commit no cambia la respuesta (200) ni impide que `economy`
+  abra la cuenta: Spring lo registra (`TransactionSynchronization.afterCompletion threw exception`) y
+  sigue con los demás. Anotado en "Riesgos" del plan y en `PLAN.md` §11 n.º 120.
+
+  Con `curl` contra la app en `local` (`demo`): el docente crea una materia y una cohorte, la activa y
+  el alumno se inscribe. Antes de aprobar, `GET /accounts/me` del alumno: 404. El docente aprueba
+  (200). `GET /accounts/me`: 200 con `balance` 0.00, `lives` 3, `maxLives` 3, `status` `OPEN`. El
+  docente lista las cuentas: 200, una, con nombre y legajo 5001. El alumno lista las cuentas: 403.
+- **Roturas a propósito:** el retiro no cierra la cuenta: fallan
+  `CuentasEconomiaIT.retirar_cierra_la_cuenta_y_volver_la_reabre_igual` y
+  `VidasEnJuegoIT.cancelar_o_retirar_libera_la_reserva_sin_asiento`. El alumno retirado ve su cuenta:
+  falla `retirar_cierra_la_cuenta_y_volver_la_reabre_igual` (n.º 118). Restaurado (`cmp`).
+- **Cambió respecto del plan:** el alumno retirado recibe 404 al pedir su cuenta, como el viejo; la de
+  una cohorte archivada la sigue viendo (n.º 118). `EconomyAccountController` y
+  `EconomyAccountService` llevan el prefijo por el choque con `identity` (n.º 119).
+- **Se amplió lo que puede tocar:** nada (`ProblemType` y `PostgresTestConfiguration` están en la
+  lista; los tipos `no-lives-left` de T8 entraron en la misma sección).
+
 ## T4 — El libro y el `spi`
 
 - **Depende de:** T3
@@ -86,6 +161,38 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   negativo. Roturas a propósito: cobrar sin bloquear la cuenta (la carrera deja dos débitos o un
   saldo que no es la suma del libro) y sacar el `CHECK` del saldo (el criterio 8 falla).
 
+- **Entregado:** `application/Ledger` (el único que escribe asientos, saldo, vidas, reservas, estado e
+  inventario: bloquea la cuenta y recién después toma la hora y lee el saldo), `EconomySpiService`
+  (`EconomyAccounts`, `EconomyLedger` con `Propagation.MANDATORY`), los eventos `CoinsMoved` y
+  `LivesMoved`, el `package-info` del `spi` (qué devuelve y qué lanza cada método; la cuenta es lo
+  último que se bloquea) y `EconomyInvariants` (saldo = suma del libro, el último asiento dejó el
+  saldo, vidas = suma del libro de vidas, reservadas = reservas pendientes ≤ vidas), que corre al
+  final de cada flujo de los IT. `LibroIT` (4) y `EconomiaSpiIT` (4) pasan: criterio 6
+  (`quitar_mas_de_lo_que_tiene_no_mueve_nada`, por el ajuste y por el `spi`), 7
+  (`dos_cobros_de_60_a_la_vez_sobre_100_pasa_uno`), 8 y 9
+  (`la_base_rechaza_un_saldo_negativo_y_cambiar_o_borrar_un_asiento`), 10
+  (`la_misma_referencia_se_cobra_una_sola_vez`), 17, 18 y 19 (`EconomiaSpiIT`), la parte del `spi` del
+  20 (`AislamientoEconomiaIT.desde_otra_organizacion_el_spi_no_encuentra_la_cuenta`) y
+  `sin_transaccion_ni_organizacion_no_escribe`.
+
+  La carrera: el primer cobro de 60 espera medio segundo con su transacción abierta después de cobrar
+  y el segundo arranca en ese momento. Resultado: uno `CoinReceipt` con saldo 40, el otro
+  `ProblemException` `INSUFFICIENT_FUNDS`; saldo 40 y un solo `PURCHASE_DEBIT`. El error de la base,
+  en `psql` local: `UPDATE` de un asiento, `ERROR: Los asientos de economy_coin_entry no se cambian
+  ni se borran`; saldo en -1, `ERROR: new row for relation "economy_account" violates check
+  constraint "economy_account_balance_check"`.
+- **Roturas a propósito:** cobrar sin bloquear la cuenta (sin `@Lock` en
+  `Accounts.findForUpdateById`): falla la carrera, pasan los dos cobros y cada uno deja saldo 40
+  (actualización perdida). Sin `economy_account_balance_check`: falla
+  `la_base_rechaza_un_saldo_negativo_y_cambiar_o_borrar_un_asiento`. Sin buscar la referencia usada:
+  falla `la_misma_referencia_se_cobra_una_sola_vez` (choca contra el único). Sin el 409 por otro monto
+  (n.º 112): falla el mismo. La compra de vidas sin todo-o-nada: falla
+  `las_vidas_compradas_no_pasan_el_maximo_de_par_12`. Restaurado (`cmp`).
+- **Cambió respecto del plan:** la misma referencia con otro monto es 409 (n.º 112); un dato mal
+  armado por el módulo que llama es `IllegalArgumentException` (n.º 113); el efecto del ítem sale de
+  su tipo (n.º 115).
+- **Se amplió lo que puede tocar:** nada.
+
 ## T5 — Ajuste manual y anulación
 
 - **Depende de:** T4
@@ -99,6 +206,33 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   `CLASS_PARTICIPATION` (201), repite el pedido (200, sin asiento nuevo), quita 1.000 a un alumno con
   menos (saltado `INSUFFICIENT_FUNDS`), anula el crédito (201, asiento `REVERSAL`), el gestor recibe
   403.
+
+- **Entregado:** `GET /coin-grants/concepts`, `POST /coin-grants` y `POST
+  /coin-grants/entries/{entryId}/void` (`GrantController`, `GrantService`), todo por el `Ledger`; las
+  cuentas se bloquean en orden de id (`Ledger.lockAll`); el `grantId` repetido responde lo mismo (200)
+  y el `voidId` repetido, la misma anulación. `AjustesIT` (6) pasa: criterio 11
+  (`un_saldo_que_pasaria_el_maximo_frena_todo_el_ajuste`), 12
+  (`el_docente_da_monedas_a_dos_alumnos_y_repetir_el_pedido_no_las_duplica`), 13
+  (`cada_dato_del_ajuste_tiene_su_tope`: motivo de 100 sí y 101 no, 1.000.000 sí y 1.000.000,01 no,
+  tres decimales no, 200 alumnos sí y 201 no, lista vacía y repetidos no), 14
+  (`se_saltea_a_quien_no_puede_recibirlo_y_se_aplica_al_resto`), 15
+  (`ajusta_solo_el_docente_con_escritura_en_la_cohorte_o_el_administrador`) y 16
+  (`anular_un_ajuste_no_toma_lo_gastado_y_se_hace_una_vez`).
+
+  Con `curl` contra `demo`: el docente da 50 con `CLASS_PARTICIPATION` (201, `balanceAfter` 50.00);
+  repite el pedido (200, el mismo `entryId`); el mismo id con 60 (409); quita 1.000 al alumno que
+  tiene 50 (409 "Ningún alumno recibió el ajuste." con `skipped` `INSUFFICIENT_FUNDS`, porque era el
+  único); anula el crédito (201, `REVERSAL` de -50.00 con `reversalOf`, saldo 0.00); anularlo otra vez
+  con otro id (409); el gestor intenta dar (403).
+- **Roturas a propósito:** sin `SELF_GRANT`: falla
+  `se_saltea_a_quien_no_puede_recibirlo_y_se_aplica_al_resto`. Anular sin mirar el autor: falla
+  `EconomyAccessTest.anula_quien_hizo_el_ajuste_o_el_administrador`. La huella sin ordenar los
+  alumnos (n.º 111): falla `el_docente_da_monedas_a_dos_alumnos_y_repetir_el_pedido_no_las_duplica`.
+  Restaurado (`cmp`).
+- **Cambió respecto del plan:** huella del pedido con los alumnos en cualquier orden (n.º 111); los
+  salteados guardados como texto (n.º 110); motivo de la anulación optativo con el texto del viejo
+  (n.º 116).
+- **Se amplió lo que puede tocar:** nada.
 
 ## T6 — Movimientos, inventario, mapa y cierre
 
@@ -116,6 +250,25 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
 - **Evidencia:** resultado de `AislamientoEconomiaIT`; con `curl` contra `demo`: el alumno ve sus
   movimientos (el `INITIAL_CREDIT`, el ajuste y su anulación) y su inventario; el docente recibe 403
   en los movimientos de un alumno y el administrador los ve; tiempo del gate.
+
+- **Entregado:** `GET .../accounts/me/coin-movements`, `/me/life-movements`, `/me/items` y los mismos
+  de un alumno para el administrador (`/{studentId}/...`), del más nuevo al más viejo (n.º 117); un
+  movimiento anulado sale con `voided: true`. Mapa: `cuenta-economia.md` (con la cuenta asegurada,
+  las vidas en juego y `LivesExhausted`), `ajuste-manual.md`, `inventario.md` y sus tres filas en el
+  `README`. `AislamientoEconomiaIT` (2) pasa: criterio 20 completo por la API (cuentas, movimientos,
+  inventario, conceptos, ajuste y anulación de una cohorte de otra organización: 404) y por el `spi`.
+  Los listados de los criterios 1, 12, 16 y 17 se leen por la API en `CuentasEconomiaIT`, `AjustesIT`
+  y `EconomiaSpiIT`.
+
+  Con `curl` contra `demo`: el alumno ve sus movimientos de monedas (el `MANUAL_GRANT_CREDIT` de 50
+  con "Participación en clase" y `voided: true`, y el `REVERSAL` de -50), de vidas (el
+  `INITIAL_CREDIT` de 3) y su inventario (vacío: sin `market` no hay entregas por HTTP). El docente
+  pide los movimientos del alumno: 403; el administrador: 200 con los dos. Gate: ver T9.
+- **Roturas a propósito:** `EconomyGuard` sin exigir que la cohorte exista en la organización: falla
+  `AislamientoEconomiaIT.la_cohorte_de_otra_organizacion_no_existe_por_la_api` (lista vacía en vez de
+  404). Restaurado (`cmp`).
+- **Cambió respecto del plan:** nada.
+- **Se amplió lo que puede tocar:** nada.
 
 ## T7 — Cuenta asegurada al primer uso
 
@@ -135,6 +288,35 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   200 y la cuenta vuelve. Roturas a propósito: no preguntar a `courses` (el criterio 23 falla: se
   crea la cuenta de un alumno pendiente) y crear sin `REQUIRES_NEW` ni releer (el criterio 22 falla).
   Medir cuántas conexiones toma un primer uso y anotarlo en "Riesgos" del plan.
+
+- **Entregado:** `application/AccountOpener.ensure`, el único que abre o reabre: lee el estado sin
+  bloquear; si no hay cuenta (o está cerrada por retiro), pregunta a `courses.spi`
+  (`isValidatedStudent` y que la cohorte no esté archivada) y abre o reabre en `REQUIRES_NEW`; si
+  pierde contra el único, sigue (quien llama la lee al bloquearla). Lo usan el oyente de
+  `StudentEnrolled`, cada método de `EconomyLedger` y `ChallengeStakes` (menos `releaseLife`) y `GET
+  /accounts/me`. `CuentaAseguradaIT` (4) pasa: criterio 21
+  (`un_alumno_validado_sin_cuenta_la_tiene_al_pedirla_o_al_usarla`), 22
+  (`varios_primeros_usos_a_la_vez_abren_una_sola_cuenta`: cuatro compras de una vida a la vez sobre
+  la cuenta borrada; resultado: cuatro `LivesReceipt`, una cuenta, 4 vidas), 23
+  (`sin_cursar_no_se_abre_ninguna_cuenta`) y 24
+  (`una_cuenta_cerrada_de_quien_cursa_se_reabre_y_una_archivada_no`). Los criterios 1, 2 y 17 a 19
+  siguen en verde.
+
+  Con `curl` contra `demo`, con `PAR-12` en 0 vidas iniciales: una cohorte nueva, el alumno aprobado,
+  la cuenta que abrió el oyente borrada en `psql` (`DELETE 1`, quedan 0); `GET /accounts/me`: 200 con
+  `balance` 0.00 y `lives` 0, y la fila vuelve (otro id, `OPEN`).
+
+  **Conexiones de un primer uso**, medidas con la app en `local` y el pool en 2: por `GET
+  /accounts/me` (o por el `spi`), 2, y pasa; por el oyente de la aprobación, 3: con 2 espera el
+  `connection-timeout` y no abre (la aprobación responde 200 igual y la cuenta la abre el primer uso).
+  Anotado en "Riesgos" del plan.
+- **Roturas a propósito:** no preguntar a `courses`: falla `sin_cursar_no_se_abre_ninguna_cuenta` (se
+  abre la cuenta del pendiente). Abrir en la transacción de quien llama, sin `REQUIRES_NEW` ni
+  releer: falla `varios_primeros_usos_a_la_vez_abren_una_sola_cuenta` ("current transaction is
+  aborted"), y también el 21 (500: la transacción de lectura de `GET /accounts/me` no inserta) y el
+  24. Restaurado (`cmp`).
+- **Cambió respecto del plan:** `enrollment_id` nulo cuando abre el primer uso (n.º 109).
+- **Se amplió lo que puede tocar:** nada.
 
 ## T8 — Vidas en juego y premio de un desafío
 
@@ -158,6 +340,33 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   dos asientos) y reservar sin bloquear la cuenta (la carrera deja `reserved_lives` en 2 con 1 vida,
   y el `CHECK` de la base lo frena: anotar qué error queda).
 
+- **Entregado:** `V202612192310__economy_vidas_en_juego.sql` (`reserved_lives` con su `CHECK` de 0 a
+  `lives`, `economy_life_hold`, los tipos `CHALLENGE_CREDIT` y `CHALLENGE_DEBIT` en los `CHECK` de
+  tipo y signo); `LifeHold`, `HoldStatus`, `HoldReleaseReason`; `ChallengeStakes` con `LifeStake`,
+  `ChallengeSettlement`, `StakeReceipt`, `SettlementReceipt` y `ReleaseReceipt` en `economy.spi`
+  (`MANDATORY`); `AccountView` y `AccountResponse` con `reservedLives`; cerrar una cuenta (retiro o
+  archivo) libera sus reservas (`ACCOUNT_CLOSED`); `EconomyInvariants` con las reservas.
+  `VidasEnJuegoIT` (7) pasa: criterio 25 (`con_una_vida_se_reserva_una_sola_vez_y_reservar_no_avisa_que_se_agotaron`),
+  26 (`desaprobado_pierde_la_vida_una_vez_y_avisa_que_se_agotaron`), 27
+  (`aprobado_cobra_el_premio_y_la_reserva_se_libera`), 28 (`el_premio_se_corta_en_el_saldo_maximo`:
+  asiento de 0,99), 29 (`cancelar_o_retirar_libera_la_reserva_sin_asiento`) y 30
+  (`una_liquidacion_deshecha_no_deja_nada`), con `EconomyInvariants` en cada uno.
+
+  Dos reservas a la vez para intentos distintos con 1 vida
+  (`dos_reservas_a_la_vez_con_una_vida_pasa_una`): una `StakeReceipt`, la otra `ProblemException`
+  `NO_LIVES_LEFT`; `reservedLives` 1.
+- **Roturas a propósito:** liquidar dos veces sin mirar la reserva: falla
+  `desaprobado_pierde_la_vida_una_vez_y_avisa_que_se_agotaron`; no quedan dos asientos porque
+  `Account.loseReservedLife` lanza antes ("No hay vidas en juego para perder"); también falla
+  `aprobado_cobra_el_premio_y_la_reserva_se_libera`. Reservar sin bloquear la cuenta: falla la
+  carrera, pasan las dos reservas y `reserved_lives` queda en **1** con dos reservas pendientes: el
+  `CHECK` no salta, porque cada transacción escribe el valor que calculó (1) y no suma; lo ve
+  `EconomyInvariants` y el test. El premio sin cortar en el máximo: falla
+  `el_premio_se_corta_en_el_saldo_maximo`. Restaurado (`cmp`).
+- **Cambió respecto del plan:** nada.
+- **Se amplió lo que puede tocar:** nada (`no-lives-left` está en la sección economy de
+  `ProblemType`).
+
 ## T9 — Aviso de vidas agotadas
 
 - **Depende de:** T8
@@ -175,3 +384,18 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   desaprobado que deja 0; ninguno al reservar la última vida ni con la transacción deshecha). Rotura a
   propósito: publicar al reservar (falla el criterio 31).
 
+- **Entregado:** `economy.spi.event.LivesExhausted(organizationId, cohortId, studentId, entryId,
+  occurredAt)`, publicado por el `Ledger` cuando un asiento deja las vidas en 0, una vez por asiento,
+  y recibido después del commit; su línea en el `package-info` del `spi`. `VidasEnJuegoIT` con el
+  oyente de prueba (`EconomiaSpiIT.Oyente`): un evento con el desafío desaprobado que deja 0 (criterio
+  26), ninguno con la transacción deshecha (30) ni al reservar la última vida (31).
+- **Roturas a propósito:** publicar al reservar la última vida: fallan
+  `con_una_vida_se_reserva_una_sola_vez_y_reservar_no_avisa_que_se_agotaron` (31),
+  `desaprobado_pierde_la_vida_una_vez_y_avisa_que_se_agotaron` (26, dos avisos) y
+  `una_liquidacion_deshecha_no_deja_nada` (30). Restaurado (`cmp`).
+- **Cambió respecto del plan:** nada.
+- **Se amplió lo que puede tocar:** nada.
+- **Gate:** `git gate --agente=opus-alto --tarea=economy/T9`, con la app parada: verde en 75 s
+  ("backend completo" 68 s; "nombres reales" se saltea porque falta la lista privada, como en las
+  specs anteriores). Cubre T1 a T9. Se volvió a correr verde después de sumar el caso fuera del plano
+  básico a `GrantConceptsTest` y estas anotaciones.

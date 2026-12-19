@@ -10,6 +10,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import com.aulaquest.courses.ArchivoIT;
 import com.aulaquest.courses.CohortesIT;
+import com.aulaquest.economy.CuentasEconomiaIT;
+import com.aulaquest.economy.EconomiaSpiIT;
 import com.aulaquest.identity.PermisosDeModulosIT;
 import com.aulaquest.identity.application.AccountService;
 import com.aulaquest.identity.application.OrganizationService;
@@ -110,6 +112,18 @@ public class PostgresTestConfiguration {
 	@Bean
 	ArchivoIT.Bloqueo bloqueoDeArchivo() {
 		return new ArchivoIT.Bloqueo();
+	}
+
+	/** Un oyente de {@code StudentEnrolled} que falla, como el de otro módulo. Va acá por lo mismo que la sonda de permisos. */
+	@Bean
+	CuentasEconomiaIT.Saboteador saboteadorDeInscripciones() {
+		return new CuentasEconomiaIT.Saboteador();
+	}
+
+	/** Registra los eventos de {@code economy} que llegan después del commit. Va acá por lo mismo que la sonda de permisos. */
+	@Bean
+	EconomiaSpiIT.Oyente oyenteDeEconomia() {
+		return new EconomiaSpiIT.Oyente();
 	}
 
 	/** En los tests ningún correo sale: quedan acá, para leer el código o el enlace que llevan. */
