@@ -12,6 +12,7 @@ import com.aulaquest.reporting.domain.port.StudentActivities;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -23,6 +24,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  * es su propia transacción y bloquea la fila: dos eventos del mismo alumno a la vez no se pisan. Si
  * dos crean la fila a la vez, el que pierde contra el índice único vuelve a intentar una vez y la
  * encuentra.
+ *
+ * <p>Su transacción es siempre nueva ({@code PROPAGATION_REQUIRES_NEW}), aunque quien llama tenga
+ * una abierta: un oyente posterior al commit todavía tiene la transacción del evento atada al hilo, y
+ * unirse a ella no guardaría nada; y un choque contra el índice único dentro de una transacción ajena
+ * la dejaría abortada, sin reintento posible ({@code PLAN.md} §11 n.º 82).
  *
  * <p>No revisa que la cohorte ni el alumno existan: lo que llega es un hecho de otro módulo.
  */
@@ -36,6 +42,7 @@ public class ActivityRecorder {
 	public ActivityRecorder(StudentActivities activities, PlatformTransactionManager transactions, Clock clock) {
 		this.activities = activities;
 		this.transaction = new TransactionTemplate(transactions);
+		this.transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 		this.clock = clock;
 	}
 

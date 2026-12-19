@@ -3,6 +3,7 @@ package com.aulaquest.reporting.application;
 import java.time.Clock;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import com.aulaquest.courses.spi.CohortMemberships;
 import com.aulaquest.platform.spi.error.ProblemException;
@@ -22,7 +23,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Ver y cerrar alertas. El administrador ve todas las de la organización; el docente, las de las
+ * Ver y cerrar alertas. Quién ve las de qué cohorte lo decide {@link CohortReportAccess}, con
+ * {@code cohortId} y sin él: el administrador, todas las de la organización; el docente, las de las
  * cohortes donde tiene un papel. Cerrar a mano es del administrador.
  */
 @Service
@@ -63,7 +65,11 @@ public class AlertService {
 		if (CohortReportAccess.seesAll(user.permissions())) {
 			return alerts.findFiltered(status, null, pageable).map(AlertView::of);
 		}
-		Set<UUID> own = memberships.cohortsWhereStaff(user.accountId());
+		// Las cohortes donde tiene un papel, filtradas con la misma regla que pide una sola cohorte.
+		Set<UUID> own = memberships.cohortsWhereStaff(user.accountId()).stream()
+				.filter(cohort -> CohortReportAccess.canSee(user.permissions(), user.role(),
+						memberships.staffRole(cohort, user.accountId())))
+				.collect(Collectors.toSet());
 		if (own.isEmpty()) {
 			return Page.empty(pageable);
 		}

@@ -5,9 +5,13 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import com.aulaquest.platform.spi.tenant.TenantScope;
 import com.aulaquest.reporting.application.ActivityRecorder;
@@ -18,6 +22,10 @@ import com.aulaquest.testsupport.TestOrganization;
 import com.aulaquest.testsupport.TestOrganizations;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -31,12 +39,15 @@ class ActivityRecorderIT {
 	private final TestOrganizations organizations;
 	private final ActivityRecorder recorder;
 	private final StudentActivities activities;
+	private final TransactionTemplate transaction;
 
 	@Autowired
-	ActivityRecorderIT(TestOrganizations organizations, ActivityRecorder recorder, StudentActivities activities) {
+	ActivityRecorderIT(TestOrganizations organizations, ActivityRecorder recorder, StudentActivities activities,
+			PlatformTransactionManager transactions) {
 		this.organizations = organizations;
 		this.recorder = recorder;
 		this.activities = activities;
+		this.transaction = new TransactionTemplate(transactions);
 	}
 
 	@Test
@@ -106,6 +117,74 @@ class ActivityRecorderIT {
 		StudentActivity activity = de(escuela, cohorte, alumno);
 		assertThat(activity.attempts()).isEqualTo(10);
 		assertThat(activity.lastActivityAt()).isEqualTo(LUNES.plusSeconds(9));
+	}
+
+	/**
+	 * Como lo llamará un oyente de la ola B: con una transacción de quien llama abierta. Otro evento
+	 * crea la fila del alumno y no confirma hasta que esta llamada choque contra el índice único (o pase
+	 * un segundo); la llamada reintenta y la transacción de afuera sigue sana.
+	 */
+	@Test
+	void dentro_de_una_transaccion_abierta_el_reintento_funciona() throws Exception {
+		TestOrganization escuela = organizations.create();
+		UUID cohorte = UUID.randomUUID();
+		UUID alumno = UUID.randomUUID();
+		CountDownLatch creada = new CountDownLatch(1);
+		CompletableFuture<Void> llamada = new CompletableFuture<>();
+		ExecutorService hilos = Executors.newFixedThreadPool(2);
+		try {
+			Future<?> otro = hilos.submit(() -> TenantScope.run(escuela.id(), () -> transaction.executeWithoutResult(tx -> {
+				StudentActivity nueva = new StudentActivity(cohorte, alumno, LUNES, Instant.now());
+				nueva.attempted(LUNES, Instant.now());
+				activities.saveAndFlush(nueva);
+				creada.countDown();
+				try {
+					llamada.get(1, TimeUnit.SECONDS);
+				} catch (TimeoutException esperado) {
+					// La llamada está esperando el índice único: se confirma.
+				} catch (Exception e) {
+					throw new IllegalStateException(e);
+				}
+			})));
+			assertThat(creada.await(10, TimeUnit.SECONDS)).isTrue();
+			hilos.submit(() -> {
+				try {
+					TenantScope.run(escuela.id(), () -> transaction.executeWithoutResult(tx -> {
+						recorder.attempted(cohorte, alumno, LUNES.plusSeconds(1));
+						assertThat(activities.findByCohortId(cohorte)).hasSize(1);
+					}));
+					llamada.complete(null);
+				} catch (Throwable e) {
+					llamada.completeExceptionally(e);
+				}
+			});
+			otro.get(10, TimeUnit.SECONDS);
+			llamada.get(10, TimeUnit.SECONDS);
+		} finally {
+			hilos.shutdownNow();
+		}
+
+		StudentActivity activity = de(escuela, cohorte, alumno);
+		assertThat(activity.attempts()).isEqualTo(2);
+		assertThat(activity.lastActivityAt()).isEqualTo(LUNES.plusSeconds(1));
+	}
+
+	/** Un oyente posterior al commit todavía tiene la transacción del evento atada al hilo: igual guarda. */
+	@Test
+	void llamado_despues_del_commit_de_otra_transaccion_guarda() {
+		TestOrganization escuela = organizations.create();
+		UUID cohorte = UUID.randomUUID();
+		UUID alumno = UUID.randomUUID();
+
+		TenantScope.run(escuela.id(), () -> transaction.executeWithoutResult(tx -> TransactionSynchronizationManager
+				.registerSynchronization(new TransactionSynchronization() {
+					@Override
+					public void afterCommit() {
+						recorder.attempted(cohorte, alumno, LUNES);
+					}
+				})));
+
+		assertThat(de(escuela, cohorte, alumno).attempts()).isEqualTo(1);
 	}
 
 	@Test

@@ -91,6 +91,17 @@ class ThresholdTest {
 	}
 
 	@Test
+	void la_duracion_que_llega_de_afuera_tiene_que_ser_entera_y_no_se_trunca() {
+		rechaza(() -> ThresholdSettings.durationMinutes(n("15.5")));
+		rechaza(() -> ThresholdSettings.durationMinutes(n("30.01")));
+		rechaza(() -> ThresholdSettings.durationMinutes(n("1E+12")));
+		rechaza(() -> ThresholdSettings.durationMinutes(n("-1E+12")));
+		assertThat(ThresholdSettings.durationMinutes(n("15.0"))).isEqualTo(15);
+		assertThat(ThresholdSettings.durationMinutes(n("3E+1"))).isEqualTo(30);
+		assertThat(ThresholdSettings.durationMinutes(null)).isNull();
+	}
+
+	@Test
 	void fuera_de_rango_es_menor_que_el_minimo_o_mayor_que_el_maximo() {
 		ThresholdSettings settings = new ThresholdSettings(FAILURE_RATE, n("10"), n("20"), null);
 

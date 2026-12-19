@@ -1,29 +1,56 @@
 package com.aulaquest.reporting;
 
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 import com.aulaquest.identity.application.AccountService;
 import com.aulaquest.identity.domain.Role;
+import com.aulaquest.platform.spi.error.ProblemException;
+import com.aulaquest.platform.spi.error.ProblemType;
+import com.aulaquest.platform.spi.security.AuthenticatedUser;
 import com.aulaquest.platform.spi.tenant.TenantScope;
 import com.aulaquest.reporting.application.ActivityRecorder;
 import com.aulaquest.reporting.application.AlertEvaluator;
+import com.aulaquest.reporting.application.AlertService;
+import com.aulaquest.reporting.application.AlertView;
+import com.aulaquest.reporting.domain.Alert;
+import com.aulaquest.reporting.domain.AlertThreshold;
+import com.aulaquest.reporting.domain.ReportingPermissions;
+import com.aulaquest.reporting.domain.alert.ThresholdSettings;
+import com.aulaquest.reporting.domain.port.AlertThresholds;
+import com.aulaquest.reporting.domain.port.Alerts;
+import com.aulaquest.reporting.domain.risk.Indicator;
 import com.aulaquest.testsupport.IntegrationTest;
 import com.aulaquest.testsupport.TestOrganization;
 import com.aulaquest.testsupport.TestOrganizations;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.config.CronTask;
 import org.springframework.scheduling.config.ScheduledTaskHolder;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static com.aulaquest.reporting.Reportes.BASE;
 import static com.aulaquest.reporting.Reportes.asignar;
@@ -38,6 +65,7 @@ import static com.aulaquest.reporting.Reportes.problema;
 import static com.aulaquest.reporting.Reportes.put;
 import static com.aulaquest.reporting.Reportes.validado;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Umbrales y alertas: criterios 10 a 18, con la base y la evaluación de verdad. */
 @IntegrationTest
@@ -50,10 +78,15 @@ class AlertasIT {
 	private final JdbcTemplate jdbc;
 	private final Clock clock;
 	private final ObjectProvider<ScheduledTaskHolder> schedulers;
+	private final AlertService alertService;
+	private final AlertThresholds thresholds;
+	private final Alerts alerts;
+	private final TransactionTemplate transaction;
 
 	@Autowired
 	AlertasIT(TestOrganizations organizations, AccountService accounts, RestTestClient http, ActivityRecorder recorder,
-			AlertEvaluator evaluator, JdbcTemplate jdbc, Clock clock, ObjectProvider<ScheduledTaskHolder> schedulers) {
+			AlertEvaluator evaluator, JdbcTemplate jdbc, Clock clock, ObjectProvider<ScheduledTaskHolder> schedulers,
+			AlertService alertService, AlertThresholds thresholds, Alerts alerts, PlatformTransactionManager transactions) {
 		this.organizations = organizations;
 		this.reportes = new Reportes(accounts, http);
 		this.recorder = recorder;
@@ -61,6 +94,10 @@ class AlertasIT {
 		this.jdbc = jdbc;
 		this.clock = clock;
 		this.schedulers = schedulers;
+		this.alertService = alertService;
+		this.thresholds = thresholds;
+		this.alerts = alerts;
+		this.transaction = new TransactionTemplate(transactions);
 	}
 
 	/** Una cohorte activa de la organización con {@code n} alumnos validados, sin actividad. */
@@ -90,7 +127,7 @@ class AlertasIT {
 		});
 	}
 
-	private static Map<String, Object> umbral(String indicator, UUID cohortId, Object min, Object max, Integer duracion) {
+	private static Map<String, Object> umbral(String indicator, UUID cohortId, Object min, Object max, Object duracion) {
 		Map<String, Object> umbral = new HashMap<>();
 		umbral.put("indicator", indicator);
 		umbral.put("cohortId", cohortId);
@@ -116,6 +153,55 @@ class AlertasIT {
 		return new BigDecimal(alerta.get("currentValue").toString());
 	}
 
+	/** Corre hacia atrás la ventana de la duración, como si hubieran pasado 30 minutos fuera de rango. */
+	private void pasan30Minutos(UUID umbral) {
+		assertThat(jdbc.update("update reporting_alert_breach set breach_since = breach_since - interval '30 minutes' "
+				+ "where threshold_id = ?", umbral)).isEqualTo(1);
+	}
+
+	/**
+	 * Abre una transacción en otro hilo, corre {@code toma} (que deja una fila tomada) y suelta
+	 * {@code pedido}. Mientras el pedido espera esa fila (o pasa un segundo, si no la espera), corre
+	 * {@code mientras} en la misma transacción y la confirma. Devuelve lo que respondió el pedido.
+	 */
+	private <T> T conOtraTransaccion(TestOrganization escuela, Runnable toma, Runnable mientras, Supplier<T> pedido)
+			throws Exception {
+		CountDownLatch tomada = new CountDownLatch(1);
+		CompletableFuture<T> respuesta = new CompletableFuture<>();
+		ExecutorService hilos = Executors.newFixedThreadPool(2);
+		try {
+			Future<?> otra = hilos.submit(() -> TenantScope.run(escuela.id(), () -> transaction.executeWithoutResult(tx -> {
+				toma.run();
+				tomada.countDown();
+				try {
+					respuesta.get(1, TimeUnit.SECONDS);
+				} catch (TimeoutException esperado) {
+					// El pedido está esperando la fila: se sigue.
+				} catch (Exception e) {
+					throw new IllegalStateException(e);
+				}
+				mientras.run();
+			})));
+			assertThat(tomada.await(10, TimeUnit.SECONDS)).isTrue();
+			hilos.submit(() -> {
+				try {
+					respuesta.complete(pedido.get());
+				} catch (Throwable e) {
+					respuesta.completeExceptionally(e);
+				}
+			});
+			otra.get(10, TimeUnit.SECONDS);
+			return respuesta.get(10, TimeUnit.SECONDS);
+		} finally {
+			hilos.shutdownNow();
+		}
+	}
+
+	/** Toma la fila del umbral, como una evaluación o un cambio que está en curso. */
+	private Runnable tomar(UUID umbral) {
+		return () -> thresholds.findForUpdateById(umbral).orElseThrow();
+	}
+
 	/** Criterio 10. */
 	@Test
 	void un_umbral_invalido_es_400_y_uno_repetido_409() {
@@ -129,6 +215,8 @@ class AlertasIT {
 		problema(crear(admin, umbral("FAILURE_RATE", cohorte, null, 20, 10)), 400, "validation-error");
 		problema(crear(admin, umbral("NO_EXISTE", cohorte, null, 20, null)), 400, "validation-error");
 		problema(crear(admin, umbral(null, cohorte, null, 20, null)), 400, "validation-error");
+		// Una duración con decimales no se trunca: es 400.
+		problema(crear(admin, umbral("FAILURE_RATE", cohorte, null, 20, 15.5)), 400, "validation-error");
 
 		Map<String, Object> creado = body(crear(admin, umbral("FAILURE_RATE", cohorte, 5, 20, 30)).expectStatus()
 				.isCreated());
@@ -163,12 +251,14 @@ class AlertasIT {
 				umbral("DROPOUT_RATE", curso.cohorte().id(), 10, 100, 45), umbral).expectStatus().isOk());
 		assertThat(cambiado).containsEntry("durationMinutes", 45).containsEntry("enabled", true);
 		assertThat(new BigDecimal(cambiado.get("minValue").toString())).isEqualByComparingTo("10");
+		problema(put(admin, BASE + "/alert-thresholds/{id}", umbral(null, null, 10, 100, 30.5), umbral), 400,
+				"validation-error");
 
-		// Apagarlo cierra su alerta abierta.
+		// Apagarlo cierra su alerta abierta. La duración que no viene queda como estaba.
 		Map<String, Object> apagar = umbral(null, null, 10, 100, null);
 		apagar.put("enabled", false);
 		assertThat(body(put(admin, BASE + "/alert-thresholds/{id}", apagar, umbral).expectStatus().isOk()))
-				.containsEntry("enabled", false);
+				.containsEntry("enabled", false).containsEntry("durationMinutes", 45);
 		assertThat(alertas(admin, "?status=ACTIVE&cohortId=" + curso.cohorte().id())).isEmpty();
 
 		admin.delete().uri(BASE + "/alert-thresholds/{id}", umbral).exchange().expectStatus().isNoContent();
@@ -366,6 +456,190 @@ class AlertasIT {
 		problema(post(adminB, BASE + "/alerts/{id}/resolve", Map.of(), deLaA.get(0).get("id")), 404, "not-found");
 		problema(get(adminB, BASE + "/alerts?cohortId=" + deA.cohorte().id()), 404, "not-found");
 		assertThat(alertas(adminA, "?status=ACTIVE")).hasSize(1);
+	}
+
+	@Test
+	void cambiar_un_umbral_con_la_ventana_abierta_reinicia_la_cuenta_de_la_duracion() {
+		Curso curso = curso(organizations.create(), 1);
+		RestTestClient admin = curso.escuela().as(Role.ADMIN);
+		UUID umbral = id(crear(admin, umbral("DROPOUT_RATE", curso.cohorte().id(), null, 50, 30))
+				.expectStatus().isCreated());
+		assertThat(evaluar(admin)).isEmpty();
+		pasan30Minutos(umbral);
+
+		put(admin, BASE + "/alert-thresholds/{id}", umbral(null, null, null, 60, 30), umbral).expectStatus().isOk();
+		assertThat(evaluar(admin)).isEmpty();
+		pasan30Minutos(umbral);
+		assertThat(evaluar(admin)).singleElement().satisfies(alerta -> assertThat(alerta).containsEntry("status", "ACTIVE"));
+	}
+
+	@Test
+	void un_umbral_que_se_apaga_mientras_la_evaluacion_espera_su_fila_no_abre_alerta() throws Exception {
+		Curso curso = curso(organizations.create(), 1);
+		RestTestClient admin = curso.escuela().as(Role.ADMIN);
+		UUID umbral = id(crear(admin, umbral("DROPOUT_RATE", curso.cohorte().id(), null, 50, null))
+				.expectStatus().isCreated());
+
+		// La evaluación ya leyó el umbral prendido; mientras espera su fila, otro lo apaga.
+		List<Map<String, Object>> cambios = conOtraTransaccion(curso.escuela(), tomar(umbral), () -> {
+			AlertThreshold tomado = thresholds.findForUpdateById(umbral).orElseThrow();
+			tomado.update(tomado.settings(), false, clock.instant());
+			thresholds.saveAndFlush(tomado);
+		}, () -> evaluar(admin));
+
+		assertThat(cambios).isEmpty();
+		assertThat(alertas(admin, "")).isEmpty();
+	}
+
+	@Test
+	void el_cierre_a_mano_espera_a_la_evaluacion_que_tiene_el_umbral() throws Exception {
+		Curso curso = curso(organizations.create(), 1);
+		RestTestClient admin = curso.escuela().as(Role.ADMIN);
+		UUID umbral = id(crear(admin, umbral("DROPOUT_RATE", curso.cohorte().id(), null, 50, null))
+				.expectStatus().isCreated());
+		UUID alerta = UUID.fromString((String) evaluar(admin).get(0).get("id"));
+
+		// Una evaluación con el umbral tomado ve el indicador de vuelta en el rango y cierra la alerta.
+		Map<String, Object> cerrada = conOtraTransaccion(curso.escuela(), tomar(umbral), () -> {
+			Alert abierta = alerts.findById(alerta).orElseThrow();
+			abierta.resolve(BigDecimal.ZERO, "Volvió al rango.", clock.instant());
+			alerts.saveAndFlush(abierta);
+		}, () -> body(post(admin, BASE + "/alerts/{id}/resolve", Map.of(), alerta).expectStatus().isOk()));
+
+		assertThat(cerrada).containsEntry("status", "RESOLVED").containsEntry("details", "Volvió al rango.");
+		assertThat(valor(cerrada)).isEqualByComparingTo("0");
+	}
+
+	@Test
+	void cerrar_a_mano_borra_la_ventana_y_la_evaluacion_siguiente_vuelve_a_esperar() {
+		Curso curso = curso(organizations.create(), 1);
+		RestTestClient admin = curso.escuela().as(Role.ADMIN);
+		UUID umbral = id(crear(admin, umbral("DROPOUT_RATE", curso.cohorte().id(), null, 50, 30))
+				.expectStatus().isCreated());
+		assertThat(evaluar(admin)).isEmpty();
+		pasan30Minutos(umbral);
+		String alerta = (String) evaluar(admin).get(0).get("id");
+
+		post(admin, BASE + "/alerts/{id}/resolve", Map.of(), alerta).expectStatus().isOk();
+		assertThat(evaluar(admin)).isEmpty();
+		assertThat(alertas(admin, "?status=ACTIVE")).isEmpty();
+	}
+
+	@Test
+	void borrar_un_umbral_cierra_sus_alertas_abiertas() {
+		Curso curso = curso(organizations.create(), 1);
+		RestTestClient admin = curso.escuela().as(Role.ADMIN);
+		UUID umbral = id(crear(admin, umbral("DROPOUT_RATE", curso.cohorte().id(), null, 50, null))
+				.expectStatus().isCreated());
+		assertThat(evaluar(admin)).singleElement().satisfies(alerta -> assertThat(alerta).containsEntry("status", "ACTIVE"));
+
+		admin.delete().uri(BASE + "/alert-thresholds/{id}", umbral).exchange().expectStatus().isNoContent();
+		assertThat(alertas(admin, "")).singleElement().satisfies(alerta -> {
+			assertThat(alerta).containsEntry("status", "RESOLVED")
+					.containsEntry("details", "Cerrada porque se borró el umbral.");
+			assertThat(alerta.get("resolvedAt")).isNotNull();
+		});
+	}
+
+	@Test
+	void el_umbral_de_una_cohorte_archivada_se_sigue_evaluando_y_el_de_todas_no_la_mira() {
+		TestOrganization escuela = organizations.create();
+		RestTestClient docente = escuela.as(Role.PROFESSOR);
+		Reportes.Cohorte cohorte = cohorteActiva(docente);
+		UUID inscripcion = validado(docente, reportes.cuenta(escuela, Role.STUDENT, "Archivado"), cohorte, "A-1");
+		put(docente, Reportes.COURSES + "/cohorts/{id}/final-statuses",
+				Map.of("items", List.of(Map.of("enrollmentId", inscripcion, "status", "PROMOTED"))), cohorte.id())
+				.expectStatus().isOk();
+		post(docente, Reportes.COURSES + "/cohorts/{id}/archive", Map.of(), cohorte.id()).expectStatus().isOk();
+		RestTestClient admin = escuela.as(Role.ADMIN);
+		UUID deLaCohorte = id(crear(admin, umbral("DROPOUT_RATE", cohorte.id(), null, 50, null)).expectStatus()
+				.isCreated());
+		crear(admin, umbral("DROPOUT_RATE", null, null, 50, null)).expectStatus().isCreated();
+
+		assertThat(evaluar(admin)).singleElement().satisfies(alerta -> assertThat(alerta)
+				.containsEntry("thresholdId", deLaCohorte.toString()).containsEntry("cohortId", cohorte.id().toString()));
+	}
+
+	@Test
+	void la_evaluacion_que_espera_el_umbral_mide_despues_de_esperar() throws Exception {
+		Curso curso = curso(organizations.create(), 1);
+		RestTestClient admin = curso.escuela().as(Role.ADMIN);
+		UUID umbral = id(crear(admin, umbral("DROPOUT_RATE", curso.cohorte().id(), null, 50, null))
+				.expectStatus().isCreated());
+		assertThat(evaluar(admin)).singleElement().satisfies(alerta -> assertThat(valor(alerta)).isEqualByComparingTo("100"));
+
+		// Mientras la evaluación espera la fila, el único alumno hace un intento: el abandono baja a 0.
+		List<Map<String, Object>> cambios = conOtraTransaccion(curso.escuela(), tomar(umbral),
+				() -> resolvio(curso, curso.alumnos().get(0), 1, 0), () -> evaluar(admin));
+
+		assertThat(cambios).singleElement().satisfies(alerta -> {
+			assertThat(alerta).containsEntry("status", "RESOLVED");
+			assertThat(valor(alerta)).isEqualByComparingTo("0");
+		});
+	}
+
+	@Test
+	void la_evaluacion_que_espera_el_umbral_toma_la_hora_despues_de_esperar() throws Exception {
+		Curso curso = curso(organizations.create(), 1);
+		RestTestClient admin = curso.escuela().as(Role.ADMIN);
+		UUID umbral = id(crear(admin, umbral("DROPOUT_RATE", curso.cohorte().id(), null, 50, 30))
+				.expectStatus().isCreated());
+
+		AtomicReference<Instant> soltada = new AtomicReference<>();
+		assertThat(conOtraTransaccion(curso.escuela(), tomar(umbral), () -> soltada.set(clock.instant()),
+				() -> evaluar(admin))).isEmpty();
+
+		Instant desde = jdbc.queryForObject("select breach_since from reporting_alert_breach where threshold_id = ?",
+				Timestamp.class, umbral).toInstant();
+		assertThat(desde).isAfterOrEqualTo(soltada.get().truncatedTo(ChronoUnit.MICROS));
+	}
+
+	@Test
+	void dos_umbrales_iguales_a_la_vez_el_segundo_es_409() throws Exception {
+		Curso curso = curso(organizations.create(), 1);
+		RestTestClient admin = curso.escuela().as(Role.ADMIN);
+		UUID cohorte = curso.cohorte().id();
+
+		// El primero entra y todavía no confirma: el segundo no lo ve y choca contra el índice único.
+		Runnable primero = () -> thresholds.saveAndFlush(new AlertThreshold(
+				new ThresholdSettings(Indicator.DROPOUT_RATE, null, BigDecimal.TEN, null), cohorte, true, clock.instant()));
+		Integer segundo = conOtraTransaccion(curso.escuela(), primero, () -> { },
+				() -> crear(admin, umbral("DROPOUT_RATE", cohorte, null, 50, null)).expectStatus().isEqualTo(409)
+						.expectBody().jsonPath("$.detail")
+						.isEqualTo("Ya hay un umbral de ese indicador para esa cohorte (o para todas): hay que cambiar ese.")
+						.returnResult().getStatus().value());
+
+		assertThat(segundo).isEqualTo(409);
+		assertThat(list(get(admin, BASE + "/alert-thresholds").expectStatus().isOk())).singleElement()
+				.satisfies(creado -> assertThat(new BigDecimal(creado.get("maxValue").toString()))
+						.isEqualByComparingTo("10"));
+	}
+
+	/** Un solo punto para quién ve qué: sin {@code cohortId} se ve lo mismo que pidiendo cada cohorte. */
+	@Test
+	void sin_cohorte_un_gestor_con_permiso_de_alertas_ve_lo_mismo_que_cohorte_por_cohorte() {
+		TestOrganization escuela = organizations.create();
+		Curso comoGestor = curso(escuela, 1);
+		Curso comoDocente = curso(escuela, 1);
+		UUID gestor = escuela.user(Role.GESTOR).id();
+		asignar(escuela.as(Role.PROFESSOR), comoGestor.cohorte(), gestor, "GESTOR");
+		asignar(escuela.as(Role.PROFESSOR), comoDocente.cohorte(), gestor, "PROFESSOR");
+		RestTestClient admin = escuela.as(Role.ADMIN);
+		crear(admin, umbral("DROPOUT_RATE", null, null, 50, null)).expectStatus().isCreated();
+		assertThat(evaluar(admin)).hasSize(2);
+
+		// El rol GESTOR no tiene permiso de ver alertas: se le arma uno que sí, para probar la regla.
+		AuthenticatedUser conAlertas = new AuthenticatedUser(gestor, escuela.id(), UUID.randomUUID(), "GESTOR",
+				Set.of(ReportingPermissions.ALERTS_READ), false);
+		Page<AlertView> todas = TenantScope.call(escuela.id(), () -> alertService.list(conAlertas, null, null, 0, 20));
+		assertThat(todas.getContent()).singleElement()
+				.satisfies(alerta -> assertThat(alerta.cohortId()).isEqualTo(comoGestor.cohorte().id()));
+		assertThat(TenantScope.call(escuela.id(),
+				() -> alertService.list(conAlertas, null, comoGestor.cohorte().id(), 0, 20)).getContent()).hasSize(1);
+		assertThatThrownBy(() -> TenantScope.call(escuela.id(),
+				() -> alertService.list(conAlertas, null, comoDocente.cohorte().id(), 0, 20)))
+				.isInstanceOfSatisfying(ProblemException.class,
+						problem -> assertThat(problem.type()).isEqualTo(ProblemType.FORBIDDEN));
 	}
 
 	@Test

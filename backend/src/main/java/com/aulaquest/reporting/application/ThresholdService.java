@@ -75,13 +75,18 @@ public class ThresholdService {
 		}
 	}
 
-	/** Cambia el rango, la duración y si está prendido. Reinicia la cuenta de la duración. */
+	/**
+	 * Cambia el rango, la duración y si está prendido. Reinicia la cuenta de la duración. El mínimo y el
+	 * máximo se reemplazan; la duración y {@code enabled} que no vienen quedan como estaban, como el
+	 * sistema viejo ({@code AlertThresholdServiceImpl.java:145-153}).
+	 */
 	@Transactional
 	public ThresholdView update(UUID id, ThresholdInput input) {
 		AlertThreshold threshold = locked(id);
 		threshold.target().requireUnchanged(input.indicator(), input.cohortId());
+		Integer duration = input.durationMinutes() != null ? input.durationMinutes() : threshold.durationMinutes();
 		ThresholdSettings settings = new ThresholdSettings(threshold.indicator(), input.minValue(), input.maxValue(),
-				input.durationMinutes());
+				duration);
 		boolean wasEnabled = threshold.enabled();
 		Instant now = clock.instant();
 		threshold.update(settings, input.enabled(), now);

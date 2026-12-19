@@ -60,7 +60,8 @@ necesita Docker encendido cuando hay cambios en `backend/`.
    `plan.md` y `tareas.md` (plantillas en `docs/specs/_plantilla/`).
 2. Cada tarea dice qué puede tocar. No toques nada fuera de eso; si hace falta, avisá. Toda tarea
    puede, además, anotar decisiones y mediciones en `docs/remaster/PLAN.md` (§11 y §12) y su
-   evidencia en el `tareas.md` de su spec (`fuera-de-alcance`, `docs/fallos.md`).
+   evidencia en el `tareas.md` de su spec (`fuera-de-alcance`, `docs/fallos.md`). La tarea que
+   suma un `spi` a un módulo puede sumar consultas de solo lectura al `domain/port` de ese módulo.
 3. Antes de decir que algo está listo: corré `git gate`, probá el cambio contra el endpoint (o en
    la app, cuando haya pantalla) y mostrá la evidencia que pide la tarea. Para encontrar una
    funcionalidad, mirá `docs/mapa-funcionalidades/`.
@@ -76,10 +77,14 @@ necesita Docker encendido cuando hay cambios en `backend/`.
    (`entrada-sin-limite`).
 9. Lo que una spec o `PLAN.md` §11 dice del sistema viejo cita archivo y línea; sin cita, no se
    afirma (`afirmacion-sin-medir`).
-10. Si una persona o la revisión te corrigen algo, agregá una fila en `docs/fallos.md` en el mismo
+10. Cada criterio de la spec y cada decisión de §11 que cambia lo que hace el código tiene un test
+   que falla si se rompe; `tareas.md` dice cuál (`criterio-sin-test`). Lo que lee y después
+   escribe un dato compartido (saldo, cupo, estado) lo hace bajo bloqueo de fila, y la hora y el
+   valor se toman después del bloqueo (`carrera-sin-bloqueo`).
+11. Si una persona o la revisión te corrigen algo, agregá una fila en `docs/fallos.md` en el mismo
    cambio. Si esa clase de fallo ya estaba anotada, avisá: toca convertirla en regla.
-11. Al correr el gate para una tarea, indicá quién sos y cuál es:
+12. Al correr el gate para una tarea, indicá quién sos y cuál es:
    `git gate --agente=<modelo>-<esfuerzo> --tarea=<spec>/T<n>`.
-12. **Todavía no activo** (kit 0.4.0, `PLAN.md` §11 n.º 15): cuando el dueño lo active, cada tarea
+13. **Todavía no activo** (kit 0.4.0, `PLAN.md` §11 n.º 15): cuando el dueño lo active, cada tarea
    va en su rama, el agente hace commit, push de esa rama y pull request, y el dueño decide el
    merge. Hasta entonces vale la regla de arriba: sin commit ni push.

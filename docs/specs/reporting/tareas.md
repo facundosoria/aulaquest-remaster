@@ -214,3 +214,101 @@ pueden ir en paralelo. T5 y T6 esperan a `administration/T1` (permisos de los m�
   - Un test de que la tarea queda programada cada 15 minutos, como `PurgaIT`.
   - El resto de las decisiones nuevas: n.º 68 a 79.
 - **Se amplió lo que puede tocar:** nada.
+
+## Después de la revisión
+
+Revisó otro agente siguiendo `docs/revision.md` (commit `38c7214e`) y encontró cuatro cosas, más
+la decisión 70. Están en `docs/fallos.md` y corregidas (gate verde en 68 s, `reporting/T7`). Cada regla nueva se
+comprobó rompiendo el código a propósito, de a una (trece roturas, trece atrapadas), y probando
+contra la app levantada en `local`.
+
+1. **Seis reglas que ningún test vigilaba** (T6, `criterio-sin-test`). Un test por regla en
+   `AlertasIT`, cada uno con su rotura:
+   - Cambiar un umbral reinicia la ventana (`AlertThreshold.update` mueve `updatedAt`):
+     `cambiar_un_umbral_con_la_ventana_abierta_reinicia_la_cuenta_de_la_duracion` (umbral de 30
+     minutos con la ventana corrida 30 minutos; después del `PUT`, la evaluación espera; 30 minutos
+     más, abre). Rotura: `update` sin mover `updatedAt`: abre en la primera evaluación.
+   - La evaluación mira `evaluable` con la fila bloqueada:
+     `un_umbral_que_se_apaga_mientras_la_evaluacion_espera_su_fila_no_abre_alerta`. Otra
+     transacción toma la fila del umbral; la evaluación (que ya leyó el umbral prendido) espera; la
+     otra lo apaga y confirma. Rotura: sin el filtro, abre la alerta.
+   - El cierre a mano bloquea el umbral:
+     `el_cierre_a_mano_espera_a_la_evaluacion_que_tiene_el_umbral`. Con el mismo patrón, la otra
+     transacción cierra la alerta como una evaluación ("Volvió al rango."); el cierre a mano espera
+     y responde la alerta como la dejó la evaluación. Rotura: sin el bloqueo, el cierre a mano no
+     espera y la "evaluación" encuentra la alerta ya cerrada (el test da error).
+   - El cierre a mano borra la ventana:
+     `cerrar_a_mano_borra_la_ventana_y_la_evaluacion_siguiente_vuelve_a_esperar`. Rotura: sin
+     borrarla, la evaluación siguiente abre otra en el acto.
+   - Borrar un umbral cierra sus alertas abiertas: `borrar_un_umbral_cierra_sus_alertas_abiertas`
+     (queda `RESOLVED` con "Cerrada porque se borró el umbral."). Rotura: sin `resolveAll`, sigue
+     `ACTIVE`.
+   - El umbral de una cohorte archivada se evalúa (n.º 71):
+     `el_umbral_de_una_cohorte_archivada_se_sigue_evaluando_y_el_de_todas_no_la_mira` (se archiva por
+     la API de `courses`, con la condición final cargada; un umbral para todas no la mira). Rotura:
+     buscar la cohorte del umbral entre las activas: no abre nada.
+2. **La evaluación usaba la hora y el valor de antes del bloqueo** (T6, `carrera-sin-bloqueo`).
+   `AlertEvaluator.apply` toma la hora y mide el indicador después de bloquear la fila del umbral;
+   el padrón y la actividad se leen en cada par, ya no una vez por cohorte (n.º 83). Tests, con el
+   mismo patrón de la otra transacción, que se puede ordenar porque la evaluación no puede pasar el
+   bloqueo hasta que la otra confirma:
+   `la_evaluacion_que_espera_el_umbral_mide_despues_de_esperar` (mientras espera, el único alumno
+   hace un intento: la alerta se cierra con 0) y
+   `la_evaluacion_que_espera_el_umbral_toma_la_hora_despues_de_esperar` (la ventana empieza después
+   de que la otra soltó la fila). Roturas: medir antes del bloqueo (la alerta sigue `ACTIVE` con 100)
+   y tomar la hora al empezar la organización (la ventana empieza antes de soltar la fila).
+3. **Una duración con decimales se truncaba** (T2, `valor-cambiado-sin-avisar`). `ThresholdRequest`
+   recibe `durationMinutes` como `BigDecimal` y `ThresholdSettings.durationMinutes` responde 400 si
+   tiene decimales o está fuera de rango (`15.0` vale 15). La configuración global de Jackson no se
+   tocó (n.º 84). Tests: en `AlertasIT`, `POST` con `15.5` y `PUT` con `30.5`, 400; en
+   `ThresholdTest`, `la_duracion_que_llega_de_afuera_tiene_que_ser_entera_y_no_se_trunca`. Rotura:
+   volver a `Integer` en el DTO (fallan los dos de `AlertasIT`: 201 y 200).
+4. **Fuera de alcance de T4** (`docs/fallos.md`): T4 tocó `identity/domain/port/Organizations.java`
+   (sumó `findIdsByStatus`) con "No puede tocar: el resto de `identity`". Lo anotó en "Se amplió lo
+   que puede tocar" (n.º 80), pero no avisó antes. Es el mismo caso que `courses/T1`. Queda dicho:
+   T4 tocó también ese archivo.
+
+**La decisión 70 vuelve a lo que hacía el viejo.** En el `PUT`, la duración que no viene (o viene en
+`null`) queda como estaba, como `AlertThresholdServiceImpl.java:145-153` y como la n.º 57. Antes la
+borraba: un `PUT` que solo apagaba el umbral le sacaba la duración. Se reescribió la n.º 70 (con la
+alternativa descartada) y se ajustaron `spec.md`, `plan.md` y el mapa. Test: en
+`un_umbral_cambia_su_rango_se_apaga_y_se_borra_…`, el `PUT` que apaga sin duración responde
+`durationMinutes: 45`. Rotura: reemplazar la duración siempre (falla ese test).
+
+De las dudas del revisor, se cerraron las cuatro por la opción conservadora:
+
+- **Un solo punto para "quién ve qué"** (n.º 85). Sin `cohortId`, `AlertService.list` filtra
+  `cohortsWhereStaff` con `CohortReportAccess.canSee` y el papel de cada cohorte, la misma regla que
+  con `cohortId`. Test:
+  `sin_cohorte_un_gestor_con_permiso_de_alertas_ve_lo_mismo_que_cohorte_por_cohorte`: un gestor
+  asignado como gestor en una cohorte y como docente en otra, con `reporting.alerts.read` armado en
+  el test (`AuthenticatedUser` construido a mano y `AlertService` llamado dentro de su
+  `TenantScope`; el rol `GESTOR` no tiene ese permiso y no se tocaron los permisos), ve sin
+  `cohortId` solo la primera, y pidiendo la segunda recibe 403. Rotura: dejar pasar cualquier papel
+  (ve las dos).
+- **`ActivityRecorder` dentro de una transacción ajena** (n.º 82). Su `TransactionTemplate` usa
+  `PROPAGATION_REQUIRES_NEW`. Tests en `ActivityRecorderIT`:
+  `dentro_de_una_transaccion_abierta_el_reintento_funciona` (otra transacción crea la fila del
+  alumno y no confirma hasta que la llamada choca contra el índice único; la llamada, hecha con una
+  transacción abierta, reintenta, la de afuera sigue sana y quedan 2 intentos) y
+  `llamado_despues_del_commit_de_otra_transaccion_guarda` (desde `afterCommit`, como un oyente
+  posterior al commit). Rotura: sin `REQUIRES_NEW`, fallan los dos ("current transaction is
+  aborted" y "No active transaction").
+- **`PUT` con `cohortId: null`** (n.º 81): queda como estaba. `null` es "no vino" y la cohorte de un
+  umbral no cambia. Anotado en `ThresholdRequest`, `ThresholdInput`, la spec y el mapa.
+- **Dos `POST` iguales a la vez.** Test barato:
+  `dos_umbrales_iguales_a_la_vez_el_segundo_es_409`. Otra transacción guarda el umbral y no
+  confirma; el `POST` no lo ve, choca contra el índice único al confirmarse la otra y responde 409
+  con el detalle de umbral repetido. Rotura: sin el `catch`, responde el 409 genérico del manejador
+  ("La operación choca con un dato ya existente.").
+
+Con `curl` contra la app local (`demo`): el docente crea una materia y una cohorte; el
+administrador crea un umbral con `durationMinutes: 15.5` (400, "La duración va en minutos
+enteros.") y con 30 (201); un `PUT` con `{"maxValue":60,"enabled":false}` responde 200 con el umbral
+apagado, `durationMinutes: 30` y su cohorte; un `PUT` con `45.5`, 400; con otra cohorte, 400; con 45,
+200; evaluar, 200 `[]`; borrar, 204. Después se apagó la app y se borraron las filas creadas
+(`reporting_*` y `courses_*` quedaron en cero).
+
+**Se amplió lo que puede tocar** para estas correcciones: `reporting` (código y tests),
+`docs/specs/reporting/spec.md` y `plan.md`, `docs/mapa-funcionalidades/alertas.md`,
+`docs/fallos.md` y `PLAN.md` §11 (n.º 70, 72 y 81 a 85) y §12.

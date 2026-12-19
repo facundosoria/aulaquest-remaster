@@ -44,9 +44,28 @@ public record ThresholdSettings(Indicator indicator, BigDecimal minValue, BigDec
 		}
 		if (durationMinutes != null && (durationMinutes < MIN_DURATION || durationMinutes > MAX_DURATION
 				|| durationMinutes % DURATION_STEP != 0)) {
-			throw invalid("La duración va de " + MIN_DURATION + " a " + MAX_DURATION + " minutos, de a "
-					+ DURATION_STEP + ".");
+			throw invalidDuration();
 		}
+	}
+
+	/**
+	 * La duración como llega de afuera: un número que tiene que ser entero. {@code 15.5} es 400, no 15
+	 * (el JSON la convertiría a entero sin avisar). {@code 15.0} vale 15.
+	 *
+	 * @return {@code null} si no vino
+	 */
+	public static Integer durationMinutes(BigDecimal minutes) {
+		if (minutes == null) {
+			return null;
+		}
+		if (minutes.stripTrailingZeros().scale() > 0) {
+			throw invalid("La duración va en minutos enteros.");
+		}
+		if (minutes.compareTo(BigDecimal.valueOf(MIN_DURATION)) < 0
+				|| minutes.compareTo(BigDecimal.valueOf(MAX_DURATION)) > 0) {
+			throw invalidDuration();
+		}
+		return minutes.intValueExact();
 	}
 
 	/** Si el valor queda afuera: menor que el mínimo o mayor que el máximo. En el borde está adentro. */
@@ -70,6 +89,11 @@ public record ThresholdSettings(Indicator indicator, BigDecimal minValue, BigDec
 					: "El " + name + " no puede pasar de " + MAX_VALUE.toPlainString() + ".");
 		}
 		return value.setScale(MAX_DECIMALS);
+	}
+
+	private static ProblemException invalidDuration() {
+		return invalid("La duración va de " + MIN_DURATION + " a " + MAX_DURATION + " minutos, de a " + DURATION_STEP
+				+ ".");
 	}
 
 	private static ProblemException invalid(String detail) {

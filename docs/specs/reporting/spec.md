@@ -97,10 +97,13 @@ ola B (`challenges`, `economy`) necesita saber dónde avisar lo que pasa.
   100.
 - Duración opcional, de 15 minutos o más: la alerta nace recién cuando el indicador está fuera de
   rango durante ese tiempo (con un minuto de tolerancia). Si vuelve al rango, la cuenta empieza de
-  nuevo. Cambiar el umbral también la reinicia.
+  nuevo. Cambiar el umbral también la reinicia. *Cambia:* la duración va en minutos enteros; con
+  decimales responde 400 (no se trunca, `PLAN.md` §11 n.º 84).
 - No puede haber dos umbrales vivos del mismo indicador para la misma cohorte (o para todas).
 - El indicador y la cohorte de un umbral no se cambian: se crea otro. Se puede prender, apagar,
   cambiar los valores y la duración, y borrar (queda borrado lógico).
+- Al cambiarlo, el mínimo y el máximo se reemplazan; la duración y si está prendido, si no vienen,
+  quedan como estaban; la cohorte en `null` es "no vino" (`PLAN.md` §11 n.º 70 y 81).
 
 **Indicadores** (por cohorte, sobre los alumnos del panel)
 

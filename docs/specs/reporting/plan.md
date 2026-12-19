@@ -45,6 +45,8 @@ dinámicos y encuestas.
 - `StudentRow`: `{accountId, firstNames, lastNames, studentNumber, enrolledAt, lastActivityAt,
   attempts, challengesPassed, challengesFailed, livesExhausted, riskLevel, riskFactors}`.
 - `ThresholdRequest`: `{indicator, cohortId?, minValue?, maxValue?, enabled, durationMinutes?}`.
+  `durationMinutes` llega como número y tiene que ser entero (n.º 84). En el `PUT`, la duración,
+  `enabled` y `cohortId` que no vienen quedan como estaban (n.º 70 y 81).
   `indicator`: `FAILURE_RATE`, `INACTIVITY_DAYS`, `HIGH_RISK_STUDENTS_RATE`, `DROPOUT_RATE`.
 - `AlertResponse`: `{id, thresholdId, indicator, cohortId, currentValue, status, triggeredAt,
   resolvedAt, details}`. `status`: `ACTIVE` o `RESOLVED`.

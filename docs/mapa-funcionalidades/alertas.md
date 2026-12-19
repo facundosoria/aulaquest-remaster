@@ -10,8 +10,12 @@ alto, abandono) sale del rango que fijó el administrador.
   `{indicator, cohortId, minValue, maxValue, enabled, durationMinutes}`.
   - `indicator`: `FAILURE_RATE`, `INACTIVITY_DAYS`, `HIGH_RISK_STUDENTS_RATE`, `DROPOUT_RATE`.
   - `cohortId` en `null`: todas las cohortes activas de la organización.
-  - Al cambiar, el indicador y la cohorte no se cambian (si vienen, tienen que ser los mismos); el
-    rango y la duración se reemplazan; `enabled` en `null` queda como estaba.
+  - Al cambiar, el indicador y la cohorte no se cambian (si vienen, tienen que ser los mismos);
+    `cohortId` en `null` es "no vino", no "todas" (un umbral de una cohorte sigue siéndolo). El
+    mínimo y el máximo se reemplazan; la duración y `enabled` que no vienen (o en `null`) quedan
+    como estaban, como en el sistema viejo. Para sacarle la duración a un umbral, se borra y se
+    crea otro (`PLAN.md` §11 n.º 70 y 81).
+  - `durationMinutes` en minutos enteros: `15.5` responde 400 (n.º 84).
 - Alertas (`/api/v1/reporting/alerts`): listar con `?status=ACTIVE|RESOLVED&cohortId=&page=&size=`
   (la más nueva primero), evaluar ya (`POST /evaluate`, devuelve las que abrió, actualizó o
   cerró) y cerrar a mano (`POST /{id}/resolve`).
@@ -24,7 +28,7 @@ Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
 
 | Acción | Permiso | Quién |
 |---|---|---|
-| Ver alertas | `reporting.alerts.read` | Administrador (todas); docente (las de sus cohortes) |
+| Ver alertas | `reporting.alerts.read` | Administrador (todas); docente (las de sus cohortes). Sin `cohortId` se ve lo mismo que pidiendo cada cohorte: la regla es la del panel (`CohortReportAccess`, n.º 85) |
 | Umbrales, evaluar, cerrar a mano | `reporting.alerts.manage` | Administrador |
 | Nada de alertas | — | Gestor y alumno: 403 |
 
@@ -62,6 +66,9 @@ Los tests que la recorren son `AlertasIT`, `ThresholdTest` y `ThresholdEvaluatio
 - Con `durationMinutes: 30`, la primera evaluación no abre nada; abre la que pasa 29 minutos o
   más después (un minuto de tolerancia).
 - Un segundo umbral del mismo indicador para la misma cohorte (o para todas) responde 409.
+- `durationMinutes: 15.5` responde 400 ("La duración va en minutos enteros."). Un `PUT` con
+  `{"maxValue":60,"enabled":false}` responde el umbral apagado, con su cohorte y su duración de
+  antes.
 
 ## Cuidados
 
@@ -69,7 +76,10 @@ Los tests que la recorren son `AlertasIT`, `ThresholdTest` y `ThresholdEvaluatio
   cierra sus alertas abiertas.
 - El umbral de una cohorte se evalúa también si está archivada; el de todas, solo con las activas
   (`PLAN.md` §11 n.º 71).
-- Cambiar el umbral reinicia la cuenta de la duración.
+- Cambiar el umbral reinicia la cuenta de la duración. Cerrar una alerta a mano también: si sigue
+  fuera de rango, la próxima evaluación vuelve a esperar la duración.
+- La evaluación toma la hora y mide con el umbral bloqueado: si espera a otra evaluación o a un
+  cambio del umbral, aplica lo que ve después (n.º 83).
 - Límites con hasta dos decimales; duración de 15 en 15 minutos, hasta un año (`PLAN.md` §11
   n.º 68 y 69).
 - `size` llega hasta 100.

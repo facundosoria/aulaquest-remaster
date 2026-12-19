@@ -4,9 +4,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -45,6 +43,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * propia transacción, y uno que falla no frena a los demás. Esa transacción bloquea antes la fila del
  * umbral: la evaluación programada, la pedida a mano y un cierre a mano no se pisan. Si igual choca
  * contra un índice único, reintenta una vez.
+ *
+ * <p>La hora y el valor se toman con la fila ya bloqueada: si una evaluación esperó a otra, aplica
+ * lo que ve después de ella y no lo que había medido antes de esperar.
  */
 @Service
 public class AlertEvaluator {
@@ -103,13 +104,11 @@ public class AlertEvaluator {
 		if (TransactionSynchronizationManager.isActualTransactionActive()) {
 			throw new IllegalStateException("La evaluación abre una transacción por umbral y cohorte");
 		}
-		Instant now = clock.instant();
 		List<AlertThreshold> enabled = thresholds.findByEnabledTrueAndDeletedAtIsNull(ORDER);
 		if (enabled.isEmpty()) {
 			return List.of();
 		}
 		List<UUID> active = null;
-		Map<UUID, List<StudentProgress>> byCohort = new HashMap<>();
 		List<AlertView> changed = new ArrayList<>();
 		for (AlertThreshold threshold : enabled) {
 			List<UUID> targets;
@@ -122,20 +121,16 @@ public class AlertEvaluator {
 				targets = active;
 			}
 			for (UUID cohortId : targets) {
-				List<StudentProgress> cohort = byCohort.computeIfAbsent(cohortId,
-						id -> students.of(id).stream().map(StudentLine::progress).toList());
-				CohortIndicators.measure(threshold.indicator(), cohort, now)
-						.flatMap(value -> evaluate(threshold.id(), cohortId, value, now))
-						.ifPresent(changed::add);
+				evaluate(threshold.id(), cohortId).ifPresent(changed::add);
 			}
 		}
 		return changed;
 	}
 
-	private Optional<AlertView> evaluate(UUID thresholdId, UUID cohortId, BigDecimal value, Instant now) {
+	private Optional<AlertView> evaluate(UUID thresholdId, UUID cohortId) {
 		for (int attempt = 1; ; attempt++) {
 			try {
-				return transaction.execute(status -> apply(thresholdId, cohortId, value, now));
+				return transaction.execute(status -> apply(thresholdId, cohortId));
 			} catch (DataIntegrityViolationException | PessimisticLockingFailureException e) {
 				if (attempt == 2) {
 					log.error("No se pudo evaluar el umbral {} en la cohorte {}", thresholdId, cohortId, e);
@@ -148,12 +143,20 @@ public class AlertEvaluator {
 		}
 	}
 
-	private Optional<AlertView> apply(UUID thresholdId, UUID cohortId, BigDecimal value, Instant now) {
+	/** Con la fila del umbral bloqueada: recién ahí mira si sigue prendido, la hora y el valor. */
+	private Optional<AlertView> apply(UUID thresholdId, UUID cohortId) {
 		Optional<AlertThreshold> locked = thresholds.findForUpdateById(thresholdId).filter(AlertThreshold::evaluable);
 		if (locked.isEmpty()) {
 			return Optional.empty();
 		}
 		AlertThreshold threshold = locked.get();
+		Instant now = clock.instant();
+		List<StudentProgress> cohort = students.of(cohortId).stream().map(StudentLine::progress).toList();
+		Optional<BigDecimal> measured = CohortIndicators.measure(threshold.indicator(), cohort, now);
+		if (measured.isEmpty()) {
+			return Optional.empty();
+		}
+		BigDecimal value = measured.get();
 		Optional<Alert> open = alerts.findByThresholdIdAndCohortIdAndStatus(thresholdId, cohortId, AlertStatus.ACTIVE);
 		Optional<AlertBreach> breach = breaches.findByThresholdIdAndCohortId(thresholdId, cohortId);
 		Outcome outcome = ThresholdEvaluation.evaluate(threshold.settings(), threshold.updatedAt(), value,
