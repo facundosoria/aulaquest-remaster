@@ -1,0 +1,171 @@
+# Tareas: cola de corrección y ejecución aislada del código de los alumnos
+
+Identificador para el gate: `grading/T<n>`. T1, T2 y T3 no dependen entre sí y pueden ir en
+paralelo. T4 a T6 van de a una: comparten `grading/application` y `grading/api`. T7 (el worker) no
+toca `backend/` y puede ir en paralelo con T4 a T6 una vez fijado el contrato del worker (T5 lo
+implementa del lado del monolito), pero **no empieza sin la decisión del dueño** sobre dónde vive su
+código y cómo entra al gate (`plan.md`, huecos n.º 1). T8 espera además a la tarea de `practical`
+que implementa `GradingSources` y encola.
+
+Todas las tareas pueden, además, anotar en `docs/remaster/PLAN.md` §11 y §12 y en este archivo
+(`AGENTS.md`, "Cómo se trabaja" n.º 2). Cada criterio de "Listo cuando" se entrega con el nombre del
+test que lo cubre y al menos una rotura a propósito que ese test atrapa (`criterio-sin-test`,
+`docs/fallos.md`). Si una tarea necesita tocar algo fuera de "Puede tocar", avisa antes de hacerlo
+(`fuera-de-alcance`).
+
+## T1 — Regla: el backend no ejecuta código
+
+- **Depende de:** ninguna
+- **Puede tocar:** `backend/src/test/java/com/aulaquest/architecture/CodingConventionsTest.java`
+  (una regla nueva), `backend/src/test/java/com/aulaquest/architecture/probes` (las clases de
+  prueba de la regla)
+- **No puede tocar:** `backend/src/main`, `grading`, las demás reglas
+- **Qué hacer:** una regla de ArchUnit sobre `backend/src/main`: ninguna clase usa
+  `java.lang.ProcessBuilder`, llama a `Runtime.exec` (cualquier sobrecarga), ni depende de
+  `com.github.dockerjava..` ni de `org.testcontainers..`. Su propio test, con una clase de prueba por
+  forma de romperla (`new ProcessBuilder`, `Runtime.getRuntime().exec(String)`,
+  `exec(String[])`, un import de docker-java, uno de Testcontainers), que comprueba que la regla
+  falla con cada una (como `DataOwnershipRulesTest`, `docs/fallos.md`, `regla-con-huecos`).
+- **Listo cuando:** criterio 19 + gate en verde con el backend completo (la regla pasa hoy).
+- **Evidencia:** nombres de los tests; la salida de la regla fallando contra cada clase de prueba.
+  Rotura a propósito: sacar `Runtime.exec` de la regla (falla su test).
+
+## T2 — Reglas puras y perfiles
+
+- **Depende de:** ninguna
+- **Puede tocar:** `backend/**/grading/domain/rules`, `grading/spi/GradingProfile.java`, sus tests
+  unitarios
+- **No puede tocar:** el resto de `grading` (T3 trabaja en paralelo en `domain` e
+  `infrastructure`)
+- **Qué hacer:** `GradingProfile` con los cuatro perfiles y sus límites (`plan.md`, "Entre
+  módulos"); `RequestLimits` (requester, clave, referencias, tiempo y memoria contra el perfil, plan
+  de corrida como objeto JSON de hasta 256 KiB, hash de los datos para "la misma clave con otros
+  datos"); `ResultLimits` (resultado, motivo solo con `REJECTED`, hasta 50 suites, `suiteId` hasta
+  100, puntos de 0 a 1.000.000 con dos decimales y `earned ≤ max`, `passed ≤ total ≤ 100.000`,
+  salidas de hasta 64 KiB en UTF-8); `Lease` (32 bytes al azar en base64url, su SHA-256, vencimiento
+  = tiempo + 150 s); `BoundedCopy` (copia contando bytes y corta al pasar el tope).
+- **Listo cuando:** `RequestLimitsTest`, `ResultLimitsTest`, `LeaseTest` y `BoundedCopyTest` en
+  verde + gate en verde.
+- **Evidencia:** nombres de los tests y los bordes: referencia de 500 caracteres en hangul sí y 501
+  no; tiempo igual al máximo del perfil sí y uno más no; plan de 256 KiB sí y uno más no; un JSON que
+  es una lista no; salida de 64 KiB en UTF-8 sí y un byte más no; 50 suites sí y 51 no; copia de
+  10 MiB entera y de 10 MiB + 1 cortada. Rotura a propósito: comparar la salida en caracteres en vez
+  de bytes (falla `ResultLimitsTest` con texto de más de un byte).
+
+## T3 — Datos y entities
+
+- **Depende de:** ninguna
+- **Puede tocar:** `backend/**/grading/domain` (menos `domain/rules`), `grading/infrastructure`,
+  `db/migration/grading`, tests unitarios de las entities; en `grading/spi`, solo `JobStatus` y
+  `Outcome`
+- **No puede tocar:** `domain/rules` y `GradingProfile` (T2), `api`, `application`, el resto de `spi`
+- **Qué hacer:** la migración con las tres tablas del plan, sus `CHECK`, el único, los índices y la
+  fila del candado; las entities `GradingJob` (`@TenantId`), `QueueEntry` y `QueueLock`
+  (`@GlobalEntity`); `GradingJob` sabe terminar una sola vez (`DONE` con resultado o `INFRA_FAILED`)
+  y `QueueEntry` sabe tomarse, devolverse y vencer; los puertos en `domain/port`, con el candado, la
+  entrada y el trabajo bloqueados (`PESSIMISTIC_WRITE`), el más viejo en cola de unos perfiles, los
+  leases vencidos, y los cupos (en cola en total, sin terminar por alumno).
+- **Listo cuando:** `GradingJobTest` y `QueueEntryTest` en verde; la aplicación arranca sobre la base
+  vacía; `DataOwnershipTest` acepta las dos tablas globales + gate en verde.
+- **Evidencia:** nombres de los tests; `\d grading_queue_entry` y `select * from grading_queue_lock`
+  en la base local. Rotura a propósito: dejar que `GradingJob` termine dos veces (falla
+  `GradingJobTest`).
+
+## T4 — `spi` y encolar
+
+- **Depende de:** T2, T3
+- **Puede tocar:** `backend/**/grading/**`, `platform/spi/error/ProblemType.java` (solo una sección
+  grading nueva), `testsupport/PostgresTestConfiguration.java` (solo el `GradingSources` de prueba,
+  programable por referencia: contenido, tamaño o falla; y una sonda que encola dentro de una
+  transacción de prueba), tests de `grading`
+- **No puede tocar:** otros módulos
+- **Qué hacer:** todo `grading.spi` del plan, con su `package-info` (qué lanza cada método, en qué
+  transacción corre, que `GradingSources.open` se llama sin transacción); `GradingQueue.submit`
+  (`MANDATORY`, topes, candado de la cola, cupos, repetido, `grading-request-mismatch`);
+  `GradingJobs`; el arranque falla con dos `GradingSources` del mismo nombre; `GradingFinished`; los
+  tipos de error del plan.
+- **Listo cuando:** criterios 1 a 6 y 16 + gate en verde.
+- **Evidencia:** resultado de `EncolarIT` y `CuposIT`; la salida de la carrera del criterio 5 (entra
+  uno, el otro 429). Roturas a propósito: contar los cupos sin tomar el candado (la carrera deja 4
+  sin terminar) y aceptar la misma clave con otros datos (falla el 2).
+
+## T5 — API del worker y vencimiento del lease
+
+- **Depende de:** T4
+- **Puede tocar:** `backend/**/grading/**`, `backend/src/main/resources/application*.yml` (solo la
+  propiedad de la credencial del worker: sin valor en `application.yml`; en `local`, de una
+  variable), la propiedad de la credencial en la configuración única de los tests, tests de
+  `grading`
+- **No puede tocar:** otros módulos, `platform`
+- **Qué hacer:** `WorkerGate` (un `HandlerInterceptor` para `/api/v1/grading/worker/**`: credencial
+  y lease, plan "Enfoque"); al arrancar, una credencial configurada de menos de 32 caracteres frena
+  la aplicación; los cuatro endpoints del worker (pedir trabajo con el candado de la cola; bajar el
+  código y las pruebas en flujo, fuera de transacción, con `BoundedCopy` y `SOURCE_TOO_LARGE`;
+  mandar el resultado con el cuerpo acotado a 1 MiB, repetido igual, `grading-job-closed`);
+  `LeaseExpirySweep` cada minuto (devolver una vez, `INFRA_FAILED` la segunda, un error no frena a
+  los demás); `GradingFinished` al terminar. Medir pedir trabajo con 100 en cola y 4 workers.
+- **Listo cuando:** criterios 7 a 15 + gate en verde.
+- **Evidencia:** resultado de `WorkerApiIT`, `RepartoConcurrenteIT` y `LeaseIT`; la medición
+  (anotada en `PLAN.md` §12). Con `curl` contra la app levantada en `local` (con la credencial de
+  una variable): sin credencial 401; pedir trabajo con la cola vacía 204. Roturas a propósito:
+  registrar el interceptor para un prefijo que no cubre `/result` (falla el 7 o el 10), repartir sin
+  el candado (la carrera da el mismo trabajo a los dos) y no devolver a la cola al vencer (falla el
+  14).
+
+## T6 — API del personal, aislamiento, mapa y cierre del backend
+
+- **Depende de:** T5
+- **Puede tocar:** `backend/**/grading/**` (menos `spi`), tests de `grading`,
+  `docs/mapa-funcionalidades`
+- **No puede tocar:** otros módulos
+- **Qué hacer:** `GradingAccess` (una sola clase) y los dos permisos con su `PermissionGrants`;
+  `GET /profiles` y `GET /jobs`; `AislamientoGradingIT` completo (cada endpoint del personal, el
+  `spi` y el worker, que nunca ve un trabajo de otra organización salvo por su lease); la entrada del
+  mapa (`correccion-automatica.md`) y su fila en el `README`; medir
+  `./mvnw verify -Dmodulo=grading`.
+- **Listo cuando:** criterios 16 a 18 + todos los de T1 a T5 siguen verdes + gate en verde con el
+  backend completo.
+- **Evidencia:** resultado de `ConsultaGradingIT`, `AislamientoGradingIT` y `GradingAccessTest`
+  (la tabla "Quién puede qué" con los permisos reales de cada rol); tiempo del gate y del módulo
+  (anotado en `PLAN.md` §12). Rotura a propósito: listar trabajos sin el filtro de la organización
+  (falla el 18).
+
+## T7 — El worker y su prueba hostil
+
+- **Depende de:** T5 (el contrato del worker en el monolito) y la decisión del dueño sobre dónde vive
+  el worker y su paso en el gate (`plan.md`, huecos n.º 1)
+- **Puede tocar:** la carpeta que decida el dueño (propuesta: `grader/`), y `scripts/gate.pasos` solo
+  si el dueño pide el paso "grader" en esta tarea
+- **No puede tocar:** `backend/`, `services/` (se lee y se copia; no se modifica), los archivos
+  restaurados sin anonimizar tal cual (`PLAN.md` §3)
+- **Qué hacer:** el worker del plan ("Worker (fuera del backend)"): copiar y anonimizar de
+  `services/sandbox` el lanzamiento del contenedor y sus límites, la lectura del archivo, el corredor
+  y las imágenes de los cuatro perfiles, sin las fuentes de credencial de la CI; el ciclo de pedir,
+  bajar, revisar contra el techo propio, correr y mandar; la configuración (perfil → imagen por
+  digest, techos, URL `https`, credencial de una variable o archivo); el barrido de contenedores
+  huérfanos al arrancar. `TrabajosHostilesIT`: un trabajo hostil por criterio, corriendo de verdad
+  contra Docker con cgroup v2.
+- **Listo cuando:** criterios 20 a 29; los unitarios del worker en verde sin Docker; la prueba
+  hostil en verde en Linux o en Docker Desktop (motor Linux) + gate en verde.
+- **Evidencia:** la salida de `TrabajosHostilesIT` con cada criterio y el resultado de cada trabajo
+  (`COMPLETED` con la prueba desaprobada en red, `MEMORY_LIMIT`, `TIMEOUT` con el tiempo medido,
+  etc.); `docker ps -a --filter label=…` vacío después de la corrida; el `id`, `CapEff` y `NoNewPrivs`
+  que vio el código hostil. Roturas a propósito, una por vez y cada una atrapada: sacar
+  `NetworkMode("none")` (falla el 20), sacar el `PidsLimit` (falla el 23) y montar la raíz con
+  escritura (falla el 24).
+
+## T8 — Circuito completo y cierre
+
+- **Depende de:** T6, T7 y la tarea de `practical` que implementa `GradingSources` y encola
+- **Puede tocar:** tests de `grading`, `docs/mapa-funcionalidades`, `e2e/tests` (solo una prueba del
+  circuito, si el dueño quiere que la corrección quede en las pruebas de punta a punta)
+- **No puede tocar:** `backend/**` fuera de los tests de `grading`, el worker
+- **Qué hacer:** con la app levantada en `local` y el worker corriendo en Docker Desktop contra
+  `localhost` (credencial de una variable, nunca la de producción): un alumno de `demo` entrega un
+  desafío práctico, `practical` encola, el worker corre y `practical` recibe la nota. Medir de punta a
+  punta (encolar → resultado) con un perfil Java y uno Node.
+- **Listo cuando:** el circuito anda con un intento que aprueba, uno que desaprueba y uno con bucle
+  infinito (`TIMEOUT`) + gate en verde con el backend completo.
+- **Evidencia:** los tres trabajos en `GET /api/v1/grading/jobs` del administrador con su resultado;
+  los tiempos medidos (anotados en `PLAN.md` §12); salida de
+  `git gate --agente=<modelo>-<esfuerzo> --tarea=grading/T8`.
