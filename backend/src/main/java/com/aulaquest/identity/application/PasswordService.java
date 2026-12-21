@@ -16,6 +16,7 @@ import com.aulaquest.identity.domain.port.Accounts;
 import com.aulaquest.identity.domain.port.OneTimeTokens;
 import com.aulaquest.identity.domain.port.Organizations;
 import com.aulaquest.identity.domain.port.PasswordHasher;
+import com.aulaquest.identity.domain.port.RowLocks;
 import com.aulaquest.identity.domain.port.Sessions;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
@@ -39,6 +40,7 @@ public class PasswordService {
 	private final Accounts accounts;
 	private final Sessions sessions;
 	private final OneTimeTokens tokens;
+	private final RowLocks locks;
 	private final PasswordHasher passwordHasher;
 	private final AttemptGuard attempts;
 	private final MailSender mail;
@@ -47,12 +49,13 @@ public class PasswordService {
 	private final TransactionTemplate write;
 
 	public PasswordService(Organizations organizations, Accounts accounts, Sessions sessions, OneTimeTokens tokens,
-			PasswordHasher passwordHasher, AttemptGuard attempts, MailSender mail, IdentitySettings settings,
+			RowLocks locks, PasswordHasher passwordHasher, AttemptGuard attempts, MailSender mail, IdentitySettings settings,
 			Clock clock, PlatformTransactionManager transactions) {
 		this.organizations = organizations;
 		this.accounts = accounts;
 		this.sessions = sessions;
 		this.tokens = tokens;
+		this.locks = locks;
 		this.passwordHasher = passwordHasher;
 		this.attempts = attempts;
 		this.mail = mail;
@@ -97,24 +100,29 @@ public class PasswordService {
 		// Primero la clave: si no sirve, el enlace no se gasta y la persona prueba con otra.
 		requireAcceptable(newPassword);
 		String tokenHash = SecretToken.hash(token == null ? "" : token);
-		Instant now = clock.instant();
 
-		// Hace falta saber la organización antes de abrir la transacción que toca la cuenta.
-		OneTimeToken presented = write.execute(tx -> tokens.findForUpdate(tokenHash))
-				.filter(candidate -> candidate.isUsable(OneTimeToken.Purpose.PASSWORD_RESET, now))
+		// Hace falta saber la organización antes de abrir la transacción que toca la cuenta. En cada
+		// transacción la hora se toma después de bloquear el token: un enlace que vence mientras el pedido
+		// espera la fila, o mientras corre BCrypt, ya no sirve.
+		OneTimeToken presented = write.execute(tx -> locks.lockOneTimeToken(tokenHash)
+				.filter(candidate -> candidate.isUsable(OneTimeToken.Purpose.PASSWORD_RESET, clock.instant())))
 				.orElseThrow(PasswordService::invalidLink);
 		// BCrypt recién con un enlace válido, y fuera de la transacción: es lento a propósito.
 		String newHash = passwordHasher.hash(newPassword);
 
 		Optional<Account> changed = TenantScope.call(presented.organizationId(), () -> write.execute(tx ->
-				tokens.findForUpdate(tokenHash)
-						.filter(candidate -> candidate.isUsable(OneTimeToken.Purpose.PASSWORD_RESET, now))
-						.flatMap(usable -> accounts.findById(usable.accountId())
-								.filter(account -> account.status() != AccountStatus.DEACTIVATED)
-								.map(account -> {
-									usable.use(now);
-									return change(account, newHash, now);
-								}))));
+				locks.lockOneTimeToken(tokenHash).flatMap(usable -> {
+					Instant now = clock.instant();
+					if (!usable.isUsable(OneTimeToken.Purpose.PASSWORD_RESET, now)) {
+						return Optional.<Account>empty();
+					}
+					return accounts.findById(usable.accountId())
+							.filter(account -> account.status() != AccountStatus.DEACTIVATED)
+							.map(account -> {
+								usable.use(now);
+								return change(account, newHash);
+							});
+				})));
 		mail.send(IdentityMails.passwordChanged(changed.orElseThrow(PasswordService::invalidLink)));
 	}
 
@@ -131,16 +139,20 @@ public class PasswordService {
 		}
 		requireAcceptable(newPassword);
 		String newHash = passwordHasher.hash(newPassword);
-		Instant now = clock.instant();
 
 		Optional<Account> changed = write.execute(tx ->
-				accounts.findById(user.accountId()).map(account -> change(account, newHash, now)));
+				accounts.findById(user.accountId()).map(account -> change(account, newHash)));
 		changed.ifPresent(account -> mail.send(IdentityMails.passwordChanged(account)));
 	}
 
-	private Account change(Account account, String newHash, Instant now) {
+	/**
+	 * Cambia la clave y cierra todas las sesiones de la cuenta. Las sesiones abiertas se bloquean antes de tomar
+	 * la hora: si una renovación tiene una, se cierra con la hora de después de esperarla.
+	 */
+	private Account change(Account account, String newHash) {
 		account.changePassword(newHash);
-		sessions.revokeAllOf(account.id(), now, CLOSED_BY_PASSWORD_CHANGE);
+		locks.lockOpenSessionsOf(account.id());
+		sessions.revokeAllOf(account.id(), clock.instant(), CLOSED_BY_PASSWORD_CHANGE);
 		return account;
 	}
 

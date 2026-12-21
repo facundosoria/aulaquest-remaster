@@ -13,6 +13,7 @@ import com.aulaquest.identity.domain.Organization;
 import com.aulaquest.identity.domain.port.Accounts;
 import com.aulaquest.identity.domain.port.LoginChallenges;
 import com.aulaquest.identity.domain.port.Organizations;
+import com.aulaquest.identity.domain.port.RowLocks;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
 import com.aulaquest.platform.spi.mail.MailSender;
@@ -31,6 +32,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class SecondFactorService {
 
 	private final LoginChallenges challenges;
+	private final RowLocks locks;
 	private final Organizations organizations;
 	private final Accounts accounts;
 	private final AttemptGuard attempts;
@@ -40,10 +42,11 @@ public class SecondFactorService {
 	private final Clock clock;
 	private final TransactionTemplate write;
 
-	public SecondFactorService(LoginChallenges challenges, Organizations organizations, Accounts accounts,
+	public SecondFactorService(LoginChallenges challenges, RowLocks locks, Organizations organizations, Accounts accounts,
 			AttemptGuard attempts, SessionIssuer sessionIssuer, MailSender mail, KeyedHasher hasher, Clock clock,
 			PlatformTransactionManager transactions) {
 		this.challenges = challenges;
+		this.locks = locks;
 		this.organizations = organizations;
 		this.accounts = accounts;
 		this.attempts = attempts;
@@ -57,11 +60,12 @@ public class SecondFactorService {
 	/** Abre el desafío de un login que ya pasó la clave, y manda el primer código. */
 	ChallengeView challenge(Organization organization, Account account) {
 		attempts.attempt(organization.id(), AttemptLimit.SECOND_FACTOR_CODE, account.email());
-		Instant now = clock.instant();
 		String code = LoginChallenge.newCode();
 		LoginChallenge challenge = write.execute(tx -> {
+			// Borrar el anterior puede esperar su fila (un verify o un resend en curso): el nuevo vence a los cinco
+			// minutos de después de esperar.
 			challenges.deleteByAccountId(account.id());
-			return challenges.save(new LoginChallenge(organization.id(), account.id(), code, hasher, now));
+			return challenges.save(new LoginChallenge(organization.id(), account.id(), code, hasher, clock.instant()));
 		});
 		mail.send(IdentityMails.loginCode(account, code));
 		return new ChallengeView(challenge.id(), ChallengeView.mask(account.email()), challenge.expiresAt());
@@ -69,9 +73,9 @@ public class SecondFactorService {
 
 	/** Manda otro código para el mismo desafío. El anterior deja de servir. */
 	public ChallengeView resend(UUID challengeId) {
-		Instant now = clock.instant();
+		// Sin bloqueo: evita contar un intento por un desafío que ya no está abierto. Decide el de abajo.
 		LoginChallenge pending = challenges.findById(challengeId)
-				.filter(challenge -> challenge.isOpen(now))
+				.filter(challenge -> challenge.isOpen(clock.instant()))
 				.orElseThrow(SecondFactorService::invalidCode);
 
 		return TenantScope.call(pending.organizationId(), () -> {
@@ -81,11 +85,15 @@ public class SecondFactorService {
 					.orElseThrow(SecondFactorService::invalidCode);
 			attempts.attempt(pending.organizationId(), AttemptLimit.SECOND_FACTOR_CODE, account.email());
 			String code = LoginChallenge.newCode();
-			Optional<LoginChallenge> renewed = write.execute(tx -> challenges.findForUpdate(challengeId)
-					.filter(challenge -> challenge.isOpen(now))
-					.map(challenge -> {
+			// La hora, después de bloquear el desafío: si venció mientras el pedido esperaba la fila, no se renueva.
+			Optional<LoginChallenge> renewed = write.execute(tx -> locks.lockLoginChallenge(challengeId)
+					.flatMap(challenge -> {
+						Instant now = clock.instant();
+						if (!challenge.isOpen(now)) {
+							return Optional.<LoginChallenge>empty();
+						}
 						challenge.renew(code, hasher, now);
-						return challenge;
+						return Optional.of(challenge);
 					}));
 			LoginChallenge challenge = renewed.orElseThrow(SecondFactorService::invalidCode);
 			mail.send(IdentityMails.loginCode(account, code));
@@ -96,17 +104,21 @@ public class SecondFactorService {
 	/** Termina de entrar con el código del correo. */
 	public IssuedSession verify(UUID challengeId, String typedCode) {
 		String code = LoginChallenge.tidy(typedCode).orElseThrow(SecondFactorService::invalidCode);
-		Instant now = clock.instant();
-		// El error anotado tiene que quedar guardado, así que la excepción se lanza después del commit.
-		Optional<Attempt> attempt = write.execute(tx -> challenges.findForUpdate(challengeId)
-				.filter(challenge -> challenge.isOpen(now))
-				.map(challenge -> new Attempt(challenge, challenge.redeem(code, hasher, now))));
+		// El error anotado tiene que quedar guardado, así que la excepción se lanza después del commit. La hora,
+		// después de bloquear el desafío: un código que vence mientras el pedido espera la fila ya no sirve.
+		Optional<Attempt> attempt = write.execute(tx -> locks.lockLoginChallenge(challengeId)
+				.flatMap(challenge -> {
+					Instant now = clock.instant();
+					return challenge.isOpen(now)
+							? Optional.of(new Attempt(challenge, challenge.redeem(code, hasher, now)))
+							: Optional.<Attempt>empty();
+				}));
 		Attempt tried = attempt.orElseThrow(SecondFactorService::invalidCode);
 		LoginChallenge challenge = tried.challenge();
 		String accountKey = challenge.accountId().toString();
 		if (!tried.accepted()) {
 			if (attempts.exceeded(challenge.organizationId(), AttemptLimit.SECOND_FACTOR_FAILURE, accountKey)) {
-				write.executeWithoutResult(tx -> challenges.findForUpdate(challengeId).ifPresent(LoginChallenge::exhaust));
+				write.executeWithoutResult(tx -> locks.lockLoginChallenge(challengeId).ifPresent(LoginChallenge::exhaust));
 			}
 			throw invalidCode();
 		}

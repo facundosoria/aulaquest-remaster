@@ -22,6 +22,7 @@ import com.aulaquest.administration.domain.ParameterValue;
 import com.aulaquest.administration.domain.port.ParameterChanges;
 import com.aulaquest.administration.domain.port.ParameterDefinitions;
 import com.aulaquest.administration.domain.port.ParameterValues;
+import com.aulaquest.administration.domain.port.RowLocks;
 import com.aulaquest.administration.domain.rules.ParameterRules;
 import com.aulaquest.administration.domain.rules.RuleError;
 import com.aulaquest.administration.domain.rules.ValueRule;
@@ -47,13 +48,15 @@ public class ParameterService implements Parameters {
 	private final ParameterDefinitions definitions;
 	private final ParameterValues values;
 	private final ParameterChanges changes;
+	private final RowLocks locks;
 	private final Clock clock;
 
 	public ParameterService(ParameterDefinitions definitions, ParameterValues values, ParameterChanges changes,
-			Clock clock) {
+			RowLocks locks, Clock clock) {
 		this.definitions = definitions;
 		this.values = values;
 		this.changes = changes;
+		this.locks = locks;
 		this.clock = clock;
 	}
 
@@ -90,8 +93,9 @@ public class ParameterService implements Parameters {
 					Map.of("errors", errors));
 		}
 		String json = JsonValues.write(ParameterRules.normalize(value));
+		Optional<ParameterValue> current = locks.lockParameter(key);
+		// La hora, después del bloqueo: si esperó otro cambio, esta versión no queda con una hora anterior.
 		Instant now = now();
-		Optional<ParameterValue> current = values.findForUpdateByKey(key);
 		String previous = current.filter(ParameterValue::hasOwnValue).map(ParameterValue::valueJson)
 				.orElse(definition.defaultValueJson());
 		ParameterValue saved;
@@ -109,7 +113,7 @@ public class ParameterService implements Parameters {
 	@Transactional
 	public ParameterView backToFactory(String key, UUID by) {
 		ParameterDefinition definition = editable(key);
-		ParameterValue current = values.findForUpdateByKey(key).filter(ParameterValue::hasOwnValue)
+		ParameterValue current = locks.lockParameter(key).filter(ParameterValue::hasOwnValue)
 				.orElseThrow(() -> new ProblemException(ProblemType.CONFLICT, "El parámetro ya tiene el valor de fábrica."));
 		String previous = current.valueJson();
 		Instant now = now();

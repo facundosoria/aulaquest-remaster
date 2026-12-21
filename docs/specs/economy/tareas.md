@@ -527,3 +527,44 @@ ajuste: 409 "La cohorte está archivada". En la base, `status` `ARCHIVED` y `wit
 `courses.domain.port.Cohorts` (`findForShareByIdAndActiveTrue` con `@Lock(PESSIMISTIC_READ)` y
 `findStatusById`). Es lo mínimo para ordenar el primer uso contra el retiro, como pidió la
 coordinación; no cambia nada de lo que ya hacía `courses`.
+
+## Después del barrido de `challenges` (2026-12-21)
+
+La revisión de `challenges` encontró que el ajuste manual se sellaba antes de bloquear las cuentas
+(`carrera-sin-bloqueo`, `docs/fallos.md`). `GrantService` ahora guarda el ajuste después de
+`Ledger.lockAll`, con la hora de después. (Lo que esta sección decía, que el mismo `grantId` a la vez
+seguía chocando contra la clave del ajuste, era falso cuando los dos pedidos compartían una cuenta: ver
+"Después de la revisión de la hora después del bloqueo".)
+
+- **T5, criterio 12:** `economy.HoraDespuesDelBloqueoIT.un_ajuste_que_espera_la_cuenta_lleva_la_hora_de_despues_del_bloqueo`;
+  falla con el código anterior.
+- **`Ledger.open` no se cambió:** corre en su propia transacción (`AccountOpener.java:77`) y lo único
+  que puede esperar es el `INSERT` contra el único de la cuenta; si el otro confirma, este falla y se
+  descarta (`:79`), y si deshace no deja nada: ninguna fila guardada queda posterior a su hora.
+
+## Después de la revisión de la hora después del bloqueo (2026-12-21)
+
+La revisión encontró que, con el ajuste guardado después de `lockAll`, dos pedidos con el mismo
+`grantId` y una cuenta en común ya no chocaban (`idempotencia-con-huecos`, `docs/fallos.md`):
+`CoinGrant` tenía el id puesto por quien llama, sin `@Version` ni `Persistable`, así que
+`saveAndFlush` hacía `merge`; el segundo esperaba la cuenta, encontraba la fila ya confirmada del
+primero y movía saldo con el mismo id (201 y 201; con otros datos, a otros alumnos).
+
+Arreglo: `CoinGrant` implementa `Persistable` y uno nuevo siempre se inserta. El segundo choca contra la
+clave del ajuste aunque el primero haya confirmado mientras esperaba, se deshace entero y `grant()`
+responde con lo que quedó: 200 con los mismos datos, 409 con otros. La hora sigue siendo la de después
+del bloqueo.
+
+- **T5, criterio "el mismo `grantId` con otros datos, 409" con la carrera:**
+  `economy.MismoAjusteALaVezIT` (tres tests: otros datos → 201 y 409, un solo juego de asientos y el
+  saldo del que ganó; el mismo crédito → 201 y 200, un solo asiento; el mismo débito con un alumno sin
+  saldo → 201 y 200, un solo descuento y el salteado intacto). Los tres terminan con
+  `EconomyInvariants.assertHold`. Con el código anterior fallaban los tres (`[201, 201]`, `[201, 201]` y
+  `[201, 409]` con "Ningún alumno recibió el ajuste"); con el arreglo pasan. Logs en la evidencia de la
+  corrección.
+- **T5, criterio 12:** `economy.HoraDespuesDelBloqueoIT` sigue en verde con el arreglo.
+- **Contra la app (`local`, `demo`, cohorte activa del docente):** el mismo `grantId` en orden: 201,
+  200 y, con otro monto, 409 "Ese id de ajuste ya se usó con otros datos"; un solo asiento. A la vez:
+  con la cuenta del alumno tomada 3 s en `psql` y los dos pedidos esperando en `pg_stat_activity`, 10 a
+  `[alumno]` y 20 a `[alumno, alumno2]` con el mismo id: 201 y 409; un solo asiento (10), el ajuste
+  guardado con 10, el saldo de `alumno2` sin cambio y ninguna cuenta con saldo distinto de su libro.

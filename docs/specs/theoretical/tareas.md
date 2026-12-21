@@ -207,6 +207,10 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   arquitectura y 52 de integración, en 50 s.
 - **Cambió respecto del plan:** los helpers de test de `challenges` (`Desafios`) pasaron a públicos
   para que los use `theoretical` (`Teorico`), sin copiar el armado de cohortes.
+- **Se amplió lo que puede tocar (fuera-de-alcance):** `plan.md` de esta spec, una línea en
+  "Decisiones para `PLAN.md` §11" que dice con qué números pasaron a `PLAN.md` §11 (n.º 149 a 163) y
+  los huecos (n.º 18 a 21). Ninguna tarea tenía `plan.md` en "Puede tocar"; no se avisó antes. Lo
+  señaló la revisión de 0e48a163 y la línea se queda.
 - **Gate:** `git gate --agente=opus-alto --tarea=theoretical/T7`, con la app parada: verde en 95 s
   ("backend completo" 87 s; "nombres reales" se saltea porque falta la lista privada, como en las
   specs anteriores). Cubre las doce tareas de las dos specs.

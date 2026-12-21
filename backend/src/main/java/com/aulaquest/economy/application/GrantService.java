@@ -111,12 +111,16 @@ public class GrantService {
 		if (guarded.cohort().status() == CohortStatus.ARCHIVED) {
 			throw new ProblemException(ProblemType.CONFLICT, "La cohorte está archivada: sus cuentas no cambian.");
 		}
-		CoinGrant grant = grants.saveAndFlush(new CoinGrant(checked.grantId(), cohortId, checked.operation(),
-				checked.amount(), checked.concept(), checked.reason(), checked.hash(), user.accountId(),
-				clock.instant().truncatedTo(ChronoUnit.MICROS)));
 		Map<UUID, UUID> accountOf = accounts.findKeysByCohortIdAndStudentIdIn(cohortId, checked.students()).stream()
 				.collect(Collectors.toMap(Accounts.AccountKey::getStudentId, Accounts.AccountKey::getId));
 		Map<UUID, Account> locked = ledger.lockAll(accountOf.values());
+		// El ajuste, con la hora de después de bloquear las cuentas: si esperó otro movimiento, no queda con una
+		// hora anterior. Siempre es un INSERT (CoinGrant es Persistable), nunca un merge: el mismo id a la vez
+		// choca acá contra la clave del ajuste, aunque el otro ya haya confirmado mientras este esperaba las
+		// cuentas, y grant() responde con lo que quedó (MismoAjusteALaVezIT).
+		CoinGrant grant = grants.saveAndFlush(new CoinGrant(checked.grantId(), cohortId, checked.operation(),
+				checked.amount(), checked.concept(), checked.reason(), checked.hash(), user.accountId(),
+				clock.instant().truncatedTo(ChronoUnit.MICROS)));
 
 		Map<UUID, SkipReason> skipped = new LinkedHashMap<>();
 		List<UUID> receiving = new ArrayList<>();

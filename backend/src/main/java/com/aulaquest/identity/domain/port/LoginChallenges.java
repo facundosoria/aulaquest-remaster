@@ -12,9 +12,6 @@ public interface LoginChallenges {
 
 	Optional<LoginChallenge> findById(UUID id);
 
-	/** Lo trae bloqueando la fila: dos códigos probados a la vez cuentan como dos intentos. */
-	Optional<LoginChallenge> findForUpdate(UUID id);
-
 	/** Un login nuevo deja sin efecto los desafíos anteriores de la cuenta. */
 	int deleteByAccountId(UUID accountId);
 

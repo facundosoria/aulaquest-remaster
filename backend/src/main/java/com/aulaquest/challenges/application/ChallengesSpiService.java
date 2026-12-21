@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Lo que {@code challenges} ofrece a otros módulos sobre los desafíos ({@code challenges.spi}) y la
  * condición de archivo que le pone a {@code courses}: una cohorte con intentos abiertos no se archiva
- * (spec, criterio 22).
+ * (spec, criterio 23).
  */
 @Service
 public class ChallengesSpiService implements ChallengeDirectory, CohortArchiveCondition {

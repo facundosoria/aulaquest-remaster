@@ -14,7 +14,7 @@ import org.springframework.data.repository.Repository;
 
 public interface LoginChallengeRepository extends Repository<LoginChallenge, UUID>, LoginChallenges {
 
-	@Override
+	/** Para {@code IdentityRowLocking}, que después relee la fila. */
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select c from LoginChallenge c where c.id = :id")
 	Optional<LoginChallenge> findForUpdate(UUID id);

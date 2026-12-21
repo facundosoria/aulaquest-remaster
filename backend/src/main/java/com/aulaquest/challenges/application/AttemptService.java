@@ -116,7 +116,7 @@ public class AttemptService {
 					.orElseThrow(AttemptService::notFound);
 			Result result = locks.lockResult(found.challengeId(), found.studentId()).orElseThrow();
 			Attempt attempt = locks.lockAttempt(attemptId).orElseThrow();
-			Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+			Instant now = now();
 			closer.close(result, attempt, attempt.isExpiredAt(now) ? ClosedBy.EXPIRY : ClosedBy.STUDENT, now);
 			return AttemptDetails.of(attempt);
 		});
@@ -151,14 +151,16 @@ public class AttemptService {
 		if (!guarded.access().canAttempt()) {
 			throw ChallengesGuard.forbidden();
 		}
-		Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
 		Optional<Result> locked = locks.lockResult(challengeId, studentId);
 		boolean fresh = locked.isEmpty();
+		// El primero lo inserta, y el INSERT también espera: el único, si otro lo está creando.
 		Result result = locked.orElseGet(() -> results.saveAndFlush(
-				new Result(challengeId, challenge.cohortId(), studentId, now)));
-
+				new Result(challengeId, challenge.cohortId(), studentId, now())));
 		Optional<Attempt> open = attempts.findFirstByChallengeIdAndStudentIdAndStatus(challengeId, studentId,
 				AttemptStatus.OPEN).flatMap(a -> locks.lockAttempt(a.id()));
+		// La hora, después de los bloqueos: si la apertura esperó la fila mientras vencía el desafío, no abre.
+		Instant now = now();
+
 		if (open.isPresent() && open.get().isOpen()) {
 			if (!open.get().isExpiredAt(now)) {
 				return new OpenedAttempt(AttemptDetails.of(open.get()), false);
@@ -172,6 +174,10 @@ public class AttemptService {
 					.orElse(true);
 			throw archived ? notOpen("La cohorte está archivada.") : ChallengesGuard.forbidden();
 		}
+		// Confirmar que cursa bloquea la cohorte para compartir y también espera: el intento se abre con la hora
+		// de después, y si el desafío venció mientras tanto, no se abre.
+		Instant openedAt = now();
+		requireBeforeDue(challenge, openedAt);
 
 		ChallengeVersion version = versions.findFirstByChallengeIdOrderByNumberDesc(challengeId).orElseThrow();
 		ChallengeSettings settings = version.settings();
@@ -180,9 +186,9 @@ public class AttemptService {
 		boolean lifeAtStake = AttemptBudget.lifeAtStake(number, settings.retries(), alreadyPassed);
 		int coins = Rewards.coins(settings.coins(), settings.mandatory(), parameters.challengeCoins());
 		int xpMax = Rewards.xpMax(settings.xp(), settings.difficulty(), parameters.difficultyXp());
+		Instant expiresAt = AttemptExpiry.expiresAt(openedAt, settings.timeLimitMinutes(), settings.dueAt());
 		Attempt attempt = attempts.saveAndFlush(new Attempt(challengeId, version.id(), challenge.cohortId(), studentId,
-				number, lifeAtStake, now, AttemptExpiry.expiresAt(now, settings.timeLimitMinutes(), settings.dueAt()),
-				coins, xpMax, alreadyPassed));
+				number, lifeAtStake, openedAt, expiresAt, coins, xpMax, alreadyPassed));
 
 		ChallengeContent content = contents.forKind(challenge.kind()).orElseThrow(
 				() -> new IllegalStateException("Sin contenido para un desafío publicado de tipo " + challenge.kind()));
@@ -190,30 +196,40 @@ public class AttemptService {
 		if (lifeAtStake) {
 			stakes.stakeLife(new LifeStake(challenge.cohortId(), studentId, attempt.id()));
 		}
+		result.opened(number, openedAt);
 		if (fresh) {
 			events.publishEvent(new ChallengeResultChanged(TenantScope.current().orElseThrow(), challenge.cohortId(),
-					challengeId, studentId, null, ChallengeResultStatus.IN_PROGRESS, null, now));
-		} else {
-			result.opened(number, now);
+					challengeId, studentId, null, ChallengeResultStatus.IN_PROGRESS, null, openedAt));
 		}
 		return new OpenedAttempt(AttemptDetails.of(attempt), true);
 	}
 
-	/** Si el alumno tiene un intento abierto con la hora pasada, lo cierra en su propia transacción. */
+	/**
+	 * Si el alumno tiene un intento abierto con la hora pasada, lo cierra en su propia transacción. La primera
+	 * lectura solo evita la transacción; lo que cierra se decide con la hora de después de los bloqueos.
+	 */
 	private void closeIfExpired(UUID challengeId, UUID studentId) {
-		Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+		Instant seen = now();
 		boolean expired = readOnly.execute(status -> attempts
 				.findFirstByChallengeIdAndStudentIdAndStatus(challengeId, studentId, AttemptStatus.OPEN)
-				.map(a -> a.isExpiredAt(now)).orElse(false));
+				.map(a -> a.isExpiredAt(seen)).orElse(false));
 		if (!expired) {
 			return;
 		}
-		transaction.executeWithoutResult(status -> locks.lockResult(challengeId, studentId).ifPresent(result -> {
-			attempts.findFirstByChallengeIdAndStudentIdAndStatus(challengeId, studentId, AttemptStatus.OPEN)
-					.flatMap(a -> locks.lockAttempt(a.id()))
-					.filter(a -> a.isExpiredAt(now))
-					.ifPresent(a -> closer.close(result, a, ClosedBy.EXPIRY, now));
-		}));
+		transaction.executeWithoutResult(status -> locks.lockResult(challengeId, studentId).ifPresent(result ->
+				attempts.findFirstByChallengeIdAndStudentIdAndStatus(challengeId, studentId, AttemptStatus.OPEN)
+						.flatMap(a -> locks.lockAttempt(a.id()))
+						.ifPresent(a -> {
+							Instant now = now();
+							if (a.isExpiredAt(now)) {
+								closer.close(result, a, ClosedBy.EXPIRY, now);
+							}
+						})));
+	}
+
+	/** En microsegundos, como lo guarda PostgreSQL. */
+	private Instant now() {
+		return clock.instant().truncatedTo(ChronoUnit.MICROS);
 	}
 
 	private void requireChallenge(UUID challengeId) {
@@ -230,6 +246,10 @@ public class AttemptService {
 		if (cohort.status() != CohortStatus.ACTIVE) {
 			throw notOpen("La cohorte no está activa.");
 		}
+		requireBeforeDue(challenge, now);
+	}
+
+	private static void requireBeforeDue(Challenge challenge, Instant now) {
 		Instant dueAt = challenge.settings().dueAt();
 		if (dueAt != null && !now.isBefore(dueAt)) {
 			throw notOpen("El desafío ya venció.");

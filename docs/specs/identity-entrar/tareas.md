@@ -106,3 +106,40 @@ tareas y cuatro hallazgos, anotados en `docs/fallos.md` y corregidos:
 
 De sus dos dudas: se prohibieron los endpoints armados con `RouterFunction` (no llevan anotación
 de acceso), y el mapa avisa que los usuarios de `demo` aparecen un instante después de "Started".
+
+## Después del barrido de `challenges` (2026-12-21)
+
+La revisión de `challenges` encontró que renovar decidía el reuso con el token leído fuera de la
+transacción, sin bloqueo y con la hora de antes (`carrera-sin-bloqueo`, `docs/fallos.md`).
+`SessionService.rotate` ahora bloquea y relee la sesión y el token (`identity.domain.port.RowLocks`) y
+decide con la hora de después: dos renovaciones a la vez con el mismo token se ordenan y la segunda
+ve el uso de la primera (dentro de los 30 s se acepta, criterio 6; pasados, cierra la sesión,
+criterio 7).
+
+- **Test:** `identity.HoraDespuesDelBloqueoIT.una_renovacion_que_espera_a_otra_con_el_mismo_token_ve_su_uso`
+  (criterio 7 con la carrera; esta línea decía "6 y 7", y el 6 no tenía test: ver la sección de abajo):
+  con el código anterior responde 200 en vez de 401.
+- **Contra la app (`local`, `alumno@demo.test`):** dos renovaciones a la vez con el mismo token, 200 y
+  200, la sesión abierta y el token marcado una sola vez; lo mismo con la sesión tomada 2 s en `psql`
+  para que se encimen (las dos esperan en `pg_stat_activity`). Con el token tomado en `psql`, usado
+  hace 28 s y soltado a los 3 s: 401 `session-closed` y la sesión cerrada con `REFRESH_REUSE`.
+
+## Después de la revisión de la hora después del bloqueo (2026-12-21)
+
+- **T4, criterio 6 con la carrera** (`criterio-sin-test`, `docs/fallos.md`):
+  `identity.SellosDespuesDelBloqueoIT.dos_renovaciones_a_la_vez_dentro_de_la_gracia_responden_las_dos_200`.
+  El test tiene la sesión hasta que las dos renovaciones la esperan: las dos 200, la sesión abierta, el
+  token con un solo uso (con la hora de después de esperar). No había un defecto que arreglar, así que
+  pasa con el código de hoy; para ver que muerde, se trató la gracia como reuso en `rotate` (`!=
+  FIRST` en vez de `== REUSE`): el test falla. Se volvió el archivo a como estaba (mismo md5).
+- **T4, criterio 8** (`logout`, `carrera-sin-bloqueo`): la sesión se bloquea antes de tomar la hora;
+  `identity.SellosDespuesDelBloqueoIT.salir_mientras_otro_tiene_la_sesion_la_cierra_con_la_hora_de_despues`
+  falla con el código anterior (`revoked_at` antes de soltar) y pasa con el arreglo.
+
+## Después de la revisión de `community` (2026-12-21)
+
+- La revisión deshizo cada arreglo de la segunda corrección y vio que
+  `SellosDespuesDelBloqueoIT.dos_renovaciones_a_la_vez_dentro_de_la_gracia_responden_las_dos_200` no falla.
+  **No puede fallar así:** es el test de un criterio que no tenía test (`criterio-sin-test`), no de un
+  arreglo; no hubo código que deshacer. Lo que muestra que muerde es la rotura de arriba (tratar la gracia
+  como reuso en `rotate`, `!= FIRST`), con la que falla. No se cambió.

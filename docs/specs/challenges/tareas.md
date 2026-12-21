@@ -165,6 +165,27 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   PostgreSQL): la primera entrega devolvía `closedAt` con nanosegundos y la segunda, leída de la base,
   otro valor; lo vio `IntentosConcurrentesIT` (n.º 166). Si `economy` no acredita (saldo en el
   máximo), `coinsAwarded` es 0 (n.º 167).
+- **Después de la revisión de 0e48a163 (`carrera-sin-bloqueo`):** abrir tomaba la hora antes de
+  bloquear el resultado y con ella decidía el vencimiento del desafío y el del intento: una apertura
+  que esperaba la fila mientras vencía el desafío respondía 201 con un intento ya vencido (y con una
+  vida en juego, la perdía). Ahora la hora se toma después de los bloqueos (resultado e intento) y se
+  vuelve a tomar después de `confirmStudying`, que bloquea la cohorte para compartir y también espera:
+  con esa decide el vencimiento y abre el intento. El barrido de la misma variante corrigió dos más:
+  el cierre en el primer acceso (`closeIfExpired`) y `AttemptExpirySweep` cerraban con la hora de
+  antes de esperar el resultado; ahora con la de después (la tarea, con la más tardía entre esa y la
+  de la pasada). Tests, en `HoraDespuesDelBloqueoIT` (el test toma la fila, espera en
+  `pg_stat_activity` a que el pedido esté trabado, deja pasar el tiempo y suelta):
+  - criterio 8 (desafío vencido) con la carrera:
+    `una_apertura_que_espera_el_resultado_mientras_vence_el_desafio_no_abre` y
+    `una_apertura_que_espera_la_cohorte_mientras_vence_el_desafio_no_abre` (409
+    `challenge-not-open`, sin intento nuevo, vidas 3 y `reserved_lives` 0);
+  - criterio 15 (cierre por vencimiento) con la carrera:
+    `el_cierre_al_primer_acceso_que_espera_el_resultado_lleva_la_hora_de_despues_del_bloqueo` y
+    `la_tarea_que_espera_el_resultado_cierra_con_la_hora_de_despues_del_bloqueo` (`closed_at` no
+    es anterior a cuando se soltó la fila).
+
+  Con el código de 0e48a163 fallan los cuatro (201 en vez de 409; `closed_at` un segundo antes de
+  soltar); con la hora tomada solo después del resultado falla el de la cohorte.
 
 ## T5 — Resultados, archivo de la cohorte, mapa y cierre
 
@@ -188,3 +209,15 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   contra `demo`: el docente ve una fila con nombre y legajo, el alumno la suya sin nombre; archivar
   con un intento abierto da 409 `cohort-archive-blocked` con `reason: OPEN_CHALLENGE_ATTEMPTS`.
 - **Cambió respecto del plan:** nada.
+- **Se amplió lo que puede tocar (fuera-de-alcance):** `plan.md` de esta spec, una línea en
+  "Decisiones para `PLAN.md` §11" que dice con qué números pasaron a `PLAN.md` §11 (n.º 130 a 148) y
+  los huecos (n.º 12 a 17). Ninguna tarea tenía `plan.md` en "Puede tocar"; no se avisó antes. Lo
+  señaló la revisión de 0e48a163 y la línea se queda.
+
+## Después de la revisión de la hora después del bloqueo (2026-12-21)
+
+- **T3, publicar** (`carrera-sin-bloqueo`, `docs/fallos.md`): `ChallengeService.publish` tomaba la hora
+  antes de `content.freeze`, que espera la fila de la composición. Ahora congela primero y toma la hora
+  después. Test: `theoretical.PublicarDespuesDelBloqueoIT` (con el contenido teórico de verdad, por eso
+  vive en `theoretical`): falla con el código anterior (`published_at` antes de soltar) y pasa con el
+  arreglo; también comprueba que la versión 1 lleva la misma hora y que `frozen_at` no es posterior.

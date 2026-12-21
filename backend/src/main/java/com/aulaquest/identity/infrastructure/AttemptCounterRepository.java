@@ -15,7 +15,7 @@ import org.springframework.data.repository.Repository;
 
 public interface AttemptCounterRepository extends Repository<AttemptCounter, UUID>, AttemptCounters {
 
-	@Override
+	/** Para {@code IdentityRowLocking}, que después relee la fila. */
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select c from AttemptCounter c where c.organizationId = :organizationId and c.bucket = :bucket "
 			+ "and c.keyHash = :keyHash")

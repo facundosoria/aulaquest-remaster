@@ -16,17 +16,25 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import org.hibernate.annotations.TenantId;
+import org.springframework.data.domain.Persistable;
 
 /**
  * Un ajuste manual de monedas a uno o varios alumnos. El id lo pone quien lo pide: repetir el pedido
  * con el mismo id y los mismos datos ({@code requestHash}) devuelve lo mismo. Los asientos de los que
  * lo recibieron llevan este id como referencia; los que no, quedan en {@code skipped} con su motivo.
+ *
+ * <p>Uno nuevo siempre se inserta ({@link Persistable}): con el id puesto por quien llama, guardarlo haría
+ * {@code merge}, y un segundo pedido con el mismo id que llega después de que el primero confirmó copiaría
+ * la fila del primero en vez de chocar contra la clave ({@code idempotencia-con-huecos}).
  */
 @Entity
 @Table(name = "economy_coin_grant")
-public class CoinGrant {
+public class CoinGrant implements Persistable<UUID> {
 
 	@Id
 	private UUID id;
@@ -63,6 +71,9 @@ public class CoinGrant {
 
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
+
+	@Transient
+	private boolean stored;
 
 	protected CoinGrant() {
 	}
@@ -106,6 +117,23 @@ public class CoinGrant {
 
 	public UUID id() {
 		return id;
+	}
+
+	@Override
+	public UUID getId() {
+		return id;
+	}
+
+	/** Nuevo hasta que se inserta o se lee de la base: guardarlo nuevo es un {@code INSERT}, nunca un {@code merge}. */
+	@Override
+	public boolean isNew() {
+		return !stored;
+	}
+
+	@PostPersist
+	@PostLoad
+	void stored() {
+		stored = true;
 	}
 
 	public UUID cohortId() {

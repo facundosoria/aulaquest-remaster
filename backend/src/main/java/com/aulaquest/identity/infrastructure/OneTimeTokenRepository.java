@@ -14,7 +14,7 @@ import org.springframework.data.repository.Repository;
 
 public interface OneTimeTokenRepository extends Repository<OneTimeToken, UUID>, OneTimeTokens {
 
-	@Override
+	/** Para {@code IdentityRowLocking}, que después relee la fila. */
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select t from OneTimeToken t where t.tokenHash = :tokenHash")
 	Optional<OneTimeToken> findForUpdate(String tokenHash);

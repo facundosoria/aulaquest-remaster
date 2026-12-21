@@ -201,3 +201,17 @@ que el docente lee `course-defaults` (dándole al endpoint el permiso de escribi
 **Se amplió lo que puede tocar** para estas correcciones: `platform/spi/page` y `PagesTest`
 (hallazgo 3), `SessionIssuer` y `SessionIssuerTest` de `identity` (hallazgo 2), `docs/fallos.md` y
 `PLAN.md` §11 (n.º 51) y §12.
+
+## Después del barrido de `challenges` (2026-12-21)
+
+La revisión de `challenges` encontró que cambiar un parámetro o un ajuste tomaba la hora antes de
+bloquear el valor: si esperaba otro cambio, la versión nueva podía quedar con una hora anterior a la
+de antes (`carrera-sin-bloqueo`, `docs/fallos.md`). Ahora la hora se toma después del bloqueo, que
+relee la fila (`administration.domain.port.RowLocks`, `AdministrationRowLocking`).
+
+- **T4, criterios 2, 3 y 18** (`ParameterService.change`):
+  `administration.HoraDespuesDelBloqueoIT.un_cambio_de_parametro_que_espera_la_fila_lleva_la_hora_de_despues_del_bloqueo`.
+- **T5, criterio 13** (`SettingService.change`):
+  `administration.HoraDespuesDelBloqueoIT.un_cambio_de_ajuste_que_espera_la_fila_lleva_la_hora_de_despues_del_bloqueo`.
+
+Los dos fallan con el código anterior (la hora guardada, un segundo antes de soltar el bloqueo).

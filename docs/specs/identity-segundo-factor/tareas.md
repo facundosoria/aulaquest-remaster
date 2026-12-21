@@ -124,3 +124,40 @@ inventados, la prueba e2e que se saltea con 429, dos logins a la vez) en el n.º
 
 **Se amplió lo que puede tocar** para estas correcciones: `platform/infrastructure/mail` y sus
 tests (hallazgo 6), y `backend/README.md` (variables nuevas).
+
+## Después del barrido de `challenges` (2026-12-21)
+
+La revisión de `challenges` encontró tres lugares que decidían con la hora tomada antes de bloquear
+la fila (`carrera-sin-bloqueo`, `docs/fallos.md`). Ahora la hora se toma después del bloqueo, y el
+bloqueo relee la fila (`identity.domain.port.RowLocks`, `IdentityRowLocking`). Tests, en
+`identity.HoraDespuesDelBloqueoIT`; los cuatro fallan con el código anterior:
+
+- **T2, criterios 7 y 8** (`AttemptGuard`): `un_login_que_espera_el_contador_mientras_termina_el_bloqueo_entra`
+  (antes, 429).
+- **T3, criterios 2 a 4** (`SecondFactorService.verify` y `resend`):
+  `un_codigo_que_vence_mientras_el_pedido_espera_el_desafio_no_deja_entrar` (antes, 200) y
+  `un_desafio_que_vence_mientras_el_pedido_espera_no_se_renueva` (antes, 200 y cinco minutos más).
+- **T4, criterio 13** (`PasswordService.confirmReset`):
+  `un_enlace_que_vence_mientras_el_pedido_espera_el_token_no_sirve` (antes, 204 y la clave cambiada).
+  Contra la app (`local`, una cuenta de prueba que después se borró): con el token tomado en `psql` y
+  vencido mientras el pedido esperaba, 400 `invalid-link`, el token sin usar y la clave vieja sigue
+  entrando.
+
+## Después de la revisión de la hora después del bloqueo (2026-12-21)
+
+La revisión encontró tres lugares que sellaban con la hora tomada antes de un `UPDATE` o un `DELETE`
+que puede esperar una fila (`carrera-sin-bloqueo`, `docs/fallos.md`). No cambiaba ninguna decisión:
+solo la hora guardada. Tests nuevos en `identity.SellosDespuesDelBloqueoIT`; los tres fallan con el
+código anterior y pasan con el arreglo:
+
+- **T3, criterio 2** (`SecondFactorService.challenge`): el desafío nuevo toma la hora después de borrar
+  el anterior. `un_desafio_nuevo_que_espera_al_anterior_vence_a_los_cinco_minutos_de_despues` (antes,
+  vencía cinco minutos después de la hora de antes de esperar).
+- **T4, criterios 13 y 16** (`PasswordService.confirmReset` y `change`): las sesiones abiertas de la
+  cuenta se bloquean en orden de id (`RowLocks.lockOpenSessionsOf`, que las relee) antes de tomar la
+  hora con la que se cierran.
+  `confirmar_el_recupero_mientras_otro_tiene_una_sesion_la_cierra_con_la_hora_de_despues` y
+  `cambiar_la_clave_mientras_otro_tiene_una_sesion_la_cierra_con_la_hora_de_despues`.
+- **Orden de los bloqueos:** el recupero sigue tomando el enlace, después las sesiones (antes las tomaba
+  el `UPDATE` de `revokeAllOf`; ahora el `SELECT … FOR UPDATE`, sobre las mismas filas) y la cuenta al
+  confirmar. No aparece ningún orden nuevo.

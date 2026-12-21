@@ -1,0 +1,77 @@
+package com.aulaquest.identity.infrastructure;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import com.aulaquest.identity.domain.AttemptCounter;
+import com.aulaquest.identity.domain.AttemptLimit;
+import com.aulaquest.identity.domain.LoginChallenge;
+import com.aulaquest.identity.domain.OneTimeToken;
+import com.aulaquest.identity.domain.RefreshToken;
+import com.aulaquest.identity.domain.Session;
+import com.aulaquest.identity.domain.port.RowLocks;
+import jakarta.persistence.EntityManager;
+import org.springframework.stereotype.Component;
+
+/**
+ * Bloquea con la consulta del repositorio y después relee la fila: si ya estaba cargada en la transacción,
+ * Hibernate devuelve esa instancia con lo que tenía antes de esperar el bloqueo, y {@code refresh} la pisa con
+ * lo que hay en la base. Como {@code economy.AccountLocking} y {@code challenges.ChallengeRowLocking}.
+ */
+@Component
+class IdentityRowLocking implements RowLocks {
+
+	private final AttemptCounterRepository counters;
+	private final OneTimeTokenRepository oneTimeTokens;
+	private final LoginChallengeRepository challenges;
+	private final SessionRepository sessions;
+	private final RefreshTokenRepository refreshTokens;
+	private final EntityManager entityManager;
+
+	IdentityRowLocking(AttemptCounterRepository counters, OneTimeTokenRepository oneTimeTokens,
+			LoginChallengeRepository challenges, SessionRepository sessions, RefreshTokenRepository refreshTokens,
+			EntityManager entityManager) {
+		this.counters = counters;
+		this.oneTimeTokens = oneTimeTokens;
+		this.challenges = challenges;
+		this.sessions = sessions;
+		this.refreshTokens = refreshTokens;
+		this.entityManager = entityManager;
+	}
+
+	@Override
+	public Optional<AttemptCounter> lockCounter(UUID organizationId, AttemptLimit bucket, String keyHash) {
+		return counters.findForUpdate(organizationId, bucket, keyHash).map(this::reread);
+	}
+
+	@Override
+	public Optional<OneTimeToken> lockOneTimeToken(String tokenHash) {
+		return oneTimeTokens.findForUpdate(tokenHash).map(this::reread);
+	}
+
+	@Override
+	public Optional<LoginChallenge> lockLoginChallenge(UUID id) {
+		return challenges.findForUpdate(id).map(this::reread);
+	}
+
+	@Override
+	public Optional<Session> lockSession(UUID id) {
+		return sessions.findForUpdateById(id).map(this::reread);
+	}
+
+	@Override
+	public List<Session> lockOpenSessionsOf(UUID accountId) {
+		return sessions.findForUpdateOpenByAccountId(accountId).stream().map(this::reread).toList();
+	}
+
+	@Override
+	public Optional<RefreshToken> lockRefreshToken(UUID id) {
+		return refreshTokens.findForUpdateById(id).map(this::reread);
+	}
+
+	private <T> T reread(T locked) {
+		entityManager.refresh(locked);
+		return locked;
+	}
+}

@@ -156,10 +156,12 @@ public class ChallengeService {
 		content.notReadyReason(challenge.id()).ifPresent(reason -> {
 			throw notReady(reason);
 		});
+		// Congelar espera la fila del contenido (un cambio de la composición sin confirmar): la hora de la
+		// publicación se toma después.
+		content.freeze(challenge.id());
 		Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
 		challenge.publish(now);
 		ChallengeVersion version = versions.save(new ChallengeVersion(challenge.id(), 1, challenge.settings(), now));
-		content.freeze(challenge.id());
 		events.publishEvent(new ChallengePublished(organization(), challenge.cohortId(), challenge.id(), challenge.kind(),
 				challenge.settings().mandatory(), now));
 		return ChallengeDetails.forStaff(challenge, version.number());

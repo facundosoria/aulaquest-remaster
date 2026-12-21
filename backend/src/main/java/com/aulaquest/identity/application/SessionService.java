@@ -4,6 +4,9 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.SortedSet;
+import java.util.TreeSet;
+import java.util.UUID;
 
 import com.aulaquest.identity.domain.Account;
 import com.aulaquest.identity.domain.AccountStatus;
@@ -16,6 +19,7 @@ import com.aulaquest.identity.domain.port.Accounts;
 import com.aulaquest.identity.domain.port.Organizations;
 import com.aulaquest.identity.domain.port.PasswordHasher;
 import com.aulaquest.identity.domain.port.RefreshTokens;
+import com.aulaquest.identity.domain.port.RowLocks;
 import com.aulaquest.identity.domain.port.Sessions;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
@@ -42,6 +46,7 @@ public class SessionService {
 	private final Accounts accounts;
 	private final Sessions sessions;
 	private final RefreshTokens refreshTokens;
+	private final RowLocks locks;
 	private final AccessTokens accessTokens;
 	private final PasswordHasher passwordHasher;
 	private final AttemptGuard attempts;
@@ -55,13 +60,14 @@ public class SessionService {
 	private final String hashOfNoAccount;
 
 	public SessionService(Organizations organizations, Accounts accounts, Sessions sessions,
-			RefreshTokens refreshTokens, AccessTokens accessTokens, PasswordHasher passwordHasher,
+			RefreshTokens refreshTokens, RowLocks locks, AccessTokens accessTokens, PasswordHasher passwordHasher,
 			AttemptGuard attempts, SecondFactorService secondFactor, SessionIssuer sessionIssuer,
 			IdentitySettings settings, Clock clock, PlatformTransactionManager transactions) {
 		this.organizations = organizations;
 		this.accounts = accounts;
 		this.sessions = sessions;
 		this.refreshTokens = refreshTokens;
+		this.locks = locks;
 		this.accessTokens = accessTokens;
 		this.passwordHasher = passwordHasher;
 		this.attempts = attempts;
@@ -111,20 +117,31 @@ public class SessionService {
 
 	/** Cambia el token de renovación por uno nuevo y entrega otro token de acceso. */
 	public IssuedSession refresh(String refreshToken) {
-		Instant now = clock.instant();
+		// Sin bloqueo: para saber la organización antes de abrir la transacción. Lo que vale lo decide rotate.
 		RefreshToken presented = find(refreshToken).orElseThrow(SessionService::closed);
 		Session session = sessions.findById(presented.sessionId())
-				.filter(candidate -> candidate.isOpen(now))
+				.filter(candidate -> candidate.isOpen(clock.instant()))
 				.orElseThrow(SessionService::closed);
 
 		// El cierre por reuso tiene que quedar guardado, así que el error se lanza después del commit.
 		Optional<IssuedSession> renewed = TenantScope.call(session.organizationId(),
-				() -> write.execute(tx -> rotate(presented, session, now)));
+				() -> write.execute(tx -> rotate(presented.id(), session)));
 		return renewed.orElseThrow(SessionService::closed);
 	}
 
-	private Optional<IssuedSession> rotate(RefreshToken presented, Session session, Instant now) {
-		if (presented.useAt(now, settings.refreshReuseGrace()) == RefreshToken.Use.REUSE) {
+	/**
+	 * Decide con la sesión y el token releídos bajo bloqueo, y con la hora de después: dos renovaciones a la vez
+	 * con el mismo token se ordenan y la segunda ve el uso de la primera (reuso dentro de la gracia, o fuera si
+	 * esperó más que eso).
+	 */
+	private Optional<IssuedSession> rotate(UUID tokenId, Session session) {
+		Optional<Session> open = locks.lockSession(session.id());
+		Optional<RefreshToken> presented = locks.lockRefreshToken(tokenId);
+		Instant now = clock.instant();
+		if (open.isEmpty() || presented.isEmpty() || !open.get().isOpen(now)) {
+			return Optional.empty();
+		}
+		if (presented.get().useAt(now, settings.refreshReuseGrace()) == RefreshToken.Use.REUSE) {
 			sessions.revoke(session.id(), now, CLOSED_BY_REUSE);
 			return Optional.empty();
 		}
@@ -136,7 +153,8 @@ public class SessionService {
 				|| sessions.renew(session.id(), now, now.plus(settings.refreshTtl())) == 0) {
 			return Optional.empty();
 		}
-		refreshTokens.markUsed(presented.id(), now);
+		// Bajo el bloqueo: si es el primer uso lo marca; si no, deja la hora del primero.
+		refreshTokens.markUsed(tokenId, now);
 		// Uno más viejo que esto ya no detecta nada: su sesión, sin renovarse, habría vencido.
 		refreshTokens.deleteCreatedBefore(session.id(), now.minus(settings.refreshTtl()));
 		return Optional.of(sessionIssuer.issue(session.id(), organization.get(), account.get(), now));
@@ -147,11 +165,16 @@ public class SessionService {
 	 * también la de ese. Salir dos veces, o sin sesión, no es un error.
 	 */
 	public void logout(String refreshToken, Optional<AuthenticatedUser> current) {
-		Instant now = clock.instant();
 		Optional<RefreshToken> presented = find(refreshToken);
+		// Las sesiones en orden de id, bloqueadas antes de tomar la hora: si una renovación tiene la fila, se
+		// cierra con la hora de después de esperarla.
+		SortedSet<UUID> toClose = new TreeSet<>();
+		presented.ifPresent(token -> toClose.add(token.sessionId()));
+		current.ifPresent(user -> toClose.add(user.sessionId()));
 		write.executeWithoutResult(tx -> {
-			presented.ifPresent(token -> sessions.revoke(token.sessionId(), now, CLOSED_BY_LOGOUT));
-			current.ifPresent(user -> sessions.revoke(user.sessionId(), now, CLOSED_BY_LOGOUT));
+			toClose.forEach(locks::lockSession);
+			Instant now = clock.instant();
+			toClose.forEach(id -> sessions.revoke(id, now, CLOSED_BY_LOGOUT));
 		});
 	}
 

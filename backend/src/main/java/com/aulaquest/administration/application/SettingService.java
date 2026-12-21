@@ -14,6 +14,7 @@ import com.aulaquest.administration.domain.ParameterValue;
 import com.aulaquest.administration.domain.SettingDefinition;
 import com.aulaquest.administration.domain.SettingValue;
 import com.aulaquest.administration.domain.port.SettingDefinitions;
+import com.aulaquest.administration.domain.port.RowLocks;
 import com.aulaquest.administration.domain.port.SettingValues;
 import com.aulaquest.administration.domain.rules.ParameterRules;
 import com.aulaquest.administration.domain.rules.RuleError;
@@ -33,11 +34,13 @@ public class SettingService implements OrganizationSettings {
 
 	private final SettingDefinitions definitions;
 	private final SettingValues values;
+	private final RowLocks locks;
 	private final Clock clock;
 
-	public SettingService(SettingDefinitions definitions, SettingValues values, Clock clock) {
+	public SettingService(SettingDefinitions definitions, SettingValues values, RowLocks locks, Clock clock) {
 		this.definitions = definitions;
 		this.values = values;
+		this.locks = locks;
 		this.clock = clock;
 	}
 
@@ -62,9 +65,10 @@ public class SettingService implements OrganizationSettings {
 					Map.of("errors", errors));
 		}
 		String json = JsonValues.write(ParameterRules.normalize(value));
-		// En microsegundos, que es lo que guarda PostgreSQL: la respuesta dice lo mismo que la base.
+		Optional<SettingValue> current = locks.lockSetting(key);
+		// Después del bloqueo, y en microsegundos, que es lo que guarda PostgreSQL: la respuesta dice lo mismo que
+		// la base, y si esperó otro cambio, esta versión no queda con una hora anterior.
 		Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-		Optional<SettingValue> current = values.findForUpdateByKey(key);
 		SettingValue saved;
 		if (current.isPresent()) {
 			saved = current.get();
