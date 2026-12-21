@@ -27,10 +27,11 @@ Código: `backend/.../economy` (`EconomyAccountController`, `EconomyAccountServi
 
 ## Cómo se prueba
 
-Hasta que llegue `market` no hay endpoint que entregue un ítem: se prueba con
+Un ítem llega al inventario cuando el alumno compra un escudo o un impulso en la tienda (ver
+[`compra.md`](compra.md)). Los tests son
 `EconomiaSpiIT.un_item_entregado_se_ve_en_el_inventario_y_la_misma_orden_no_lo_repite` e
-`ItemTest`, desde `backend/`: `./mvnw verify -Dmodulo=economy`. Contra la app levantada se ve la
-lista vacía:
+`ItemTest`, desde `backend/`: `./mvnw verify -Dmodulo=economy`, y `CompraIT` con
+`./mvnw verify -Dmodulo=market`. Contra la app levantada, después de una compra:
 
 ```
 curl -b alumno.jar http://localhost:8080/api/v1/economy/cohorts/<cohorte>/accounts/me/items

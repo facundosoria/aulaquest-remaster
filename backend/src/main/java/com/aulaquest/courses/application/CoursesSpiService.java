@@ -123,6 +123,17 @@ public class CoursesSpiService implements CohortDirectory, CohortRoster, CohortM
 						EnrollmentStatus.VALIDATED);
 	}
 
+	/** El bloqueo primero; el estado después, con una consulta que lee la base. */
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public boolean confirmOpen(UUID cohortId) {
+		requireOrganization();
+		if (cohortId == null || cohorts.findForShareByIdAndActiveTrue(cohortId).isEmpty()) {
+			return false;
+		}
+		return cohorts.findStatusById(cohortId).filter(status -> status != CohortStatus.ARCHIVED).isPresent();
+	}
+
 	private static CohortSummary summary(Cohort cohort) {
 		return new CohortSummary(cohort.id(), cohort.courseBase().id(), cohort.name(), cohort.status(),
 				cohort.startDate(), cohort.endDate());

@@ -28,4 +28,14 @@ public interface CohortMemberships {
 	 * ({@code MANDATORY}), que tiene que poder escribir: PostgreSQL no bloquea en una de solo lectura.
 	 */
 	boolean confirmStudying(UUID cohortId, UUID accountId);
+
+	/**
+	 * Si la cohorte sigue sin archivar, ordenado contra el archivo, como {@link #confirmStudying} pero sin pedir
+	 * inscripción: es para quien escribe en otro módulo sin ser alumno (el personal). Deja la cohorte bloqueada para
+	 * compartir ({@code FOR SHARE}) hasta el final de la transacción de quien llama; un archivo en curso termina
+	 * antes de que esto responda (y la respuesta lo ve), y uno que empieza después espera a que quien llama confirme.
+	 * Una cohorte que no existe, de otra organización o dada de baja es {@code false}. Corre en la transacción de
+	 * quien llama ({@code MANDATORY}), que tiene que poder escribir.
+	 */
+	boolean confirmOpen(UUID cohortId);
 }

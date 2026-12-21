@@ -73,7 +73,25 @@ public enum ProblemType {
 	/** Publicar un desafío sin contenido listo. Lleva {@code reason}: el motivo corto que da el contenido. */
 	CONTENT_NOT_READY("content-not-ready", 409, "El contenido del desafío no está listo"),
 	/** Guardar una respuesta en un intento cerrado o con la hora ya pasada. Nada cambió. */
-	ATTEMPT_CLOSED("attempt-closed", 409, "El intento está cerrado");
+	ATTEMPT_CLOSED("attempt-closed", 409, "El intento está cerrado"),
+
+	// --- market ---
+	/**
+	 * Comprar una oferta que no se puede comprar. Lleva {@code reason}: {@code COHORT_NOT_ACTIVE},
+	 * {@code INACTIVE}, {@code EXPIRED} o {@code SOLD_OUT}. Nada cambió.
+	 */
+	OFFER_UNAVAILABLE("offer-unavailable", 409, "La oferta no se puede comprar"),
+
+	// --- community ---
+	/** Cualquier escritura con la cohorte archivada: la comunidad queda de solo lectura. */
+	COMMUNITY_READ_ONLY("community-read-only", 409, "La comunidad es de solo lectura"),
+	/**
+	 * Responder una publicación cerrada o bloqueada, o comentar o votar una bloqueada. Lleva {@code status}:
+	 * {@code CLOSED} o {@code LOCKED}. Nada cambió.
+	 */
+	POST_NOT_OPEN("post-not-open", 409, "La publicación no admite esto"),
+	/** El foro 51 de una cohorte o el comentario 101 de una publicación o respuesta. Lleva {@code limit}. */
+	COMMUNITY_LIMIT("community-limit", 409, "Se llegó al tope");
 
 	private static final String PREFIX = "urn:aulaquest:problem:";
 

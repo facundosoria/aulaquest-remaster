@@ -86,7 +86,9 @@ Desaparecen:
   comunidad (404).
 - **Archivada = solo lectura:** con la cohorte archivada, toda escritura responde 409, como el viejo
   (`com/cohorts/security/CommunityReadOnlyInterceptor.java:25`; el archivo la pasaba a `READ_ONLY`,
-  `CourseCohortEventsConsumer.java:161-162`).
+  `CourseCohortEventsConsumer.java:161-162`). Vale para cualquiera, alumno o personal (moderar, armar
+  foros, votar, responder), y también para lo que estaba en curso cuando se archivó: no confirma nada
+  después del archivo (aclarado después de la revisión, hallazgo A2).
 
 **Foro**
 

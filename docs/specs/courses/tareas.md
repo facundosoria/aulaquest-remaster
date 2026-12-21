@@ -404,3 +404,21 @@ tocar" pero no avisó antes de hacerlo. Queda dicho: T1 tocó también ese archi
 (hallazgos 1 y 4 y las dudas), `docs/fallos.md`, `PLAN.md` §11 (n.º 59 y 62 a 67) y §12, y el mapa
 (`materias.md`, `cohortes.md`, `inscripcion.md`). La base local quedó como estaba (sin filas de
 `courses`), con la migración nueva aplicada.
+
+## Después de la revisión de `community` (2026-12-21)
+
+- **`CohortMemberships.confirmOpen(cohortId)`**, spi nuevo, pedido por el hallazgo A2 de la revisión de
+  `community` (`carrera-sin-bloqueo`: una escritura del personal confirmaba después del archivo de la
+  cohorte). Es `confirmStudying` sin la inscripción: toma la cohorte para compartir
+  (`findForShareByIdAndActiveTrue`) y después lee el estado de la base (`findStatusById`); `false` si no
+  existe, es de otra organización, está dada de baja o archivada. `MANDATORY`, como `confirmStudying`.
+  Implementado en `CoursesSpiService`, sin cambiar nada de lo que ya estaba (ni consultas nuevas en
+  `domain/port`). Lo autorizó el coordinador con ese límite; los tests de `courses` que ya existían no se
+  tocaron.
+  - Test: `courses.ConfirmarAbiertaIT` (3 casos): la activa pasa y queda tomada hasta el final de la
+    transacción (otra transacción no la toma `FOR UPDATE NOWAIT` mientras tanto, y sí después); la
+    archivada, la de otra organización, la que no existe y `null` no pasan; sin transacción es
+    `IllegalTransactionStateException` y sin organización `IllegalStateException`. El 409 que responde
+    `community` con eso lo prueba `community.HoraDespuesDelBloqueoComunidadIT.un_voto_del_personal_que_espera_la_cohorte_mientras_se_archiva_es_409`.
+  - `market` tiene el mismo hueco (publicar o editar una oferta contra el archivo de la cohorte, declarado
+    en el informe de `market`) y podría usar este método; no se cambió.

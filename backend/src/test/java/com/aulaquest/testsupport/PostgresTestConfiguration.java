@@ -10,6 +10,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import com.aulaquest.challenges.DesafiosIT;
 import com.aulaquest.challenges.spi.ChallengeContent;
+import com.aulaquest.community.PublicacionesIT;
 import com.aulaquest.courses.ArchivoIT;
 import com.aulaquest.courses.CohortesIT;
 import com.aulaquest.economy.CuentasEconomiaIT;
@@ -17,6 +18,7 @@ import com.aulaquest.economy.EconomiaSpiIT;
 import com.aulaquest.identity.PermisosDeModulosIT;
 import com.aulaquest.identity.application.AccountService;
 import com.aulaquest.identity.application.OrganizationService;
+import com.aulaquest.market.CompraIT;
 import com.aulaquest.platform.spi.security.PermissionGrants;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails;
@@ -143,6 +145,18 @@ public class PostgresTestConfiguration {
 	@Bean
 	DesafiosIT.Oyente oyenteDeDesafios() {
 		return new DesafiosIT.Oyente();
+	}
+
+	/** Registra los eventos de {@code market} que llegan después del commit. Va acá por lo mismo que la sonda de permisos. */
+	@Bean
+	CompraIT.Oyente oyenteDelMercado() {
+		return new CompraIT.Oyente();
+	}
+
+	/** Registra los eventos de {@code community} que llegan después del commit. Va acá por lo mismo que la sonda de permisos. */
+	@Bean
+	PublicacionesIT.Oyente oyenteDeComunidad() {
+		return new PublicacionesIT.Oyente();
 	}
 
 	/** En los tests ningún correo sale: quedan acá, para leer el código o el enlace que llevan. */

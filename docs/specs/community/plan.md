@@ -183,10 +183,17 @@ normalizar: una sílaba hangul sin recomponer son tres letras y una `İ` en min�
 
 - **Tres preguntas a `courses` por pedido** (cohorte, papel, alumno validado). Son lecturas por
   clave; si el feed se vuelve lento, `CommunityAccess` puede guardar la respuesta durante el pedido.
-  Se mide en T4 con una cohorte de 500 alumnos y 1.000 publicaciones.
+  **Medido en T4** (2026-12-21, base local, JSON incluido, mediana de 7 pedidos con la app caliente):
+  listado de 1.000 publicaciones de 2.000 caracteres, `size=20`: 34 ms (12 KB); `size=100`: 43 ms (62 KB);
+  pestaña `POPULAR` con `size=100`: 35 ms; página 49: 21 ms; `UNANSWERED`: 19 ms. Con 100 publicaciones de
+  30.000 caracteres y `size=100`: 181 ms (63 KB, porque el listado manda solo el extracto). **No se midió** la
+  cohorte de 500 alumnos: las preguntas a `courses` son por clave y no dependen del tamaño de la cohorte,
+  pero el número no está medido.
 - **Convertir Markdown al leer.** Un hilo con 100 respuestas de 30.000 caracteres son 3 MB de
-  Markdown por pedido. Se mide en T4; si molesta, se guarda el HTML al escribir con la versión del
-  conversor.
+  Markdown por pedido. **Medido en T4**: una publicación de 30.000 caracteres, 20 ms; 20 respuestas (la
+  página por defecto) de 30.000 caracteres, 94 ms (1,7 MB); 100 respuestas de 30.000 (`size=100`), 243 ms de
+  mediana y 377 ms el peor (8,9 MB). Alcanza para el uso real; el peso de la respuesta, no el
+  conversor, es lo que pesa, y el hilo se pagina de a 20.
 - **commonmark-java y los esquemas.** El destino de un enlace llega decodificado del parser (las
   entidades ya resueltas), pero un cambio de versión puede cambiar eso. Por eso la lista de lo
   permitido se aplica sobre lo que el parser entrega, y el criterio 12 prueba las formas con
@@ -195,8 +202,61 @@ normalizar: una sílaba hangul sin recomponer son tres letras y una `İ` en min�
   commit (`docs/specs/notifications/plan.md`, "Riesgos").
 - **El front de la etapa 6 tiene que usar `bodyHtml`.** Si vuelve a convertir el Markdown por su
   cuenta, hay dos puntos que revisar.
-- **Orden de los bloqueos.** Votar una respuesta bloquea la respuesta y no la publicación; aceptar
-  bloquea la publicación y después la respuesta. Nunca al revés.
+- **Orden de los bloqueos.** Siempre el mismo (`RowLocks`): foro (`FOR SHARE`) → publicación
+  (`FOR UPDATE`, o `FOR SHARE` si solo se lee su estado para escribir una respuesta o un comentario) →
+  respuesta (`FOR UPDATE`) → comentario (`FOR UPDATE`) → cohorte (`CommunityAccess.resolveForWrite`, al
+  final). La hora se toma después del último. **Cambió contra lo escrito antes:** votar una respuesta
+  ya no bloquea solo la respuesta, sino la publicación (`FOR SHARE`) y después la respuesta, porque el
+  estado `LOCKED` de la publicación se lee fresco y decide el 409 (criterio 6); `FOR SHARE` no frena
+  a los demás votos, que siguen en fila por la respuesta (criterio 10).
+- **Armar foros (corrección de la revisión, A1).** Editar y archivar toman el foro `FOR UPDATE` y lo
+  releen; ordenar toma todos los foros de la cohorte `FOR UPDATE` en el orden de su id. Después, la
+  cohorte y la hora. Antes leían el foro sin bloqueo y guardaban la fila entera: una edición o un orden
+  que esperaba a quien escribía en el foro pisaba un archivo que confirmó mientras tanto, y el foro
+  quedaba abierto. Ordenar frena por un instante a quien escribe en cualquier foro de la cohorte, como
+  el viejo (`ForumService.java:134-135`).
+- **La cohorte, también para el personal (corrección de la revisión, A2).** La spec dice que la
+  comunidad de una cohorte archivada es de solo lectura para todos (criterio 20 y "Archivada = solo
+  lectura"). `CommunityAccess.resolveForWrite` toma la cohorte para compartir también cuando escribe el
+  personal, con `courses.spi.CohortMemberships.confirmOpen` (spi nuevo): un archivo espera lo que está en
+  curso, y lo que llega después es 409 `community-read-only`. Antes solo el alumno pasaba por
+  `confirmStudying`, y un voto, una moderación o un foro del personal podía confirmar después del archivo.
+
+## Diferencias con el sistema viejo y con este plan (T4)
+
+Lo que se hizo distinto de `services/community` (`posts/`, citado por archivo y línea) o de lo que
+decía este plan. Las reglas que se copian enteras no se repiten acá.
+
+| Qué | Viejo | Nuevo | Por qué |
+|---|---|---|---|
+| Foro archivado | Bloquea publicar, responder, comentar y editar con 409 (`AnswerGuards.java:172-176`, `CommentWriter.java:174`, `CommentEditService.java:276`, `PostEditService.java:437`) | Igual, y suma votar, borrar y aceptar | Se copia la regla entera: un foro archivado se lee y no se toca |
+| Orden "recientes" del listado | `created_at DESC, id` (`FeedRepository.java:258-269`) | `last_activity_at DESC, id DESC`: sube la que recibe una respuesta; un comentario no la sube | Es lo que decide la spec; el índice `community_post_cohort_idx` lo sirve |
+| Sin respuestas | `answers_count = 0` (`FeedRepository.java:244`) | Igual; `answers_count` no cuenta las borradas | Misma regla |
+| Hilo de una publicación borrada | Los moderadores todavía la abren (`PostVisibilityService.java:94-96`) | 404 para todos, también para el personal | La spec dice que lo borrado no aparece en el hilo (criterio 8); borrar es del autor y no se audita acá |
+| Lo oculto | Lo ve quien tiene permiso de ver oculto y el autor (`PostVisibilityService.java:117-121`) y no se edita (409, `PostVisibilityService.java:141-149`) | Igual (`CommunityStanding.canSee`); tampoco se borra | Si no, el autor deshace la moderación |
+| Votar una respuesta | Solo bloquea la respuesta | Bloquea la publicación (`FOR SHARE`) y la respuesta | Ver "Riesgos", orden de los bloqueos |
+| Etiqueta nueva a la vez | Sin regla | Reintento sobre el único `community_tag_name_key` | Dos publicaciones con la misma etiqueta nueva a la vez se publican las dos (`PublicacionesIT.dos_publicaciones_con_la_misma_etiqueta_nueva_a_la_vez_se_publican`) |
+| `PATCH` de publicación, respuesta y comentario | — | Parcial: lo que no viene no cambia; título y cuerpo vacíos son 400 | `name` en el foro es una sola columna; el cuerpo vacío no se guarda |
+| Publicación cerrada | — | Bloquea solo las respuestas; comentar y votar siguen | Criterio 6 |
+| Aceptar | — | Alterna: la misma respuesta otra vez la quita y no publica evento; la propia es 409 solo si no estaba aceptada | Criterio 11; así quien se equivoca puede deshacer |
+
+**Moderación, sello y reportes (T5)**
+
+| Qué | Viejo | Nuevo | Por qué |
+|---|---|---|---|
+| Resolver un reporte | Cierra con el mismo resultado y las mismas notas los demás pendientes sobre lo mismo y avisa a cada reportante (`ReportModerationService.java:251-255`, `:385-400`) | Igual: un `ReportResolved` por cada reporte cerrado. **No estaba en la spec**: se copió entera la regla | Si no, quedan pendientes que ya se resolvieron al ocultar o descartar |
+| Resolver con el reporte ya cerrado | 409 `El reporte ya fue resuelto` (`ReportModerationService.java:299-306`) | Igual (`Report.resolve`) | |
+| Registro de un reporte descartado | Una línea `DISMISS_REPORT` en la auditoría (`ReportModerationService.java:253-255`, `:269-283`) | **No hay línea**: el registro tiene las ocho acciones del plan; quién, cuándo y las notas quedan en la fila del reporte (`resolved_by`, `resolved_at`, `resolution_notes`) | Lo dice el plan (`ModerationKind`); `ReportesIT.resolver_uno_cierra…` y `resolver_con_notas…` lo comprueban |
+| Moderar y resolver el reporte en un solo pedido | `reportId` en la acción de moderación (`ModerationActionApplier.java:118-122`) | **No está**: son dos pedidos (`/moderation` y `/reports/{id}/resolve`) | El plan define la API así; no se pierde nada, pero el cliente hace dos llamadas |
+| Motivo de lo que deshace | `RESTORE`, `REOPEN` y `UNLOCK` sin motivo guardan uno genérico (`ModerationActionApplier.java:94-96`) | Sin motivo se guarda nulo; con motivo, hasta 500 | No inventar un texto que nadie escribió |
+| Quién recibe aviso de una moderación | Se avisa al autor por cualquier acción menos destacar, salvo a quien la hizo (`ModerationActionApplier.java:124-135`) | `ContentHidden` solo al ocultar, con `hiddenBy`; el que escucha decide si avisa | Spec y `notifications/plan.md`: restaurar, cerrar y bloquear no avisan |
+| Cerrar o bloquear una publicación oculta | 409: `HIDDEN` era un estado y no es abierta ni cerrada (`PostStatusStateService.java:140-149`) | Se puede: `hidden` es una bandera aparte | Decisión del plan §11 ("un solo `hidden`") |
+| Restaurar una publicación | Vuelve al estado de antes de ocultarla, sacado de la auditoría (`ContentHiddenStateService.java:303-310`) | No toca el estado | El estado no se pisó al ocultar |
+| Reportar | Pide poder abrir lo reportado y que sea de la cohorte (`ReportService.java:130`, `:146`); no mira el foro archivado | Igual: 404 si no se abre; el foro archivado no frena reportar ni moderar ni resolver | Se copia la regla entera |
+| Moderar en una cohorte archivada | 409 (`ContentHiddenStateService.java:155`, `PostStatusStateService.java:92`) | 409 `community-read-only` | Criterio 20 |
+| Validar | Da el sello sin más y no publica nada si ya lo tenía (`TeacherValidationService.java:110-116`); publica al dar y al quitar | Igual al dar; **al quitar no publica** y deja la línea `UNVALIDATE` | Spec: `ContentValidated` solo al dar el sello |
+| Lista de reportes | Por estado, con búsqueda de texto (`ReportModerationService.java:114-136`) | Por estado (pendientes si no se dice), lo último primero, con el extracto de lo reportado; sin búsqueda de texto | La búsqueda queda para `community-busqueda` |
+| Bloqueos | Un `findByIdForUpdate` por fila y `lockCohort` para serializar reportes (`ReportModerationService.java:240`, `:346`) | Orden único (`RowLocks`); resolver toma el reporte y los demás pendientes de lo mismo juntos y por id | Dos resoluciones de reportes distintos de lo mismo no se traban (`ReportesIT.dos_resoluciones_de_reportes_distintos…`); sin bloquear la cohorte |
 
 ## Decisiones para `PLAN.md` §11
 

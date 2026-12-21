@@ -96,7 +96,10 @@ puerto invertido del otro lado.
   fila 6).
 - **Los dos métodos de `notifications/T1` en `courses.spi`** (`CohortMemberships.staff` y
   `cohortsWhereStudent`, con `StaffMember`): no chocan con nada del código; los usan `notifications` y
-  `chat` (`chat/T3` espera a `notifications/T1`). Es la única tarea que toca `courses`.
+  `chat` (`chat/T3` espera a `notifications/T1`). Es la única tarea pendiente que toca `courses`. Ya está en el
+  código `CohortMemberships.confirmOpen` (corrección de `community/T6`, 2026-12-21): la cohorte para compartir sin
+  pedir inscripción, para que el personal escriba ordenado contra el archivo; `notifications/T1` suma sus dos
+  métodos al lado sin tocarlo.
 - **`market` con `EconomyLedger`**: nombre de 1 a 50, usos de 1 a 99, duración de 1 a 20.160,
   multiplicador de 1,10 a 10,00, vidas compradas y `ChargeKind.PURCHASE` coinciden con `ItemDelivery`,
   `LivesPurchase` y `Charge` del código.
@@ -126,7 +129,7 @@ hacer dos de estas a la vez. Si se pasa a worktrees, estas no van en paralelo:
 |---|---|---|
 | `challenges` (`spi`, `application`, `db/migration/challenges`) | `challenges/T1`–`T5`, `practical/T1`, `roadmap/T4`, `roadmap/T7` | En ese orden (§4). Cada una suma una migración: con dos a la vez chocan los números de versión |
 | `economy` (`spi`, `application`, `db/migration/economy`) | `roadmap/T6` y la revisión de `economy` que está haciendo otro agente | `roadmap/T6` después de esa revisión |
-| `courses.spi.CohortMemberships` | `notifications/T1` | Sola; antes de `chat/T3` y `notifications/T6` |
+| `courses.spi.CohortMemberships` | `notifications/T1` (ya sumó `confirmOpen` la corrección de `community/T6`) | Sola; antes de `chat/T3` y `notifications/T6` |
 | `platform.spi.error.ProblemType` | `challenges/T3`, `market/T3`, `community/T3`, `chat/T3`, `grading/T4`, `roadmap/T3`, `roadmap/T4`, `practical/T5`, `ai/T4` | Cada una suma su sección; de a una |
 | `testsupport/PostgresTestConfiguration.java` | `challenges/T3`, `T4`; `market/T4`; `community/T4`; `notifications/T2`, `T5`; `grading/T4`, `T5`; `practical/T1`, `T4`; `roadmap/T5`; `ai/T3` | Cada una suma un `@Bean` sin tocar los demás; de a una |
 | `platform/infrastructure/mail` y `db/migration/platform` | `notifications/T2` | Sola, con el gate completo (toca a `identity`) |
