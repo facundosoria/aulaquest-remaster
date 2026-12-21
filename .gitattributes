@@ -7,3 +7,4 @@ backend/mvnw text eol=lf
 backend/mvnw.cmd text eol=crlf
 scripts/gate-ci text eol=lf
 .claude/hooks/agent-kit-guardia.sh text eol=lf
+scripts/gate-medidas text eol=lf

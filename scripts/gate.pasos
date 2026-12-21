@@ -7,7 +7,8 @@
 #   3. secretos           gitleaks sobre los commits que salen y sobre lo que se está trabajando
 #   4. ip publicas        ninguna dirección IP pública
 #   5. nombres reales     ningún dato de la lista privada de datos reales
-#   6. backend            ./mvnw clean verify de los módulos tocados, o completo
+#   6. agents-corto       AGENTS.md no pasa de su tope de líneas
+#   7. backend            ./mvnw clean verify de los módulos tocados, o completo
 
 # Carpetas del código viejo. Quedan como referencia hasta que su módulo nuevo esté revisado:
 # no se modifican ni se les agrega nada. Borrarlas sí se puede, cuando el dueño lo decida.
@@ -16,6 +17,11 @@ VIEJO="services libs clients platform"
 # Rama donde se junta el trabajo. Desde otra rama, a mano, el backend se prueba solo por lo que
 # cambió respecto de esta. En esta rama, en un push y en GitHub Actions se prueba lo que sale.
 RAMA_BASE=remaster
+
+# Contra esta rama se mide el tamaño del cambio y si toca los controles (kit 0.6.0). Controles del
+# proyecto, además de los del kit: los scripts propios del gate y los tests de arquitectura.
+BASE=$RAMA_BASE
+CONTROLES="^scripts/gate-|^backend/src/test/java/com/aulaquest/architecture/"
 
 # Lista privada de datos reales (nombres, usuarios, dominios). Una expresión por línea.
 # No está en el repo porque el repo es público: vive en la carpeta privada del gate.
@@ -55,6 +61,7 @@ backend() {
 solo_por_merge main remaster
 
 paso "pruebas del gate" sh scripts/gate-alcance-test
+como_arreglar "deshacé el cambio en esas carpetas (git restore, o sacá el archivo del commit); el código nuevo va en backend/. No agregues excepciones a VIEJO"
 paso "codigo viejo" sin_tocar_lo_viejo
 paso "secretos" secretos
 paso "ip publicas" sh scripts/gate-anonimizacion ip "$REVISION"
@@ -67,6 +74,11 @@ if [ -e "$PRIVADO/$DATOS_REALES" ] || [ "${GATE_ORIGEN:-manual}" != manual ]; th
 else
   saltear "nombres reales" "falta $PRIVADO/$DATOS_REALES; el push queda bloqueado hasta que esté"
 fi
+
+# AGENTS.md tiene que seguir siendo corto: el tope es su largo al pasar al kit 0.6.0. Si una regla
+# nueva no entra, se saca otra o se convierte en control; el tope no se sube.
+como_arreglar "acortá AGENTS.md: pasá una regla al gate o a un test de arquitectura, o borrá la que no tuvo fallos. No subas el tope"
+paso "agents-corto" largo_maximo AGENTS.md 116
 
 # Qué cambió, para decidir qué parte del backend probar.
 rama=$(git symbolic-ref --short -q HEAD || true)
@@ -94,8 +106,10 @@ case ",$alcance," in
     saltear "backend" "sin cambios en backend/" ;;
   ,completo,)
     LIMITE_S=900
+    como_arreglar "arreglá el código o el test nuevo. No toques los tests de architecture/, no desactives tests ni agregues excepciones, y no cambies los que ya existían"
     paso "backend completo" backend ;;
   *)
     case ",$alcance," in *,platform,*) LIMITE_S=900 ;; esac
+    como_arreglar "arreglá el código o el test nuevo. No toques los tests de architecture/, no desactives tests ni agregues excepciones, y no cambies los que ya existían"
     paso "backend $alcance" backend "-Dmodulo=$alcance" ;;
 esac

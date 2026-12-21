@@ -7,16 +7,19 @@
 #
 # Uso:  git gate [--agente=<quién>] [--tarea=<spec>/T<n>]
 #       sh scripts/gate [--agente=<quién>] [--tarea=<spec>/T<n>]
+#       git gate --recibo      línea para el pull request: no corre nada, la saca del registro
 #
 # Muestra una línea por paso y, si un paso falla, solo la salida de ese paso.
 # Cada corrida queda anotada en un registro (una línea por corrida), compartido entre worktrees.
 set -eu
 cd "$(git rev-parse --show-toplevel)"
 
+RECIBO=no
 for arg in "$@"; do
   case $arg in
     --agente=*) GATE_AGENTE=${arg#--agente=} ;;
     --tarea=*)  GATE_TAREA=${arg#--tarea=} ;;
+    --recibo)   RECIBO=si ;;
     *) echo "gate: opción desconocida: $arg" >&2; exit 2 ;;
   esac
 done
@@ -33,10 +36,47 @@ ULTIMA_FALLA=$DIR_REGISTRO/gate-ultima-falla.log
 # Datos que el gate necesita y que no pueden estar en el repo (por ejemplo, la lista de nombres
 # reales que no deben publicarse). Viven dentro de .git: los comparten los worktrees y no se suben.
 PRIVADO=${GATE_DIR_PRIVADO:-$DIR_REGISTRO/privado}
+
+# --recibo: el pull request lleva la prueba de que el commit que se revisa es el que pasó el gate,
+# no el relato del agente. Solo vale una corrida verde de este mismo commit con el árbol limpio:
+# un verde con cambios sin commitear probó otra cosa. No corre nada ni escribe en el registro.
+if [ "$RECIBO" = si ]; then
+  head=$(git rev-parse -q --verify HEAD 2>/dev/null || true)
+  if [ -z "$head" ] || [ ! -f "$REGISTRO" ]; then
+    echo "Sin recibo: no hay ninguna corrida verde de este commit. Corré git gate con todo commiteado."
+    exit 1
+  fi
+  # Las filas anteriores a la 0.6.0 no tienen la columna arbol: no sirven de recibo.
+  awk -F '\t' -v head="$head" '
+    NR == 1 { next }
+    $5 != "verde" || length($4) < 4 || index(head, $4) != 1 { next }
+    $11 == "limpio" { recibo = sprintf("Recibo del gate: commit %s, verde, árbol limpio, %s, pasos: %s, líneas: %s, toca controles: %s", $4, $1, $8, $12, $13); next }
+    $11 == "con-cambios" { sucio = 1; next }
+    { viejo = 1 }
+    END {
+      if (recibo != "") { print recibo; exit 0 }
+      if (sucio) print "Sin recibo: el verde de este commit se corrió con cambios sin commitear. Commiteá todo y corré git gate de nuevo."
+      else if (viejo) print "Sin recibo: el verde de este commit es de un registro que no anotaba el árbol. Corré git gate de nuevo."
+      else print "Sin recibo: no hay ninguna corrida verde de este commit. Corré git gate con todo commiteado."
+      exit 1
+    }
+  ' "$REGISTRO"
+  exit $?
+fi
+
+# Columnas del registro. Las tres últimas llegaron en la 0.6.0: un registro anterior conserva sus
+# filas (con menos columnas) y solo se le cambia el encabezado.
+ENCABEZADO='fecha\torigen\trama\tcommit\tresultado\tduracion_s\tpaso_fallido\tpasos\tagente\ttarea\tarbol\tlineas\tcontroles\n'
 mkdir -p "$DIR_REGISTRO"
 if [ ! -f "$REGISTRO" ]; then
-  printf 'fecha\torigen\trama\tcommit\tresultado\tduracion_s\tpaso_fallido\tpasos\tagente\ttarea\n' > "$REGISTRO"
+  printf "$ENCABEZADO" > "$REGISTRO"
+elif ! head -n 1 "$REGISTRO" | grep -q 'controles'; then
+  { printf "$ENCABEZADO"; tail -n +2 "$REGISTRO"; } > "$REGISTRO.nuevo" && mv "$REGISTRO.nuevo" "$REGISTRO"
 fi
+
+# Si la carpeta de trabajo tiene algo sin commitear, el verde no prueba el commit de HEAD.
+# Se mira al empezar: es lo que se probó.
+if [ -n "$(git status --porcelain 2>/dev/null)" ]; then ARBOL=con-cambios; else ARBOL=limpio; fi
 
 # Qué commits revisar además de la carpeta de trabajo. En un push, el hook pone acá los que
 # salen. A mano, son los commits locales que todavía no están en ningún remoto.
@@ -61,14 +101,44 @@ trap 'rm -f "$salida"' EXIT
 # Un valor que viene de afuera no puede romper las columnas del registro.
 limpio() { printf '%s' "$1" | tr '\t\n\r' '   '; }
 
+# Rama base del cambio, para medir su tamaño y si toca los controles. Se fija en gate.pasos con
+# BASE=<rama>; si no, vale la primera rama de solo_por_merge. Sin base, esas columnas quedan en "-".
+BASE=""
+PRIMERA_PROTEGIDA=""
+# Archivos que, si un cambio los toca, puede estar aflojando sus propios controles. El proyecto
+# suma los suyos en gate.pasos (expresión regular extendida).
+CONTROLES=""
+# Desde cuántas líneas cambiadas se avisa que el cambio cuesta revisarlo entero. 0 = sin aviso.
+AVISO_LINEAS=400
+LINEAS_CAMBIO=-
+TOCA_CONTROLES=-
+ARCHIVOS_CONTROLES=""
+
+# medir_cambio: llena LINEAS_CAMBIO, TOCA_CONTROLES y ARCHIVOS_CONTROLES con el cambio desde el
+# punto en que la rama salió de la base hasta la carpeta de trabajo.
+medir_cambio() {
+  rama_base=${BASE:-$PRIMERA_PROTEGIDA}
+  [ -n "$rama_base" ] || return 0
+  ref_base=$(git rev-parse -q --verify "origin/$rama_base^{commit}" 2>/dev/null \
+    || git rev-parse -q --verify "$rama_base^{commit}" 2>/dev/null) || return 0
+  desde_base=$(git merge-base "$ref_base" HEAD 2>/dev/null) || return 0
+  LINEAS_CAMBIO=$(git diff --numstat "$desde_base" -- 2>/dev/null \
+    | awk '{ if ($1 != "-") n += $1 + $2 } END { print n + 0 }') || return 0
+  ARCHIVOS_CONTROLES=$(git diff --name-only --no-renames "$desde_base" -- 2>/dev/null \
+    | grep -E "^scripts/gate(\.pasos|-ci|-medidas)?\$|^\.claude/|^\.github/workflows/${CONTROLES:+|$CONTROLES}" || true)
+  if [ -n "$ARCHIVOS_CONTROLES" ]; then TOCA_CONTROLES=si; else TOCA_CONTROLES=no; fi
+}
+
 # registrar <resultado> [paso que falló]
 registrar() {
   rama=$(git symbolic-ref --short -q HEAD || echo -)
   commit=$(git rev-parse --short -q --verify HEAD 2>/dev/null || echo -)
-  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+  medir_cambio
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
     "$(date +%Y-%m-%dT%H:%M:%S%z)" "${GATE_ORIGEN:-manual}" "$rama" "$commit" \
     "$1" "$(($(date +%s) - inicio))" "${2:--}" "${pasos:--}" \
-    "$(limpio "${GATE_AGENTE:--}")" "$(limpio "${GATE_TAREA:--}")" >> "$REGISTRO"
+    "$(limpio "${GATE_AGENTE:--}")" "$(limpio "${GATE_TAREA:--}")" \
+    "$ARBOL" "$LINEAS_CAMBIO" "$TOCA_CONTROLES" >> "$REGISTRO"
 }
 
 # rojo <motivo corto> <mensaje>
@@ -78,10 +148,18 @@ rojo() {
   exit 1
 }
 
+# como_arreglar "<texto>": va antes de un paso y dice cómo se arregla si falla. Sin esa
+# instrucción, el atajo más corto para el agente es comentar código o agregar una excepción.
+# Vale solo para el paso siguiente.
+COMO_ARREGLAR=""
+como_arreglar() { COMO_ARREGLAR=$1; }
+
 # paso <nombre> <comando...>
 paso() {
   nombre=$1
   shift
+  arreglo=$COMO_ARREGLAR
+  COMO_ARREGLAR=""
   t0=$(date +%s)
   if "$@" > "$salida" 2>&1; then estado=ok; else estado=fallo; fi
   dur=$(($(date +%s) - t0))
@@ -97,7 +175,23 @@ paso() {
     printf '(últimas %s de %s líneas; completa en %s)\n\n' "$LINEAS" "$total" "$ULTIMA_FALLA"
   fi
   tail -n "$LINEAS" "$salida"
+  if [ -n "$arreglo" ]; then printf '\nCómo se arregla: %s\n' "$arreglo"; fi
   rojo "$nombre" "falló \"$nombre\""
+}
+
+# largo_maximo <archivo> <líneas>: control; falla si el archivo pasa de ese largo. Un archivo de
+# instrucciones que crece sin tope termina con reglas que se contradicen o se olvidan.
+# Uso:  paso "agents-corto" largo_maximo AGENTS.md 80
+largo_maximo() {
+  if [ ! -f "$1" ]; then
+    echo "no existe: $1"
+    return 1
+  fi
+  largo=$(awk 'END { print NR }' "$1")
+  if [ "$largo" -gt "$2" ]; then
+    echo "$1 tiene $largo líneas y el máximo es $2."
+    return 1
+  fi
 }
 
 # saltear <nombre> <motivo>: deja anotado que un paso no corrió y por qué, para que un verde sin
@@ -134,6 +228,7 @@ requiere_privado() {
 # El primer push de un repo nuevo, o uno que la persona decida, sale con: git push --no-verify
 # Uso:  solo_por_merge main
 solo_por_merge() {
+  if [ -z "$PRIMERA_PROTEGIDA" ]; then PRIMERA_PROTEGIDA=${1:-}; fi
   if [ "${GATE_ORIGEN:-}" != pre-push ]; then return 0; fi
   for protegida in "$@"; do
     for destino in ${GATE_DESTINOS:-}; do
@@ -275,3 +370,15 @@ if [ "$LIMITE_S" -gt 0 ] && [ "$total" -gt "$LIMITE_S" ]; then
 fi
 registrar verde
 printf '\nGATE VERDE (%ss)\n' "$total"
+
+# Avisos: no ponen rojo, pero quien revisa tiene que verlos.
+if [ "$TOCA_CONTROLES" = si ]; then
+  echo "aviso: el cambio toca los controles; quien revisa mira si los afloja:"
+  printf '%s\n' "$ARCHIVOS_CONTROLES" | sed 's/^/  /'
+fi
+if [ "$LINEAS_CAMBIO" != - ] && [ "$AVISO_LINEAS" -gt 0 ] && [ "$LINEAS_CAMBIO" -gt "$AVISO_LINEAS" ]; then
+  echo "aviso: el cambio tiene $LINEAS_CAMBIO líneas (el aviso es desde $AVISO_LINEAS): cuesta revisarlo entero; conviene partirlo."
+fi
+if [ "$ARBOL" = con-cambios ]; then
+  echo "aviso: había cambios sin commitear; este verde no prueba el commit $(git rev-parse --short -q --verify HEAD 2>/dev/null || echo -)"
+fi

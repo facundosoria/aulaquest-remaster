@@ -2,14 +2,16 @@
 
 Acá se anota cada vez que una persona o la revisión tienen que corregir a un agente. Sirve para
 dos cosas: saber cuándo un fallo se repite (y toca convertirlo en regla) y medir cuánta ayuda
-humana necesita cada tarea.
+humana necesita cada tarea. Sirve también para medir a la revisión (cuántos de sus hallazgos se
+aceptan) y los merges que después necesitaron arreglo.
 
 Lo que frena el gate no se anota acá: el gate ya lleva su propio registro.
 
 ## Cómo se anota
 
 1. Buscá en la tabla si la clase de fallo ya existe. Si existe, usá el mismo nombre.
-2. Agregá una fila al final. Una fila por corrección, no por tarea.
+2. Agregá una fila al final. Una fila por corrección, no por tarea. Todo hallazgo de la revisión
+   se anota, aceptado o no.
 3. Si la clase ya aparecía una vez, esta es la segunda: se convierte en regla, en la capa más alta
    que se pueda (arquitectura, después gate, después `AGENTS.md`), y se anota dónde quedó.
 
@@ -19,8 +21,8 @@ Lo que frena el gate no se anota acá: el gate ya lleva su propio registro.
 | Tarea | `<carpeta de la spec>/T<n>`, o `-` si fue un cambio sin spec |
 | Clase | Nombre corto y repetible del tipo de fallo. Ej.: `dijo-listo-sin-probar` |
 | Qué pasó | Una frase |
-| Quién lo vio | `persona` o `revision` |
-| Qué se hizo | `corregido`, o `regla: <dónde quedó>` |
+| Quién lo vio | `persona`, `revision` o `despues-del-merge` (el fallo apareció con el cambio ya mergeado) |
+| Qué se hizo | `corregido`, `regla: <dónde quedó>` o `descartado: <motivo>` (hallazgo de la revisión que no se aceptó) |
 
 ## Registro
 
@@ -56,9 +58,9 @@ Lo que frena el gate no se anota acá: el gate ya lleva su propio registro.
 | 2026-12-19 | economy/T7 | `carrera-sin-bloqueo` | Un primer uso cruzado con un retiro dejaba abierta la cuenta del retirado: preguntaba a `courses` sin orden contra el retiro, y el oyente del retiro pasaba antes de que la cuenta existiera | revision | corregido: `CohortMemberships.confirmStudying` con la cohorte en `FOR SHARE` (n.º 124); `CuentaAseguradaIT.el_primer_uso_espera_al_retiro_en_curso_y_no_abre_la_cuenta_del_retirado`. Regla existente (n.º 10); se repite |
 | 2026-12-19 | economy/T3 | `regla-perdida-del-viejo` | El alumno retirado volvía a ver su cuenta cuando se archivaba la cohorte; el viejo pedía que la cuenta estuviera activa al archivar (`GatewayCourseAuthorizationAdapter.java:144-152`), y la decisión 118 citaba otra línea (`:63`) | revision | corregido: `withdrawn_at_archive` (n.º 125, migración nueva), `CuentasEconomiaIT.el_retirado_no_ve_su_cuenta_despues_del_archivo`; 118 y el mapa corregidos. Segunda vez (ver abajo) |
 | 2026-12-19 | economy/T3-T6 | `criterio-sin-test` | Tres decisiones de §11 sin un test que fallara al romperlas: 98 (orden de bloqueo de un ajuste), 105 (el archivo libera las reservas) y 117 (orden de los listados) | revision | corregido: `AjustesIT.dos_ajustes_cruzados_a_la_vez_no_se_traban`, `VidasEnJuegoIT.archivar_la_cohorte_libera_las_vidas_en_juego`, `CuentasEconomiaIT.los_listados_van_del_mas_nuevo_al_mas_viejo`, cada uno con su rotura. Regla existente (n.º 10); se repite |
-| 2026-12-19 | economy/T4 | `idempotencia-con-huecos` | Vidas compradas con una referencia ya usada y otra cantidad devolvían el asiento viejo; el cobro con otro monto ya respondía 409 (n.º 112) | revision | corregido: 409 (n.º 127), `EconomiaSpiIT.las_vidas_con_la_misma_referencia_y_otra_cantidad_no_se_acreditan`. Segunda vez en la misma revisión (ver abajo) |
+| 2026-12-19 | economy/T4 | `idempotencia-con-huecos` | Vidas compradas con una referencia ya usada y otra cantidad devolvían el asiento viejo; el cobro con otro monto ya respondía 409 (n.º 112) | revision | regla: AGENTS.md ("Cómo se trabaja", n.º 10). Corregido: 409 (n.º 127), `EconomiaSpiIT.las_vidas_con_la_misma_referencia_y_otra_cantidad_no_se_acreditan`. Segunda vez en la misma revisión (ver abajo) |
 | 2026-12-19 | economy/T5, T8 | `unico-sin-organizacion` | El `grantId` y el `attempt_id`, que pone quien llama, eran únicos en toda la base: la organización B recibía 409 con un id que ya había usado A, y así sabía que existía | revision | corregido: únicos por organización con una migración nueva (n.º 126), `AislamientoEconomiaIT.un_id_que_ya_uso_otra_organizacion_vale_como_nuevo`. Clase nueva |
-| 2026-12-19 | economy/T5 | `regla-perdida-del-viejo` | Anular un ajuste no miraba si la cohorte estaba archivada; el viejo sí (`CoinGrantVoider.java:85-87`): con el aviso del archivo perdido, la anulación pasaba | revision | corregido: 409 después de la idempotencia (n.º 129), `AjustesIT.con_la_cohorte_archivada_no_se_anula`. Tercera vez (ver abajo) |
+| 2026-12-19 | economy/T5 | `regla-perdida-del-viejo` | Anular un ajuste no miraba si la cohorte estaba archivada; el viejo sí (`CoinGrantVoider.java:85-87`): con el aviso del archivo perdido, la anulación pasaba | revision | regla: AGENTS.md ("Cómo se trabaja", n.º 9). Corregido: 409 después de la idempotencia (n.º 129), `AjustesIT.con_la_cohorte_archivada_no_se_anula`. Tercera vez (ver abajo) |
 
 **Clases que ya se repiten y esperan su regla** (anotado el 2026-12-19, sin resolver: lo decide el
 dueño):
@@ -87,8 +89,8 @@ trabaja" (las escribió la coordinación):
 - `afirmacion-sin-medir` (dos veces): n.º 9, lo que una spec o `PLAN.md` §11 dice del sistema viejo
   cita archivo y línea.
 
-**Después de la revisión de `economy`** (2026-12-19; sin resolver: lo decide la coordinación, que
-sube las reglas a `AGENTS.md`):
+**Después de la revisión de `economy`** (2026-12-19; resuelto: las dos clases que tocaba convertir
+quedaron como regla en `AGENTS.md`, "Cómo se trabaja", n.º 9 y n.º 10):
 
 - `carrera-sin-bloqueo` y `criterio-sin-test` ya tenían regla (`AGENTS.md`, "Cómo se trabaja" n.º
   10) y se repitieron, dos veces y una.

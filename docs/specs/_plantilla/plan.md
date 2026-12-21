@@ -16,6 +16,8 @@ Se fijan antes de escribir código, para que las tareas puedan avanzar en parale
 |---|---|
 | <módulo / carpeta> | <qué cambia> |
 
+Orden de entrega: <qué queda funcionando después de la primera tarea.>
+
 ## Cómo se verifica
 
 | Criterio de la spec | Verificación |

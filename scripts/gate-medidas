@@ -1,0 +1,131 @@
+#!/bin/sh
+# agent-kit:medidas — archivo del kit. No lo edites: se reemplaza al actualizar el kit.
+#
+# Imprime las medidas del método a partir del registro del gate, de los bloqueos de la guardia y
+# de docs/fallos.md. Solo lee: no corre el gate ni escribe nada.
+#
+# Uso:  sh scripts/gate-medidas
+#
+# Las medidas valen lo que valen los registros: el del gate y el de la guardia los escribe la
+# máquina de quien corre, y docs/fallos.md se llena a mano. Si no se anota, la medida miente.
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+
+DIR_REGISTRO=${GATE_DIR_REGISTRO:-$(git rev-parse --git-common-dir)/agent-kit}
+REGISTRO=$DIR_REGISTRO/gate-corridas.tsv
+GUARDIA=$DIR_REGISTRO/guardia-bloqueos.tsv
+FALLOS=docs/fallos.md
+
+echo "Registro del gate: $REGISTRO"
+echo "Bloqueos de la guardia: $GUARDIA"
+echo "Fallos: $FALLOS"
+
+# Un solo awk que lee los tres archivos; el que falta cuenta como vacío.
+awk -v registro="$REGISTRO" -v guardia="$GUARDIA" -v fallos="$FALLOS" '
+  function recortar(s) { gsub(/`/, "", s); sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
+  function de(a, b) { return b > 0 ? sprintf("%d de %d (%d%%)", a, b, int(100 * a / b + 0.5)) : "sin datos" }
+  # mediana de v[1..n]; ordena v en el lugar (los registros son chicos)
+  function mediana(v, n,   i, j, x) {
+    for (i = 2; i <= n; i++) { x = v[i]; for (j = i - 1; j > 0 && v[j] > x; j--) v[j + 1] = v[j]; v[j + 1] = x }
+    return n % 2 ? v[(n + 1) / 2] : (v[n / 2] + v[n / 2 + 1]) / 2
+  }
+  BEGIN {
+    FS = "\t"
+    # --- registro del gate ---
+    primera = 1
+    while ((getline linea < registro) > 0) {
+      if (primera) { primera = 0; continue }
+      n = split(linea, c, "\t")
+      if (n < 10) continue
+      corridas++
+      resultado[c[5]]++
+      if (c[5] == "rojo" && c[7] != "-") falla[c[7]]++
+      if (c[5] == "verde") dur[++nd] = c[6] + 0
+      if (c[10] != "-" && !(c[10] in tarea)) { tarea[c[10]] = 1; ntareas++ }
+      if (n < 13) continue
+      if (c[5] == "verde" && c[11] != "") { verdes_arbol++; if (c[11] == "con-cambios") verdes_sucios++ }
+      if (c[13] == "si" || c[13] == "no") { con_controles++; if (c[13] == "si") tocan++ }
+      if (c[5] == "verde" && c[10] != "-" && c[12] ~ /^[0-9]+$/) lineas_tarea[c[10]] = c[12] + 0
+    }
+    # --- docs/fallos.md, desde la sección Registro ---
+    en_registro = 0
+    while ((getline linea < fallos) > 0) {
+      sub(/\r$/, "", linea)
+      if (linea ~ /^## /) { en_registro = (linea ~ /^## Registro/); continue }
+      if (!en_registro || linea !~ /^\|/) continue
+      n = split(linea, c, "|")
+      if (n < 8) continue
+      f_tarea = recortar(c[3]); f_clase = recortar(c[4]); quien = recortar(c[6]); hecho = recortar(c[7])
+      if (recortar(c[2]) == "Fecha" || f_tarea ~ /^-+$/ && f_clase ~ /^-+$/) continue
+      filas++
+      clase[f_clase]++
+      if (hecho ~ /^regla:/) con_regla[f_clase] = 1
+      if (quien == "revision") { revision++; if (hecho !~ /^descartado:/) aceptados++; if (hecho ~ /^regla:/) rev_regla++ }
+      else humanas++
+      if (f_tarea != "-" && (quien == "persona" || quien == "despues-del-merge")) corregida[f_tarea] = 1
+      if (f_tarea != "-" && quien == "despues-del-merge") arreglo[f_tarea] = 1
+    }
+    # --- guardia ---
+    primera = 1
+    while ((getline linea < guardia) > 0) {
+      if (primera) { primera = 0; continue }
+      n = split(linea, c, "\t")
+      if (n < 3) continue
+      bloqueos++
+      motivo[c[3]]++
+    }
+
+    print ""
+    print "Gate"
+    if (!corridas) print "  sin datos"
+    else {
+      printf "  Corridas: %d (verdes %d, rojas %d, sin configurar %d)\n", corridas, resultado["verde"], resultado["rojo"], resultado["sin-configurar"]
+      max = 0; peor = ""
+      for (p in falla) if (falla[p] > max) { max = falla[p]; peor = p }
+      if (peor != "") printf "  Paso que más falla: %s (%s)\n", peor, de(max, resultado["rojo"])
+      if (nd) printf "  Duración mediana de un verde: %ss\n", mediana(dur, nd)
+      printf "  Verdes que no prueban su commit: %s\n", de(verdes_sucios, verdes_arbol)
+      printf "  Cambios que tocan los controles (corridas): %s\n", de(tocan, con_controles)
+      nl = 0; maxl = 0
+      for (t in lineas_tarea) { tam[++nl] = lineas_tarea[t]; if (lineas_tarea[t] > maxl) maxl = lineas_tarea[t] }
+      if (nl) printf "  Tamaño del cambio (última corrida verde de cada tarea): mediana %s líneas, máximo %d (%d tareas)\n", mediana(tam, nl), maxl, nl
+      else print "  Tamaño del cambio: sin datos"
+    }
+
+    print ""
+    print "Tareas"
+    if (!ntareas) print "  sin datos (ninguna corrida del gate con --tarea)"
+    else {
+      sin_corr = 0; merges = 0
+      for (t in tarea) { if (!(t in corregida)) sin_corr++; if (t in arreglo) merges++ }
+      printf "  Tareas en el registro del gate: %d\n", ntareas
+      printf "  Intervenciones humanas por tarea: %.1f (%d filas de persona o después del merge)\n", humanas / ntareas, humanas
+      printf "  Tareas aceptadas sin corrección humana: %s\n", de(sin_corr, ntareas)
+      printf "  Merges que después necesitaron arreglo: %s\n", de(merges, ntareas)
+    }
+
+    print ""
+    print "Fallos"
+    if (!filas) print "  sin datos"
+    else {
+      printf "  Filas: %d\n", filas
+      printf "  Hallazgos de revisión aceptados: %s\n", de(aceptados, revision)
+      printf "  Hallazgos de revisión convertidos en regla: %s\n", de(rev_regla, revision)
+      rep = ""; sinr = ""
+      for (k in clase) if (clase[k] >= 2) {
+        rep = rep (rep == "" ? "" : ", ") k " (" clase[k] ")"
+        if (!(k in con_regla)) sinr = sinr (sinr == "" ? "" : ", ") k " (" clase[k] ")"
+      }
+      printf "  Clases repetidas: %s\n", rep == "" ? "ninguna" : rep
+      printf "  Clases repetidas sin regla: %s\n", sinr == "" ? "ninguna" : sinr
+    }
+
+    print ""
+    print "Guardia"
+    if (!bloqueos) print "  sin datos"
+    else {
+      printf "  Bloqueos: %d\n", bloqueos
+      for (m in motivo) printf "  %4d  %s\n", motivo[m], m
+    }
+  }
+'
