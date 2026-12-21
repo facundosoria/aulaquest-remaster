@@ -278,6 +278,23 @@ Los criterios 20 a 29 no corren en el gate de hoy: el paso "backend" corre `./mv
 - **La prueba hostil necesita Linux con cgroup v2.** En Windows sirve Docker Desktop (motor Linux):
   el viejo lo verificó (`services/sandbox/COMMANDS.md:116`).
 
+## Diferencias con el sistema viejo y con este plan (anotadas al implementar)
+
+Lo que se hizo distinto de `services/sandbox` (rutas abreviadas como en `spec.md`) o de lo que decía
+este plan. Las reglas que se copian enteras no se repiten acá salvo que la spec no las nombrara.
+
+**Reglas puras y perfiles (T2)**
+
+| Qué | Viejo | Nuevo | Por qué |
+|---|---|---|---|
+| Mínimo de tiempo y memoria del perfil | Cada perfil tiene un mínimo: `java21-junit` 5 s y 256 MB, `java21-spring` 40 s y 320 MB, `node22-vitest` 5 s y 256 MB, `dotnet10-mstest` 20 s y 256 MB (`sbx-mig/V60__add_grading_profile_minimum_limits.sql:5-8`), y un pedido por debajo se rechaza (`sbx/grading/domain/config/GradingLimits.java:57-61`, `:77-81`) | Igual: `GradingProfile` lleva `minTimeoutSeconds` y `minMemoryMb`, y `RequestLimits` rechaza por debajo. **No estaba en la spec**: se copió entera la regla | La spec solo nombraba el máximo; con 64 MB de memoria la JVM de la suite no arranca (`sbx/grading/domain/profile/GradingProfile.java:76-81`) |
+| Id de una suite | Letras y dígitos ASCII, `.`, `_` y `-`; empieza con letra o dígito, no termina en punto, hasta 64 (`services/sandbox/runner/src/main/java/ar/edu/utn/frc/tup/p4/runner/suites/SuiteSpec.java:28`, `:34`, `:44`) | Los mismos caracteres y hasta 100 (el largo de la spec); ids repetidos en un resultado, 400 | Lista de lo permitido: el id entra a un `jsonb`, que no guarda `\u0000` |
+| Suites por resultado | Hasta 100 en el plan de corrida (`sbx/grading/domain/manifest/GradingManifest.java:43`, `RUN/suites/SuitesFile.java:38`) | Hasta 50 en el resultado, como dice la spec (criterio 13) | **A decidir por el dueño**: si `practical` arma un plan de 51 a 100 suites, el resultado se rechaza y el trabajo termina `INFRA_FAILED` al vencer dos veces. O la spec sube a 100, o `practical` no arma más de 50 |
+| Motivo de `REJECTED` | — | Obligatorio con `REJECTED` y prohibido con los demás; un código de 1 a 100 `[A-Z0-9_]` (`SOURCE_TOO_LARGE`) | El plan decía "hasta 100"; con un código cerrado no entra texto del alumno |
+| Salida con NUL | — | El NUL se saca y una mitad suelta de un par sustituto se cambia por U+FFFD antes de medir y de guardar | PostgreSQL no guarda `\u0000` en `text`; lo que se mide es lo que se guarda (`AGENTS.md` n.º 8) |
+| Plan de corrida | Lo arma la `api` vieja (`GradingManifest.java:49`) | Además de ser objeto: sin claves repetidas y sin nada después del objeto | El monolito y el worker leen el mismo JSON: con una clave repetida cada uno podría quedarse con un valor distinto |
+| Hash del pedido | `Idempotency-Key` del viejo (`sbx/executions/adapter/controller/ExecutionController.java:179-190`) | SHA-256 de todos los datos con el tiempo y la memoria ya resueltos: pedir sin tiempo o con el de por defecto escrito es el mismo pedido | Lo que corre es lo mismo |
+
 ## Decisiones para `PLAN.md` §11
 
 | Decisión | Por qué | Alternativa descartada |

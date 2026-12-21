@@ -1,0 +1,184 @@
+package com.aulaquest.grading.domain.rules;
+
+import java.math.BigDecimal;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import com.aulaquest.platform.spi.error.ProblemException;
+import com.aulaquest.platform.spi.error.ProblemType;
+
+/**
+ * Los topes del resultado que manda el worker (spec de {@code grading}, "Resultado"; criterio 13). Lo que no cumple
+ * es 400 {@code validation-error} y el trabajo no cambia.
+ *
+ * <ul>
+ *   <li>El motivo va solo con {@code REJECTED}, y ahí es obligatorio: un código de 1 a 100 letras mayúsculas
+ *       ASCII, dígitos o {@code _} ({@code SOURCE_TOO_LARGE}). Un resultado {@code REJECTED} no trae suites: no corrió
+ *       nada.</li>
+ *   <li>Hasta 50 suites, con ids distintos. El id, de 1 a 100 caracteres con los del viejo: letras y dígitos ASCII,
+ *       {@code .}, {@code _} y {@code -}, empieza con letra o dígito y no termina en punto
+ *       ({@code services/sandbox/runner/.../suites/SuiteSpec.java:34} y {@code :44}).</li>
+ *   <li>Puntos de 0 a 1.000.000 con hasta dos decimales, y los obtenidos no pasan de los posibles; pruebas
+ *       aprobadas ≤ totales ≤ 100.000.</li>
+ *   <li>Cada salida, hasta 64 KiB en UTF-8 ({@code services/sandbox/grader-agent/.../run/RunnerContainer.java:36}),
+ *       medida ya normalizada: sin NUL (PostgreSQL no lo guarda en {@code text}; se saca) y con cada mitad suelta de
+ *       un par sustituto cambiada por U+FFFD. Lo que se mide es lo que se guarda.</li>
+ *   <li>Duración de 0 a 86.400.000 ms (un día).</li>
+ * </ul>
+ */
+public final class ResultLimits {
+
+	public static final int MAX_SUITES = 50;
+	public static final int MAX_SUITE_ID = 100;
+	public static final int MAX_REASON = 100;
+	public static final int MAX_OUTPUT_BYTES = 64 * 1024;
+	public static final BigDecimal MAX_POINTS = new BigDecimal(1_000_000);
+	public static final int MAX_TESTS = 100_000;
+	public static final long MAX_DURATION_MS = 86_400_000L;
+
+	private ResultLimits() {
+	}
+
+	/** Una suite tal como llega; los números pueden venir nulos. */
+	public record SuiteInput(String suiteId, BigDecimal earned, BigDecimal max, Integer passedTests, Integer totalTests) {
+	}
+
+	public record CheckedSuite(String suiteId, BigDecimal earned, BigDecimal max, int passedTests, int totalTests) {
+	}
+
+	/** El resultado revisado, con las salidas normalizadas y el hash de todo para reconocer el mismo resultado. */
+	public record CheckedResult(String reason, List<CheckedSuite> suites, String stdout, String stderr, long durationMs,
+			String hash) {
+	}
+
+	/** @param outcome el nombre del resultado; entra al hash. Si es {@code REJECTED} lo dice {@code rejected} */
+	public static CheckedResult check(String outcome, boolean rejected, String reason, List<SuiteInput> suites,
+			String stdout, String stderr, Long durationMs) {
+		if (outcome == null) {
+			throw invalid("Falta el resultado.");
+		}
+		String checkedReason = reason(rejected, reason);
+		List<SuiteInput> given = suites == null ? List.of() : suites;
+		if (rejected && !given.isEmpty()) {
+			throw invalid("Un resultado REJECTED no trae suites.");
+		}
+		if (given.size() > MAX_SUITES) {
+			throw invalid("Hasta " + MAX_SUITES + " suites.");
+		}
+		List<CheckedSuite> checked = new ArrayList<>(given.size());
+		Set<String> ids = new HashSet<>();
+		for (SuiteInput suite : given) {
+			CheckedSuite one = suite(suite);
+			if (!ids.add(one.suiteId())) {
+				throw invalid("La suite " + one.suiteId() + " está repetida.");
+			}
+			checked.add(one);
+		}
+		String out = output(stdout, "stdout");
+		String err = output(stderr, "stderr");
+		if (durationMs == null || durationMs < 0 || durationMs > MAX_DURATION_MS) {
+			throw invalid("La duración va de 0 a " + MAX_DURATION_MS + " ms.");
+		}
+		MessageDigest digest = Texts.sha256();
+		Texts.add(digest, outcome);
+		Texts.add(digest, checkedReason);
+		Texts.add(digest, Integer.toString(checked.size()));
+		for (CheckedSuite suite : checked) {
+			Texts.add(digest, suite.suiteId());
+			Texts.add(digest, suite.earned().stripTrailingZeros().toPlainString());
+			Texts.add(digest, suite.max().stripTrailingZeros().toPlainString());
+			Texts.add(digest, Integer.toString(suite.passedTests()));
+			Texts.add(digest, Integer.toString(suite.totalTests()));
+		}
+		Texts.add(digest, out);
+		Texts.add(digest, err);
+		Texts.add(digest, Long.toString(durationMs));
+		return new CheckedResult(checkedReason, List.copyOf(checked), out, err, durationMs, Texts.hex(digest));
+	}
+
+	/**
+	 * La salida como se guarda: sin NUL y con las mitades sueltas de un par sustituto cambiadas por U+FFFD;
+	 * {@code null} si no vino.
+	 */
+	public static String normalizeOutput(String raw) {
+		if (raw == null) {
+			return null;
+		}
+		StringBuilder normalized = new StringBuilder(raw.length());
+		for (int i = 0; i < raw.length(); i++) {
+			char c = raw.charAt(i);
+			if (c == '\0') {
+				continue;
+			}
+			if (Character.isHighSurrogate(c) && i + 1 < raw.length() && Character.isLowSurrogate(raw.charAt(i + 1))) {
+				normalized.append(c).append(raw.charAt(++i));
+			} else if (Character.isSurrogate(c)) {
+				normalized.append('�');
+			} else {
+				normalized.append(c);
+			}
+		}
+		return normalized.toString();
+	}
+
+	private static String reason(boolean rejected, String reason) {
+		if (!rejected) {
+			if (reason != null) {
+				throw invalid("El motivo va solo con REJECTED.");
+			}
+			return null;
+		}
+		if (reason == null || reason.isEmpty() || reason.length() > MAX_REASON || !Texts.onlyAscii(reason, "_")
+				|| !reason.equals(reason.toUpperCase(java.util.Locale.ROOT))) {
+			throw invalid("Un resultado REJECTED lleva un motivo de 1 a " + MAX_REASON
+					+ " letras mayúsculas, dígitos o _.");
+		}
+		return reason;
+	}
+
+	private static CheckedSuite suite(SuiteInput suite) {
+		if (suite == null) {
+			throw invalid("Una suite vino vacía.");
+		}
+		String id = suite.suiteId();
+		if (id == null || id.isEmpty() || id.length() > MAX_SUITE_ID || !Texts.onlyAscii(id, "._-")
+				|| !Character.isLetterOrDigit(id.charAt(0)) || id.endsWith(".")) {
+			throw invalid("El id de una suite tiene de 1 a " + MAX_SUITE_ID
+					+ " letras, dígitos, ., _ o -, empieza con letra o dígito y no termina en punto.");
+		}
+		BigDecimal earned = points(suite.earned(), id);
+		BigDecimal max = points(suite.max(), id);
+		if (earned.compareTo(max) > 0) {
+			throw invalid("La suite " + id + " tiene más puntos que el máximo.");
+		}
+		Integer passed = suite.passedTests();
+		Integer total = suite.totalTests();
+		if (passed == null || total == null || passed < 0 || passed > total || total > MAX_TESTS) {
+			throw invalid("En la suite " + id + ", 0 ≤ aprobadas ≤ totales ≤ " + MAX_TESTS + ".");
+		}
+		return new CheckedSuite(id, earned, max, passed, total);
+	}
+
+	private static BigDecimal points(BigDecimal value, String suiteId) {
+		if (value == null || value.signum() < 0 || value.compareTo(MAX_POINTS) > 0
+				|| value.stripTrailingZeros().scale() > 2) {
+			throw invalid("Los puntos de la suite " + suiteId + " van de 0 a 1.000.000 con hasta dos decimales.");
+		}
+		return value.setScale(2);
+	}
+
+	private static String output(String raw, String field) {
+		String normalized = normalizeOutput(raw);
+		if (normalized != null && Texts.utf8Bytes(normalized) > MAX_OUTPUT_BYTES) {
+			throw invalid(field + " tiene como mucho " + MAX_OUTPUT_BYTES + " bytes en UTF-8.");
+		}
+		return normalized;
+	}
+
+	private static ProblemException invalid(String detail) {
+		return new ProblemException(ProblemType.VALIDATION_ERROR, detail);
+	}
+}

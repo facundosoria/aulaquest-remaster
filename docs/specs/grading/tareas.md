@@ -75,6 +75,34 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   10 MiB entera y de 10 MiB + 1 cortada. Rotura a propósito: comparar la salida en caracteres en vez
   de bytes (falla `ResultLimitsTest` con texto de más de un byte).
 
+- **Entregado** (opus-5.5-alto, 2026-12-21): `grading.spi.GradingProfile` y, en `grading/domain/rules`,
+  `RequestLimits`, `ResultLimits`, `Lease`, `BoundedCopy` y `Texts` (lo que comparten).
+  - Tests y bordes: `RequestLimitsTest` → `la_referencia_llega_a_500_caracteres_en_hangul_y_no_a_501`,
+    `la_clave_llega_a_100_caracteres_en_hangul_y_no_a_101`,
+    `el_tiempo_y_la_memoria_van_del_minimo_al_maximo_del_perfil` (cada perfil: el máximo sí, uno más no; el
+    mínimo sí, uno menos no), `el_plan_de_corrida_llega_a_256_kib_y_no_a_un_byte_mas`,
+    `el_plan_de_corrida_se_mide_en_bytes_y_no_en_caracteres`, `el_plan_de_corrida_tiene_que_ser_un_objeto_json`
+    (una lista, un texto, un número, `null`, vacío, dos objetos, basura después, una clave repetida, comillas
+    simples, un sustituto suelto), `el_hash_cambia_con_cualquier_dato_y_no_con_el_tiempo_por_defecto_escrito`;
+    `ResultLimitsTest` → `llega_a_50_suites_y_no_a_51`, `la_salida_llega_a_64_kib_en_utf8_y_no_a_un_byte_mas`,
+    `la_salida_se_mide_en_bytes_y_no_en_caracteres` (hangul y emojis), `la_salida_se_mide_ya_normalizada`,
+    `los_puntos_van_de_0_a_un_millon_con_dos_decimales`, `las_aprobadas_no_pasan_las_totales_ni_las_totales_100000`,
+    `el_id_de_la_suite_lleva_los_caracteres_del_viejo`, `el_motivo_va_solo_con_rejected_y_ahi_es_obligatorio`,
+    `un_timeout_o_memory_limit_guarda_sus_puntos_parciales` (parte pura del 15); `LeaseTest` (43 caracteres
+    base64url, SHA-256, vence a los segundos del trabajo + 150, lo que no tiene forma de lease no llega a la
+    base, comparación en tiempo constante); `BoundedCopyTest` → `diez_mib_justos_se_copian_enteros`,
+    `diez_mib_y_un_byte_se_cortan_en_el_tope`, `un_flujo_sin_fin_deja_de_leerse_en_el_tope_mas_uno`.
+  - Roturas: comparar la salida en caracteres (`normalized.length()`) → fallan
+    `ResultLimitsTest.la_salida_se_mide_en_bytes_y_no_en_caracteres` y `la_salida_se_mide_ya_normalizada`;
+    aceptar como plan cualquier JSON y no solo un objeto → fallan 5 casos de
+    `RequestLimitsTest.el_plan_de_corrida_tiene_que_ser_un_objeto_json`.
+  - Además de la tarea (del viejo, anotado en `plan.md`, "Diferencias"): los mínimos de tiempo y memoria de
+    cada perfil (`sbx-mig/V60__add_grading_profile_minimum_limits.sql:5-8`). Queda para el dueño: la spec
+    pone 50 suites y el viejo aceptaba 100 en el plan de corrida.
+  - Se amplió lo que puede tocar: `docs/specs/grading/plan.md` (sección "Diferencias"), lo pide la tarea del
+    coordinador ("cada diferencia con el sistema viejo se anota en `plan.md`").
+  - Gate: verde, backend completo, 196 s (`D:\dev-cache\tmp\grading\gate-T2.txt`).
+
 ## T3 — Datos y entities
 
 - **Depende de:** ninguna
