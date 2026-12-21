@@ -304,6 +304,16 @@ este plan. Las reglas que se copian enteras no se repiten acá salvo que la spec
 | Columnas del trabajo | — | Suma `result_hash` (el mismo resultado otra vez es 200, otro es 409), `worker_id` (quién mandó el resultado; el plan lo pide en "Riesgos") y `duration_ms` (lo manda el worker; se mide en T8) | |
 | Hashes | `char(64)` | `varchar(64)` | Hibernate valida `char` contra `varchar` y la aplicación no arranca |
 
+**Encolar (T4)**
+
+| Qué | Viejo | Nuevo | Por qué |
+|---|---|---|---|
+| Qué cuenta el cupo del alumno | Entregas distintas en vuelo (`attempt_id` + `source_sha`) del alumno en su organización, bajo un candado consultivo por alumno; una entrega que ya está en vuelo pasa aunque el alumno esté en el tope (`sbx/executions/adapter/persistence/StudentExecutionLimitPolicyImpl.java:71-82`) | Trabajos `QUEUED` o `RUNNING` del alumno en la organización del hilo, bajo el candado único de la cola. El mismo pedido (misma clave y mismos datos) devuelve el trabajo que ya existe antes de contar, así que repetirlo nunca da 429 | La clave del pedido reemplaza al par `attempt_id` + `source_sha`: quien encola arma una clave por entrega, y la entrega que ya está en vuelo es la misma clave. Dos claves distintas con el mismo código son dos trabajos y cuentan dos |
+| Orden de los chequeos | Alumno y después cola (`sbx/executions/adapter/SourceAdmissionGuard.java:68-77`) | Igual, después del repetido: repetido → alumno (429 `grading-busy`, `Retry-After: 60`, `limit` 3) → cola (429 `grading-queue-full`, `Retry-After: 30`) | Los 60 y 30 s son los del viejo (`sbx-props:243`, `:249`) |
+| El cupo de la cola | Cuenta solo `QUEUED` (`DefaultQueueDepthPolicy.java:66`) | Igual: las entradas `QUEUED` de toda la instalación | |
+| Error de la fuente | — | `GRADING_SOURCE_UNAVAILABLE` (502) se suma en T4 a la sección grading de `ProblemType`, aunque lo usa T5 | T5 no puede tocar `platform`; la tabla "Errores" de este plan no lo nombraba y "Entre módulos" sí pide el 502 |
+| La sonda de los tests | Una sonda en `PostgresTestConfiguration` que encola dentro de una transacción de prueba | La sonda es `grading/Cola.java`, en los tests de `grading`, con un `TransactionTemplate`; `PostgresTestConfiguration` solo suma el `GradingSources` de prueba (`FuentesDePrueba`), que además guarda los `GradingFinished` que se publican | Lo que se puede dejar en los tests del módulo no va a la configuración compartida |
+
 ## Decisiones para `PLAN.md` §11
 
 | Decisión | Por qué | Alternativa descartada |

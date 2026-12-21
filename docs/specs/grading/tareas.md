@@ -163,6 +163,38 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   uno, el otro 429). Roturas a propósito: contar los cupos sin tomar el candado (la carrera deja 4
   sin terminar) y aceptar la misma clave con otros datos (falla el 2).
 
+- **Entregado** (opus-5.5-alto, 2026-12-21): `grading.spi` (`GradingRequest`, `GradingTicket`, `GradingQueue`,
+  `GradingJobs`, `GradingJobView`, `SuiteResult`, `GradingSources`, `event.GradingFinished`, con su
+  `package-info`); `application.GradingQueueService`, `GradingJobsService`, `JobViews` y `SourcesDirectory`; la
+  sección grading de `ProblemType` (seis tipos: los cinco del plan y `grading-source-unavailable` 502, que usa
+  T5); en los tests, `FuentesDePrueba` (registrado en `PostgresTestConfiguration`) y la sonda `grading/Cola.java`.
+  - Criterio 1, `comprobado`: `EncolarIT.un_pedido_valido_queda_en_cola_y_el_mismo_otra_vez_devuelve_el_mismo_trabajo`
+    (y `la_misma_clave_en_otra_organizacion_es_otro_trabajo`).
+  - Criterio 2, `comprobado`: `EncolarIT.la_misma_clave_con_otros_datos_es_409_y_nada_cambia`. Rotura: tratar
+    como repetido aunque el hash sea otro → falla en `EncolarIT.java:77`.
+  - Criterio 3, `comprobado`: `EncolarIT.un_pedido_fuera_de_los_topes_lanza_y_no_deja_nada` y
+    `en_el_maximo_de_cada_tope_entra_y_se_guarda_entero` (clave de 100 y referencias de 500 en hangul y emoji,
+    plan de 262.144 bytes justos, tiempo y memoria máximos); los bordes de cada tope en `RequestLimitsTest` (T2).
+  - Criterio 4, `comprobado`: `CuposIT.un_alumno_con_3_sin_terminar_recibe_429_al_cuarto`,
+    `el_cupo_del_alumno_es_de_su_organizacion` y `con_100_esperando_en_la_instalacion_el_siguiente_recibe_429`
+    (vacía la cola antes y después: es de toda la instalación).
+  - Criterio 5, `comprobado`: `CuposIT.dos_pedidos_a_la_vez_con_2_sin_terminar_entra_uno_solo`, con dos
+    transacciones reales: la primera encola y espera con el candado tomado; la segunda queda esperando el candado
+    (el test lo ve en `pg_stat_activity`); al confirmar la primera, la segunda recibe 429 `grading-busy` y quedan
+    3 sin terminar. Rotura: tomar el candado después de contar → falla en `CuposIT.java:140` ("Expecting code to
+    raise a throwable": entran los dos y quedan 4).
+  - Criterio 6, `comprobado`: `EncolarIT.fuera_de_una_transaccion_no_encola`,
+    `si_la_transaccion_de_quien_encola_se_deshace_no_queda_trabajo` y `sin_organizacion_en_el_hilo_no_encola`.
+  - Criterio 16, `comprobado` en lo que existe en T4 (el estado; el resultado llega con T5):
+    `EncolarIT.su_organizacion_ve_el_trabajo_y_otra_no`.
+  - Dos `GradingSources` con el mismo nombre frenan el arranque: `SourcesDirectoryTest` (tres casos).
+  - Escrituras con `@Transactional`: `GradingQueueService.submit` (`MANDATORY`) bloquea la fila 1 de
+    `grading_queue_lock` y la relee; después busca el repetido, cuenta los cupos y toma la hora. Los dos
+    `GradingJobsService` son de solo lectura.
+  - Diferencias con el viejo (anotadas en `plan.md`, "Encolar (T4)"): el cupo cuenta trabajos sin terminar y no
+    entregas distintas; el 502 se suma acá; la sonda vive en los tests de `grading`.
+  - `verify -Dmodulo=grading`: 55 s. Gate: `D:\dev-cache\tmp\grading\gate-T4.txt`.
+
 ## T5 — API del worker y vencimiento del lease
 
 - **Depende de:** T4
