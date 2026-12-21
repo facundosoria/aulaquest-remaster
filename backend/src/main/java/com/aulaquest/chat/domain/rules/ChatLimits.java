@@ -13,8 +13,9 @@ import com.aulaquest.platform.spi.error.ProblemType;
  *
  * <p>El id propio es un identificador, no un texto: solo letras ASCII, dígitos y {@code - _ . :} (lo que mandan
  * un UUID, un ULID o un contador). Es la lista de lo permitido; el viejo no restringía los caracteres.
- * Motivo, comentario y notas se recortan antes de contar y de guardar, y no llevan el carácter {@code NUL} (que
- * PostgreSQL no guarda) ni ningún otro de control salvo el salto de línea.
+ * Motivo, comentario y notas pasan por la misma lista de lo permitido que el texto del mensaje
+ * ({@link MessageText#otherText}): se normalizan y se recortan antes de contar y de guardar, y lo que no está en la
+ * lista (de control, de formato, de uso privado, un sustituto suelto) es 400, no se guarda cambiado.
  */
 public final class ChatLimits {
 
@@ -71,15 +72,7 @@ public final class ChatLimits {
 	}
 
 	private static String checked(String raw, String what, int max) {
-		String text = raw.strip();
-		if (text.codePointCount(0, text.length()) > max) {
-			throw invalid(what + " tiene como mucho " + max + " caracteres.");
-		}
-		boolean control = text.codePoints().anyMatch(p -> Character.isISOControl(p) && p != '\n');
-		if (control) {
-			throw invalid(what + " tiene un carácter que no se acepta.");
-		}
-		return text;
+		return MessageText.otherText(raw, what, max);
 	}
 
 	private static ProblemException invalid(String detail) {

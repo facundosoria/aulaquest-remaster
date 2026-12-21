@@ -187,12 +187,13 @@ Fila que bloquea cada método de servicio que escribe (`carrera-sin-bloqueo`):
 
 | Método (`@Transactional`) | Qué lee y escribe | Fila que bloquea | Cuándo toma la hora |
 |---|---|---|---|
-| `MessageService.send` (transacción de escritura) | número de la sala, el mensaje, la hora de la sala | `chat_room` `FOR UPDATE` (`RowLocks.lockRoom`, releída con `refresh`), y después `courses_cohort` `FOR SHARE` (`confirmStudying` o `confirmOpen`) hasta el final de la transacción | `clock.instant()` después de los dos bloqueos y de la idempotencia; el tope de envío se cuenta con esa hora |
+| `MessageService.send` (transacción de escritura) | número de la sala, el mensaje, la hora de la sala | `chat_room` `FOR UPDATE` (`RowLocks.lockRoom`, releída con `refresh`), y después `courses_cohort` `FOR SHARE` (`confirmOpen`, antes de leer nada de la cohorte; `confirmStudying` para el alumno) hasta el final de la transacción. *Desde la corrección de la revisión:* después, `chat_sender` de quien manda (`FOR UPDATE`, releída) | `clock.instant()` después de los bloqueos y de la idempotencia; el tope de envío se cuenta con esa hora |
 | `ReadService.markRead` | `last_read_seq` de quien marca | `chat_read_state` `FOR UPDATE` (`RowLocks.lockReadState`); la primera fila se crea en otra transacción (`REQUIRES_NEW`) y el choque contra el único se captura | la hora de la marca, después del bloqueo |
 | `RoomProvisioner.ensureCohortRoom` | crea la sala de la cohorte | ninguna: `REQUIRES_NEW` y el único `(organization_id, cohort_id)`; quien pierde la carrera relee la ganadora | — |
 | `MessageService.list`, `RoomService.*`, `ReadService.unread` | solo leen | ninguna | — |
 
-Orden de los bloqueos: sala, después cohorte. Quien archiva una cohorte no toma la sala, así que no hay ciclo.
+Orden de los bloqueos: sala, después cohorte (y, desde la corrección de la revisión, la fila de envíos de la cuenta).
+Quien archiva una cohorte no toma la sala ni la fila de envíos, así que no hay ciclo.
 
 Evidencia, contra la app en `local` (puerto 8082, organización `demo`; salida completa en
 `D:\dev-cache	mp\chat\evidencia-T3.txt`): el alumno abre la sala de la cohorte nueva (`canWrite: true`, `unread: 0`);
@@ -233,13 +234,13 @@ común o con un bloqueo es `FORBIDDEN` (403).
 | 14: un tercero, también el administrador, el gestor y el docente de la cohorte, recibe 404 de la sala, los mensajes, el envío y la marca; no aparece en su lista ni en sus no leídos | `DirectosIT.un_tercero_incluido_el_administrador_recibe_404_del_directo_ajeno` | — |
 | La lista de salas trae los directos con el otro, el estado de cada uno y el orden por último mensaje, paginados | `DirectosIT.la_lista_trae_los_directos_con_el_otro_y_lo_que_puedo_hacer` | — |
 | 7, en directos: el bloqueo o el retiro que se confirma mientras el mensaje espera la sala decide con lo de después de esperar; una cohorte que se archiva sin confirmar hace esperar al mensaje | `CarreraChatIT.un_bloqueo_que_se_confirma_mientras_el_mensaje_espera_la_sala_es_409`, `un_retiro_que_se_confirma_mientras_el_mensaje_espera_la_sala_es_409`, `una_cohorte_en_comun_que_se_archiva_sin_confirmar_hace_esperar_al_mensaje_del_directo` | No tomar la cohorte en común (`stillOpenFor` → `true`): falla la última ("el mensaje espera la cohorte") |
-| 19 (directos): una organización no ve ni toca los directos, los bloqueos ni las cuentas de otra | `DirectosIT.los_directos_y_los_bloqueos_no_cruzan_organizaciones` | — (el resto del 19 es de T6) |
+| 19 (directos): una organización no ve ni toca los directos, los bloqueos ni las cuentas de otra | `DirectosIT.los_directos_y_los_bloqueos_no_cruzan_organizaciones` (*borrado en la corrección de la revisión, hallazgo 7*: repetía `AislamientoChatIT.un_directo_o_un_bloqueo_con_una_cuenta_de_otra_organizacion_es_404` y `las_listas_de_cada_organizacion_traen_solo_lo_suyo`, que lo cubren) | — (el resto del 19 es de T6) |
 
 Fila que bloquea cada método de servicio que escribe (`carrera-sin-bloqueo`):
 
 | Método | Qué lee y escribe | Fila que bloquea | Cuándo toma la hora |
 |---|---|---|---|
-| `MessageService.send` en un directo (el mismo método de T3) | número de la sala y el mensaje; lee bloqueos y quién cursa o enseña | `chat_room` `FOR UPDATE` y, después, `courses_cohort` `FOR SHARE` de la primera cohorte activa en común que las dos cuentas siguen compartiendo (se confirman las dos con `confirmStudying` o `confirmOpen`, en orden por id); el bloqueo entre las cuentas se lee con lo confirmado después de esperar la sala | `clock.instant()` después de todos los bloqueos |
+| `MessageService.send` en un directo (el mismo método de T3) | número de la sala y el mensaje; lee bloqueos y quién cursa o enseña | `chat_room` `FOR UPDATE` y, después, `courses_cohort` `FOR SHARE` de la primera cohorte activa en común que las dos cuentas siguen compartiendo (*desde la corrección de la revisión:* cada cohorte en común, en orden por id, se toma con `confirmOpen` antes de leerla, y después se confirman las dos cuentas); el bloqueo entre las cuentas se lee con lo confirmado después de esperar la sala; al final, `chat_sender` de quien manda | `clock.instant()` después de todos los bloqueos |
 | `BlockService.block` | cuenta los bloqueos de quien bloquea y guarda uno | `chat_block_owner` de quien bloquea (`FOR UPDATE`, releída); la fila se crea la primera vez en otra transacción (`REQUIRES_NEW`) y quien pierde contra la clave usa la del otro | después del bloqueo de la fila |
 | `BlockService.unblock` | borra el bloqueo de quien lo hizo | la misma fila de quien bloquea | — |
 | `DirectService.open` | crea la sala del par | ninguna: `REQUIRES_NEW` y el único `(organization_id, account_low, account_high)`; quien pierde relee y devuelve 200 | la hora de creación, tomada dentro de su transacción |
@@ -330,7 +331,7 @@ Entregó `AislamientoChatIT` (4 tests, sin tocar código de producción) y la en
 |---|---|---|
 | 19: pedir la sala de una cohorte ajena (por la cohorte o por su id), sus mensajes, escribir o marcar leído, es 404 para el alumno, el docente, el gestor y el administrador de la otra organización; pedir desde afuera no crea la sala | `AislamientoChatIT.la_sala_los_mensajes_y_las_marcas_de_otra_organizacion_son_404` | Sacar `@TenantId` de `Message`: falla `DataOwnershipTest.toda_entity_es_de_una_organizacion_o_se_declara_global`, y los 4 tests de `AislamientoChatIT` (corridos sin los tests unitarios) también, pero porque la base rechaza el mensaje sin organización (409 al mandar el primero), no por un 404 que se vuelva 200: **la barrera de aislamiento la comprueba `DataOwnershipTest`, y estos tests comprueban de punta a punta que ningún endpoint la saltea** |
 | 19: reportar, ver los reportes, resolver, ocultar o restaurar lo de la otra organización es 404 y el dato queda como estaba | `AislamientoChatIT.los_mensajes_y_los_reportes_de_otra_organizacion_no_se_reportan_ni_se_moderan` | ídem |
-| 19: abrir un directo con una cuenta de la otra, o bloquearla, es 404 (en los dos sentidos); el directo ajeno es 404 para todos (sala, mensajes, escribir, leído); no queda ni un directo ni un bloqueo | `AislamientoChatIT.un_directo_o_un_bloqueo_con_una_cuenta_de_otra_organizacion_es_404` (y `DirectosIT.los_directos_y_los_bloqueos_no_cruzan_organizaciones`, que repite del lado de los directos y los bloqueos propios; no se borró) | ídem |
+| 19: abrir un directo con una cuenta de la otra, o bloquearla, es 404 (en los dos sentidos); el directo ajeno es 404 para todos (sala, mensajes, escribir, leído); no queda ni un directo ni un bloqueo | `AislamientoChatIT.un_directo_o_un_bloqueo_con_una_cuenta_de_otra_organizacion_es_404` (`DirectosIT.los_directos_y_los_bloqueos_no_cruzan_organizaciones` lo repetía; se borró en la corrección de la revisión, hallazgo 7) | ídem |
 | 19: las listas, los no leídos, los bloqueos y los reportes de cada organización traen solo lo suyo | `AislamientoChatIT.las_listas_de_cada_organizacion_traen_solo_lo_suyo` | ídem |
 
 Cierre de la spec, criterio por criterio (cada uno tiene su test arriba): 1 a 3 `SalaCohorteIT`; 4 y 5 `MensajesIT`
@@ -342,7 +343,7 @@ Tiempos (esta máquina, Docker local; sin otros procesos pesados al medir):
 
 | Qué | Tiempo |
 |---|---|
-| `./mvnw -B clean verify -Dmodulo=chat` (196 tests unitarios y de arquitectura; 97 de integración: 94 de `chat` y 3 del presupuesto de contextos) | **1 min 32 s** en total (`BUILD SUCCESS`); las ocho suites de integración de `chat`, 37 s entre todas (`CarreraChatIT` 9 s, `DirectosIT` 7 s, `ModeracionChatIT` 5 s, `AislamientoChatIT` 5 s, `MensajesIT` 5 s, `SalaCohorteIT` 4 s, `NoLeidosIT` 1 s, `DatosChatIT` 1 s). Cumple "los tests de chat solos, menos de 60 s" |
+| `./mvnw -B clean verify -Dmodulo=chat` (196 tests unitarios y de arquitectura; 97 de integración: 94 de `chat` y 3 del presupuesto de contextos) | **1 min 32 s** en total (`BUILD SUCCESS`); las ocho suites de integración de `chat`, 37 s entre todas (`CarreraChatIT` 9 s, `DirectosIT` 7 s, `ModeracionChatIT` 5 s, `AislamientoChatIT` 5 s, `MensajesIT` 5 s, `SalaCohorteIT` 4 s, `NoLeidosIT` 1 s, `DatosChatIT` 1 s). ~~Cumple "los tests de chat solos, menos de 60 s"~~ *Corregido en la revisión (hallazgo 5):* no cumple; esa cuenta dejaba afuera el arranque del contexto (21 s) y la compilación. Medido de nuevo en "Corrección de la revisión" |
 | `./mvnw -B clean verify` del backend completo (918 tests unitarios y de arquitectura, 521 de integración, todos los módulos) | **3 min 38 s**, verde. Cumple los 15 minutos del gate completo |
 | `git gate` con el cambio de la rama (módulos `chat`, `courses` y `platform`) | 226 s en T5, 228 s en T4 y 199 s en T3, con otros trabajos corriendo en la máquina; **no cumple los 120 s por módulo** del `PLAN.md` §6, pero tampoco salió como rojo: el gate corre los tres módulos juntos porque la rama toca `courses` (la copia de `notifications/T1`) y `platform` (`ProblemType`), y `platform` sube el límite a 900 s. Corrido a solas, `chat` tarda 92 s |
 
@@ -362,3 +363,45 @@ backend completo se corrió aparte con `./mvnw -B clean verify` (arriba): verde,
 producción, `chat-tiempo-real`, `chat-grupos`, `chat-sala-extras`, `chat-moderacion-automatica`, `chat-retencion`) siguen
 como las describe la spec. Para el `PLAN.md` §11, las decisiones están en `plan.md` ("Decisiones para `PLAN.md` §11" y
 "Decisiones al implementar"): esta rama no tocó `PLAN.md`.
+
+### Corrección de la revisión (hecha)
+
+La revisión independiente de T1 a T6 (`D:\dev-cache\tmp\rev-chat\informe.md`) dejó nueve hallazgos. Para cada uno de
+código, primero un test que lo reproduce y falla con el código de `4a653a82`, después el arreglo y el test en verde.
+`courses` no se tocó. Las filas están en `docs/fallos.md`.
+
+| Hallazgo | Estado | Test | ¿Fallaba antes? |
+|---|---|---|---|
+| 1 (bloqueante): con la cohorte cambiando en el medio, el mensaje daba 409 `concurrent-modification` | corregido: `resolveForWrite` llama primero a `confirmOpen` y después lee estado, papel e inscripción; en un directo, cada cohorte en común se toma antes de leerla | `CarreraChatIT.un_cambio_de_la_cohorte_sin_confirmar_no_rechaza_el_mensaje_que_la_espera` (alumno y docente), `un_cambio_de_la_cohorte_en_comun_sin_confirmar_no_rechaza_el_mensaje_del_directo`, y `una_cohorte_que_se_archiva_sin_confirmar_hace_esperar_al_mensaje_y_es_409` y `una_cohorte_en_comun_que_se_archiva_sin_confirmar_hace_esperar_al_mensaje_del_directo`, que ahora archivan subiendo `version` como lo hace `courses` al guardar | sí, los cuatro: `concurrent-modification` en vez de 201 o `chat-read-only` |
+| 2: ningún test atrapaba contar el tope antes de bloquear la sala | test nuevo | `CarreraChatIT.dos_envios_de_la_misma_cuenta_que_esperan_la_sala_cuentan_despues_de_esperar` (9 mensajes en la ventana, dos envíos de la misma cuenta esperan la sala: un 201 y un 429) | con el código de antes pasaba (era correcto); con la rotura del revisor (`checkRate` antes de `lockRoom`), falla: `[201, 201]`. También con la rotura sobre el código nuevo |
+| 3: el tope se pasaba con envíos a la vez en salas distintas | corregido: fila por cuenta `chat_sender` (`V202612192720__chat_envio.sql`), creada la primera vez en su transacción y tomada `FOR UPDATE` después de la sala y la cohorte; la hora, después | `CarreraChatIT.la_misma_cuenta_en_seis_salas_a_la_vez_no_pasa_el_tope` (9 en la ventana, seis salas soltadas juntas: un 201 y cinco 429) | sí: `[201, 201, 201, 201, 201, 201]`. Sin `lockSender` sobre el código nuevo, falla igual |
+| 4: comentarios que mentían | corregido: `SendLimit`, `ChatAccess`, `MessageService`, `plan.md` ("Riesgos" y T3), y `CarreraChatIT.trabar` ya no duerme 300 ms: espera que el reloj avance; los sondeos de `pg_stat_activity` esperan una condición con tope de 5 s | — (texto) | — |
+| 5: los 60 s | medido de nuevo (abajo); no se cumple | — | — |
+| 6: comentario, motivo y notas por un filtro de lo prohibido | corregido: `ChatLimits` usa `MessageText.otherText`, la misma lista y la misma normalización que el mensaje, más el recorte de las puntas | `ChatLimitsTest.lo_que_no_esta_en_la_lista_no_entra_en_el_motivo_el_comentario_ni_las_notas` (`U+202E`, `U+200B`, `U+2066`, `U+E000`, sustitutos sueltos alto y bajo, `U+00A0`, `U+2028`, `U+200D` suelto o al final, tabulador) y `el_motivo_el_comentario_y_las_notas_aceptan_lo_mismo_que_el_mensaje_y_se_normalizan` | sí: 10 de los 11 casos (el tabulador ya era 400) y el de normalizar |
+| 7: tests repetidos | corregido: se borraron `SalaCohorteIT.una_sala_de_otra_organizacion_es_404` y `DirectosIT.los_directos_y_los_bloqueos_no_cruzan_organizaciones`; el total de no leídos de la otra organización, que solo comprobaba el segundo, pasó a `AislamientoChatIT.las_listas_de_cada_organizacion_traen_solo_lo_suyo` | — | — |
+| 8: el aviso por un reporte nuevo | no se implementa: declarado en `spec.md` ("Fuera de alcance") y en `plan.md` como decisión del dueño, con la cita | — | — |
+| 9: el tope de 500 bloqueos sin cita | corregido en `spec.md`: *Cambia*, con la cita del viejo y el motivo | — | — |
+
+Contra la app en `local` (PostgreSQL propio en el puerto 5446 y la app en el 8086, con los datos y los scripts del
+revisor; salidas en `D:\dev-cache\tmp\corr-chat\`):
+
+- `version.out` (hallazgo 1, el script del revisor): con una transacción que sube la versión de la cohorte abierta 2 s,
+  el alumno y el docente escriben (201, antes 409 `concurrent-modification`); con un archivo que sube la versión, 409
+  `chat-read-only` / `COHORT_ARCHIVED` (antes `concurrent-modification`). `tope.out`: lo mismo en un directo (201, y
+  409 `NO_SHARED_ACTIVE_COHORT` con el archivo).
+- `race3.out`: tres cuentas escribiendo mientras se archiva por la API, cinco corridas: solo 201, 429 y 409
+  `chat-read-only`; ningún 201 después del archivo, y `app.log` sin ningún "conflicting version" (el revisor lo vio 2
+  veces en 5).
+- `tope.out` (hallazgo 3): 12 envíos a la vez de la misma cuenta en 12 salas, cinco tandas: pasan 10 y dos son 429 en
+  las cinco (el revisor vio 10, **12** y 10). 14 a la vez en la misma sala: 10 y cuatro 429.
+- `textos.out` (hallazgo 6): reportar con `{"comment":"a\ud800b"}` (JSON crudo), con un sustituto bajo, `U+202E`,
+  `U+200B` y `U+E000`, y ocultar con esos motivos: 400 en todos; resolver con notas con `U+202E`, 400; un comentario
+  normal con espacios en las puntas, 201 y guardado recortado.
+- `grande.out` (hallazgo 4): un cuerpo de 25 MB llega a `MessageText` y responde 400 en 0,24 s.
+
+Tiempos, medidos de nuevo (esta máquina, compartida con otros agentes):
+
+| Qué | Tiempo |
+|---|---|
+| `./mvnw -B verify -Dmodulo=chat` (208 tests unitarios y de arquitectura; 99 de integración: 96 de `chat` y 3 del presupuesto de contextos) | **1 min 18 s** (81,7 s de reloj), `BUILD SUCCESS`. **No cumple los 60 s.** Las ocho suites de `chat` suman 38,4 s (`CarreraChatIT` 8,3 s con 18 tests, `DirectosIT` 7,2 s, `ModeracionChatIT` 6,4 s, `MensajesIT` 5,8 s, `AislamientoChatIT` 4,7 s, `SalaCohorteIT` 3,3 s, `NoLeidosIT` 1,6 s, `DatosChatIT` 1,0 s); el arranque del contexto (`AulaQuestApplicationIT`), 20 s; el resto, compilación y unitarios. Se sacaron 2,1 s de esperas fijas y dos tests repetidos, y se sumaron cuatro tests de carrera (hallazgos 1 a 3). Bajar de 60 s pide compartir el armado de las organizaciones entre tests o achicar el arranque del contexto, fuera del alcance de esta corrección |
+| `git gate --agente=opus-5.5-alto --tarea=chat/T6` | **verde en 206 s** (`D:\dev-cache\tmp\corr-chat\gate.log`); el paso "backend" (`chat`, `courses` y `platform`, porque la rama toca los tres) tardó 199 s. Mismo aviso de tamaño y de "sin commitear" que en T3 a T6 |

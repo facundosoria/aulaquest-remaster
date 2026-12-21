@@ -34,14 +34,14 @@ import org.springframework.stereotype.Component;
  *
  * <p>Para escribir se pasa dos veces, y la primera no deja nada cargado para la segunda: {@link #resolve}, en una
  * transacción de solo lectura y sin bloqueos (para que quien no es de la sala no pueda hacer esperar a nadie), y
- * {@link #resolveForWrite}, ya con la sala bloqueada, que toma la cohorte para compartir con
- * {@code CohortMemberships.confirmStudying} (alumno) o {@code confirmOpen} (personal), que ordenan lo que se escribe
- * contra un retiro o un archivo en curso, y recién después lee el estado y el papel. Lo que decide sale de lo que
- * {@code courses} dice después de esperar, y la hora de la escritura se toma después.
+ * {@link #resolveForWrite}, ya con la sala bloqueada, que primero toma la cohorte para compartir con
+ * {@code CohortMemberships.confirmOpen}, que ordena lo que se escribe contra un retiro o un archivo en curso, y recién
+ * después lee el estado, el papel y la inscripción ({@code confirmStudying} para el alumno). Lo que decide sale de lo
+ * que {@code courses} dice después de esperar, y la hora de la escritura se toma después.
  *
  * <p>Un directo es de sus dos cuentas y de nadie más (404 para cualquier otra, también el administrador). Se escribe
  * mientras compartan una cohorte activa (cada una, alumno validado o con un papel) y ninguna haya bloqueado a la otra.
- * Para escribir, con la sala bloqueada, toma para compartir una de esas cohortes confirmando a las dos cuentas
+ * Para escribir, con la sala bloqueada, toma para compartir una de esas cohortes y después confirma a las dos cuentas
  * ({@link #resolveForWrite}); el bloqueo se lee después de esperar la sala. Los bloqueos se ordenan por la fila de quien
  * bloquea ({@code BlockService}), no por la sala: un bloqueo y un mensaje a la vez son concurrentes y vale cualquiera
  * de los dos órdenes, pero un mensaje que espera la sala decide con el bloqueo confirmado cuando le toca.
@@ -115,28 +115,32 @@ public class ChatAccess {
 
 	/**
 	 * Para escribir, con la sala ya bloqueada y releída: primero toma la cohorte para compartir hasta el final de la
-	 * transacción de quien llama (que tiene que poder escribir), y recién después lee de {@code courses} el estado y el
-	 * papel. Así lo que decide es lo de después de esperar, y lo que lee no puede cambiar hasta que quien llama
-	 * confirme. Un alumno que ya no cursa es 403; una cohorte archivada es 409 {@code COHORT_ARCHIVED}; sin lugar en la
-	 * sala (el administrador que la lee para moderar), 403.
+	 * transacción de quien llama ({@code confirmOpen}, que tiene que poder escribir), y recién después lee de
+	 * {@code courses} el estado, el papel y la inscripción ({@code confirmStudying}, si es alumno). Así lo que decide es
+	 * lo de después de esperar, y lo que lee no puede cambiar hasta que quien llama confirme. Un alumno que ya no cursa
+	 * es 403; una cohorte archivada es 409 {@code COHORT_ARCHIVED}; sin lugar en la sala (el administrador que la lee
+	 * para moderar), 403.
 	 *
-	 * <p>La cohorte no se lee antes: leerla antes de esperar deja en la transacción una entity con el estado de antes,
-	 * y la consulta con bloqueo que viene después, si el estado cambió, falla con "conflicting version".
+	 * <p>Nada de {@code courses} se lee antes de la toma, ni siquiera el papel ({@code staffRole} carga la cohorte):
+	 * leerla antes de esperar deja en la transacción una entity con la versión de antes, y la consulta con bloqueo
+	 * que viene después, si la cohorte cambió mientras tanto, falla con "conflicting version" (409
+	 * {@code concurrent-modification} en vez de escribir o de {@code chat-read-only}).
 	 */
 	public Access resolveForWrite(Room room, AuthenticatedUser user) {
 		if (room.isDirect()) {
 			return resolveDirectForWrite(room, user);
 		}
 		UUID cohortId = room.cohortId();
-		boolean staff = memberships.staffRole(cohortId, user.accountId()).isPresent();
-		boolean confirmed = staff ? memberships.confirmOpen(cohortId) : memberships.confirmStudying(cohortId, user.accountId());
-		Access access = standing(cohortSummary(cohortId), user).access();
+		boolean open = memberships.confirmOpen(cohortId);
+		Standing standing = standing(cohortSummary(cohortId), user);
+		Access access = standing.access();
 		if (!access.isMember()) {
 			throw forbidden();
 		}
 		if (!access.canWrite()) {
 			throw readOnly(access.readOnlyReason());
 		}
+		boolean confirmed = open && (standing.role() != null || memberships.confirmStudying(cohortId, user.accountId()));
 		if (!confirmed) {
 			// Lo que courses confirmó y lo que las consultas dicen no coinciden: una cohorte que se movió en el medio.
 			throw readOnly(ReadOnlyReason.COHORT_ARCHIVED);
@@ -145,11 +149,12 @@ public class ChatAccess {
 	}
 
 	/**
-	 * Un directo para escribir, con la sala ya bloqueada: busca una cohorte activa que las dos cuentas sigan
-	 * compartiendo y la toma para compartir ({@code confirmStudying} o {@code confirmOpen} de cada una, en orden por
-	 * id para que dos pedidos las tomen siempre igual), y recién después mira el bloqueo, que se lee con lo confirmado
-	 * hasta ahora. Una cuenta que ya no comparte ninguna (la retiraron, la cohorte se archivó) es 409
-	 * {@code NO_SHARED_ACTIVE_COHORT}; un bloqueo, 409 {@code BLOCKED}.
+	 * Un directo para escribir, con la sala ya bloqueada: recorre las cohortes que las dos cuentas tienen en común (solo
+	 * sus ids, sin leerlas), en orden por id para que dos pedidos las tomen siempre igual, y se queda con la primera
+	 * que, ya tomada para compartir, sigue activa y con las dos cuentas adentro. Recién después mira el bloqueo, que se
+	 * lee con lo confirmado hasta ahora. Una cuenta que ya no comparte ninguna (la retiraron, la cohorte se archivó)
+	 * es 409 {@code NO_SHARED_ACTIVE_COHORT}; un bloqueo, 409 {@code BLOCKED}. Como en la sala, la cohorte no se lee
+	 * antes de tomarla.
 	 */
 	private Access resolveDirectForWrite(Room room, AuthenticatedUser user) {
 		UUID me = user.accountId();
@@ -158,8 +163,8 @@ public class ChatAccess {
 			throw notFound();
 		}
 		boolean shares = false;
-		for (UUID cohortId : new Sharing(me).activeCohortsWith(peer)) {
-			if (stillOpenFor(cohortId, me) && stillOpenFor(cohortId, peer)) {
+		for (UUID cohortId : commonCohorts(me, peer)) {
+			if (stillSharedAndActive(cohortId, me, peer)) {
 				shares = true;
 				break;
 			}
@@ -171,10 +176,28 @@ public class ChatAccess {
 		return access;
 	}
 
-	/** Si la cuenta sigue en la cohorte sin archivar, con la cohorte tomada para compartir hasta el final. */
-	private boolean stillOpenFor(UUID cohortId, UUID accountId) {
-		return memberships.staffRole(cohortId, accountId).isPresent() ? memberships.confirmOpen(cohortId)
-				: memberships.confirmStudying(cohortId, accountId);
+	/** Las cohortes de las dos cuentas, de cualquier estado, ordenadas por id; solo ids, sin cargar ninguna. */
+	private List<UUID> commonCohorts(UUID me, UUID peer) {
+		Set<UUID> common = cohortsOf(me);
+		common.retainAll(cohortsOf(peer));
+		return common.stream().sorted().toList();
+	}
+
+	/**
+	 * Si la cohorte, tomada para compartir hasta el final ({@code confirmOpen}, primero), sigue activa y las dos
+	 * cuentas siguen en ella (cada una con un papel o cursándola).
+	 */
+	private boolean stillSharedAndActive(UUID cohortId, UUID me, UUID peer) {
+		if (!memberships.confirmOpen(cohortId)) {
+			return false;
+		}
+		boolean active = directory.find(cohortId).map(cohort -> cohort.status() == CohortStatus.ACTIVE).orElse(false);
+		return active && stillIn(cohortId, me) && stillIn(cohortId, peer);
+	}
+
+	/** Con la cohorte ya tomada: si la cuenta tiene un papel en ella o la cursa. */
+	private boolean stillIn(UUID cohortId, UUID accountId) {
+		return memberships.staffRole(cohortId, accountId).isPresent() || memberships.confirmStudying(cohortId, accountId);
 	}
 
 	/**

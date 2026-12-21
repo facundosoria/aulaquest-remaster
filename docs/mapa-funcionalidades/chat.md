@@ -16,7 +16,8 @@ reporta, oculta y resuelve. No hay tiempo real: el cliente pregunta cada tanto (
   (sin cursor, los últimos 50; `limit` de 1 a 100; `after` y `before` no van juntos). Cada mensaje lleva un número
   (`seq`) sin saltos, en el orden en que se confirman. El texto se acepta por categorías Unicode (letras, marcas,
   números, puntuación, símbolos, el espacio, el salto de línea y `U+200D`) y se devuelve tal cual: **hay que mostrarlo
-  como texto, nunca como HTML**. Hasta 10 mensajes cada 5 segundos por cuenta (429 con `Retry-After`).
+  como texto, nunca como HTML**. Hasta 10 mensajes cada 5 segundos por cuenta, contando todas sus salas, también
+  con pedidos a la vez (429 con `Retry-After`).
 - **No leídos.** `POST /rooms/{roomId}/read` con `{"seq"}` (la marca no retrocede; más allá del último, 400),
   `GET /unread` (`{total, rooms: [{roomId, unread}]}`, solo las que tienen). No cuentan los mensajes propios ni los
   ocultos.
@@ -31,7 +32,8 @@ reporta, oculta y resuelve. No hay tiempo real: el cliente pregunta cada tanto (
   "comment"?}` (con `OTHER` el comentario es obligatorio; no se reporta lo propio ni dos veces mientras el primero
   esté pendiente; un mensaje de un directo es 404); `GET /cohorts/{id}/reports?status=&page=&size=` (pendientes si no se
   dice `status`); `POST /reports/{id}/resolve` con `{"status": RESOLVED | DISMISSED, "notes"}`;
-  `POST /messages/{id}/hide` con `{"reason"}` y `POST /messages/{id}/restore`. Un mensaje oculto llega con `hidden: true`
+  `POST /messages/{id}/hide` con `{"reason"}` y `POST /messages/{id}/restore`. El comentario, el motivo y las notas
+  (hasta 500) aceptan los mismos caracteres que el mensaje. Un mensaje oculto llega con `hidden: true`
   y `body: null` salvo para su autor y para los moderadores. Cada acción queda en `chat_moderation_action`.
 
 ## Cómo se llega
@@ -93,7 +95,8 @@ filas), `AislamientoChatIT` (dos organizaciones) y `DatosChatIT` (la base).
 - El mensaje mandado vuelve con `seq` consecutivo y `body` igual al enviado (`<b>hola</b>` incluido); quien pide
   `after=<último visto>` recibe cada mensaje una vez y en orden.
 - `GET /unread` baja al marcar leído y no sube con un número menor; un mensaje oculto no cuenta.
-- El 11.º mensaje en 5 segundos da 429 con `Retry-After`; el 10.º no.
+- El 11.º mensaje en 5 segundos da 429 con `Retry-After`; el 10.º no. Doce envíos a la vez de la misma cuenta en
+  doce salas: pasan 10 y dos son 429.
 - Un bloqueo corta el directo para las dos cuentas (409 con `reason: BLOCKED`) y la sala de la cohorte sigue igual.
 - Retirado de la única cohorte en común o archivada esa cohorte, el directo se lee y escribir da 409
   `NO_SHARED_ACTIVE_COHORT`.
@@ -112,3 +115,7 @@ filas), `AislamientoChatIT` (dos organizaciones) y `DatosChatIT` (la base).
 - Una cohorte archivada no oculta la sala: se lee. Dada de baja, no existe (404) y sus directos quedan de solo lectura.
 - Quien se desbloquea es quien bloqueó; la otra cuenta no ve que fue bloqueada más que por el motivo del directo.
 - Con un reporte ya cerrado, el mismo miembro puede reportar de nuevo el mensaje (es uno nuevo); con uno pendiente, no.
+- Un reporte nuevo no avisa a nadie: el personal lo ve en `GET /cohorts/{id}/reports`. El viejo avisaba a los docentes
+  por los de gravedad alta; que no vuelva lo decide el dueño (`docs/specs/chat/spec.md`, "Fuera de alcance").
+- Dos mensajes de la misma cuenta a la vez se esperan uno al otro, aunque sean en salas distintas: el tope de envío
+  se cuenta bajo una fila por cuenta (`chat_sender`).

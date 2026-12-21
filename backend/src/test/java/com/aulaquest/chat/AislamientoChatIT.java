@@ -148,6 +148,8 @@ class AislamientoChatIT {
 		assertThat(list(bloqueos(dos.alumno()).expectStatus().isOk())).isEmpty();
 		assertThat(rooms(body(noLeidos(betaDos.client()).expectStatus().isOk()))).extracting(f -> f.get("roomId"))
 				.containsExactlyInAnyOrder(salaDos.toString());
+		// El total de no leídos suma solo lo de su organización: "dos" en la sala y "directo dos".
+		assertThat(total(dos.alumno())).isEqualTo(2);
 		// El administrador de cada una ve las salas de su organización, no las de la otra.
 		assertThat(ids(items(salas(uno.escuela().as(Role.ADMIN), "size=100").expectStatus().isOk()))).doesNotContain(salaDos,
 				directoDos);

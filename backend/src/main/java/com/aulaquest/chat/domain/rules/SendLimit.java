@@ -7,9 +7,11 @@ import java.util.List;
 
 /**
  * El tope de envío: hasta {@value #MAX} mensajes cada 5 segundos por cuenta, los valores del viejo
- * ({@code services/notifications/notificaciones/src/main/resources/application.yml:351-354}). Es un freno, no una
- * regla de negocio: se cuenta en la base antes de bloquear la sala, así que dos envíos a la vez en dos salas
- * pueden pasar los dos el número {@value #MAX}.
+ * ({@code services/notifications/notificaciones/src/main/resources/application.yml:351-354}). Es exacto, como el
+ * viejo (un {@code INCR} atómico por cuenta y ventana: {@code RedisSendRateLimiter.java:18,118-119}): quien manda
+ * cuenta sus mensajes en la base con su fila de envíos bloqueada ({@code chat_sender}, después de la sala y de la
+ * cohorte) y con la hora tomada después de ese bloqueo, así que dos envíos a la vez de la misma cuenta, aunque sean
+ * en salas distintas, no pasan los dos el número {@value #MAX}.
  *
  * <p>La ventana es abierta por el principio: un mensaje enviado hace exactamente 5 segundos ya no cuenta.
  */

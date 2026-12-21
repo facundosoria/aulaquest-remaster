@@ -8,6 +8,7 @@ import com.aulaquest.chat.domain.Message;
 import com.aulaquest.chat.domain.ReadState;
 import com.aulaquest.chat.domain.Report;
 import com.aulaquest.chat.domain.Room;
+import com.aulaquest.chat.domain.Sender;
 
 /**
  * Las filas bloqueadas ({@code SELECT … FOR UPDATE}) hasta el final de la transacción y <b>leídas de la base
@@ -31,4 +32,7 @@ public interface RowLocks {
 
 	/** La fila de la cuenta que bloquea, para dar de alta o de baja sus bloqueos de a uno. */
 	Optional<BlockOwner> lockBlockOwner(UUID accountId);
+
+	/** La fila de la cuenta que manda, para contar sus envíos de los últimos 5 segundos de a un pedido por vez. */
+	Optional<Sender> lockSender(UUID accountId);
 }

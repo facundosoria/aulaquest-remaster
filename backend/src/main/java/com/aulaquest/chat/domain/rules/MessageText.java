@@ -1,13 +1,15 @@
 package com.aulaquest.chat.domain.rules;
 
 import java.text.Normalizer;
+import java.util.Locale;
 
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
 
 /**
  * El único punto que revisa el texto de un mensaje ({@code AGENTS.md}, "Cómo se trabaja" n.º 7): lo normaliza y lo
- * acepta por la <b>lista de lo permitido</b>, nunca buscando lo prohibido. El mensaje es texto plano y nunca se
+ * acepta por la <b>lista de lo permitido</b>, nunca buscando lo prohibido. Es también la regla del motivo, el
+ * comentario y las notas ({@link #otherText}, que usa {@link ChatLimits}): todo texto libre del chat pasa por acá. El mensaje es texto plano y nunca se
  * interpreta (ni como HTML ni como Markdown), así que {@code <script>} o {@code data:text/html,…} son texto.
  *
  * <p>Normalizar: pasa a NFC y cambia {@code \r\n} y {@code \r} por {@code \n}. No recorta nada: el texto vuelve como
@@ -53,10 +55,32 @@ public final class MessageText {
 		if (raw == null) {
 			throw invalid("Hay que escribir un mensaje.");
 		}
-		String text = Normalizer.normalize(raw, Normalizer.Form.NFC).replace("\r\n", "\n").replace('\r', '\n');
+		return checked(normalized(raw), MAX_LENGTH, "El mensaje tiene como mucho " + MAX_LENGTH + " caracteres.",
+				"El mensaje tiene un carácter que no se acepta.", "Hay que escribir un mensaje.");
+	}
+
+	/**
+	 * La misma regla para los otros textos libres del chat (el motivo de ocultar, el comentario de un reporte y las
+	 * notas: {@link ChatLimits}), para que nada de lo que se guarda pase por otro filtro: normaliza igual, recorta los
+	 * espacios de las puntas, cuenta después de recortar y acepta la misma lista. {@code what} va con mayúscula
+	 * ("El motivo").
+	 *
+	 * @throws ProblemException 400 si queda vacío, pasa de {@code max} caracteres o tiene uno fuera de la lista
+	 */
+	static String otherText(String raw, String what, int max) {
+		String text = normalized(raw).strip();
+		return checked(text, max, what + " tiene como mucho " + max + " caracteres.",
+				what + " tiene un carácter que no se acepta.", "Hay que escribir " + what.toLowerCase(Locale.ROOT) + ".");
+	}
+
+	private static String normalized(String raw) {
+		return Normalizer.normalize(raw, Normalizer.Form.NFC).replace("\r\n", "\n").replace('\r', '\n');
+	}
+
+	private static String checked(String text, int max, String tooLong, String notAllowed, String empty) {
 		int length = text.codePointCount(0, text.length());
-		if (length > MAX_LENGTH) {
-			throw invalid("El mensaje tiene como mucho " + MAX_LENGTH + " caracteres.");
+		if (length > max) {
+			throw invalid(tooLong);
 		}
 		int[] points = text.codePoints().toArray();
 		boolean written = false;
@@ -64,16 +88,16 @@ public final class MessageText {
 			int point = points[i];
 			if (point == ZERO_WIDTH_JOINER) {
 				if (!joins(points, i)) {
-					throw invalid("El mensaje tiene un carácter que no se acepta.");
+					throw invalid(notAllowed);
 				}
 			}
 			else if (!isAllowed(point)) {
-				throw invalid("El mensaje tiene un carácter que no se acepta.");
+				throw invalid(notAllowed);
 			}
 			written = written || isWritten(point);
 		}
 		if (!written) {
-			throw invalid("Hay que escribir un mensaje.");
+			throw invalid(empty);
 		}
 		return text;
 	}

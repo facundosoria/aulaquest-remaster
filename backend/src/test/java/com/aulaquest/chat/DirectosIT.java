@@ -357,29 +357,6 @@ class DirectosIT {
 		assertThat(body(salas(curso.alumno(), "page=1&size=1").expectStatus().isOk())).containsEntry("totalItems", 3);
 	}
 
-	/** Criterio 19, la parte de directos: lo de otra organización no se ve ni se toca. */
-	@Test
-	void los_directos_y_los_bloqueos_no_cruzan_organizaciones() {
-		Curso uno = Chat.curso(organizations.create());
-		Curso dos = Chat.curso(organizations.create());
-		Cuenta beta = chat.alumno(uno, "Beta");
-		UUID directo = directo(uno.alumno(), beta.id());
-		mandar(uno.alumno(), directo, "de la organización uno");
-		bloquear(uno.alumno(), beta.id()).expectStatus().isNoContent();
-
-		// La otra organización: ni la sala, ni los mensajes, ni escribir, ni abrir con una cuenta ajena, ni bloquearla.
-		problema(salaPorId(dos.alumno(), directo), 404, "not-found");
-		problema(mensajes(dos.alumno(), directo, ""), 404, "not-found");
-		problema(enviar(dos.docente(), directo, "intruso"), 404, "not-found");
-		problema(abrir(dos.alumno(), beta.id()), 404, "not-found");
-		problema(abrir(dos.alumno(), uno.alumnoId()), 404, "not-found");
-		problema(bloquear(dos.alumno(), beta.id()), 404, "not-found");
-		assertThat(list(bloqueos(dos.alumno()).expectStatus().isOk())).isEmpty();
-		assertThat(total(dos.alumno())).isZero();
-		assertThat(ids(items(salas(dos.alumno(), "size=100").expectStatus().isOk()))).doesNotContain(directo);
-		assertThat(list(bloqueos(uno.alumno()).expectStatus().isOk())).hasSize(1);
-	}
-
 	@SuppressWarnings("unchecked")
 	private static Map<String, Object> peer(Map<String, Object> sala) {
 		return (Map<String, Object>) sala.get("peer");

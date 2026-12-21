@@ -208,22 +208,6 @@ class SalaCohorteIT {
 		assertThat(items(salas(curso.alumno(), "page=1&size=1"))).isEmpty();
 	}
 
-	/** Una sala o una cohorte que no es de la organización de quien pide es 404, no 403. */
-	@Test
-	void una_sala_de_otra_organizacion_es_404() {
-		Curso mia = Chat.curso(organizations.create());
-		Curso ajena = Chat.curso(organizations.create());
-		UUID salaAjena = salaId(ajena.alumno(), ajena.cohorte().id());
-
-		problema(sala(mia.alumno(), ajena.cohorte().id()), 404, "not-found");
-		problema(salaPorId(mia.alumno(), salaAjena), 404, "not-found");
-		problema(sala(mia.escuela().as(Role.ADMIN), ajena.cohorte().id()), 404, "not-found");
-		problema(salaPorId(mia.escuela().as(Role.ADMIN), salaAjena), 404, "not-found");
-		problema(mensajes(mia.alumno(), salaAjena, ""), 404, "not-found");
-		problema(enviar(mia.alumno(), salaAjena, "hola"), 404, "not-found");
-		problema(leido(mia.alumno(), salaAjena, 0), 404, "not-found");
-	}
-
 	/** El gestor y el administrador no son miembros de la sala de una cohorte ajena: solo el administrador la lee. */
 	@Test
 	void el_gestor_sin_papel_no_entra_y_el_administrador_lee_y_modera_sin_escribir() {

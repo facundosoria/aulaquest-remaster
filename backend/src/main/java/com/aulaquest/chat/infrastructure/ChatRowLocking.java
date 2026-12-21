@@ -8,6 +8,7 @@ import com.aulaquest.chat.domain.Message;
 import com.aulaquest.chat.domain.ReadState;
 import com.aulaquest.chat.domain.Report;
 import com.aulaquest.chat.domain.Room;
+import com.aulaquest.chat.domain.Sender;
 import com.aulaquest.chat.domain.port.RowLocks;
 import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Component;
@@ -25,15 +26,18 @@ class ChatRowLocking implements RowLocks {
 	private final ChatBlockOwnerRepository blockOwners;
 	private final ChatMessageRepository messages;
 	private final ChatReportRepository reports;
+	private final ChatSenderRepository senders;
 	private final EntityManager entityManager;
 
 	ChatRowLocking(ChatRoomRepository rooms, ChatReadStateRepository readStates, ChatBlockOwnerRepository blockOwners,
-			ChatMessageRepository messages, ChatReportRepository reports, EntityManager entityManager) {
+			ChatMessageRepository messages, ChatReportRepository reports, ChatSenderRepository senders,
+			EntityManager entityManager) {
 		this.rooms = rooms;
 		this.readStates = readStates;
 		this.blockOwners = blockOwners;
 		this.messages = messages;
 		this.reports = reports;
+		this.senders = senders;
 		this.entityManager = entityManager;
 	}
 
@@ -60,6 +64,11 @@ class ChatRowLocking implements RowLocks {
 	@Override
 	public Optional<BlockOwner> lockBlockOwner(UUID accountId) {
 		return blockOwners.findForUpdateById(accountId).map(this::reread);
+	}
+
+	@Override
+	public Optional<Sender> lockSender(UUID accountId) {
+		return senders.findForUpdateById(accountId).map(this::reread);
 	}
 
 	private <T> T reread(T locked) {

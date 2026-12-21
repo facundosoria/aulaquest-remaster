@@ -18,6 +18,7 @@ import java.util.function.Supplier;
 
 import com.aulaquest.chat.Chat.Curso;
 import com.aulaquest.identity.application.AccountService;
+import com.aulaquest.identity.domain.Role;
 import com.aulaquest.testsupport.IntegrationTest;
 import com.aulaquest.testsupport.TestOrganizations;
 import org.junit.jupiter.api.Test;
@@ -130,7 +131,7 @@ class CarreraChatIT {
 		Curso curso = Chat.curso(organizations.create());
 		UUID sala = salaId(curso.alumno(), curso.cohorte().id());
 
-		Trabado<List<Integer>> trabado = trabar(sala, () -> {
+		Trabado<List<Integer>> trabado = trabar(List.of(sala), 2, () -> {
 		}, () -> simultaneos(List.of(curso.alumno(), curso.docente()), cliente -> enviar(cliente, sala, "a la cola")));
 
 		assertThat(trabado.respuesta()).containsOnly(201);
@@ -176,43 +177,102 @@ class CarreraChatIT {
 	/**
 	 * La cohorte se archiva en otra transacción, todavía sin confirmar, cuando el mensaje ya tiene la sala: el mensaje
 	 * espera la cohorte (la toma para compartir), y al confirmarse el archivo decide con lo nuevo. Sin esa toma leería
-	 * "activa", que es lo último confirmado, y escribiría en una cohorte que se está archivando.
+	 * "activa", que es lo último confirmado, y escribiría en una cohorte que se está archivando. El archivo sube la
+	 * versión, como el de {@code courses}: si el chat leyera la cohorte antes de tomarla, la toma devolvería otra
+	 * versión y el mensaje sería 409 {@code concurrent-modification} en vez de {@code chat-read-only}.
 	 */
 	@Test
 	void una_cohorte_que_se_archiva_sin_confirmar_hace_esperar_al_mensaje_y_es_409() throws Exception {
 		Curso curso = Chat.curso(organizations.create());
 		UUID sala = salaId(curso.alumno(), curso.cohorte().id());
-		CountDownLatch tomada = new CountDownLatch(1);
-		CountDownLatch confirmar = new CountDownLatch(1);
-		ExecutorService hilos = Executors.newFixedThreadPool(2);
-		try {
-			Future<?> archivo = hilos.submit(() -> transaction.executeWithoutResult(tx -> {
-				jdbc.update("UPDATE courses_cohort SET status = 'ARCHIVED' WHERE id = ?", curso.cohorte().id());
-				tomada.countDown();
-				try {
-					confirmar.await(30, TimeUnit.SECONDS);
-				} catch (InterruptedException e) {
-					Thread.currentThread().interrupt();
-				}
-			}));
-			assertThat(tomada.await(10, TimeUnit.SECONDS)).isTrue();
-			Future<Map<String, Object>> respuesta = hilos
-					.submit(() -> body(enviar(curso.alumno(), sala, "justo mientras se archiva")));
-			for (int i = 0; i < 200 && esperandoCohorte() < 1; i++) {
-				Thread.sleep(25);
-			}
-			assertThat(esperandoCohorte()).as("el mensaje espera la cohorte").isPositive();
-			confirmar.countDown();
-			archivo.get(10, TimeUnit.SECONDS);
 
-			assertThat(respuesta.get(30, TimeUnit.SECONDS)).containsEntry("type", PROBLEM + "chat-read-only")
-					.containsEntry("reason", "COHORT_ARCHIVED");
-			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_message WHERE room_id = ?", Integer.class, sala))
-					.isZero();
-		} finally {
-			confirmar.countDown();
-			hilos.shutdownNow();
+		Map<String, Object> respuesta = conLaCohorteCambiando(curso.cohorte().id(), true,
+				() -> body(enviar(curso.alumno(), sala, "justo mientras se archiva")));
+
+		assertThat(respuesta).containsEntry("type", PROBLEM + "chat-read-only").containsEntry("reason", "COHORT_ARCHIVED");
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_message WHERE room_id = ?", Integer.class, sala)).isZero();
+	}
+
+	/**
+	 * Hallazgo 1 de la revisión: la cohorte cambia sin archivarse (sube la versión, como cualquier cambio que guarda
+	 * {@code courses}) mientras el mensaje la espera. El alumno y el docente escriben (201): el chat no deja cargada una
+	 * cohorte de antes de esperar, que haría fallar la toma con "conflicting version" (409 {@code concurrent-modification}).
+	 */
+	@Test
+	void un_cambio_de_la_cohorte_sin_confirmar_no_rechaza_el_mensaje_que_la_espera() throws Exception {
+		Curso curso = Chat.curso(organizations.create());
+		UUID sala = salaId(curso.alumno(), curso.cohorte().id());
+
+		for (RestTestClient autor : List.of(curso.alumno(), curso.docente())) {
+			Map<String, Object> respuesta = conLaCohorteCambiando(curso.cohorte().id(), false,
+					() -> body(enviar(autor, sala, "mientras la cohorte cambia")));
+			assertThat(respuesta).containsKey("seq").doesNotContainKey("type");
 		}
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_message WHERE room_id = ?", Integer.class, sala))
+				.isEqualTo(2);
+	}
+
+	// --- el tope de envío (criterio 8) ----------------------------------------------------------------------------------
+
+	/**
+	 * Hallazgo 2 de la revisión: con 9 mensajes en la ventana, dos envíos de la misma cuenta que esperan la sala
+	 * cuentan después de esperar: pasa uno y el otro es 429. Contando antes de bloquear, pasarían los dos.
+	 */
+	@Test
+	void dos_envios_de_la_misma_cuenta_que_esperan_la_sala_cuentan_despues_de_esperar() throws Exception {
+		Curso curso = Chat.curso(organizations.create());
+		UUID sala = salaId(curso.alumno(), curso.cohorte().id());
+		insertar(sala, curso.alumnoId(), 1000, SendLimitDeLaSpec.MAX - 1);
+
+		Trabado<List<Integer>> trabado = trabar(List.of(sala), 2, () -> {
+		}, () -> simultaneos(List.of(curso.alumno(), curso.alumno()), cliente -> enviar(cliente, sala, "uno más")));
+
+		assertThat(trabado.respuesta()).containsExactlyInAnyOrder(201, 429);
+		assertThat(enviadosPor(curso.alumnoId())).isEqualTo(SendLimitDeLaSpec.MAX);
+	}
+
+	/**
+	 * Hallazgo 3 de la revisión: el tope es por cuenta, también entre salas distintas. Con 9 mensajes en la ventana, la
+	 * misma cuenta manda a la vez en seis salas (el test las toma y las suelta juntas): pasa uno y los otros cinco son
+	 * 429. Contando sin bloqueo por cuenta, varios cuentan 9 a la vez y pasan.
+	 */
+	@Test
+	void la_misma_cuenta_en_seis_salas_a_la_vez_no_pasa_el_tope() throws Exception {
+		Curso curso = Chat.curso(organizations.create());
+		UUID docenteId = curso.escuela().user(Role.PROFESSOR).id();
+		List<UUID> salas = new ArrayList<>();
+		salas.add(salaId(curso.docente(), curso.cohorte().id()));
+		while (salas.size() < 6) {
+			salas.add(salaId(curso.docente(), Chat.cohorteActiva(curso.docente()).id()));
+		}
+		insertar(salas.get(0), docenteId, 1000, SendLimitDeLaSpec.MAX - 1);
+		List<RestTestClient> pedidos = salas.stream().map(sala -> curso.docente()).toList();
+		java.util.concurrent.atomic.AtomicInteger turno = new java.util.concurrent.atomic.AtomicInteger();
+
+		Trabado<List<Integer>> trabado = trabar(salas, salas.size(), () -> {
+		}, () -> simultaneos(pedidos, cliente -> enviar(cliente, salas.get(turno.getAndIncrement()), "en todas")));
+
+		assertThat(trabado.respuesta()).containsOnly(201, 429).containsOnlyOnce(201);
+		assertThat(enviadosPor(docenteId)).isEqualTo(SendLimitDeLaSpec.MAX);
+	}
+
+	/** Los valores del criterio 8, escritos acá para que el test no los tome del código que prueba. */
+	private static final class SendLimitDeLaSpec {
+		static final int MAX = 10;
+	}
+
+	private void insertar(UUID sala, UUID autor, long desde, int cantidad) {
+		UUID organizacion = jdbc.queryForObject("SELECT organization_id FROM chat_room WHERE id = ?", UUID.class, sala);
+		java.sql.Timestamp ahora = java.sql.Timestamp.from(Instant.now());
+		for (int i = 0; i < cantidad; i++) {
+			jdbc.update("INSERT INTO chat_message (id, organization_id, room_id, seq, author_id, body, hidden, sent_at)"
+					+ " VALUES (?, ?, ?, ?, ?, ?, false, ?)", UUID.randomUUID(), organizacion, sala, desde + i, autor,
+					"mensaje " + (desde + i), ahora);
+		}
+	}
+
+	private int enviadosPor(UUID autor) {
+		return jdbc.queryForObject("SELECT COUNT(*) FROM chat_message WHERE author_id = ?", Integer.class, autor);
 	}
 
 	/** El alumno se retira mientras espera la sala: 403, no queda nada. */
@@ -280,45 +340,36 @@ class CarreraChatIT {
 	}
 
 	/**
-	 * La cohorte en común se está archivando (sin confirmar) cuando el mensaje ya tiene la sala: el mensaje espera la
-	 * cohorte y, confirmado el archivo, decide con lo nuevo. Sin tomar la cohorte leería "activa" y escribiría.
+	 * La cohorte en común se está archivando (sin confirmar, subiendo la versión) cuando el mensaje ya tiene la sala: el
+	 * mensaje espera la cohorte y, confirmado el archivo, decide con lo nuevo. Sin tomar la cohorte leería "activa" y
+	 * escribiría; leyéndola antes de tomarla, la toma fallaría con "conflicting version".
 	 */
 	@Test
 	void una_cohorte_en_comun_que_se_archiva_sin_confirmar_hace_esperar_al_mensaje_del_directo() throws Exception {
 		Curso curso = Chat.curso(organizations.create());
 		var beta = chat.alumno(curso, "Beta");
 		UUID directo = directo(curso.alumno(), beta.id());
-		CountDownLatch tomada = new CountDownLatch(1);
-		CountDownLatch confirmar = new CountDownLatch(1);
-		ExecutorService hilos = Executors.newFixedThreadPool(2);
-		try {
-			Future<?> archivo = hilos.submit(() -> transaction.executeWithoutResult(tx -> {
-				jdbc.update("UPDATE courses_cohort SET status = 'ARCHIVED' WHERE id = ?", curso.cohorte().id());
-				tomada.countDown();
-				try {
-					confirmar.await(30, TimeUnit.SECONDS);
-				} catch (InterruptedException e) {
-					Thread.currentThread().interrupt();
-				}
-			}));
-			assertThat(tomada.await(10, TimeUnit.SECONDS)).isTrue();
-			Future<Map<String, Object>> respuesta = hilos
-					.submit(() -> body(enviar(curso.alumno(), directo, "justo mientras se archiva")));
-			for (int i = 0; i < 200 && esperandoCohorte() < 1; i++) {
-				Thread.sleep(25);
-			}
-			assertThat(esperandoCohorte()).as("el mensaje espera la cohorte").isPositive();
-			confirmar.countDown();
-			archivo.get(10, TimeUnit.SECONDS);
 
-			assertThat(respuesta.get(30, TimeUnit.SECONDS)).containsEntry("type", PROBLEM + "chat-read-only")
-					.containsEntry("reason", "NO_SHARED_ACTIVE_COHORT");
-			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_message WHERE room_id = ?", Integer.class, directo))
-					.isZero();
-		} finally {
-			confirmar.countDown();
-			hilos.shutdownNow();
-		}
+		Map<String, Object> respuesta = conLaCohorteCambiando(curso.cohorte().id(), true,
+				() -> body(enviar(curso.alumno(), directo, "justo mientras se archiva")));
+
+		assertThat(respuesta).containsEntry("type", PROBLEM + "chat-read-only")
+				.containsEntry("reason", "NO_SHARED_ACTIVE_COHORT");
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_message WHERE room_id = ?", Integer.class, directo))
+				.isZero();
+	}
+
+	/** Hallazgo 1, en un directo: la cohorte en común cambia sin archivarse mientras el mensaje la espera; se escribe. */
+	@Test
+	void un_cambio_de_la_cohorte_en_comun_sin_confirmar_no_rechaza_el_mensaje_del_directo() throws Exception {
+		Curso curso = Chat.curso(organizations.create());
+		var beta = chat.alumno(curso, "Beta");
+		UUID directo = directo(curso.alumno(), beta.id());
+
+		Map<String, Object> respuesta = conLaCohorteCambiando(curso.cohorte().id(), false,
+				() -> body(enviar(curso.alumno(), directo, "mientras la cohorte cambia")));
+
+		assertThat(respuesta).containsKey("seq").doesNotContainKey("type");
 	}
 
 	/**
@@ -354,9 +405,7 @@ class CarreraChatIT {
 			assertThat(tomada.await(10, TimeUnit.SECONDS)).isTrue();
 			Future<Integer> aBeta = hilos.submit(() -> bloquear(curso.alumno(), beta.id()).returnResult(String.class).getStatus().value());
 			Future<Integer> aGamma = hilos.submit(() -> bloquear(curso.alumno(), gamma.id()).returnResult(String.class).getStatus().value());
-			for (int i = 0; i < 200 && esperando("chat_block_owner") < 2; i++) {
-				Thread.sleep(25);
-			}
+			esperarQue(() -> esperando("chat_block_owner") >= 2);
 			assertThat(esperando("chat_block_owner")).as("los dos bloqueos esperan la fila de la cuenta").isEqualTo(2);
 			soltar.countDown();
 			bloqueo.get(10, TimeUnit.SECONDS);
@@ -401,15 +450,25 @@ class CarreraChatIT {
 
 	/**
 	 * Toma la fila de la sala en su transacción, lanza el pedido, espera a que quede trabado en ella, hace {@code cambio}
-	 * (con la sala todavía tomada), deja pasar un rato y la suelta.
+	 * (con la sala todavía tomada), espera a que el reloj avance y la suelta.
 	 */
 	private <T> Trabado<T> trabar(UUID sala, Runnable cambio, Callable<T> pedido) throws Exception {
+		return trabar(List.of(sala), 1, cambio, pedido);
+	}
+
+	/**
+	 * Como {@link #trabar(UUID, Runnable, Callable)}, con varias salas tomadas en la misma transacción, y esperando a
+	 * que {@code esperan} pedidos queden trabados antes de soltarlas todas juntas.
+	 */
+	private <T> Trabado<T> trabar(List<UUID> salas, int esperan, Runnable cambio, Callable<T> pedido) throws Exception {
 		CountDownLatch tomada = new CountDownLatch(1);
 		CountDownLatch soltar = new CountDownLatch(1);
 		ExecutorService hilos = Executors.newFixedThreadPool(2);
 		try {
 			Future<?> bloqueo = hilos.submit(() -> transaction.executeWithoutResult(tx -> {
-				jdbc.queryForList("SELECT id FROM chat_room WHERE id = ? FOR UPDATE", sala);
+				for (UUID sala : salas) {
+					jdbc.queryForList("SELECT id FROM chat_room WHERE id = ? FOR UPDATE", sala);
+				}
 				tomada.countDown();
 				try {
 					soltar.await(30, TimeUnit.SECONDS);
@@ -419,13 +478,14 @@ class CarreraChatIT {
 			}));
 			assertThat(tomada.await(10, TimeUnit.SECONDS)).isTrue();
 			Future<T> respuesta = hilos.submit(pedido);
-			for (int i = 0; i < 200 && esperando() < 1; i++) {
-				Thread.sleep(25);
-			}
-			assertThat(esperando()).as("el pedido espera la fila de la sala").isPositive();
+			esperarQue(() -> esperando() >= esperan);
+			assertThat(esperando()).as("los pedidos esperan la fila de la sala").isGreaterThanOrEqualTo(esperan);
 			Instant trabadoA = Instant.now();
 			cambio.run();
-			Thread.sleep(300);
+			// Que la hora de soltar sea posterior a la de trabar, sin una espera fija.
+			while (!Instant.now().isAfter(trabadoA)) {
+				Thread.onSpinWait();
+			}
 			Instant soltado = Instant.now();
 			soltar.countDown();
 			bloqueo.get(10, TimeUnit.SECONDS);
@@ -433,6 +493,47 @@ class CarreraChatIT {
 		} finally {
 			soltar.countDown();
 			hilos.shutdownNow();
+		}
+	}
+
+	/**
+	 * Cambia la cohorte en otra transacción como lo hace {@code courses} al guardarla (sube {@code version}; con
+	 * {@code archivar}, también la archiva), lanza el pedido, espera a que quede esperando la cohorte, y recién ahí
+	 * confirma el cambio. Devuelve la respuesta del pedido.
+	 */
+	private <T> T conLaCohorteCambiando(UUID cohorte, boolean archivar, Callable<T> pedido) throws Exception {
+		CountDownLatch tomada = new CountDownLatch(1);
+		CountDownLatch confirmar = new CountDownLatch(1);
+		ExecutorService hilos = Executors.newFixedThreadPool(2);
+		try {
+			Future<?> cambio = hilos.submit(() -> transaction.executeWithoutResult(tx -> {
+				jdbc.update("UPDATE courses_cohort SET version = version + 1" + (archivar ? ", status = 'ARCHIVED'" : "")
+						+ " WHERE id = ?", cohorte);
+				tomada.countDown();
+				try {
+					confirmar.await(30, TimeUnit.SECONDS);
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+			}));
+			assertThat(tomada.await(10, TimeUnit.SECONDS)).isTrue();
+			Future<T> respuesta = hilos.submit(pedido);
+			esperarQue(() -> esperandoCohorte() >= 1);
+			assertThat(esperandoCohorte()).as("el mensaje espera la cohorte").isPositive();
+			confirmar.countDown();
+			cambio.get(10, TimeUnit.SECONDS);
+			return respuesta.get(30, TimeUnit.SECONDS);
+		} finally {
+			confirmar.countDown();
+			hilos.shutdownNow();
+		}
+	}
+
+	/** Pregunta hasta que se cumpla, de a 10 ms y por 5 s como mucho; quien llama comprueba después. */
+	private static void esperarQue(java.util.function.BooleanSupplier condicion) throws InterruptedException {
+		long hasta = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+		while (!condicion.getAsBoolean() && System.nanoTime() < hasta) {
+			Thread.sleep(10);
 		}
 	}
 

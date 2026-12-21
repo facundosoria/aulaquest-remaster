@@ -123,6 +123,9 @@ solo lectura al recibir `COURSE_COHORT_DEACTIVATED` (`cht/course/listener/Course
   'PENDING'`.
 - `chat_moderation_action`: id, organization_id, room_id, message_id, action (`HIDE`, `RESTORE`,
   `RESOLVE_REPORT`, `DISMISS_REPORT`), reason `varchar(500)`, actor_id, created_at.
+- *Sumada en T4:* `chat_block_owner` (account_id, organization_id, created_at), la fila de quien bloquea.
+  *Sumada en la corrección de la revisión:* `chat_sender` (account_id, organization_id, created_at), la fila de
+  quien manda, para el tope de envío exacto (`V202612192720__chat_envio.sql`; ver "Corrección de la revisión").
 
 Topes contra lo que entra (`AGENTS.md` n.º 8): el texto se cuenta en caracteres (`codePointCount`)
 después de NFC, igual que `char_length` de PostgreSQL, y es lo que se guarda. *Corregido en T1:* este
@@ -168,9 +171,15 @@ comentario y notas hasta 500. Test en el largo máximo con letras de un byte, em
   milisegundos; se mide en T3 con 20 hilos sobre la misma sala. **Medido en T3**: 20 cuentas a la vez en una
   sala, 440 ms en total, 22 ms por mensaje (`CarreraChatIT.veinte_cuentas_escribiendo_a_la_vez_dejan_numeros_seguidos`;
   entre 297 y 734 ms en las corridas de esta tarea).
-- **El límite de envío no es exacto.** Cuenta los mensajes de la cuenta en los últimos 5 s antes de
-  bloquear la sala; dos envíos a la vez en dos salas pueden pasar los dos el número 10. Es un freno,
-  no una regla de negocio.
+- **El límite de envío es exacto y cuesta un bloqueo por cuenta.** *Corregido en la revisión:* este riesgo decía que
+  se contaba antes de bloquear la sala y que dos envíos a la vez en dos salas podían pasar los dos el número 10 (y
+  se pasaba: 12 de 12, hallazgo 3). Ahora cuenta los mensajes de la cuenta en los últimos 5 s después de bloquear
+  la sala, la cohorte y la fila de envíos de la cuenta (`chat_sender`), con la hora tomada después de ese último
+  bloqueo; dos envíos a la vez de la misma cuenta se esperan aunque sean en salas distintas. Es lo que pide el
+  criterio 8 ("el que se pasa recibe 429") y lo que hacía el viejo con un contador atómico
+  (`cht/message/ratelimit/RedisSendRateLimiter.java:18`, `:118-119`). El costo: un bloqueo de fila más por envío,
+  que solo hace esperar a la misma cuenta. Si el dueño prefiere un freno aproximado, se vuelve a contar sin esa
+  fila y se cambia el criterio 8.
 - **Mis salas cruza dos módulos.** `GET /rooms` arma la lista con `cohortsWhereStudent`,
   `cohortsWhereStaff` y los directos propios. Se mide con una cuenta en 20 cohortes y 200 directos.
   **Medido en T3, sin directos** (aún no existen): una cuenta en 20 cohortes, `GET /rooms` mediana 44 ms (la
@@ -207,6 +216,7 @@ comentario y notas hasta 500. Test en el largo máximo con letras de un byte, em
 | Usa el chat quien es miembro por su papel o su inscripción, sin mirar el rol de la cuenta | Una regla menos; el viejo dejaba afuera al administrador y al gestor (`reg:358-365`) | Solo alumno y docente, como el viejo |
 | Cifrado en reposo, retención, audio y moderación automática quedan fuera del núcleo | Cada uno depende de algo que no está (claves por entorno, storage, `ai`, una decisión de la institución) | Traerlos al núcleo |
 | `chat` no publica eventos | Nadie los escucharía (como la n.º 31); el contador de no leídos es del chat | Publicar `MessageSent` para la campana, como el viejo (`cht/service/ChatMessageEventPublisher.java:42`) |
+| **Decisión del dueño, pendiente** (hallazgo 8 de la revisión): desaparece el aviso al personal por un reporte nuevo; el personal mira `GET /cohorts/{id}/reports` | En el viejo, `MODERATION_INCIDENT_CREATED` de gravedad `HIGH` avisaba a los docentes del curso (`ModerationIncidentAlertListener.java:42`, `:128-130`, `:178-186`), y la gravedad la ponían la IA y la moderación automática, que no están (ver `spec.md`, "Fuera de alcance") | Avisar a la campana por cada reporte, o esperar a `chat-moderacion-automatica` |
 
 ## Huecos del plan
 
@@ -280,18 +290,24 @@ Lo que la spec no decía y se resolvió al escribir el código. Cada una tiene s
 
 - **`ChatAccess` es la única puerta**: resuelve la sala, la cohorte y lo que cada cuenta puede hacer con
   `ChatAccessRules` y `courses.spi`; los servicios no vuelven a preguntar. Para escribir, `resolveForWrite` corre
-  *después* de bloquear la sala: toma la cohorte para compartir (`confirmStudying` / `confirmOpen`) y recién ahí la
-  lee. Leerla antes de esperar la sala dejaba en la transacción una entity con el estado de antes; si la cohorte
-  cambiaba mientras tanto, la consulta con bloqueo fallaba con "conflicting version" (500 `concurrent-modification`
-  en vez de 409). Orden de los bloqueos: sala, luego cohorte.
+  *después* de bloquear la sala: toma la cohorte para compartir (`confirmOpen`) y recién ahí la lee (estado, papel
+  e inscripción; `confirmStudying` para el alumno). Leerla antes de esperar la sala dejaba en la transacción una
+  entity con el estado de antes; si la cohorte cambiaba mientras tanto, la consulta con bloqueo fallaba con
+  "conflicting version" (409 `concurrent-modification` en vez de escribir o de `chat-read-only`). *Corregido en la
+  revisión (hallazgo 1):* este párrafo ya lo decía, pero el código llamaba a `staffRole` (que carga la cohorte)
+  antes de `confirmOpen`/`confirmStudying`, y el test archivaba sin subir la versión. Orden de los bloqueos: sala,
+  luego cohorte, luego la fila de envíos de la cuenta.
 - **`GET /rooms` crea las salas de cohorte que faltan** (con `RoomProvisioner`, en su propia transacción), y la
   lista es la de `cohortsWhereStudent` + `cohortsWhereStaff`, ordenada por última actividad y paginada en memoria
   (tamaño de página de 1 a `PageResponse.MAX_SIZE`). Una cuenta con muchas cohortes paga una pregunta a `courses` por cohorte; con 20 son 44 ms.
 - **Los directos devuelven 404 hasta T4**: `ChatAccess.resolve` no tiene todavía su regla; T4 la completa (404 para
   el tercero, incluido el administrador).
-- **El tope de envío se cuenta después de los dos bloqueos y con la hora tomada ahí**: contarlo antes (como pedía el
-  riesgo) dejaba pasar la ráfaga de la misma cuenta a la vez en la misma sala; ahora dos pedidos de la misma cuenta
-  se ordenan por el bloqueo de la sala. Sigue siendo inexacto entre salas distintas (un freno, no una regla).
+- **El tope de envío se cuenta después de los bloqueos y con la hora tomada ahí**: contarlo antes (como pedía el
+  riesgo) dejaba pasar la ráfaga de la misma cuenta a la vez en la misma sala; dos pedidos de la misma cuenta se
+  ordenan por el bloqueo de la sala (`CarreraChatIT.dos_envios_de_la_misma_cuenta_que_esperan_la_sala_cuentan_despues_de_esperar`).
+  *Corregido en la revisión (hallazgo 3):* este punto decía que entre salas distintas seguía siendo inexacto; ahora
+  también se ordenan por la fila de envíos de la cuenta (`chat_sender`) y es exacto
+  (`CarreraChatIT.la_misma_cuenta_en_seis_salas_a_la_vez_no_pasa_el_tope`).
 - **Un reintento con el mismo `clientMessageId` y el mismo texto vuelve aunque la sala ya sea de solo lectura**
   (devuelve el mensaje que ya existe, 200); con otro texto es 409. *Cambia:* el viejo no comparaba el texto
   (`ntf-mig/V20__create_chat_core_schema.sql:94` solo tenía la columna).
@@ -300,8 +316,11 @@ Lo que la spec no decía y se resolvió al escribir el código. Cada una tiene s
 - **Lo oculto no cuenta como no leído**, ni lo propio, ni lo de una sala de la que la cuenta ya no es miembro
   (queda fuera de `/unread`, como pide el criterio 10).
 - **Sin tope propio de tamaño del cuerpo del pedido**: el tope de 2.000 caracteres lo pone `MessageText` después
-  de normalizar; el del cuerpo HTTP es el general de Spring/Jackson, igual que en los otros módulos. Un cuerpo de
-  decenas de MB lo para el servidor antes de llegar al chat.
+  de normalizar; el del cuerpo HTTP es el general de Spring/Jackson, igual que en los otros módulos. *Corregido en la
+  revisión (hallazgo 4):* este punto decía que un cuerpo de decenas de MB lo paraba el servidor antes de llegar al
+  chat; no es así: uno de 25 MB se lee entero y llega a `MessageText`, que responde su 400 ("El mensaje tiene como
+  mucho 2000 caracteres") en 0,24 s (contra la app, `D:\dev-cache\tmp\corr-chat\grande.out`; el revisor midió
+  0,34 s). La app no se cae, pero el cuerpo entero pasa por la memoria.
 - **Permisos**: `chat.rooms.use` (alumno, docente, gestor, administrador), `chat.moderation.write` (docente, gestor,
   administrador) y `chat.moderation.all` (administrador), concedidos por `ChatPermissionGrants`.
 - **Errores nuevos**: `chat-read-only` (409, con la propiedad `reason`) y `chat-rate-limited` (429, con
@@ -313,9 +332,11 @@ Lo que la spec no decía y se resolvió al escribir el código. Cada una tiene s
   `cohortsWhereStaff` de cada una, la intersección, y de esas, las que `CohortDirectory.find` dice `ACTIVE`. Dos
   consultas por la otra cuenta (las de la propia se hacen una vez por pedido). Para la lista, solo se calcula para
   las salas de la página (ver "Riesgos"). Un papel de solo lectura cuenta: la spec dice "tiene un papel en ella".
-- **Escribir en un directo toma una cohorte en común**: con la sala bloqueada, la primera cohorte activa en común (por
-  id) en la que `confirmStudying` o `confirmOpen` confirman a las dos cuentas queda tomada para compartir hasta el
-  commit. Si ninguna confirma, 409 `NO_SHARED_ACTIVE_COHORT`. Así un retiro o un archivo en curso termina antes de que
+- **Escribir en un directo toma una cohorte en común**: con la sala bloqueada, recorre las cohortes en común (por id,
+  solo los ids) y toma cada una para compartir (`confirmOpen`) antes de leerla; se queda con la primera que sigue
+  activa y en la que las dos cuentas tienen un papel o la cursan (`confirmStudying`). Queda tomada hasta el
+  commit. *Corregido en la revisión (hallazgo 1):* antes leía el estado de cada una con `CohortDirectory.find`
+  antes de tomarla, y un cambio de la cohorte en el medio daba "conflicting version". Si ninguna confirma, 409 `NO_SHARED_ACTIVE_COHORT`. Así un retiro o un archivo en curso termina antes de que
   el mensaje decida, o espera al mensaje (el mismo orden que la sala de la cohorte: sala, después cohorte).
 - **Abrir un directo que ya existe devuelve 200 aunque ahora haya un bloqueo o ya no compartan cohorte**: el directo se
   lee, no se vuelve a crear; las condiciones (cohorte activa en común y sin bloqueo) valen solo para crear uno nuevo
@@ -359,3 +380,22 @@ Lo que la spec no decía y se resolvió al escribir el código. Cada una tiene s
   suma; está en `chat_moderation_action` (quién, qué, cuándo, el mensaje y el reporte).
 - **Los nombres de bean son globales**: `ModerationController` chocaba con el de `community`; los de `chat` que pueden
   repetirse llevan el prefijo `Chat` (`ChatModerationController`, `ChatModerationService`).
+
+### Corrección de la revisión
+
+Lo que cambió la corrección de la revisión independiente de T1 a T6 (el detalle, con los tests y si fallaban antes, en
+`tareas.md`, "Corrección de la revisión").
+
+- **`ChatAccess.resolveForWrite` toma la cohorte antes de leer nada de ella** (hallazgo 1): `confirmOpen` primero,
+  después el estado, el papel y la inscripción. `courses` no se tocó: el `spi` ya alcanzaba, el error era el orden.
+- **Tope de envío exacto con `chat_sender`** (hallazgo 3): una fila por cuenta que manda, creada la primera vez en su
+  transacción (como `chat_block_owner`), tomada `FOR UPDATE` después de la sala y de la cohorte; la hora se toma
+  después. Se descartó contar con `SERIALIZABLE` (los mismos motivos que en T4) y bloquear por cuenta con un
+  `pg_advisory_xact_lock` (es SQL nativo).
+- **Motivo, comentario y notas pasan por la regla de `MessageText`** (hallazgo 6): `ChatLimits` llama a
+  `MessageText.otherText`, que normaliza igual, recorta las puntas y acepta la misma lista. Antes los revisaba un
+  filtro de lo prohibido (`Character.isISOControl`): pasaban `U+202E`, `U+200B` y el uso privado, y un sustituto suelto
+  se guardaba como `?` con 201. Ahora son 400. Rechaza también un comentario que antes pasaba con un espacio duro
+  (`U+00A0`) en el medio, como ya pasa con el mensaje (ver la decisión de T1 sobre el espacio).
+- **El aviso al personal por un reporte nuevo no está** (hallazgo 8): ver `spec.md`, "Fuera de alcance". Es decisión
+  del dueño.
