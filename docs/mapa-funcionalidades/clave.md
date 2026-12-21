@@ -72,3 +72,8 @@ lee de la casilla: es la única prueba que manda un correo de verdad.
   `@AllowedBeforePasswordChange`.
 - Los desafíos, enlaces, sesiones y contadores vencidos los borra una tarea todos los días a las
   3:30 (`IdentityHousekeeping`). Vencidos no se usan aunque sigan en la tabla.
+- El correo con el enlace sale por la bandeja de salida de `platform` (`platform_mail_outbox`): si el servidor de
+  correo falla se reintenta con esperas de 10 s, 30 s, 1, 2, 4 y 8 minutos, la última cortada a los 15 minutos de
+  creado (que es lo que dura el enlace): ese es el último intento y, si falla, el correo se descarta. El log del
+  descarte no trae la dirección ni el cuerpo. Detalle en
+  [`segundo-factor.md`](segundo-factor.md).

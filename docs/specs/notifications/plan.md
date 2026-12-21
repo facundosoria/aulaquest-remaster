@@ -112,7 +112,12 @@ Los eventos de `community` los define `docs/specs/community/plan.md`.
 
 | Evento | Por qué no |
 |---|---|
-| `courses` (`CohortActivated`, `CohortArchived`, `StudentEnrolled`, `StudentUnenrolled`, `ProfessorAssigned`, `ProfessorUnassigned`) | El viejo no avisaba nada de cursos: solo aceptaba `COURSE_COHORT_ACTIVATED` (`ntf/notifications/listener/SystemEventsListener.java:89`), y la inscripción pendiente se publicaba sin oyente (`services/course/.../enrollment/EnrollmentRequestPendingDispatcher.java:16`). Va a `notifications-cursos-y-mercado` |
+| `courses` (`CohortActivated`, `CohortArchived`, `StudentEnrolled`, `StudentUnenrolled`, `ProfessorAssigned`, `ProfessorUnassigned`) | El viejo no avisaba nada del ciclo de vida de los cursos: de esos tipos solo aceptaba `COURSE_COHORT_ACTIVATED` (`ntf/notifications/listener/SystemEventsListener.java:89`), y la inscripción pendiente se publicaba sin oyente (`services/course/.../enrollment/EnrollmentRequestPendingDispatcher.java:16`). Va a `notifications-cursos-y-mercado`. *Corrección de la revisión:* `course` sí ponía en la campana la alerta de ausencias, en la fila siguiente |
+| Alerta de ausencias (`STUDENT_ABSENCE_ALERT`; `docs/remaster/auditoria-kafka.md`, fila C12a) | El viejo la ponía en la campana: la publicaba `course` (`services/course/src/main/java/ar/edu/utn/frc/tup/p4/services/attendance/StudentAbsenceAlertDispatcher.java:49`) y la aceptaba `ntf/notifications/listener/SystemEventsListener.java:54`. En el nuevo no hay asistencia: llega con `courses-asistencia` (`docs/specs/courses/spec.md:43-44`), que publicará su evento, y la campana suma su aviso entonces. Hasta ahí, no hay aviso |
+| Corrección manual por vencer, pasada a la IA o sin sugerencia; pedido de revisión de integridad; repetición práctica terminada (`MANUAL_CORRECTION_DUE_SOON`, `MANUAL_CORRECTION_HANDED_TO_AI`, `MANUAL_CORRECTION_WITHOUT_SUGGESTION`, `INTEGRITY_REVIEW_REQUESTED`, `PRACTICAL_RETEST_FINISHED`; `auditoria-kafka.md`, fila H10b) | El viejo los ponía en la campana (`ntf/notifications/listener/SystemEventsListener.java:51-53`, `:55` y `:72`). En el nuevo, `theoretical` y `practical` no publican esos eventos (`auditoria-kafka.md`, fila «H10a, H10b» de los huecos). **Sin spec que los traiga: decisión del dueño** (ver el informe de la revisión); hasta entonces, no hay aviso |
+| Percentil del ranking alcanzado, datos académicos por vencer y vencimiento a 5 años (`RANKING_PERCENTILE_REACHED`, `ACADEMIC_DATA_EXPIRING`, `VENCIMIENTO_5A_CONSERVACION`) | El viejo los aceptaba (`ntf/notifications/listener/SystemEventsListener.java:71`, `:43` y `:48`), pero ningún otro servicio viejo los publicaba (`grep -rln <tipo> services --include=*.java`, sin `services/notifications` ni tests, no da nada; medido el 2026-12-21). Desaparecen |
+| Avisos de `backoffice`: exportación lista, alumno en riesgo alto, aviso manual a un alumno, datos por vencer y preaviso de conservación (`EXPORT_READY`, `STUDENT_AT_HIGH_RISK`, `MANUAL_STUDENT_NOTICE_REQUESTED`, `DATA_RETENTION_EXPIRING`, `PREAVISO_90D_CONSERVACION`; `auditoria-kafka.md`, fila B1) | El viejo los ponía en la campana (`ntf/notifications/listener/SystemEventsListener.java:44-47` y `:50`). Son de `reporting`: llegan con `reporting-avisos` (`docs/specs/reporting/spec.md:42-43`, "cuando exista `notifications`"), que publicará sus eventos. Hasta ahí, no hay aviso |
+| Clave cambiada (`PASSWORD_CHANGED`; `auditoria-kafka.md`, fila U2) | El viejo ponía un aviso de seguridad en la campana (`ntf/notifications/listener/UserLifecycleEventsListener.java:268`, `processPasswordChangedEnvelope` en `:364`). En el nuevo el aviso es un correo que manda `identity` al cambiar la clave (`backend/.../identity/application/PasswordService.java:126` y `:145`, `IdentityMails.passwordChanged`), que pasa por la bandeja de esta spec. No se suma a la campana: **decisión del dueño** si además lo quiere ahí |
 | Dar de baja una cohorte (no hay evento; `PLAN.md` §11 n.º 65) | No hace falta: los avisos ya creados siguen siendo de su destinatario, y el enlace a una cohorte dada de baja responde 404 en su módulo. El viejo no avisaba al darla de baja: solo apagaba el bienestar y el chat (`ntf/bienestar/listener/WellbeingCoursesListener.java:53-55`, `ntf/chat/course/listener/CourseLifecycleEventListener.java:229`). Ver `docs/specs/chat/plan.md` para el chat |
 | `economy` `LivesMoved`, `LivesExhausted`; `CoinsMoved` de compra o de premio | Las vidas no avisaban en el viejo (solo las usaba el bienestar: `ntf/bienestar/listener/WellbeingAccountingListener.java:45-51`). La compra la hace el alumno; el premio ya avisa con `AttemptGraded` |
 | `challenges` `ChallengeArchived`, `ChallengeResultChanged` | El viejo ignoraba a propósito las correcciones y los cambios de estado (`ntf/notifications/service/NotificationService.java:58-59`) |
@@ -136,7 +141,12 @@ Los eventos de `community` los define `docs/specs/community/plan.md`.
   y a cada una `attempts + 1` y `next_attempt_at = ahora + 60 s` (la reserva). La hora se toma
   después del bloqueo. Fuera de la transacción, `MailTransport.deliver`. Si sale, se borra la fila.
   Si no, `next_attempt_at = ahora + espera(attempts)` (10 s, 30 s, 1 min, 2 min, 4 min, 8 min); si
-  eso pasa `expires_at`, se borra y se anota en el log sin dirección ni cuerpo.
+  eso pasa `expires_at`, el reintento va a `expires_at`: es el último. Si el último falla, se borra y se
+  anota en el log sin dirección ni cuerpo. Con el servidor caído, los intentos van a los 0 s, 10 s, 40 s,
+  1:40, 3:40, 7:40 y 15:00 de creado. Un correo que se toma vencido sin que sea su último intento, o su
+  último intento con más de un minuto de demora (la aplicación estuvo parada), se borra sin mandarlo.
+  *Corrección de la revisión* (2026-12-21): antes, el reintento que pasaba `expires_at` descartaba el
+  correo en ese momento, a los 7 min 40 s, y no a los 15 que pide la spec.
 - **Tarea de reintentos:** `@Scheduled(fixedDelay = 10 s)`, de a 20 filas. Sin ShedLock: una sola
   instancia (`PLAN.md` §11 n.º 18 y 38).
 - El envío inmediato corre en un `Executor` (hilos virtuales, como hoy). En los tests es sincrónico
@@ -193,16 +203,41 @@ fijo. `Mail` rechaza (`IllegalArgumentException`, error de programación) un des
 ## Riesgos
 
 - **El oyente corre en el hilo del pedido.** `AFTER_COMMIT` es sincrónico: el docente que publica un
-  desafío espera que se escriban los avisos de toda la cohorte antes de recibir su respuesta. Se
-  mide en T4 con 500 alumnos (inserción en lote de Hibernate, `hibernate.jdbc.batch_size`); si pasa
-  de 300 ms, se anota y se decide si el oyente pasa a un `Executor`.
+  desafío espera que se escriban los avisos de toda la cohorte antes de recibir su respuesta.
+  **Medido en T5** (2026-12-21, base de prueba en memoria, una cohorte de 499 alumnos validados, publicar el
+  evento en una transacción de prueba, tres veces seguidas): **211, 124 y 73 ms** (la primera, en frío) con la
+  inserción en tandas de 500, contra 453, 345 y 321 ms con el tamaño de tanda en 1. Pasa de largo el tope de
+  300 ms solo sin tandas; el oyente se queda en el hilo del pedido. El tamaño de tanda se fija en la sesión
+  de la transacción (`NotificationWriter`, `Session.setJdbcBatchSize`) y no con `hibernate.jdbc.batch_size`:
+  esa propiedad es de toda la aplicación y T5 no puede tocar `application.yml`. La medición no es un test de la
+  suite (sembrar 500 cuentas lo haría lento): la hizo un test temporal, y la rotura que lo prueba es
+  `NotificationWriter.BATCH = 1`.
 - **`TenantScope` en el oyente.** La transacción del pedido sigue enganchada al hilo durante
   `AFTER_COMMIT`; `TenantScope.call` lanza si cambia de organización con una transacción abierta.
   El oyente usa la organización del evento, que es la misma del pedido, y abre su transacción
   después (`docs/specs/economy/plan.md`, "Riesgos", vio lo mismo).
-- **Que una excepción del oyente llegue al pedido.** Si un oyente lanza en `afterCommit`, Spring la
-  propaga a quien publicó. El oyente atrapa todo; el criterio 12 lo comprueba con un oyente que
-  falla de verdad.
+- **Que una excepción del oyente llegue al pedido.** Lo que se pensó (que Spring propaga a quien publicó la
+  excepción de un oyente `AFTER_COMMIT`) **no es lo que pasa en esta versión**: los oyentes `AFTER_COMMIT` corren
+  como `afterCompletion` y el marco aísla y registra la excepción
+  (`TransactionSynchronization.afterCompletion threw exception`), de modo que el pedido responde igual aunque el
+  oyente lance (comprobado en T5: con la excepción saliendo del oyente, el criterio 12 sigue pasando salvo por
+  esa línea del log). Igual el oyente atrapa todo: así el log lleva una sola línea con el tipo de evento, los ids
+  y la clase del error, y no el mensaje ni la traza, que pueden traer texto de un usuario (`EventScope`). El
+  criterio 12 lo comprueba con un oyente que falla de verdad: exige que la línea del marco no esté y que el log
+  no traiga el mensaje del error ni su traza (`AvisosIT`). *Corrección de la revisión* (2026-12-21): hasta
+  entonces `EventScope` escribía la excepción entera.
+- **Lo que escribe Hibernate cuando dos publicaciones chocan contra el único** (pendiente del dueño). Cuando dos
+  oyentes escriben a la vez los avisos del mismo hecho, el segundo choca contra
+  `notifications_notification_reference_key` dentro de la inserción en tandas. pgjdbc arma el mensaje de
+  `BatchUpdateException` con la sentencia y sus valores ("Batch entry 0 insert into notifications_notification
+  … values (('Se publicó el desafío «…» en ….'), …)"): título y cuerpo del aviso, con el nombre de la cohorte y
+  el título del desafío o de la publicación. Hibernate lo registra en WARN (`org.hibernate.orm.jdbc.error`), por
+  defecto, en la app y en los tests: no lo enciende ninguna configuración de log. `Inbox` atrapa el error y
+  rehace la transacción, así que el aviso se escribe bien. **Pasa solo en esa carrera**: en el camino normal
+  (el mismo evento repetido de a uno) `Inbox` saltea a quien ya tiene el aviso antes de insertar y no hay error
+  (`AvisosIT.el_mismo_evento_publicado_dos_veces_…` lo comprueba); en la corrida de `notifications` la línea
+  aparece solo en `AvisosIT.dos_publicaciones_a_la_vez_…`. Lo que lo quita vale para toda la aplicación
+  (`logServerErrorDetail=false` en el driver, o bajar el nivel de ese logger), así que lo decide el dueño.
 - **El correo guarda el cuerpo en claro mientras no sale.** Los correos de `identity` llevan el
   código del segundo factor y el enlace para cambiar la clave, y `PLAN.md` §11 n.º 17 eligió que un
   volcado de la base no sirva para entrar. Un correo que salió se borra en el acto, y uno que no sale
@@ -230,7 +265,7 @@ fijo. `Mail` rechaza (`IllegalArgumentException`, error de programación) un des
 | Los oyentes **aceptan la pérdida** del aviso si fallan, y la tabla de oyentes dice cuál se pierde en cada caso; son idempotentes por `(recipient_id, kind, reference_id)` | Un aviso no se puede reconstruir preguntando al dueño sin recorrer todo lo que pasó; el hecho siempre queda visible en la pantalla de su módulo. Es la regla general propuesta por la coordinación, en su rama "se acepta la pérdida" | Una cola de eventos en PostgreSQL entre módulos; reintentos propios |
 | Un oyente **nunca lanza**: atrapa todo y deja una línea en el log | Un aviso no puede convertir en error un pedido que ya se guardó | Dejar que la excepción llegue a quien publicó |
 | El aviso del intento corregido **no lleva la nota** | La nota se ve en la pantalla del intento con las reglas de `challenges`; así la campana no tiene que saber qué puede ver el alumno | Poner la nota en el aviso |
-| No se escucha ningún evento de `courses` ni `PurchaseConfirmed` | El viejo no avisaba nada de cursos (`SystemEventsListener.java:89`) ni de compras (`MarketEventsListener.java:85-90`) | Avisar la inscripción aprobada y la compra |
+| No se escucha ningún evento de `courses` ni `PurchaseConfirmed` | El viejo no avisaba nada del ciclo de vida de los cursos (`SystemEventsListener.java:89`) ni de compras (`MarketEventsListener.java:85-90`). Sí ponía en la campana la alerta de ausencias de `course` (`SystemEventsListener.java:54`), que llega con `courses-asistencia`; ver "Eventos que no escucha" | Avisar la inscripción aprobada y la compra |
 | **Dar de baja una cohorte no necesita evento** para `notifications` (`PLAN.md` §11 n.º 65) | Ningún aviso depende de que la cohorte siga existiendo, y el enlace responde 404 en su módulo. El viejo no avisaba nada al darla de baja | Sumar `CohortDeactivated` a `courses` |
 | `courses.spi` suma `CohortMemberships.staff(cohortId)` y `cohortsWhereStudent(accountId)` en una tarea de esta spec (T1) | Lo necesitan `notifications` (avisar al personal) y `chat` (sala de la cohorte, mis salas); `courses.spi` no tenía cómo listar el personal ni las cohortes de un alumno | Que `community` mande la lista de destinatarios en cada evento; una tarea en cada spec que toque el mismo archivo |
 | La bandeja del correo vive en `platform` (`platform_mail_outbox`) y la usa todo `MailSender` | Es infraestructura que cada servicio viejo reescribió (los seis outbox, `PLAN.md` §5) y `MailSender` ya está en `platform`; así `identity` no cambia | Ponerla en `notifications` y mover ahí el SMTP (`SmtpMailSender.java:19-20` decía que "lo resuelve el módulo de notificaciones") |
@@ -239,6 +274,29 @@ fijo. `Mail` rechaza (`IllegalArgumentException`, error de programación) un des
 | Sin bitácora de correos | El log no guarda direcciones (`SmtpMailSender.java:50-51`); la bitácora del viejo las guardaba 30 días (`ntf-mig/V2__mailing.sql:4`, `ntf/notifications/channels/mail/retention/MailLogPurgeJob.java:24`) | Migrar `mail_log` |
 | La retención de la campana borra los leídos con más de 90 días, todos los días a las 4:00, como constantes | Son los valores del viejo (`NotificationRetentionProperties.java:14-18`, `UserNotificationRetentionJob.java:68`); como la n.º 14 | Propiedades de configuración |
 | Los avisos de la campana no salen por correo | El viejo no mandaba ningún aviso de la campana por correo: el correo era solo transaccional (`ntf-res/application.yml:167-278`) y el canal correo de las preferencias nunca se consultaba | Mandar por correo los avisos de cierta categoría |
+
+## Diferencias con lo planeado, anotadas al implementar (T1 a T7)
+
+| Qué | Plan | Qué se hizo y por qué |
+|---|---|---|
+| Entity de la bandeja | T2 solo tocaba `platform/infrastructure/mail` | Un archivo en `platform.domain` (`MailOutboxEntry`, `@GlobalEntity`, tabla `platform_mail_outbox`): `CodingConventionsTest` pide las entities en `domain`. Lo autorizó la coordinación |
+| `SmtpMailSenderTest` | "se reemplaza por los tests nuevos" | No se borró (`AGENTS.md` n.º 13): volvió como `SmtpMailSenderIT` con las mismas comprobaciones (el log del fallo no trae la dirección ni el código) sobre `OutboxMailSender` + `MailDispatcher` + `SmtpMailTransport`. Para que valga lo mismo, el log del intento fallido dice el asunto entre comillas, como el de `SmtpMailSender` |
+| Topes de `Mail` | destinatario 320 y asunto 200 | Además el texto, hasta 20.000 (`AGENTS.md` n.º 8: la columna `body` lo acota con un `CHECK`); cuenta caracteres, no unidades UTF-16 |
+| Tamaño de tanda de los avisos | `hibernate.jdbc.batch_size` | `Session.setJdbcBatchSize(500)` en `NotificationWriter`: ver "Riesgos" |
+| Quién escribe | `Inbox` | `Inbox` es el único que arma el aviso y decide qué se escribe; el `INSERT` en tandas lo hace `NotificationWrites` (puerto de `domain/port`, implementado por `NotificationWriter`, un `@Repository` para que un único violado salga como `DataIntegrityViolationException`) |
+| Oyentes | uno por evento | `infrastructure/ChallengeEvents`, `CoinEvents` y `CommunityEvents` (el oyente: `EventScope` pone la organización del evento y atrapa todo) llaman a `application/ChallengeNotices`, `CoinNotices` y `CommunityNotices` (preguntan a los `spi` en una transacción de solo lectura nueva, `FreshReads`, y arman los pedidos a `Inbox`) |
+| Dos publicaciones a la vez del mismo evento | "la idempotencia la da la base" | Además de saltear a quien ya tiene el aviso, `Inbox` rehace (hasta 3 veces) la transacción entera si una publicación concurrente le ganó de mano contra el único (`notifications_notification_reference_key`) |
+| Título de desafío de 200 | el criterio 14 lo pide | `challenges` admite hasta 100 (`ChallengeSettings.MAX_TITLE`, `ChallengeSettings.java:30`) y `courses` mide el nombre de la cohorte en unidades UTF-16 (`courses/domain/Texts.java:27`: 200 emojis no entran, 100 sí). Los 200 de `AvisosIT` entran por un `ChallengeDirectory` de prueba; el borde real de cada dato lo prueba `NotificationTextsTest` |
+| Cuerpo cortado en el criterio 14 | "título y cuerpo cortados con …" | Con un título y un nombre de 200, el cuerpo («Se publicó el desafío «…» en ….») mide unos 430 y **entra entero**: lo que se corta es el título. El cuerpo se corta cuando los datos pasan de 500 (un motivo de 500 en un contenido oculto; `NotificationTextsTest`) |
+| Las monedas con decimales | no dice | `NotificationTexts.coins` muestra el monto con punto decimal y solo si lo tiene («5.5 monedas»); no hay formato por idioma todavía |
+| Evento de otra organización | no dice | Un evento cuya organización no es la del hilo que lo publica no deja avisos (`TenantScope` no cambia de organización dentro de una transacción): queda la línea del log, `AislamientoCampanaIT` |
+
+Eventos y flags del viejo que esta spec deja afuera, con su destino ya escrito arriba y en `docs/remaster/auditoria-kafka.md`
+y `auditoria-flags.md`: términos legales (`NTF-3`), bienestar (`NTF-1`, `NTF-2`), chat (`NTF-6` a `NTF-8`), avisos de
+mercado (subastas y metas: `ntf/notifications/listener/MarketEventsListener.java:233`), de cursos y de la IA. Telegram
+(`NTF-5`), el reparto por Redis (`NTF-9`) y el perfil `kafka` (`NTF-10`) desaparecen. La fila `NTF-4` de
+`auditoria-flags.md` cita `SmtpMailSender`, que ya no existe: el transporte es `SmtpMailTransport` (esa auditoría
+no es de esta tarea y no se tocó).
 
 ## Huecos del plan
 

@@ -1,5 +1,6 @@
 package com.aulaquest.courses.spi;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -17,8 +18,21 @@ public interface CohortMemberships {
 	/** Las cohortes en que tiene un papel, de cualquier estado. */
 	Set<UUID> cohortsWhereStaff(UUID accountId);
 
+	/**
+	 * Quién da la cohorte y con qué papel (gestor, docente y de solo lectura), en el orden en que se
+	 * asignaron. Una cohorte archivada los da; una dada de baja, que no existe o es de otra organización
+	 * da la lista vacía.
+	 */
+	List<StaffMember> staff(UUID cohortId);
+
 	/** Si la cursa: tiene una inscripción validada y sin retirar. */
 	boolean isValidatedStudent(UUID cohortId, UUID accountId);
+
+	/**
+	 * Las cohortes que la cuenta cursa: con una inscripción validada y sin retirar, de cualquier estado
+	 * (una archivada cuenta). Una pendiente o rechazada no cuenta, ni una cohorte dada de baja.
+	 */
+	Set<UUID> cohortsWhereStudent(UUID accountId);
 
 	/**
 	 * Si la cursa en una cohorte que no está archivada, ordenado contra el retiro y el archivo: deja la
