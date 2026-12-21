@@ -428,3 +428,78 @@ Diferencias con la spec o el plan:
   `VidasEnJuegoIT`.
 - El `package-info` de `economy.spi` no se tocó (no está en la lista de la tarea): el javadoc de `ChallengeStakes` dice
   que escribe `RECOVERY_CREDIT` desde `recoverLife`.
+
+### T7 — Recuperación de punta a punta
+
+En `challenges`, el intento suma `kind` (`NORMAL` o `RECOVERY`) y `life_recovered`. Migración
+`V202612212100__challenges_intento_de_recuperacion.sql`:
+- un `CHECK` dice que uno de recuperación no pone vida en juego y que no tiene ni paga monedas ni XP (`reward_*` en
+  cero, y `coins_awarded` y `xp_awarded` en cero o nulos);
+- otro dice que `life_recovered` está solo en los corregidos y que es verdadero solo en uno de recuperación aprobado.
+
+Al abrir un intento nuevo, `AttemptService.requireConditions` devuelve el tipo: si alguna condición dice `RECOVERY`, el
+intento es de recuperación. Uno de recuperación no pone vida en juego, tiene monedas y XP en cero y no cuenta como
+"ya aprobó". Los intentos gratis cuentan solo los `NORMAL`, también en la vista del alumno (`ChallengeService.forStudent`).
+`Attempt` rechaza un intento de recuperación con vida en juego o con premio, al crearlo y al corregirlo.
+
+`AttemptCloser`, después de liquidar, llama a `ChallengeStakes.recoverLife` solo si el intento es de recuperación y
+está aprobado. `AttemptResponse`, `AttemptDetails` y `AttemptGraded` suman `attemptKind` y `lifeRecovered`.
+
+En `roadmap`, `ProgressEvaluator` suma las vidas a lo que evalúa. Un nodo `RECOVERY` se abre solo si:
+- se cumplen sus reglas, y
+- el alumno tiene cero vidas, contando las que están en juego.
+
+Si no, el motivo es `LIVES_AVAILABLE` (la vista lo muestra `LOCKED` con
+`missing = {nodes: [], sections: [], xp: 0, reason: LIVES_AVAILABLE}`). El orden de los motivos es `NOT_YET_OPEN`,
+`RULE_NOT_MET`, `LIVES_AVAILABLE`.
+
+`ProgressReader` lee las vidas con `EconomyAccounts.find(...).lives()`, solo si el camino tiene nodos de recuperación.
+`RoadmapOpeningCondition` responde `allowRecovery()` en un nodo de recuperación abierto.
+
+| Criterio | Test | Rotura a propósito que lo atrapa | Estado |
+|---|---|---|---|
+| 21. Con una vida (también en juego) 409 `LIVES_AVAILABLE`; con cero, 201 sin vida en juego | `RecuperacionIT.solo_se_abre_con_cero_vidas_contando_la_que_esta_en_juego`; el orden de los motivos y "sin cuenta, tiene", en `ProgressEvaluatorTest.la_recuperacion_se_abre_solo_con_cero_vidas` | leer las vidas disponibles en vez de las vidas (`lives - reservedLives`, `ProgressReader`): "Status expected:<409 CONFLICT> but was:<201 CREATED>" (`problemaDeVidas`, con la vida en juego) | comprobado |
+| 22. Aprobada suma una vida (`RECOVERY_CREDIT` con el intento), sin monedas ni XP; desaprobada, nada | `RecuperacionIT.aprobarla_suma_una_vida_sin_monedas_ni_xp_y_desaprobarla_nada` | dar 25 de XP al corregir uno de recuperación aprobado (`AttemptCloser`): "[\"xpAwarded\"=25 (expected: 0)]". Con la guarda de `Attempt.grade` que sumé después, la misma rotura da 500 al entregar (falla el 22 y también el 23, el 24 y el 25) | comprobado |
+| 23. Aprobada de nuevo después de perder la vida, vuelve a sumar | `RecuperacionIT.aprobarla_de_nuevo_despues_de_perder_la_vida_vuelve_a_sumar` | — | comprobado |
+| 24. En el máximo al aprobar: no suma, no hay asiento, el intento queda corregido | `RecuperacionIT.en_el_maximo_al_aprobar_no_suma_y_el_intento_queda_corregido` (las vidas compradas con `EconomyLedger.creditPurchasedLives` entre abrir y entregar) | — | comprobado |
+| 25. Dos entregas a la vez, un asiento | `RecuperacionIT.dos_entregas_a_la_vez_dejan_un_solo_asiento` (el test toma la fila del resultado y suelta cuando `pg_stat_activity` muestra las dos entregas esperándola) | — | comprobado |
+| `EconomyInvariants` al final | los cinco tests de `RecuperacionIT` | — | comprobado |
+| Los tests de `challenges` siguen verdes | `./mvnw verify -Dmodulo=challenges`: 101 de integración verdes, entre ellos `RecompensasIT` (4), `IntentosIT` (6) y `CondicionAperturaIT` (4); `./mvnw verify -Dmodulo=roadmap`: 39 de integración verdes, en 51 s | — | comprobado |
+
+**Un test de T4 cambiado.** `CondicionAperturaIT.si_ninguna_condicion_niega_abre_como_siempre` (es de T4, de esta misma
+rama) esperaba que un `allowRecovery` abriera un intento normal, con `lifeAtStake = true`. Su javadoc ya decía que era
+provisorio ("el tipo llega en T7"). Ahora espera lo que pide T7: `lifeAtStake = false` y `attemptKind = RECOVERY`. Es el
+único test existente que cambió, y cambió porque el criterio de T7 cambia ese comportamiento a propósito.
+
+Contra la app (`demo.py t7`, `D:\dev-cache\tmp\roadmap\t7-curl.txt` y `t7-asiento.txt`):
+
+```
+vidas 3 -> POST /challenges/{recuperación}/attempts -> 409 challenge-locked, reason LIVES_AVAILABLE
+nodo en /roadmap/me: state LOCKED, missing {nodes: [], sections: [], xp: 0, reason: LIVES_AVAILABLE}
+desaprueba otro desafío: intento 1 gratis; 2, 3 y 4 con la vida en juego -> vidas 0
+POST /challenges/{recuperación}/attempts -> 201 {number 1, lifeAtStake false, attemptKind RECOVERY}
+submit aprobado -> 200 {passed true, coinsAwarded 0, xpAwarded 0, lifeRecovered true}
+GET /economy/cohorts/{c}/accounts/me -> lives 1, balance 0.0
+economy_life_entry: RECOVERY_CREDIT, quantity 1, lives_after 1, reference_id = el intento
+challenges_attempt: kind RECOVERY, life_at_stake f, reward_coins 0, reward_xp_max 0, xp_awarded 0, life_recovered t
+```
+
+**Escrituras y qué fila bloquean.**
+- `AttemptService.open`: el orden de bloqueo no cambió (el resultado `FOR UPDATE`, releído). Las condiciones se
+  preguntan con ese bloqueo puesto. `RoadmapOpeningCondition` no bloquea: lee las vidas confirmadas sin bloquear la
+  cuenta (plan, "Riesgos").
+- `AttemptCloser.close`: el orden no cambió (el resultado, el intento y, al final, la cuenta en `economy`).
+  `recoverLife` asegura y bloquea la cuenta, como `settle`, en la misma transacción y después de `settle`.
+
+Diferencias con la spec o el plan:
+
+- **El nodo de recuperación nunca está `PASSED` en la vista.** Aprobarlo no lo cierra: se vuelve a hacer cada vez que el
+  alumno se queda sin vidas (criterio 23). La spec no dice qué estado muestra después de aprobarlo. Queda en `LOCKED`
+  con `LIVES_AVAILABLE` mientras tenga vidas, y en `AVAILABLE` con cero.
+- **Sin cuenta en `economy`, el alumno cuenta como que tiene vidas** (`LIVES_AVAILABLE`), porque la cuenta se crea con
+  las vidas iniciales de `PAR-12`. Lo cubre `ProgressEvaluatorTest`.
+- **Una guarda más que el plan.** Además del `CHECK` de `kind` que pide el plan, la base y la entity rechazan un intento
+  de recuperación con vida en juego o con premio. Lo encontró la rotura del 22: sin esa guarda, nada debajo del
+  servicio lo frenaba.
+- **El `number` del intento sigue siendo correlativo para todos los intentos del alumno en el desafío.** Los gratis,
+  en cambio, cuentan solo los `NORMAL`.

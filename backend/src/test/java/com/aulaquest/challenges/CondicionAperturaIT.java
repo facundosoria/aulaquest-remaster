@@ -97,7 +97,10 @@ public class CondicionAperturaIT {
 		assertThat(condicion.preguntas(desafio)).hasSize(1);
 	}
 
-	/** Lo que deja abrir abre como siempre; un {@code RECOVERY} todavía es un intento normal (el tipo llega en T7). */
+	/**
+	 * Lo que deja abrir abre como siempre; un {@code RECOVERY} abre un intento de recuperación, que no pone vida en juego
+	 * aunque se acabaron los gratis (desde {@code roadmap/T7}; en T4 este test esperaba un intento normal).
+	 */
 	@Test
 	void si_ninguna_condicion_niega_abre_como_siempre() {
 		Desafios.Curso curso = Desafios.curso(organizations.create());
@@ -111,7 +114,7 @@ public class CondicionAperturaIT {
 		programar(recuperacion, OpeningDecision.allowRecovery());
 		intentar(curso.alumno(), recuperacion);
 		assertThat(body(abrir(curso.alumno(), recuperacion).expectStatus().isCreated())).containsEntry("number", 2)
-				.containsEntry("lifeAtStake", true);
+				.containsEntry("lifeAtStake", false).containsEntry("attemptKind", "RECOVERY");
 		assertThat(condicion.preguntas(recuperacion)).hasSize(2);
 	}
 

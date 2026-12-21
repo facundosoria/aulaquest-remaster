@@ -24,7 +24,7 @@ import com.aulaquest.roadmap.domain.rules.RuleEvaluator;
 /**
  * El único punto que evalúa el camino de un alumno ({@code plan.md}, "Enfoque"): lo usan la vista del alumno, la del
  * personal y la apertura de un desafío. No lee nada: recibe el camino, lo que dice {@code challenges} de los desafíos y
- * de los resultados del alumno, su XP de desafíos y la hora.
+ * de los resultados del alumno, su XP de desafíos, sus vidas (si el camino tiene nodos de recuperación) y la hora.
  *
  * <ul>
  *   <li><b>Aprobado</b>: el resultado del alumno en el desafío está {@code PASSED}.</li>
@@ -36,6 +36,10 @@ import com.aulaquest.roadmap.domain.rules.RuleEvaluator;
  *   <li><b>Un nodo se abre</b> si pasó la apertura de su sección y la suya y se cumplen la regla de su sección y la
  *       suya ({@code GateEvaluator.java:276-279} del viejo, sin la ventana: el cierre es del desafío). Lo que falta es
  *       lo de las dos reglas juntas.</li>
+ *   <li><b>Un nodo de recuperación</b>, además, solo con cero vidas, contando las que están en juego
+ *       ({@code GateEvaluator.java:276-279} del viejo); si no, {@code LIVES_AVAILABLE}. Sin cuenta en {@code economy}
+ *       cuenta como que tiene: la cuenta se crea con las vidas iniciales. Aprobarlo no lo deja aprobado, porque se
+ *       vuelve a hacer cada vez que se queda sin vidas (spec, "Recuperación"): su estado nunca es {@code PASSED}.</li>
  * </ul>
  */
 final class ProgressEvaluator {
@@ -44,6 +48,8 @@ final class ProgressEvaluator {
 	static final String RULE_NOT_MET = "RULE_NOT_MET";
 	/** El motivo cuando la apertura no llegó. */
 	static final String NOT_YET_OPEN = "NOT_YET_OPEN";
+	/** El motivo de un nodo de recuperación cuando al alumno le quedan vidas. */
+	static final String LIVES_AVAILABLE = "LIVES_AVAILABLE";
 
 	private ProgressEvaluator() {
 	}
@@ -54,9 +60,10 @@ final class ProgressEvaluator {
 	 * @param challenges lo que dice {@code challenges} de los desafíos de la cohorte, por id
 	 * @param passedChallenges los desafíos que el alumno aprobó
 	 * @param challengeXp la XP de sus intentos en la cohorte: la que cuenta para las reglas
+	 * @param lives sus vidas, también las que están en juego; {@code null} si no tiene cuenta o no se leyeron
 	 */
 	record Inputs(List<SectionShape> sections, List<NodeShape> nodes, Map<UUID, ChallengeSummary> challenges,
-			Set<UUID> passedChallenges, long challengeXp) {
+			Set<UUID> passedChallenges, long challengeXp, Integer lives) {
 
 		Inputs {
 			sections = List.copyOf(sections);
@@ -65,10 +72,16 @@ final class ProgressEvaluator {
 			passedChallenges = Set.copyOf(passedChallenges);
 		}
 
-		static Inputs of(List<Section> sections, List<Node> nodes, Map<UUID, ChallengeSummary> challenges,
+		/** Sin las vidas: un nodo de recuperación queda cerrado con {@code LIVES_AVAILABLE}. */
+		Inputs(List<SectionShape> sections, List<NodeShape> nodes, Map<UUID, ChallengeSummary> challenges,
 				Set<UUID> passedChallenges, long challengeXp) {
+			this(sections, nodes, challenges, passedChallenges, challengeXp, null);
+		}
+
+		static Inputs of(List<Section> sections, List<Node> nodes, Map<UUID, ChallengeSummary> challenges,
+				Set<UUID> passedChallenges, long challengeXp, Integer lives) {
 			return new Inputs(sections.stream().map(SectionShape::of).toList(), nodes.stream().map(NodeShape::of).toList(),
-					challenges, passedChallenges, challengeXp);
+					challenges, passedChallenges, challengeXp, lives);
 		}
 	}
 
@@ -117,19 +130,12 @@ final class ProgressEvaluator {
 	}
 
 	/**
-	 * @param opened si pasó la apertura de su sección y la suya
-	 * @param unlocked si se cumplen la regla de su sección y la suya
+	 * @param denial lo que dice el camino al abrir un intento: {@code null} si lo deja, o el motivo
+	 *     ({@code NOT_YET_OPEN}, {@code RULE_NOT_MET} o {@code LIVES_AVAILABLE}, el primero que corresponda)
+	 * @param recovery si es un nodo de recuperación: el intento que deja abrir es de recuperación
 	 * @param missing lo que falta si está {@code LOCKED}; si no, {@code null}
 	 */
-	record NodeProgress(NodeState state, boolean opened, boolean unlocked, Gap missing) {
-
-		/** Lo que dice el camino al abrir un intento: {@code null} si lo deja, o el motivo si no. */
-		String denial() {
-			if (!opened) {
-				return NOT_YET_OPEN;
-			}
-			return unlocked ? null : RULE_NOT_MET;
-		}
+	record NodeProgress(NodeState state, String denial, boolean recovery, Gap missing) {
 	}
 
 	/** El camino evaluado, por id de sección y de nodo. */
@@ -190,14 +196,20 @@ final class ProgressEvaluator {
 			SectionShape section = sectionsById.get(node.sectionId());
 			RuleEvaluator.Missing ofSection = sectionMissing.getOrDefault(node.sectionId(), RuleEvaluator.Missing.NOTHING);
 			RuleEvaluator.Missing ofNode = RuleEvaluator.missing(node.rule(), facts);
-			boolean unlocked = ofSection.isEmpty() && ofNode.isEmpty();
+			boolean rulesMet = ofSection.isEmpty() && ofNode.isEmpty();
+			boolean recovery = node.livesPolicy() == LivesPolicy.RECOVERY;
+			boolean livesLeft = recovery && (in.lives() == null || in.lives() > 0);
 			Instant opensAt = NodeState.later(section == null ? null : section.availableFrom(), node.availableFrom());
+			boolean opened = !NodeState.notYetOpen(opensAt, now);
 			ChallengeSummary challenge = node.challengeId() == null ? null : in.challenges().get(node.challengeId());
 			NodeState state = NodeState.of(new NodeState.Inputs(node.challengeId() == null,
-					passedNodes.contains(node.id()), challenge != null && challenge.status() == ChallengeStatus.PUBLISHED,
-					challenge == null ? null : challenge.dueAt(), opensAt, unlocked), now);
-			nodes.put(node.id(), new NodeProgress(state, !NodeState.notYetOpen(opensAt, now), unlocked,
-					state == NodeState.LOCKED ? Gap.rules(ofSection, ofNode) : null));
+					!recovery && passedNodes.contains(node.id()),
+					challenge != null && challenge.status() == ChallengeStatus.PUBLISHED,
+					challenge == null ? null : challenge.dueAt(), opensAt, rulesMet && !livesLeft), now);
+			String denial = !opened ? NOT_YET_OPEN : !rulesMet ? RULE_NOT_MET : livesLeft ? LIVES_AVAILABLE : null;
+			Gap missing = state != NodeState.LOCKED ? null
+					: !rulesMet ? Gap.rules(ofSection, ofNode) : new Gap(List.of(), List.of(), 0, LIVES_AVAILABLE);
+			nodes.put(node.id(), new NodeProgress(state, denial, recovery, missing));
 		}
 		return new Progress(sections, nodes);
 	}

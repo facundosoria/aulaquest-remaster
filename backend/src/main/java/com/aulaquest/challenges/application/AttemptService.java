@@ -22,6 +22,7 @@ import com.aulaquest.challenges.domain.rules.AttemptBudget;
 import com.aulaquest.challenges.domain.rules.AttemptExpiry;
 import com.aulaquest.challenges.domain.rules.ChallengeSettings;
 import com.aulaquest.challenges.domain.rules.Rewards;
+import com.aulaquest.challenges.spi.AttemptKind;
 import com.aulaquest.challenges.spi.AttemptOpeningCondition;
 import com.aulaquest.challenges.spi.AttemptStatus;
 import com.aulaquest.challenges.spi.ChallengeContent;
@@ -189,18 +190,23 @@ public class AttemptService {
 		requireBeforeDue(challenge, openedAt);
 		// Con el resultado bloqueado y antes de crear el intento y de reservar la vida: si una niega, no queda nada.
 		// Retomar el abierto volvió arriba y no pregunta.
-		requireConditions(new OpeningRequest(challengeId, challenge.cohortId(), studentId, openedAt));
+		AttemptKind kind = requireConditions(new OpeningRequest(challengeId, challenge.cohortId(), studentId, openedAt));
+		boolean recovery = kind == AttemptKind.RECOVERY;
 
 		ChallengeVersion version = versions.findFirstByChallengeIdOrderByNumberDesc(challengeId).orElseThrow();
 		ChallengeSettings settings = version.settings();
 		int number = attempts.maxNumber(challengeId, studentId) + 1;
-		boolean alreadyPassed = result.hasPassed();
-		boolean lifeAtStake = AttemptBudget.lifeAtStake(number, settings.retries(), alreadyPassed);
-		int coins = Rewards.coins(settings.coins(), settings.mandatory(), parameters.challengeCoins());
-		int xpMax = Rewards.xpMax(settings.xp(), settings.difficulty(), parameters.difficultyXp());
+		// Uno de recuperación no pone vida, no paga ni da XP; los de recuperación no cuentan para los gratis ni como
+		// "ya aprobó" de los demás (spec de roadmap, "Recuperación").
+		int normalNumber = attempts.countByChallengeIdAndStudentIdAndKind(challengeId, studentId, AttemptKind.NORMAL) + 1;
+		boolean alreadyPassed = !recovery && attempts.existsByChallengeIdAndStudentIdAndKindAndPassedTrue(challengeId,
+				studentId, AttemptKind.NORMAL);
+		boolean lifeAtStake = !recovery && AttemptBudget.lifeAtStake(normalNumber, settings.retries(), alreadyPassed);
+		int coins = recovery ? 0 : Rewards.coins(settings.coins(), settings.mandatory(), parameters.challengeCoins());
+		int xpMax = recovery ? 0 : Rewards.xpMax(settings.xp(), settings.difficulty(), parameters.difficultyXp());
 		Instant expiresAt = AttemptExpiry.expiresAt(openedAt, settings.timeLimitMinutes(), settings.dueAt());
 		Attempt attempt = attempts.saveAndFlush(new Attempt(challengeId, version.id(), challenge.cohortId(), studentId,
-				number, lifeAtStake, openedAt, expiresAt, coins, xpMax, alreadyPassed));
+				number, kind, lifeAtStake, openedAt, expiresAt, coins, xpMax, alreadyPassed));
 
 		ChallengeContent content = contents.forKind(challenge.kind()).orElseThrow(
 				() -> new IllegalStateException("Sin contenido para un desafío publicado de tipo " + challenge.kind()));
@@ -217,16 +223,23 @@ public class AttemptService {
 	}
 
 	/**
-	 * Pregunta a todas las condiciones de apertura, en el orden de Spring; la primera que niega corta con 409
-	 * {@code challenge-locked} y su motivo. Un {@code RECOVERY} todavía se abre como {@code NORMAL}: el tipo del
-	 * intento se guarda desde {@code roadmap/T7}.
+	 * Pregunta a las condiciones de apertura, en el orden de Spring; la primera que niega corta con 409
+	 * {@code challenge-locked} y su motivo. Si alguna dice {@code RECOVERY}, el intento es de recuperación.
 	 */
-	private void requireConditions(OpeningRequest request) {
-		conditions.orderedStream().map(condition -> condition.check(request)).filter(decision -> !decision.allowed())
-				.findFirst().map(OpeningDecision::reason).ifPresent(reason -> {
-					throw new ProblemException(ProblemType.CHALLENGE_LOCKED,
-							"El desafío todavía no se puede intentar: " + reason + ".", Map.of("reason", reason));
-				});
+	private AttemptKind requireConditions(OpeningRequest request) {
+		AttemptKind kind = AttemptKind.NORMAL;
+		for (AttemptOpeningCondition condition : conditions.orderedStream().toList()) {
+			OpeningDecision decision = condition.check(request);
+			if (!decision.allowed()) {
+				throw new ProblemException(ProblemType.CHALLENGE_LOCKED,
+						"El desafío todavía no se puede intentar: " + decision.reason() + ".",
+						Map.of("reason", decision.reason()));
+			}
+			if (decision.kind() == AttemptKind.RECOVERY) {
+				kind = AttemptKind.RECOVERY;
+			}
+		}
+		return kind;
 	}
 
 	/**

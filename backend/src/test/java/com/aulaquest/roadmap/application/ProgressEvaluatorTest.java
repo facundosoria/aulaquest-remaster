@@ -148,7 +148,39 @@ class ProgressEvaluatorTest {
 		assertThat(progreso.nodes().get(requisito).missing()).isNull();
 	}
 
+	/**
+	 * Criterio 21, en el evaluador: un nodo de recuperación se abre solo con cero vidas (sin cuenta, cuenta como que
+	 * tiene), la regla se mira antes que las vidas y aprobarlo no lo deja {@code PASSED}.
+	 */
+	@Test
+	void la_recuperacion_se_abre_solo_con_cero_vidas() {
+		UUID s = seccion(null, null);
+		UUID requisito = desafio(s, true, null);
+		UUID desafio = UUID.randomUUID();
+		desafios.put(desafio, resumen(desafio, ChallengeStatus.PUBLISHED, true, null));
+		UUID recuperacion = nodo(s, desafio, LivesPolicy.RECOVERY, null, grupo(Rule.Op.AND, null, hoja(requisito)));
+
+		var sinRegla = evaluarConVidas(Set.of(), 0).nodes().get(recuperacion);
+		assertThat(sinRegla.denial()).isEqualTo("RULE_NOT_MET");
+		assertThat(sinRegla.missing().reason()).isEqualTo("RULE_NOT_MET");
+		for (Integer vidas : new Integer[] {1, null}) {
+			var conVidas = evaluarConVidas(Set.of(desafioDe(requisito)), vidas).nodes().get(recuperacion);
+			assertThat(conVidas.state()).isEqualTo(NodeState.LOCKED);
+			assertThat(conVidas.denial()).isEqualTo("LIVES_AVAILABLE");
+			assertThat(conVidas.missing()).isEqualTo(new ProgressEvaluator.Gap(List.of(), List.of(), 0, "LIVES_AVAILABLE"));
+		}
+		var sinVidas = evaluarConVidas(Set.of(desafioDe(requisito), desafio), 0).nodes().get(recuperacion);
+		assertThat(sinVidas.state()).isEqualTo(NodeState.AVAILABLE);
+		assertThat(sinVidas.denial()).isNull();
+		assertThat(sinVidas.recovery()).isTrue();
+		assertThat(evaluarConVidas(Set.of(desafioDe(requisito)), 0).nodes().get(requisito).recovery()).isFalse();
+	}
+
 	// --- Armado ---
+
+	private Progress evaluarConVidas(Set<UUID> aprobados, Integer vidas) {
+		return ProgressEvaluator.evaluate(new Inputs(secciones, nodos, desafios, aprobados, 0, vidas), AHORA);
+	}
 
 	private Progress evaluar(Set<UUID> aprobados, long xp, Instant ahora) {
 		return ProgressEvaluator.evaluate(new Inputs(secciones, nodos, desafios, aprobados, xp), ahora);

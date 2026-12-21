@@ -16,6 +16,7 @@ import com.aulaquest.challenges.domain.port.RowLocks;
 import com.aulaquest.challenges.domain.rules.AttemptBudget;
 import com.aulaquest.challenges.domain.rules.ChallengeSettings;
 import com.aulaquest.challenges.domain.rules.Difficulty;
+import com.aulaquest.challenges.spi.AttemptKind;
 import com.aulaquest.challenges.spi.AttemptStatus;
 import com.aulaquest.challenges.spi.ChallengeContent;
 import com.aulaquest.challenges.spi.ChallengeStatus;
@@ -197,7 +198,7 @@ public class ChallengeService {
 	}
 
 	private ChallengeDetails forStudent(Challenge challenge, AuthenticatedUser user) {
-		int opened = attempts.maxNumber(challenge.id(), user.accountId());
+		int opened = attempts.countByChallengeIdAndStudentIdAndKind(challenge.id(), user.accountId(), AttemptKind.NORMAL);
 		return ChallengeDetails.forStudent(challenge, versionNumber(challenge),
 				AttemptBudget.freeAttemptsLeft(opened, challenge.settings().retries()));
 	}

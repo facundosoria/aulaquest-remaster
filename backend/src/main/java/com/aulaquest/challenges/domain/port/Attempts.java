@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.aulaquest.challenges.domain.Attempt;
+import com.aulaquest.challenges.spi.AttemptKind;
 import com.aulaquest.challenges.spi.AttemptStatus;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
@@ -31,6 +32,12 @@ public interface Attempts {
 	int maxNumber(UUID challengeId, UUID studentId);
 
 	boolean existsByChallengeIdAndStatus(UUID challengeId, AttemptStatus status);
+
+	/** Los intentos de ese tipo del alumno en el desafío: los de recuperación no cuentan para los gratis. */
+	int countByChallengeIdAndStudentIdAndKind(UUID challengeId, UUID studentId, AttemptKind kind);
+
+	/** Si aprobó un intento de ese tipo: aprobar uno de recuperación no cuenta como "ya aprobó". */
+	boolean existsByChallengeIdAndStudentIdAndKindAndPassedTrue(UUID challengeId, UUID studentId, AttemptKind kind);
 
 	long countByCohortIdAndStatus(UUID cohortId, AttemptStatus status);
 
