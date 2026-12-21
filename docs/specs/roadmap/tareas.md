@@ -281,3 +281,42 @@ Diferencias con la spec o el plan:
   se ve igual que sin camino (`sections: []`).
 - El `ProblemType` lleva los seis tipos de roadmap juntos (también `xp-credit-mismatch` y `student-not-enrolled`, que usa T5):
   tocar `ProblemType` una sola vez deja el merge más limpio.
+
+### T4 — En `challenges`: condición de apertura y resultados por alumno
+
+En `challenges.spi`: `AttemptKind`, `OpeningRequest`, `OpeningDecision` (`allow`, `allowRecovery`, `deny`),
+`AttemptOpeningCondition`, `StudentChallengeResult`, `ChallengeResults.ofStudent` y `ChallengeDirectory.inCohort`, con
+el `package-info` y el javadoc de `AttemptOpeningCondition` (corre en la transacción de `challenges`, no escribe ni
+bloquea, niega con `deny`; una excepción deshace la apertura). `AttemptService.openLocked` pregunta a todas las
+condiciones (`ObjectProvider.orderedStream`, la primera que niega corta) después de `requireBeforeDue(openedAt)` y antes
+de `attempts.saveAndFlush` y `stakes.stakeLife`; retomar el abierto vuelve antes y no pregunta. El `kind` no se guarda
+todavía: `allowRecovery` abre un intento normal (T7). `ChallengesSpiService` implementa `ChallengeResults`, con dos
+consultas de solo lectura nuevas en los puertos (`Attempts.xpByChallenge`, `Challenges.findByCohortIdOrderByCreatedAtAscIdAsc`).
+`ProblemType.CHALLENGE_LOCKED` (`challenge-locked`, 409, con `reason`) va al final de la sección challenges.
+
+**Ampliación de lo que T4 puede tocar, autorizada por el orquestador** (mensaje `msg_18f4ae122139`): un solo `@Bean` al
+final de `testsupport/PostgresTestConfiguration.java`, `condicionDeApertura` (`CondicionAperturaIT.Condicion`), porque
+`@IntegrationTest` no admite `@Import` ni `@MockitoBean`. Por defecto deja abrir sin anotar nada; `CondicionAperturaIT`
+olvida en `@AfterEach` los desafíos que programó.
+
+| Criterio | Test | Rotura a propósito que lo atrapa | Estado |
+|---|---|---|---|
+| Los tests de `challenges` siguen verdes | los 78 IT y los unitarios de `./mvnw verify -Dmodulo=challenges` | — | comprobado |
+| Niega → 409 sin intento ni vida reservada | `CondicionAperturaIT.si_la_condicion_niega_es_409_sin_intento_ni_vida_reservada` | llamar a la condición después de `stakes.stakeLife`: la condición ve la vida reservada al negar ("expected: 0 but was: 1"); con el orden de las aserciones al revés ve el intento 2 ("expected: 1 but was: 2") | comprobado |
+| Retomar no pregunta | `CondicionAperturaIT.retomar_el_intento_abierto_no_pregunta` | — | comprobado |
+| Sin condición, abre | `CondicionAperturaIT.si_ninguna_condicion_niega_abre_como_siempre` (el contexto siempre tiene la condición de prueba: "sin condición" se prueba con un desafío que no programó nadie, y los 78 IT de `challenges` abren con ella presente) | — | comprobado |
+| Los otros rechazos van antes que la condición | `CondicionAperturaIT.la_condicion_no_cambia_los_otros_rechazos` | — | comprobado |
+| `ChallengeResultsIT`: XP y estado de un alumno con dos desafíos | `ChallengeResultsIT.da_el_estado_y_la_xp_de_cada_desafio_del_alumno` (también `inCohort` y que otro alumno u otra organización no ven nada) | — | comprobado |
+
+Salida del 409 (el cuerpo que recibe el alumno en `CondicionAperturaIT`, `D:\dev-cache\tmp\roadmap\t4-409-cuerpo.txt`):
+
+```
+{"detail":"El desafío todavía no se puede intentar: RULE_NOT_MET.","status":409,"title":"El desafío todavía no se puede intentar","type":"urn:aulaquest:problem:challenge-locked","reason":"RULE_NOT_MET"}
+```
+
+Contra la app: no hay en T4 ninguna condición que niegue (la del camino llega en T5); el 409 se ve contra la app en T5.
+
+**Escrituras y qué fila bloquean.** T4 no suma escrituras: `ofStudent` e `inCohort` son de solo lectura y la condición
+no bloquea. `AttemptService.openLocked` sigue bloqueando lo mismo y en el mismo orden (el desafío para compartir, el
+resultado, el intento abierto, la cohorte para compartir con `confirmStudying`, lo que bloquee el contenido, la cuenta de
+`economy`); la condición se pregunta con la hora `openedAt`, tomada después de `confirmStudying`, y lee lo confirmado.

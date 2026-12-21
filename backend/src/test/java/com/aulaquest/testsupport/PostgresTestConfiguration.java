@@ -165,6 +165,15 @@ public class PostgresTestConfiguration {
 		return new SentMails();
 	}
 
+	/**
+	 * La condición de apertura de prueba de {@code challenges}: deja abrir todo lo que nadie programó. Va acá por lo
+	 * mismo que la sonda de permisos.
+	 */
+	@Bean
+	com.aulaquest.challenges.CondicionAperturaIT.Condicion condicionDeApertura(JdbcTemplate jdbc) {
+		return new com.aulaquest.challenges.CondicionAperturaIT.Condicion(jdbc);
+	}
+
 	private static void createDatabase(String database) {
 		try (Connection admin = DriverManager.getConnection(
 				POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());

@@ -74,6 +74,11 @@ public enum ProblemType {
 	CONTENT_NOT_READY("content-not-ready", 409, "El contenido del desafío no está listo"),
 	/** Guardar una respuesta en un intento cerrado o con la hora ya pasada. Nada cambió. */
 	ATTEMPT_CLOSED("attempt-closed", 409, "El intento está cerrado"),
+	/**
+	 * Abrir un intento que una condición de apertura ({@code challenges.spi.AttemptOpeningCondition}) niega. Lleva
+	 * {@code reason}: el motivo corto que da la condición. Nada cambió.
+	 */
+	CHALLENGE_LOCKED("challenge-locked", 409, "El desafío todavía no se puede intentar"),
 
 	// --- market ---
 	/**
