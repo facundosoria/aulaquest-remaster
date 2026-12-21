@@ -170,3 +170,28 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
 - **Evidencia:** resultado de `AislamientoRoadmapIT`; tiempo del gate y de
   `./mvnw verify -Dmodulo=roadmap` (anotado en `PLAN.md` §12); salida de
   `git gate --agente=<modelo>-<esfuerzo> --tarea=roadmap/T8`.
+
+## Evidencia
+
+### T1 — Reglas puras
+
+Todo en `backend/src/main/java/com/aulaquest/roadmap/domain/rules` y sus tests en
+`backend/src/test/java/com/aulaquest/roadmap/domain/rules` (52 tests, 1,6 s).
+
+| Criterio de "Listo cuando" | Test | Rotura a propósito que lo atrapa | Estado |
+|---|---|---|---|
+| `RuleParser`: campo de más, tipo equivocado, `node` y `section` juntos, `op` desconocido → 400 | `RuleParserTest` (`un_campo_de_mas_en_un_grupo_o_en_una_hoja_es_400`, `node_y_section_juntos_es_400`, `un_op_desconocido_o_mal_escrito_es_400`, `un_tipo_equivocado_es_400`, `una_hoja_nombra_un_id_en_su_forma_canonica`, `corta_antes_de_recorrer_algo_demasiado_hondo_o_ancho`) | aceptar un campo desconocido (`if (false && !GROUP_FIELDS.contains(field))`): falla `un_campo_de_mas_en_un_grupo_o_en_una_hoja_es_400` | comprobado |
+| `RuleLimits`: profundidad 5 sí y 6 no; 20 operandos sí y 21 no; 50 hojas sí y 51 no; XP 1 y 10.000.000 sí, 0 y 10.000.001 no; grupo vacío sin XP; hoja repetida en un grupo | `RuleLimitsTest` | — (cada borde tiene su par sí/no en el mismo test) | comprobado |
+| `RuleEvaluator`: `AND`, `OR`, XP mínima, lo que falta, hoja de un desafío archivado dada por cumplida | `RuleEvaluatorTest` | — | comprobado |
+| `DependencyGraph`: los tres vértices, DFS, devuelve el ciclo; cada ciclo del criterio 5 y un camino sin ciclo | `DependencyGraphTest` (`a_pide_b_y_b_pide_a_es_un_ciclo`, `un_nodo_de_desafio_que_pide_completar_su_propia_seccion_es_un_ciclo`, `s2_pide_s1_y_un_nodo_de_s1_pide_s2_es_un_ciclo`, `un_camino_en_cadena_no_tiene_ciclo`, `un_camino_de_500_nodos_en_cadena_se_recorre_sin_desbordar_la_pila`) | olvidar la arista "completar nodo → entrar a su sección": fallan `completar_un_nodo_pide_entrar_a_su_seccion` y `una_seccion_que_pide_uno_de_sus_propios_nodos_es_un_ciclo_por_la_arista_del_nodo_a_su_seccion` | comprobado |
+| `LevelCurve`: curva del criterio 19 con 99, 100 y 300 | `LevelCurveTest` (`con_99_es_nivel_1`, `con_100_es_nivel_2_con_300_para_el_siguiente`, `con_300_es_nivel_3_y_sin_siguiente`) | — | comprobado |
+| `RoadmapLimits`: sección de 80 en hangul sí y 81 no; `javascript:`, `data:`, `//host` y `https:` sin host no; 50 secciones y 500 nodos | `RoadmapLimitsTest` | — | comprobado |
+| `NodeState`: precedencia del nodo y de la sección | `NodeStateTest` | — | comprobado |
+
+Diferencias con el viejo que entran acá (todas ya en `spec.md` o `plan.md`, "Decisiones"): la XP mínima va de 1 a
+10.000.000 (el viejo aceptaba 0, `rm/rules/RuleTreeValidator.java:55`); hasta 20 operandos y 50 hojas (el viejo sin
+tope); la hoja a un desafío archivado se da por cumplida (el viejo podaba al leer); completar una sección pide todos sus
+desafíos que no son de recuperación para los ciclos (el viejo, los obligatorios: `rm/services/CompletionCountability.java:18-20`);
+el enlace solo `http` o `https` con host (el viejo no lo revisaba, `rm/dtos/GraphValidation.java:29-30` solo pone el
+largo). La regla se lee también al cargarla de la base (`RuleParser.read`): una fila tocada a mano no entra sin pasar
+por la lista de lo permitido.
