@@ -30,6 +30,29 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
 - **Evidencia:** nombres de los tests; la salida de la regla fallando contra cada clase de prueba.
   Rotura a propósito: sacar `Runtime.exec` de la regla (falla su test).
 
+- **Entregado** (opus-5.5-alto, 2026-12-21): la regla `CodingConventionsTest.el_backend_no_ejecuta_codigo`
+  y sus sondas en `architecture/probes/CodeExecutionProbes.java`.
+  - Tests: criterio 19 → `CodingConventionsTest.el_backend_no_ejecuta_codigo` (sobre `backend/src/main`,
+    pasa hoy) y `CodingConventionsTest.cada_forma_de_ejecutar_codigo_rompe_la_regla`, una sonda por forma:
+    `new ProcessBuilder(…).start()`, `ProcessBuilder.startPipeline`, `Runtime.exec(String)`,
+    `exec(String[])`, `exec(String[], String[], File)`, `exec` dentro de una lambda, la referencia a método
+    `Runtime.getRuntime()::exec`, docker-java (`DockerClient`) y Testcontainers (`GenericContainer`); el
+    contrario, `el_codigo_que_no_ejecuta_nada_no_la_rompe`. Los dos tests de la regla son métodos JUnit de
+    `CodingConventionsTest` (el motor de ArchUnit corre los `@ArchTest` y el de JUnit los `@Test` de la
+    misma clase): la regla es un campo de esa clase, que no es pública, y la tarea no deja sumar otro
+    archivo en `architecture/`.
+  - Además de lo que pide la tarea, la regla prohíbe compilar o evaluar código dentro de la JVM
+    (`javax.tools`, `javax.script`, `jdk.jshell`), con dos sondas más (`ConCompiladorEnLaJvm`,
+    `ConMotorDeScripts`): correr el código de un alumno en el proceso del monolito es peor que lanzar un
+    proceso. Lo que no ve: una clase armada por reflexión con su nombre en un texto
+    (`Class.forName("java.lang.ProcessBuilder")`).
+  - La regla fallando contra cada sonda (el detalle de ArchUnit), en
+    `D:\dev-cache\tmp\grading\T1-regla-contra-sondas.txt`; por ejemplo, la referencia a método:
+    `Method <…ConReferenciaDeMetodoARuntimeExec.run()> references method <java.lang.Runtime.exec([Ljava.lang.String;)>`.
+  - Rotura: sacar `.orShould().accessTargetWhere(esRuntimeExec())` → fallan 5 casos de
+    `cada_forma_de_ejecutar_codigo_rompe_la_regla` (las tres sobrecargas, la lambda y la referencia).
+  - Gate: verde, backend completo, 211 s (`D:\dev-cache\tmp\grading\gate-T1.txt`).
+
 ## T2 — Reglas puras y perfiles
 
 - **Depende de:** ninguna

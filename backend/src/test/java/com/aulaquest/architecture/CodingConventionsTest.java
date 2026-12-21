@@ -5,7 +5,13 @@ import com.aulaquest.testsupport.SourceTree;
 import com.aulaquest.platform.spi.security.Authenticated;
 import com.aulaquest.platform.spi.security.PublicEndpoint;
 import com.aulaquest.platform.spi.security.RequirePermission;
+import com.aulaquest.architecture.probes.CodeExecutionProbes;
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaAccess;
+import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaMethod;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
@@ -14,6 +20,9 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import jakarta.persistence.Entity;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.stereotype.Controller;
@@ -24,6 +33,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
@@ -105,6 +115,70 @@ class CodingConventionsTest {
 			noClasses().should().dependOnClassesThat().resideInAPackage("org.springframework.web.servlet.function..")
 					.because("un endpoint armado con RouterFunction no lleva anotación de acceso y nadie le "
 							+ "miraría el permiso");
+
+	/**
+	 * El código de los alumnos corre solo en el worker de {@code grading}, en un contenedor aparte
+	 * (spec de {@code grading}, criterio 19): el monolito no lanza procesos, no habla con Docker, y
+	 * tampoco compila ni evalúa código dentro de la JVM. La regla mira las llamadas, las referencias
+	 * a método y las dependencias; lo que se arma por reflexión con un nombre en un texto no lo ve.
+	 */
+	@ArchTest
+	static final ArchRule el_backend_no_ejecuta_codigo =
+			noClasses().should().dependOnClassesThat(lanzanProcesosOContenedores())
+					.orShould().accessTargetWhere(esRuntimeExec())
+					.because("el código de los alumnos corre en el worker de grading, nunca en el monolito");
+
+	private static DescribedPredicate<JavaClass> lanzanProcesosOContenedores() {
+		return DescribedPredicate.describe("lanzan procesos o contenedores, o compilan o evalúan código", clase -> {
+			String nombre = clase.getName();
+			return nombre.equals("java.lang.ProcessBuilder") || nombre.startsWith("java.lang.ProcessBuilder$")
+					|| enElPaquete(nombre, "com.github.dockerjava") || enElPaquete(nombre, "org.testcontainers")
+					|| enElPaquete(nombre, "javax.tools") || enElPaquete(nombre, "javax.script")
+					|| enElPaquete(nombre, "jdk.jshell");
+		});
+	}
+
+	private static boolean enElPaquete(String clase, String paquete) {
+		return clase.startsWith(paquete + ".");
+	}
+
+	private static DescribedPredicate<JavaAccess<?>> esRuntimeExec() {
+		return DescribedPredicate.describe("Runtime.exec, con cualquier sobrecarga",
+				acceso -> acceso.getTarget().getOwner().isEquivalentTo(Runtime.class)
+						&& acceso.getTarget().getName().equals("exec"));
+	}
+
+	/**
+	 * Prueba de la regla, no del código (como {@code DataOwnershipRulesTest}): cada forma de ejecutar
+	 * código que está en {@link CodeExecutionProbes} tiene que romperla.
+	 */
+	@ParameterizedTest
+	@ValueSource(classes = {
+			CodeExecutionProbes.ConProcessBuilder.class,
+			CodeExecutionProbes.ConProcessBuilderEnTuberia.class,
+			CodeExecutionProbes.ConRuntimeExecDeUnTexto.class,
+			CodeExecutionProbes.ConRuntimeExecDeUnaLista.class,
+			CodeExecutionProbes.ConRuntimeExecConEntornoYCarpeta.class,
+			CodeExecutionProbes.ConRuntimeExecEnUnaLambda.class,
+			CodeExecutionProbes.ConReferenciaDeMetodoARuntimeExec.class,
+			CodeExecutionProbes.ConDockerJava.class,
+			CodeExecutionProbes.ConTestcontainers.class,
+			CodeExecutionProbes.ConCompiladorEnLaJvm.class,
+			CodeExecutionProbes.ConMotorDeScripts.class,
+	})
+	void cada_forma_de_ejecutar_codigo_rompe_la_regla(Class<?> probe) {
+		JavaClasses classes = new ClassFileImporter().importClasses(probe);
+
+		assertThat(el_backend_no_ejecuta_codigo.evaluate(classes).hasViolation()).isTrue();
+	}
+
+	/** Sin esto el test de arriba pasaría también con una regla que lo rechaza todo. */
+	@Test
+	void el_codigo_que_no_ejecuta_nada_no_la_rompe() {
+		JavaClasses classes = new ClassFileImporter().importClasses(SourceTree.class);
+
+		assertThat(el_backend_no_ejecuta_codigo.evaluate(classes).hasViolation()).isFalse();
+	}
 
 	private static ArchCondition<JavaMethod> declararSuAcceso() {
 		return new ArchCondition<>("llevar exactamente una de @PublicEndpoint, @Authenticated o @RequirePermission") {
