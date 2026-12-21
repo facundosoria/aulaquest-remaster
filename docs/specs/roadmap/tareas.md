@@ -195,3 +195,32 @@ desafíos que no son de recuperación para los ciclos (el viejo, los obligatorio
 el enlace solo `http` o `https` con host (el viejo no lo revisaba, `rm/dtos/GraphValidation.java:29-30` solo pone el
 largo). La regla se lee también al cargarla de la base (`RuleParser.read`): una fila tocada a mano no entra sin pasar
 por la lista de lo permitido.
+
+### T2 — Datos y entities
+
+Migración `db/migration/roadmap/V202612211900__roadmap_nucleo.sql` (cuatro tablas), entities `Roadmap`, `Section`,
+`Node`, `XpCredit` (`@Immutable`), todas con `@TenantId`; `spi.XpSource`; puertos `Roadmaps`, `Sections`, `Nodes`,
+`XpCreditLedger` y `RowLocks` (`lockRoadmapOf`: `PESSIMISTIC_WRITE` y releída con `refresh`, como
+`community.CommunityRowLocking`).
+
+Diferencias con el plan, todas para cerrar huecos ya anotados en `docs/fallos.md`:
+
+- Los únicos llevan la organización (`unico-sin-organizacion`): `(organization_id, cohort_id)` en el camino y
+  `(organization_id, roadmap_id, challenge_id) WHERE challenge_id IS NOT NULL` en el nodo.
+- El nodo cuelga de su sección con una clave foránea compuesta `(section_id, roadmap_id)`: un nodo no puede quedar en
+  una sección de otro camino.
+- `Sections.findCohortIdById` y `Nodes.findCohortIdById` dan la cohorte **sin cargar la entity**: quien escribe la pide
+  para saber qué camino bloquear, y una sección cargada antes del bloqueo quedaría en la transacción con lo de antes
+  de esperar (`carrera-sin-bloqueo`).
+
+| Criterio de "Listo cuando" | Test | Rotura a propósito que lo atrapa | Estado |
+|---|---|---|---|
+| `NodeTest` en verde: los `CHECK` del tipo y de la política reflejados en la entity | `NodeTest` (`un_nodo_de_desafio_lleva_su_desafio_y_uno_de_contenido_no`, `la_recuperacion_es_solo_de_un_nodo_de_desafio_tambien_al_reemplazar`, `el_credito_de_xp_va_de_1_a_un_millon`) | sacar la regla de la política de `Node.replace` (`if (false)`): falla `la_recuperacion_es_solo_de_un_nodo_de_desafio_tambien_al_reemplazar` | comprobado |
+| La aplicación arranca sobre la base vacía | `AulaQuestApplicationIT` (en `-Dmodulo=roadmap`); y a mano contra un PostgreSQL propio vacío (puerto 5444): "Successfully applied 15 migrations … now at version v202612211900", "Started AulaQuestApplication in 9.491 seconds" | — | comprobado |
+| Las reglas de arquitectura pasan | `ModuleArchitectureTest`, `CodingConventionsTest`, `DataOwnershipTest`, `ModuleStructureTest` | — | comprobado |
+
+Evidencia en la base local: `\d roadmap_node` muestra el único parcial `roadmap_node_challenge_key UNIQUE, btree
+(organization_id, roadmap_id, challenge_id) WHERE challenge_id IS NOT NULL` y los ocho `CHECK`; un `INSERT` a mano de
+un `CONTENT` con `challenge_id` responde `ERROR: new row for relation "roadmap_node" violates check constraint
+"roadmap_node_challenge_check"`. Sacar el `CHECK` de la política solo de la migración no lo atrapa `NodeTest` (es
+unitario, no toca la base): lo atrapa `EstructuraRoadmapIT.la_base_rechaza_lo_que_la_entity_no_deja` desde T3.
