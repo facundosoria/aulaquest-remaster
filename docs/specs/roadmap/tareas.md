@@ -224,3 +224,60 @@ Evidencia en la base local: `\d roadmap_node` muestra el único parcial `roadmap
 un `CONTENT` con `challenge_id` responde `ERROR: new row for relation "roadmap_node" violates check constraint
 "roadmap_node_challenge_check"`. Sacar el `CHECK` de la política solo de la migración no lo atrapa `NodeTest` (es
 unitario, no toca la base): lo atrapa `EstructuraRoadmapIT.la_base_rechaza_lo_que_la_entity_no_deja` desde T3.
+
+### T3 — Estructura del camino
+
+`RoadmapAccess` (el único punto que le pregunta a `courses` por el acceso) con la decisión pura en
+`domain.RoadmapStanding`; los seis permisos en `domain.RoadmapPermissions.forRole` (lo que declara
+`RoadmapPermissionGrants`); `RoadmapOpener.ensure` (transacción propia, pierde contra el único sin error);
+`RoadmapStructureService` y `RoadmapController` con los siete endpoints; seis tipos nuevos en `ProblemType`, sección
+roadmap (`rule-cycle`, `referenced-by-rule`, `section-not-empty`, `challenge-already-in-roadmap`, `xp-credit-mismatch`,
+`student-not-enrolled`).
+
+| Criterio | Test | Rotura a propósito que lo atrapa | Estado |
+|---|---|---|---|
+| 1 | `EstructuraRoadmapIT.el_docente_crea_la_primera_seccion_y_el_camino_la_muestra`, `dos_primeras_secciones_a_la_vez_dejan_un_solo_camino` | — | comprobado |
+| 2 | `EstructuraRoadmapIT.los_topes_se_cumplen_en_el_borde`, `la_seccion_51_y_el_nodo_501_son_400`; `RoadmapLimitsTest` | — | comprobado |
+| 3 | `EstructuraRoadmapIT.el_desafio_es_de_la_cohorte_no_archivado_y_en_un_solo_nodo`, `el_tipo_y_el_desafio_no_cambian_y_el_nodo_se_puede_mover` | — | comprobado |
+| 4 | `EstructuraRoadmapIT.las_reglas_fuera_de_los_topes_o_mal_armadas_son_400`; `RuleParserTest`, `RuleLimitsTest` | aceptar un campo desconocido (T1) | comprobado |
+| 5 | `EstructuraRoadmapIT.una_regla_que_cierra_un_ciclo_es_409`; `DependencyGraphTest` | olvidar la arista "completar nodo → entrar a su sección" (T1) | comprobado |
+| 6 | `CiclosConcurrentesIT.dos_reglas_que_juntas_cierran_un_ciclo_una_pasa_y_la_otra_es_409` | escribir sin bloquear el camino (`roadmaps.findByCohortId` en vez de `locks.lockRoadmapOf`): los dos pedidos responden 200 y queda el ciclo guardado; el test falla | comprobado |
+| 7 | `EstructuraRoadmapIT.no_se_borra_lo_que_nombra_una_regla_ni_una_seccion_con_nodos` | dejar borrar un nodo nombrado por una regla (sacar `assertNotReferenced` de `deleteNode`): "expected 409 but was 204" | comprobado |
+| 8 | `EstructuraRoadmapIT.solo_arma_el_camino_quien_tiene_papel_de_escritura_o_es_administrador_o_gestor`; `RoadmapAccessTest` | — | comprobado |
+| 27 (estructura) | `AislamientoRoadmapIT.la_estructura_de_otra_organizacion_es_404_en_la_ruta_y_400_en_el_cuerpo` | — | comprobado |
+| `CHECK` de la migración (pendiente de T2) | `EstructuraRoadmapIT.la_base_rechaza_lo_que_la_entity_no_deja` | — | comprobado |
+
+Salida de la carrera del criterio 6 (`CiclosConcurrentesIT`): un hilo toma `roadmap_roadmap` con `FOR UPDATE` y suelta
+cuando `pg_stat_activity` muestra los dos pedidos esperando ese bloqueo (sin esperas fijas):
+
+```
+[criterio 6] estados de los dos pedidos: [200, 409]
+[criterio 6] reglas releídas: [42424e23-… pide Group[op=AND, minXp=null, operands=[NodeLeaf[nodeId=66eb3e54-…]]], 66eb3e54-… pide null]
+```
+
+Contra la app (`local`, organización `demo`, puerto 8084; `D:\dev-cache\tmp\roadmap\t3-curl.txt`): el docente crea dos
+secciones (201, 201) y dos nodos de desafío (201, 201); el alumno recibe 403 al crear una sección; `PUT` de A pidiendo B
+cuando B pide A responde 409 `rule-cycle` con el ciclo `[COMPLETE_NODE B, COMPLETE_NODE A, COMPLETE_NODE B]`.
+
+**Escrituras y qué fila bloquean** (`carrera-sin-bloqueo`). Todas usan `TransactionTemplate`, no `@Transactional`:
+
+| Método | Qué bloquea, en orden | Qué lee después del bloqueo | Hora |
+|---|---|---|---|
+| `RoadmapStructureService.createSection` | (antes, en su propia transacción, `RoadmapOpener.ensure` crea el camino si falta) `roadmap_roadmap` `FOR UPDATE` y releída; la cohorte `FOR SHARE` (`CohortMemberships.confirmOpen`) | la cohorte y el papel (`courses`), las secciones y los nodos del camino | después de todo |
+| `replaceSection`, `deleteSection` | ídem (la cohorte de la sección se busca sin cargar la sección: `Sections.findCohortIdById`) | ídem; la sección sale de la lista leída después del bloqueo | ídem |
+| `createNode` | ídem | ídem, y el desafío (`ChallengeDirectory.find`, primera lectura en la transacción) | ídem |
+| `replaceNode`, `deleteNode` | ídem (`Nodes.findCohortIdById`) | ídem | ídem |
+| `RoadmapOpener.ensure` | nada: inserta y, si pierde contra `roadmap_roadmap_cohort_key`, sigue | — | antes de insertar |
+
+Diferencias con la spec o el plan:
+
+- Una cohorte en borrador admite armar el camino (como `challenges`, que deja crear desafíos en borrador); la spec solo
+  habla de "cohorte activa" (criterio 1) y "archivada ni dada de baja" (Camino). Dada de baja u otra organización es 404.
+- Pasar a `RECOVERY` un nodo que nombra una regla es 409 `referenced-by-rule`: si no, quedaba guardada una regla con una
+  hoja a un nodo de recuperación, que la spec no deja guardar.
+- `POST /sections/{id}/nodes` toma la sección de la ruta; `sectionId` en el cuerpo es opcional y, si viene, tiene que
+  ser la misma (400).
+- Si la primera sección falla después de pasar la revisión previa (una hoja que no existe), el camino queda creado y vacío:
+  se ve igual que sin camino (`sections: []`).
+- El `ProblemType` lleva los seis tipos de roadmap juntos (también `xp-credit-mismatch` y `student-not-enrolled`, que usa T5):
+  tocar `ProblemType` una sola vez deja el merge más limpio.
