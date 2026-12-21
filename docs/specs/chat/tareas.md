@@ -270,3 +270,53 @@ paso "backend" (`chat`, `courses` y `platform`) tardó 222 s, contra 191 s en T3
 crecen con cada tarea (`DirectosIT` 14 tests, 34 s; `CarreraChatIT` 14 tests, 29 s). No salió como rojo, pero queda
 muy por encima de los 120 s por módulo del `PLAN.md` §6: se vuelve a medir y se informa en T6. El aviso de tamaño
 (5.840 líneas) cuenta lo acumulado de la rama contra `remaster`; esta tarea sola son 1.317 líneas agregadas.
+
+### T5 — Moderación de la sala (hecha)
+
+Entregó: `POST /messages/{id}/reports`, `GET /cohorts/{id}/reports`, `POST /reports/{id}/resolve`,
+`POST /messages/{id}/hide` y `/restore`, `ChatModerationService` (con el prefijo `Chat` porque los nombres de bean son
+globales: `community` ya tiene un `ModerationController` y el contexto no arrancó con el mismo nombre),
+`MessageViews` (el único punto que decide si un mensaje oculto llega con texto: lo usan la lista, el envío y los
+reportes), el puerto `Reports.findByCohortIdAndStatus`, `Messages.findByIdIn` y los bloqueos del mensaje y del reporte
+(`RowLocks.lockMessage` y `lockReport`). Sin cambios de migración ni de `ProblemType`: el reporte repetido o propio y el
+reporte ya cerrado son `CONFLICT` (409).
+
+| Criterio | Test | Rotura a propósito que lo atrapa |
+|---|---|---|
+| 15: `OTHER` sin comentario o en blanco, 400; con comentario, 201; repetirlo pendiente, 409; uno propio, 409; otro miembro sí puede | `ModeracionChatIT.un_miembro_reporta_un_mensaje_ajeno_y_solo_una_vez_mientras_siga_pendiente` | — |
+| 15: uno de un directo, 404 (también para sus dos cuentas); quien no es de la sala (otra cohorte, pendiente, administrador sin lugar), 403 | `ModeracionChatIT.un_mensaje_de_un_directo_no_se_reporta_y_quien_no_es_de_la_sala_tampoco` | — |
+| Tope del comentario, del motivo de ocultar y de las notas: 500 pasan, 501 y los caracteres de control son 400 | `ModeracionChatIT.el_comentario_el_motivo_y_las_notas_tienen_tope_en_500` | — |
+| 16: oculto, los alumnos lo ven sin texto, el autor y los moderadores entero, deja de contar como no leído; restaurarlo lo devuelve | `ModeracionChatIT.lo_oculto_se_ve_sin_texto_salvo_para_su_autor_y_los_moderadores_y_restaurarlo_lo_devuelve`, `el_moderador_ve_el_texto_de_un_mensaje_oculto_en_el_reporte_y_quien_reporto_no` | Devolver siempre el texto (`MessageViews`): fallan los dos (líneas 146 y 326) |
+| 16: ocultar dos veces o restaurar uno visible no cambia nada ni registra dos veces; mensaje inexistente, 404; de un directo, 404 | `ModeracionChatIT.ocultar_o_restaurar_dos_veces_no_cambia_nada_ni_registra_dos_veces`, `un_mensaje_de_un_directo_no_se_oculta` | — |
+| 17: el docente de solo lectura, el alumno, quien no tiene papel en la cohorte y el gestor sin papel reciben 403 al ocultar, restaurar, ver reportes y resolver; el administrador sin papel, el gestor y el docente con papel, 200; el de solo lectura sí lee, escribe y reporta | `ModeracionChatIT.solo_modera_el_personal_con_papel_de_gestor_o_docente_y_el_administrador` | Dejar moderar a todo el personal (`role != null` en `ChatAccessRules.cohortRoom`): falla este (línea 215: 200 en vez de 403) y fallan dos de `ChatAccessRulesTest` |
+| 18: resolver con notas queda resuelto (quién y cuándo); sin notas o en blanco, 400; descartar; estado `PENDING` o ninguno, 400; ya cerrado, 409; el registro lleva mensaje, notas, actor y reporte | `ModeracionChatIT.un_moderador_resuelve_o_descarta_un_reporte_con_notas_y_queda_registrado` | — |
+| Los reportes de la cohorte: pendientes por defecto, por estado, el más nuevo primero, paginados, solo de esa cohorte; `status` o `size` inválidos, 400; cohorte inexistente, 404 | `ModeracionChatIT.la_lista_de_reportes_es_de_la_cohorte_filtra_por_estado_y_se_pagina` | — |
+| En una cohorte archivada se reporta, se oculta y se resuelve; escribir sigue siendo 409 | `ModeracionChatIT.en_una_cohorte_archivada_se_reporta_se_oculta_y_se_resuelve` | — |
+| Reportar a la vez deja un solo pendiente | `ModeracionChatIT.reportar_el_mismo_mensaje_a_la_vez_deja_un_solo_reporte_pendiente` | Sacar el único parcial de `chat_report`: dos reportes (no se probó) |
+| Ocultar a la vez deja un solo cambio y un solo registro | `ModeracionChatIT.ocultar_a_la_vez_deja_un_solo_registro` | No bloquear el mensaje (`findById` en vez de `lockMessage`): falla ("todos los pedidos esperan la fila") |
+| Resolver a la vez cierra una vez (uno 200, los demás 409) y deja un solo registro | `ModeracionChatIT.resolver_a_la_vez_cierra_el_reporte_una_sola_vez` | No bloquear el reporte (`findById` en vez de `lockReport`): falla ("todos los pedidos esperan la fila") |
+
+Fila que bloquea cada método de servicio que escribe (`carrera-sin-bloqueo`):
+
+| Método | Qué lee y escribe | Fila que bloquea | Cuándo toma la hora |
+|---|---|---|---|
+| `ChatModerationService.hide` y `restore` | la marca de oculto del mensaje y el registro | `chat_message` del mensaje (`FOR UPDATE`, releída con `refresh`); solo registra si cambió | `clock.instant()` después del bloqueo |
+| `ChatModerationService.resolve` | el estado del reporte y el registro | `chat_report` del reporte (`FOR UPDATE`, releída); `Report.close` lanza 409 si ya no está pendiente | después del bloqueo |
+| `ChatModerationService.report` | un reporte nuevo | ninguna: lee el mensaje, que no cambia lo que se escribe, y el único parcial `(organization_id, reporter_id, message_id) WHERE status = 'PENDING'` decide entre dos a la vez (el segundo es 409) | la hora de creación, dentro de su transacción |
+| `ChatModerationService.reports` | solo lee | ninguna | — |
+
+Quién modera no se vuelve a confirmar después de bloquear: lo que se escribe (el oculto, el cierre) no depende de ello,
+y una cohorte archivada o un papel que cambia en el medio no cambian el resultado.
+
+Evidencia, contra la app en `local` (puerto 8082, organización `demo`; `D:\\dev-cache\\tmp\\chat\\evidencia-T5.txt`). La demo
+tiene un solo alumno, así que el autor del mensaje es el gestor de la demo, que se asignó a la cohorte como docente de
+solo lectura (sirve a la vez para la prueba del 403). El alumno reporta ese mensaje: `OTHER` sin comentario da 400, con
+comentario 201 y repetirlo 409; el docente ve el reporte en `GET /cohorts/{id}/reports`, oculta el mensaje con motivo
+(200) y el alumno lo recibe con `hidden: true` y `body: null`, mientras el autor lo ve entero; resolver sin notas da
+400 y con notas 200 (`RESOLVED`); el docente de solo lectura recibe 403 al ocultar, al ver los reportes y al resolver,
+y el alumno 403 al ver los reportes (sin el permiso); la tabla `chat_moderation_action` tiene `HIDE` ("fuera de
+tema") y `RESOLVE_REPORT` (con el reporte y las notas); restaurado, el alumno vuelve a ver el texto. Un primer intento
+con tilde en el cuerpo de `curl` (Windows) dio 400 ("no se puede interpretar") y se repitió con ASCII.
+
+Gate: `git gate --agente=sonnet-5.5-alto --tarea=chat/T5` **verde en 226 s** (`D:\dev-cache\tmp\chat\gate-T5.log`); el paso
+"backend" (`chat`, `courses` y `platform`) tardó 219 s. Mismo aviso de tamaño y de "sin commitear" que en T3 y T4.

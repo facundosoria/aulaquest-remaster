@@ -4,7 +4,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.aulaquest.chat.domain.BlockOwner;
+import com.aulaquest.chat.domain.Message;
 import com.aulaquest.chat.domain.ReadState;
+import com.aulaquest.chat.domain.Report;
 import com.aulaquest.chat.domain.Room;
 
 /**
@@ -20,6 +22,12 @@ public interface RowLocks {
 
 	/** La marca de lectura de la cuenta en la sala, para subirla. */
 	Optional<ReadState> lockReadState(UUID roomId, UUID accountId);
+
+	/** El mensaje de la organización del hilo, para ocultarlo o restaurarlo de a un moderador por vez. */
+	Optional<Message> lockMessage(UUID messageId);
+
+	/** El reporte, para cerrarlo: dos moderadores a la vez no lo cierran los dos. */
+	Optional<Report> lockReport(UUID reportId);
 
 	/** La fila de la cuenta que bloquea, para dar de alta o de baja sus bloqueos de a uno. */
 	Optional<BlockOwner> lockBlockOwner(UUID accountId);

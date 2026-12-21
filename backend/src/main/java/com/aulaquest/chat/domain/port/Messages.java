@@ -20,6 +20,9 @@ public interface Messages {
 
 	Optional<Message> findById(UUID id);
 
+	/** Los que existen de esos ids, en cualquier orden. */
+	List<Message> findByIdIn(Collection<UUID> ids);
+
 	/** El mensaje que esa cuenta ya mandó con ese id propio en la sala. */
 	Optional<Message> findByRoomIdAndAuthorIdAndClientMessageId(UUID roomId, UUID authorId, String clientMessageId);
 

@@ -6,9 +6,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 import com.aulaquest.chat.domain.Message;
 import com.aulaquest.chat.domain.Room;
@@ -59,17 +57,17 @@ public class MessageService {
 	private final Messages messages;
 	private final RowLocks locks;
 	private final ChatAccess access;
-	private final ChatNames names;
+	private final MessageViews views;
 	private final Clock clock;
 	private final TransactionTemplate transaction;
 	private final TransactionTemplate readOnly;
 
-	public MessageService(Messages messages, RowLocks locks, ChatAccess access, ChatNames names, Clock clock,
+	public MessageService(Messages messages, RowLocks locks, ChatAccess access, MessageViews views, Clock clock,
 			PlatformTransactionManager transactions) {
 		this.messages = messages;
 		this.locks = locks;
 		this.access = access;
-		this.names = names;
+		this.views = views;
 		this.clock = clock;
 		this.transaction = new TransactionTemplate(transactions);
 		this.readOnly = new TransactionTemplate(transactions);
@@ -96,7 +94,7 @@ public class MessageService {
 						throw new ProblemException(ProblemType.CONFLICT,
 								"Ese identificador ya se usó en esta sala con otro texto.");
 					}
-					return new Sent(view(List.of(existing), user, false).get(0), false);
+					return new Sent(views.of(List.of(existing), user, false).get(0), false);
 				}
 			}
 			ChatAccessRules.Access allowed = access.resolveForWrite(room, user);
@@ -104,7 +102,7 @@ public class MessageService {
 			Instant now = clock.instant();
 			checkRate(user.accountId(), now);
 			Message message = messages.saveAndFlush(new Message(roomId, room.nextSeq(now), user.accountId(), body, ownId, now));
-			return new Sent(view(List.of(message), user, allowed.canModerate()).get(0), true);
+			return new Sent(views.of(List.of(message), user, allowed.canModerate()).get(0), true);
 		});
 	}
 
@@ -136,7 +134,7 @@ public class MessageService {
 				found = new ArrayList<>(found);
 				Collections.reverse(found);
 			}
-			return view(found, user, resolved.access().canModerate());
+			return views.of(found, user, resolved.access().canModerate());
 		});
 	}
 
@@ -149,13 +147,5 @@ public class MessageService {
 					"Se pueden mandar hasta " + SendLimit.MAX + " mensajes cada " + SendLimit.WINDOW.toSeconds() + " segundos.",
 					Map.of("retryAfterSeconds", verdict.retryAfterSeconds()));
 		}
-	}
-
-	/** Lo que ve quien pide: un oculto sin texto para quien no modera ni es su autor. */
-	private List<MessageDetails> view(List<Message> found, AuthenticatedUser user, boolean moderator) {
-		Set<UUID> authors = found.stream().map(Message::authorId).collect(Collectors.toSet());
-		ChatNames.Lookup people = names.of(authors);
-		return found.stream().map(m -> new MessageDetails(m.id(), m.seq(), people.person(m.authorId()),
-				m.hidden() && !moderator && !m.isBy(user.accountId()) ? null : m.body(), m.hidden(), m.sentAt())).toList();
 	}
 }

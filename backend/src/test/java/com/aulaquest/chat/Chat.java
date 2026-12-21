@@ -194,6 +194,32 @@ final class Chat {
 		return post(client, BASE + "/rooms/{roomId}/read", mapa("seq", seq), roomId);
 	}
 
+	/** El id del mensaje que se manda bien. */
+	static UUID mandarId(RestTestClient client, UUID roomId, String texto) {
+		return id(enviar(client, roomId, texto).expectStatus().isCreated());
+	}
+
+	static RestTestClient.ResponseSpec reportar(RestTestClient client, UUID messageId, Object motivo, String comentario) {
+		return post(client, BASE + "/messages/{messageId}/reports", mapa("reason", motivo, "comment", comentario), messageId);
+	}
+
+	/** {@code consulta} es lo que va después del {@code ?} (puede ser vacío). */
+	static RestTestClient.ResponseSpec reportes(RestTestClient client, UUID cohortId, String consulta) {
+		return client.get().uri(BASE + "/cohorts/{cohortId}/reports?" + consulta, cohortId).exchange();
+	}
+
+	static RestTestClient.ResponseSpec resolver(RestTestClient client, UUID reportId, Object estado, String notas) {
+		return post(client, BASE + "/reports/{reportId}/resolve", mapa("status", estado, "notes", notas), reportId);
+	}
+
+	static RestTestClient.ResponseSpec ocultar(RestTestClient client, UUID messageId, String motivo) {
+		return post(client, BASE + "/messages/{messageId}/hide", mapa("reason", motivo), messageId);
+	}
+
+	static RestTestClient.ResponseSpec restaurar(RestTestClient client, UUID messageId) {
+		return post(client, BASE + "/messages/{messageId}/restore", Map.of(), messageId);
+	}
+
 	/** Abre (o devuelve) el directo con la otra cuenta. */
 	static RestTestClient.ResponseSpec abrir(RestTestClient client, UUID peerId) {
 		return post(client, BASE + "/directs", mapa("peerId", peerId));

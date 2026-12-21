@@ -337,3 +337,25 @@ Lo que la spec no decía y se resolvió al escribir el código. Cada una tiene s
 - **`GET /rooms` ordena por último mensaje y calcula el acceso solo de la página**: las salas sin mensajes van al
   final, por título y por id. Los directos entran siempre (también los de solo lectura).
 - **`POST /directs` toma `peerId` del cuerpo y nada más**: quién es cada cuenta sale de la sesión y de `courses.spi`.
+
+### T5 — Moderación de la sala
+
+- **Se puede moderar una cohorte archivada** (ocultar, restaurar, resolver y descartar, y reportar si se es miembro): la
+  sala es de solo lectura para escribir mensajes, no para el personal que limpia el historial ni para cerrar los
+  reportes que quedaron pendientes. Una cohorte dada de baja es 404 para todo, como siempre.
+- **Los directos no se reportan ni se moderan**: un mensaje de un directo es 404 para reportar y para ocultar o
+  restaurar, también para sus dos cuentas y para el administrador (el que no tiene el permiso de moderar recibe 403
+  antes de llegar a mirar el mensaje).
+- **Reportar lo hace un miembro de la sala**: el administrador sin lugar en ella recibe 403 (la spec dice "un miembro
+  reporta"; modera, pero no reporta). Reportar un mensaje ya oculto se puede, y la respuesta no trae el texto para
+  quien no lo ve.
+- **Ocultar uno ya oculto, o restaurar uno visible, es 200 y no hace nada**: no suma un segundo registro. Los dos
+  moderadores que lo hacen a la vez se ordenan por la fila del mensaje: el primero registra, el segundo no cambia nada.
+  *Cambia:* nada en el viejo (no tenía endpoint para personas). Un reporte ya cerrado, en cambio, es 409 (resolverlo dos
+  veces es un error de quien lo hace, no una repetición).
+- **`GET /cohorts/{id}/reports` sin `status` trae los pendientes**: es la cola de trabajo del personal; los resueltos y
+  descartados se piden con `status=RESOLVED` o `DISMISSED`. El orden es el más nuevo primero, por el índice de la cohorte.
+- **El registro de moderación se guarda y no se expone**: el plan no pedía un endpoint para leerlo y esta tarea no lo
+  suma; está en `chat_moderation_action` (quién, qué, cuándo, el mensaje y el reporte).
+- **Los nombres de bean son globales**: `ModerationController` chocaba con el de `community`; los de `chat` que pueden
+  repetirse llevan el prefijo `Chat` (`ChatModerationController`, `ChatModerationService`).

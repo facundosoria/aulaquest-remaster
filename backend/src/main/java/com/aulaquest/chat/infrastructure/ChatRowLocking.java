@@ -4,7 +4,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.aulaquest.chat.domain.BlockOwner;
+import com.aulaquest.chat.domain.Message;
 import com.aulaquest.chat.domain.ReadState;
+import com.aulaquest.chat.domain.Report;
 import com.aulaquest.chat.domain.Room;
 import com.aulaquest.chat.domain.port.RowLocks;
 import jakarta.persistence.EntityManager;
@@ -21,13 +23,17 @@ class ChatRowLocking implements RowLocks {
 	private final ChatRoomRepository rooms;
 	private final ChatReadStateRepository readStates;
 	private final ChatBlockOwnerRepository blockOwners;
+	private final ChatMessageRepository messages;
+	private final ChatReportRepository reports;
 	private final EntityManager entityManager;
 
 	ChatRowLocking(ChatRoomRepository rooms, ChatReadStateRepository readStates, ChatBlockOwnerRepository blockOwners,
-			EntityManager entityManager) {
+			ChatMessageRepository messages, ChatReportRepository reports, EntityManager entityManager) {
 		this.rooms = rooms;
 		this.readStates = readStates;
 		this.blockOwners = blockOwners;
+		this.messages = messages;
+		this.reports = reports;
 		this.entityManager = entityManager;
 	}
 
@@ -39,6 +45,16 @@ class ChatRowLocking implements RowLocks {
 	@Override
 	public Optional<ReadState> lockReadState(UUID roomId, UUID accountId) {
 		return readStates.findForUpdateByRoomIdAndAccountId(roomId, accountId).map(this::reread);
+	}
+
+	@Override
+	public Optional<Message> lockMessage(UUID messageId) {
+		return messages.findForUpdateById(messageId).map(this::reread);
+	}
+
+	@Override
+	public Optional<Report> lockReport(UUID reportId) {
+		return reports.findForUpdateById(reportId).map(this::reread);
 	}
 
 	@Override
