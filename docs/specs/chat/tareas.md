@@ -107,3 +107,26 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
 - **Evidencia:** resultado de `AislamientoChatIT`; el tiempo de `./mvnw verify -Dmodulo=chat` y del
   gate completo; rotura a propósito: sacar `@TenantId` de `ChatMessage` (fallan `DataOwnershipTest`
   y el 19).
+
+## Resultado de las tareas
+
+Lo que cada tarea entregó, con el test de cada criterio y la rotura a propósito que ese test atrapa.
+
+### T1 — Reglas puras (hecha)
+
+| Criterio o regla | Test | Rotura a propósito que lo atrapa |
+|---|---|---|
+| 4 (parte pura): 2.000 pasan y 2.001 no, con letras, emojis y hangul | `MessageTextTest.el_largo_se_cuenta_en_caracteres`, `los_emojis_cuentan_uno_aunque_ocupen_dos_unidades_utf16` | Contar `text.length()` (unidades UTF-16): fallan los dos con "tiene como mucho 2000 caracteres" |
+| 4: el largo es el de después de normalizar | `el_largo_se_cuenta_despues_de_normalizar`, `un_caracter_que_nfc_alarga_cuenta_por_lo_que_se_guarda` | Contar antes de normalizar |
+| 4: vacío o solo espacios, 400 | `vacio_o_solo_espacios_es_400`, `solo_marcas_no_es_un_mensaje` | Quitar la comprobación de "algo escrito" |
+| 5 (parte pura): control, `U+202E`, `U+200B`, uso privado y sustituto suelto, 400 | `MessageTextTest.rechaza_lo_que_no_esta_en_la_lista` (25 formas), `el_texto_con_un_caracter_prohibido_se_rechaza_en_cualquier_lugar`, y el barrido `ningun_caracter_de_control_formato_privado_o_sin_asignar_esta_en_la_lista` sobre todo Unicode | Aceptar la categoría de formato entera: fallan 11 casos (pasa `U+202E`, `U+200B`, `U+2066`…) y el barrido |
+| 5: `<script>`, emoji con `U+200D`, tilde combinada y `data:text/html,…` pasan igual | `MessageTextTest.acepta_y_devuelve_igual_como_texto` | Rechazar `<` o `data:` |
+| `\r\n` y `\r` quedan `\n`; NFC | `los_saltos_de_linea_quedan_como_n`, `pasa_a_nfc_y_no_recorta` | — |
+| El unificador solo une | `el_unificador_solo_vale_entre_dos_caracteres_que_no_son_espacio` | Aceptar `U+200D` siempre |
+| 11 (parte pura): el par ordenado, en cualquier orden; el mismo id dos veces, 400 | `PairKeyTest` | Ordenar con `UUID.compareTo` (con signo): fallan `el_menor_va_primero_como_ordena_postgresql` y `un_par_desordenado_o_repetido_no_se_construye` |
+| 8 (parte pura): 10 en 5 s | `SendLimitTest` | Cambiar `< MAX` por `<= MAX`: fallan tres |
+| Topes de id propio, motivo, comentario y notas en el largo máximo | `ChatLimitsTest` | — |
+| "Quién puede qué" (1 a 3, 11 a 14, 17 en su parte pura) | `ChatAccessRulesTest` (estado de la cohorte × papel, y el directo según cohorte en común y bloqueo) | Dejar moderar a todo el personal (también al de solo lectura): fallan dos |
+
+Decisiones que la spec no daba: `plan.md`, "Decisiones al implementar". Corregida en `plan.md` una afirmación
+falsa de la spec ("NFC nunca alarga": `U+0958` pasa a dos caracteres).

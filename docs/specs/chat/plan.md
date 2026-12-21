@@ -125,9 +125,11 @@ solo lectura al recibir `COURSE_COHORT_DEACTIVATED` (`cht/course/listener/Course
   `RESOLVE_REPORT`, `DISMISS_REPORT`), reason `varchar(500)`, actor_id, created_at.
 
 Topes contra lo que entra (`AGENTS.md` n.º 8): el texto se cuenta en caracteres (`codePointCount`)
-después de NFC, igual que `char_length` de PostgreSQL; NFC nunca alarga un texto que ya pasó la
-lista (no hay que recomponer nada que no estuviera). `clientMessageId` hasta 80, motivo, comentario y
-notas hasta 500. Test en el largo máximo con letras de un byte, emojis y hangul.
+después de NFC, igual que `char_length` de PostgreSQL, y es lo que se guarda. *Corregido en T1:* este
+párrafo decía que NFC nunca alarga un texto; sí lo alarga (`U+0958`, devanagari QA, pasa a dos caracteres),
+así que el largo se mide **después** de normalizar y 1.001 de ellos son 400, no un error de la base
+(`MessageTextTest.un_caracter_que_nfc_alarga_cuenta_por_lo_que_se_guarda`). `clientMessageId` hasta 80, motivo,
+comentario y notas hasta 500. Test en el largo máximo con letras de un byte, emojis y hangul.
 
 ## Qué se toca
 
@@ -214,3 +216,35 @@ notas hasta 500. Test en el largo máximo con letras de un byte, emojis y hangul
    §10, "Redis"); con dos, hace falta un reparto entre ellas que hoy no existe.
 6. **`courses.spi` no tenía "las cohortes de un alumno" ni "el personal de una cohorte".** Lo suma
    `notifications/T1` para las dos specs.
+
+## Decisiones al implementar
+
+Lo que la spec no decía y se resolvió al escribir el código. Cada una tiene su test.
+
+### T1 — Reglas puras
+
+- **El unificador `U+200D` solo vale entre dos caracteres** que no son espacio, salto de línea ni otro
+  unificador. La spec lo acepta sin más; solo, al borde o junto a un espacio, no une nada y es un carácter que no
+  se ve (un mensaje de solo `U+200D` pasaría por "no vacío"). Lo cubre
+  `MessageTextTest.el_unificador_solo_vale_entre_dos_caracteres_que_no_son_espacio`; los emojis compuestos y la
+  consonante con virama siguen pasando (`acepta_y_devuelve_igual_como_texto`).
+- **"Algo escrito" es una letra, un número, una puntuación o un símbolo**: un mensaje de solo marcas
+  (`U+0301`) o de solo espacios es 400. Un carácter que se ve en blanco pero es letra o símbolo (`U+3164`,
+  `U+2800`) pasa: la categoría no lo distingue y la regla no mantiene una lista de lo prohibido. Es un límite
+  conocido de la lista (el mensaje no se ve, pero cuenta para el tope de envío y se puede ocultar).
+- **El único espacio es `U+0020`**, como dice la spec. Los demás (`U+00A0`, `U+3000`, el tabulador) son 400: quien
+  pega texto con un espacio duro lo ve rechazado. Las etiquetas de `U+E0000` también (son de formato), así que las
+  banderas de Inglaterra, Escocia y Gales (`🏴` + etiquetas) no pasan; las banderas de países (dos indicadores
+  regionales) sí.
+- **`PairKey` ordena como PostgreSQL**: los 16 bytes sin signo. `UUID.compareTo` compara con signo y ordenaría
+  distinto del `CHECK (account_low < account_high)`; `PairKeyTest.el_menor_va_primero_como_ordena_postgresql`.
+- **`clientMessageId` es un identificador**: letras ASCII, dígitos y `- _ . :`, hasta 80. *Cambia:* el viejo solo
+  tenía la columna `varchar(80)` (`ntf-mig/V20__create_chat_core_schema.sql:94`) y no restringía los caracteres.
+- **Sala en borrador: el personal escribe.** La spec dice que la ve solo su personal y no que se lea sin
+  escribir; el viejo la trataba como la sala que el docente arma antes de empezar
+  (`cht/service/ConversationService.java:595-599`). Una sala de solo lectura en borrador necesitaría un motivo que
+  `readOnlyReason` no tiene.
+- **El administrador sin lugar en la sala la lee y la modera, pero no escribe**: escribir es 403, no 409, y
+  `readOnlyReason` va vacío (no es una sala de solo lectura: no tiene lugar).
+- **Un directo con las dos faltas (sin cohorte en común y bloqueado) dice `NO_SHARED_ACTIVE_COHORT`**: no cuenta
+  nada del bloqueo.
