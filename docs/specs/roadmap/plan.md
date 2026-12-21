@@ -231,6 +231,10 @@ public record RecoveryReceipt(UUID lifeEntryId, int livesAfter, boolean recovere
 - Asegura y bloquea la cuenta, exige abierta. Si `lives < maxLives` (`PAR-12`), escribe
   `RECOVERY_CREDIT` de +1 con `reference_id = attemptId` y publica `LivesMoved`; si no, no escribe y
   devuelve `recovered = false`. Repetido: el asiento existente con `repeated`.
+- *Corregido después de la revisión (hallazgo 4):* en los dos casos deja constancia del intento en
+  `economy_life_recovery`, con la cuenta bloqueada. El mismo intento otra vez devuelve lo de la primera
+  con `repeated` y no suma, aunque el alumno haya perdido una vida entre medio; con otra cuenta (otro
+  alumno u otra cohorte) es 409 `conflict` y no escribe nada.
 - `RECOVERY_CREDIT` entra en la lista de lo permitido de `ChallengeStakes` en el `Ledger` y en el
   `CHECK` de signo del libro de vidas.
 
@@ -262,8 +266,8 @@ de 50 hojas en 5 niveles.
 | `platform.spi.error.ProblemType` | Sección roadmap (cinco tipos, y `student-not-enrolled` si falta) |
 | `db/migration/roadmap` | Una migración con las cuatro tablas |
 | `challenges` | `spi` (condición de apertura, resultados por alumno, `inCohort`, `AttemptKind`); la llamada a las condiciones al abrir; el intento de recuperación; una migración (`kind`); `challenge-locked` en `ProblemType` |
-| `economy` | `ChallengeStakes.recoverLife`, `RECOVERY_CREDIT` en el `Ledger`; una migración (el `CHECK` del libro de vidas) |
-| `testsupport/PostgresTestConfiguration.java` | Una sonda que llama a `XpCredits` y a `recoverLife` dentro de una transacción de prueba |
+| `economy` | `ChallengeStakes.recoverLife`, `RECOVERY_CREDIT` en el `Ledger`; una migración (el `CHECK` del libro de vidas y, desde la corrección de la revisión, la tabla `economy_life_recovery`) |
+| `testsupport/PostgresTestConfiguration.java` | Un solo `@Bean`, la condición de apertura de prueba de `challenges` (`condicionDeApertura`, T4, autorizado; ver `tareas.md`). No hizo falta la sonda que este plan anunciaba: `XpCreditsIT` y `RecuperarVidaIT` llaman a `XpCredits` y a `recoverLife` dentro de un `TransactionTemplate` |
 | `docs/mapa-funcionalidades` | Camino de la cohorte, progreso del alumno, recuperación de vidas |
 
 ## Cómo se verifica
@@ -290,9 +294,16 @@ Sin mocks de servicios (`PLAN.md` §6): los tests de apertura y recuperación pa
 - **Tres módulos en una tarea (T7).** El intento de recuperación cambia la apertura y el cierre de
   `challenges`. Se acota: el `kind` se decide en un solo lugar (la apertura) y se congela en el
   intento; el resto lee el campo.
-- **`recoverLife` en el máximo no deja rastro.** Si se llamara dos veces para el mismo intento y el
-  alumno perdiera una vida entre medio, la segunda sumaría. No pasa porque `challenges` cierra un
-  intento una sola vez con el intento bloqueado; queda en el `package-info` de `ChallengeStakes`.
+- **`recoverLife` deja constancia por intento** (corregido después de la revisión, hallazgo 4,
+  `idempotencia-con-huecos`). Antes, en el máximo no dejaba rastro: si se llamaba otra vez con el
+  mismo intento después de que el alumno perdiera una vida, sumaba; y el mismo intento con otra cuenta
+  escribía en ella. Ahora `economy_life_recovery` guarda una fila por intento (con el asiento, si lo
+  hubo, y las vidas con que quedó), leída y escrita con la cuenta bloqueada y releída: repetido no
+  suma, y otra cuenta es 409 `conflict`. `Ledger.creditLives` no cambió. Queda un hueco acotado: dos
+  cuentas distintas con el mismo intento **a la vez** no se esperan (bloquean filas distintas); el
+  único `(organization_id, attempt_id)` hace de respaldo y la transacción de quien llama se deshace
+  con 500. No pasa porque `challenges` cierra el intento una sola vez, con el intento bloqueado; queda
+  en el javadoc de `ChallengeStakes.recoverLife`.
 - **La apertura de recuperación lee las vidas sin bloquear la cuenta.** Si el alumno compra una vida
   en el mismo instante, puede abrir la recuperación con una vida; al aprobarla, suma otra si no está
   en el máximo. Bloquear la cuenta en la apertura rompería el orden (la cuenta es lo último que se
@@ -381,6 +392,15 @@ Diferencias con el sistema viejo que la spec no decía, con su cita. Las de cada
    no tener ninguno. No se cambió: la estructura es de T3, ya cerrada, y T8 no puede tocarla. Lo decide el dueño:
    traer las dos reglas como una tarea de `roadmap` (400 y 409 en `RoadmapStructureService`, con sus tests), o
    anotar en §11 que se dejan.
+
+   *La revisión lo confirmó (hallazgo 1) y encontró una cuarta (hallazgo 2).* Las dos quedan como pendientes del
+   dueño en `spec.md`, "Pendientes del dueño", con sus citas:
+   - **El alumno puede quedar trabado.** Con cero vidas y los intentos gratis usados, si el único nodo de
+     recuperación tiene una regla que pide un nodo B que pone vida en juego, B da `no-lives-left` y la recuperación
+     409 `RULE_NOT_MET` (`D:\dev-cache\tmp\rev-roadmap\s7.out`). Lo mismo en un camino sin nodos de recuperación.
+   - **Una hoja puede apuntar a un nodo optativo.** En el viejo era 400 `rule.optional-prerequisite`
+     (`rm/services/RuleLeafEligibility.java:125-128`, llamada desde `:77` y `:98`); acá se guarda. La obligatoriedad
+     es del desafío y cambia en borrador sin avisar a `roadmap`: un control solo al guardar no alcanzaría.
 2. **Las vidas se leen en la transacción, sin caché.**
    - En el viejo, el gate las pedía a Accounting por HTTP, con una caché de 30 s (`rm-props:131-136`,
      `rm/clients/inventory/HttpInventoryClient.java:94-99`), que invalidaba un oyente de `accounting.events`

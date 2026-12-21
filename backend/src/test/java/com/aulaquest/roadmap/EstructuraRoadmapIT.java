@@ -231,6 +231,34 @@ class EstructuraRoadmapIT {
 						"operands", List.of(Map.of("node", a.toString()))));
 	}
 
+	/**
+	 * Una clave repetida en la regla de un pedido es 400 y nada cambia (hallazgo 7 de la revisión,
+	 * {@code regla-con-huecos}): antes se guardaba la última, y la primera no la veía la lista de lo permitido.
+	 */
+	@Test
+	void una_clave_repetida_en_la_regla_es_400() {
+		TestOrganization escuela = organizations.create();
+		Desafios.Curso curso = Desafios.curso(escuela);
+		RestTestClient docente = curso.docente();
+		UUID cohorte = curso.cohorte().id();
+		UUID unidad = seccion(docente, cohorte, "Unidad");
+		UUID a = Camino.nodoDeDesafio(docente, unidad, Desafios.crear(docente, cohorte, Map.of()));
+		UUID contenido = Desafios.id(crearNodo(docente, unidad, Map.of("title", "Lectura")).expectStatus().isCreated());
+		UUID destino = seccion(docente, cohorte, "Destino");
+
+		for (String regla : List.of(
+				"{\"op\": \"XOR\", \"op\": \"AND\", \"operands\": [{\"node\": \"" + a + "\"}]}",
+				"{\"op\": \"AND\", \"op\": \"OR\", \"operands\": [{\"node\": \"" + a + "\"}]}",
+				"{\"op\": \"AND\", \"operands\": [{\"node\": \"" + contenido + "\", \"node\": \"" + a + "\"}]}")) {
+			problema(Desafios.put(docente, Camino.BASE + "/sections/{id}", "{\"name\": \"Destino\", \"position\": 1, \"rule\": " + regla + "}",
+					destino), 400, "validation-error");
+		}
+		assertThat(jdbc.queryForObject("select rule is null from roadmap_section where id = ?", Boolean.class, destino)).isTrue();
+		// La misma regla sin la clave repetida pasa.
+		Desafios.put(docente, Camino.BASE + "/sections/{id}", "{\"name\": \"Destino\", \"position\": 1, \"rule\": {\"op\": \"AND\","
+				+ " \"operands\": [{\"node\": \"" + a + "\"}]}}", destino).expectStatus().isOk();
+	}
+
 	/** Criterio 5: cada ciclo es 409 y nada cambia. */
 	@Test
 	void una_regla_que_cierra_un_ciclo_es_409() {

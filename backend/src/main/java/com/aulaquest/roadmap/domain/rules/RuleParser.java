@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -22,6 +24,9 @@ import tools.jackson.databind.node.ObjectNode;
  *       cuyo valor es un id en su forma canónica de 36 caracteres;</li>
  *   <li>cualquier otra cosa (un campo de más, un tipo equivocado, {@code node} y {@code section} juntos, un
  *       {@code op} desconocido, una XP con decimales o entre comillas) es 400 {@code validation-error}.</li>
+ *   <li>una clave repetida en un mismo objeto también es 400: la regla se lee con {@link #readTree}, que no se queda
+ *       con la última como el lector de Jackson (si no, la lista de lo permitido no vería la primera). Lo usan el
+ *       pedido ({@code api.dto.RuleJson}) y la regla guardada ({@link #read}).</li>
  * </ul>
  *
  * <p>Después de leerla, la regla pasa por {@link RuleLimits}. Para no recorrer de más algo armado para colgar al
@@ -45,7 +50,59 @@ public final class RuleParser {
 
 	/** La regla guardada en la base, leída por el mismo camino. */
 	public static Rule.Group read(String stored) {
-		return stored == null ? null : parse(JSON.readTree(stored));
+		if (stored == null) {
+			return null;
+		}
+		try (JsonParser parser = JSON.createParser(stored)) {
+			return parse(readTree(parser));
+		}
+	}
+
+	/**
+	 * Arma el árbol JSON del valor en el que está (o al que entra) el lector, como el de Jackson, pero una clave
+	 * repetida en un mismo objeto es 400 {@code validation-error}. La profundidad la cortan los topes del lector.
+	 */
+	public static JsonNode readTree(JsonParser parser) {
+		JsonToken token = parser.currentToken() == null ? parser.nextToken() : parser.currentToken();
+		if (token == null) {
+			throw RuleLimits.invalid("La regla está vacía.");
+		}
+		return tree(parser, token);
+	}
+
+	private static JsonNode tree(JsonParser parser, JsonToken token) {
+		JsonNodeFactory nodes = JsonNodeFactory.instance;
+		return switch (token) {
+			case START_OBJECT -> {
+				ObjectNode object = nodes.objectNode();
+				for (JsonToken next = parser.nextToken(); next != JsonToken.END_OBJECT; next = parser.nextToken()) {
+					String name = parser.currentName();
+					if (object.has(name)) {
+						throw RuleLimits.invalid("La regla repite la clave " + quoted(name) + " en un mismo objeto.");
+					}
+					object.set(name, tree(parser, parser.nextToken()));
+				}
+				yield object;
+			}
+			case START_ARRAY -> {
+				ArrayNode array = nodes.arrayNode();
+				for (JsonToken next = parser.nextToken(); next != JsonToken.END_ARRAY; next = parser.nextToken()) {
+					array.add(tree(parser, next));
+				}
+				yield array;
+			}
+			case VALUE_STRING -> nodes.stringNode(parser.getString());
+			case VALUE_NUMBER_INT -> switch (parser.getNumberType()) {
+				case INT -> nodes.numberNode(parser.getIntValue());
+				case LONG -> nodes.numberNode(parser.getLongValue());
+				default -> nodes.numberNode(parser.getBigIntegerValue());
+			};
+			case VALUE_NUMBER_FLOAT -> nodes.numberNode(parser.getDoubleValue());
+			case VALUE_TRUE -> nodes.booleanNode(true);
+			case VALUE_FALSE -> nodes.booleanNode(false);
+			case VALUE_NULL -> nodes.nullNode();
+			default -> throw RuleLimits.invalid("La regla no es JSON válido.");
+		};
 	}
 
 	/** La forma normalizada que se guarda y se muestra: {@code op}, {@code minXp} si pide, {@code operands}. */

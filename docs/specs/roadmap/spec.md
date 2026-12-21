@@ -305,3 +305,29 @@ progreso de un alumno, aunque edite el camino.
 
 Ninguna que frene. Tomadas por la opción más conservadora; están en `plan.md`, "Decisiones para
 `PLAN.md` §11".
+
+## Pendientes del dueño (de la revisión de T1 a T8)
+
+Reglas del viejo que esta spec no trajo (`regla-perdida-del-viejo`). No están implementadas: cambian el
+contrato de la estructura y las decide el dueño (traerlas en una tarea de `roadmap` o anotar en §11 que se
+dejan). Lo que hace hoy el backend nuevo está en el mapa (`camino.md` y `recuperacion-vidas.md`, "Cuidados").
+
+1. **El nodo de recuperación no tiene regla propia y todo camino conserva uno** (hallazgo 1). En el viejo:
+   - darle una regla a un nodo de recuperación es 400 `node.recovery-has-prerequisites`: "se ofrece apenas el
+     alumno se queda sin vidas" (`rm/services/RuleLeafEligibility.java:139-156`, llamada desde `:65-67`);
+   - pasar a recuperación un nodo que tiene regla es 409 `node.recovery-node-has-prerequisites` (`:157-180`);
+   - sacar de `RECOVERY`, apagar o borrar (también con su sección) el último nodo de recuperación del camino es
+     409 `roadmap.recovery-node-required` (`rm/services/GraphValidator.java:395-438`, el error en `:446-448`).
+
+   En el nuevo, un nodo de recuperación acepta una regla propia, que se exige además de las cero vidas, y un
+   camino puede quedarse sin ninguno. **Caso del alumno trabado:** con cero vidas y los intentos gratis usados, el
+   único nodo de recuperación pide aprobar el nodo B; B pone una vida en juego que el alumno no tiene
+   (`no-lives-left`), y la recuperación da 409 `challenge-locked` `RULE_NOT_MET`
+   (`D:\dev-cache\tmp\rev-roadmap\s7.out`). No puede avanzar hasta que compre una vida o el docente cambie el
+   camino. Lo mismo, sin regla de por medio, en un camino sin nodos de recuperación.
+2. **Una hoja no apunta a un nodo optativo** (hallazgo 2). En el viejo, una hoja de una regla (de nodo o de
+   sección) que nombra un nodo no obligatorio es 400 `rule.optional-prerequisite`
+   (`rm/services/RuleLeafEligibility.java:125-128`, llamada desde `:77` y `:98`). En el nuevo se guarda (201,
+   `s7.out`). Ojo al decidir: en el viejo la obligatoriedad era del nodo; acá es del desafío y `challenges` la
+   cambia en borrador sin avisar a `roadmap` (`plan.md`, "Decisiones", la de los ciclos), así que un control al
+   guardar no alcanza: haría falta repetirlo al leer o al publicar.

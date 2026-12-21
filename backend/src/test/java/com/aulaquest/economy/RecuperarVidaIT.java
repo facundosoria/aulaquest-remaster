@@ -11,9 +11,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 import com.aulaquest.economy.spi.AccountView;
+import com.aulaquest.economy.spi.ChallengeSettlement;
 import com.aulaquest.economy.spi.ChallengeStakes;
 import com.aulaquest.economy.spi.EconomyAccounts;
 import com.aulaquest.economy.spi.LifeRecovery;
+import com.aulaquest.economy.spi.LifeStake;
 import com.aulaquest.economy.spi.RecoveryReceipt;
 import com.aulaquest.economy.spi.event.LivesMoved;
 import com.aulaquest.identity.domain.Role;
@@ -94,6 +96,85 @@ class RecuperarVidaIT {
 	}
 
 	/**
+	 * En el máximo queda constancia del intento aunque no se mueva nada (hallazgo 4 de la revisión,
+	 * {@code idempotencia-con-huecos}): si el alumno pierde una vida y llega otra vez el mismo intento, es repetido y no
+	 * suma.
+	 */
+	@Test
+	void en_el_maximo_deja_constancia_y_el_mismo_intento_despues_de_perder_una_vida_no_suma() {
+		Curso curso = curso(3, 3);
+		UUID intento = UUID.randomUUID();
+
+		assertThat(recuperar(curso, intento)).isEqualTo(new RecoveryReceipt(null, 3, false, false));
+		perderUnaVida(curso);
+		assertThat(cuenta(curso).lives()).isEqualTo(2);
+
+		assertThat(recuperar(curso, intento)).isEqualTo(new RecoveryReceipt(null, 3, false, true));
+		assertThat(cuenta(curso).lives()).isEqualTo(2);
+		assertThat(asientos(curso)).isEmpty();
+		assertThat(constancias(curso.cohorte().id())).containsExactly(Map.of("attempt_id", intento, "lives_after", 3));
+		EconomyInvariants.assertHold(jdbc, curso.cohorte().id());
+	}
+
+	/**
+	 * El mismo intento en otra cuenta (otro alumno u otra cohorte: acá, el mismo alumno en otra cohorte) es 409 y no
+	 * escribe nada en la otra cuenta; la primera no cambia.
+	 */
+	@Test
+	void el_mismo_intento_en_otra_cuenta_es_409_y_no_escribe() {
+		Curso curso = curso(1, 3);
+		Economia.Cohorte otra = Economia.cohorteActiva(curso.docente());
+		Economia.validado(curso.docente(), curso.escuela().as(Role.STUDENT), otra, "2");
+		UUID intento = UUID.randomUUID();
+		RecoveryReceipt recibo = recuperar(curso, intento);
+
+		assertThatThrownBy(() -> en(curso.escuela().id(), transaction,
+				() -> stakes.recoverLife(new LifeRecovery(otra.id(), curso.alumno(), intento))))
+				.isInstanceOfSatisfying(ProblemException.class, e -> assertThat(e.type()).isEqualTo(ProblemType.CONFLICT));
+
+		assertThat(TenantScope.call(curso.escuela().id(), () -> accounts.find(otra.id(), curso.alumno())).orElseThrow()
+				.lives()).isEqualTo(1);
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM economy_life_entry e JOIN economy_account c"
+				+ " ON c.id = e.account_id WHERE c.cohort_id = ? AND e.type = 'RECOVERY_CREDIT'", Integer.class, otra.id()))
+				.isZero();
+		assertThat(constancias(otra.id())).isEmpty();
+		assertThat(recuperar(curso, intento)).isEqualTo(new RecoveryReceipt(recibo.lifeEntryId(), 2, true, true));
+		EconomyInvariants.assertHold(jdbc, curso.cohorte().id());
+		EconomyInvariants.assertHold(jdbc, otra.id());
+	}
+
+	/**
+	 * Dos veces el mismo intento a la vez con el alumno en el máximo: el primero deja la constancia con la cuenta
+	 * bloqueada y no confirma hasta que el segundo espera ese bloqueo. El segundo la ve: repetido, una sola constancia.
+	 */
+	@Test
+	void en_el_maximo_dos_veces_el_mismo_intento_a_la_vez_dejan_una_constancia() throws Exception {
+		Curso curso = curso(3, 3);
+		UUID intento = UUID.randomUUID();
+		CountDownLatch recupero = new CountDownLatch(1);
+		CountDownLatch soltar = new CountDownLatch(1);
+
+		CompletableFuture<RecoveryReceipt> primero = CompletableFuture.supplyAsync(() -> en(curso.escuela().id(),
+				transaction, () -> {
+					RecoveryReceipt recibo = stakes.recoverLife(new LifeRecovery(curso.cohorte().id(), curso.alumno(), intento));
+					recupero.countDown();
+					esperar(soltar);
+					return recibo;
+				}));
+		assertThat(recupero.await(10, TimeUnit.SECONDS)).isTrue();
+		CompletableFuture<RecoveryReceipt> segundo = CompletableFuture.supplyAsync(() -> recuperar(curso, intento));
+		esperarHasta(() -> jdbc.queryForObject("select count(*) from pg_stat_activity where datname = current_database()"
+				+ " and wait_event_type = 'Lock'", Integer.class) > 0);
+		soltar.countDown();
+
+		assertThat(primero.get(10, TimeUnit.SECONDS)).isEqualTo(new RecoveryReceipt(null, 3, false, false));
+		assertThat(segundo.get(10, TimeUnit.SECONDS)).isEqualTo(new RecoveryReceipt(null, 3, false, true));
+		assertThat(constancias(curso.cohorte().id())).hasSize(1);
+		assertThat(asientos(curso)).isEmpty();
+		EconomyInvariants.assertHold(jdbc, curso.cohorte().id());
+	}
+
+	/**
 	 * Dos veces el mismo intento a la vez: el primero bloquea la cuenta y no confirma hasta que el segundo está
 	 * esperando ese bloqueo (lo dice {@code pg_stat_activity}). El segundo ve el asiento del primero: uno solo.
 	 */
@@ -156,6 +237,21 @@ class RecuperarVidaIT {
 	private RecoveryReceipt recuperar(Curso curso, UUID intento) {
 		return en(curso.escuela().id(), transaction,
 				() -> stakes.recoverLife(new LifeRecovery(curso.cohorte().id(), curso.alumno(), intento)));
+	}
+
+	/** Pone una vida en juego en otro intento y lo desaprueba: el alumno pierde una vida. */
+	private void perderUnaVida(Curso curso) {
+		UUID otro = UUID.randomUUID();
+		en(curso.escuela().id(), transaction, () -> {
+			stakes.stakeLife(new LifeStake(curso.cohorte().id(), curso.alumno(), otro));
+			return stakes.settle(new ChallengeSettlement(curso.cohorte().id(), curso.alumno(), otro, false, null, null));
+		});
+	}
+
+	/** Las constancias de recuperación de la cohorte: una por intento, haya movido o no una vida. */
+	private List<Map<String, Object>> constancias(UUID cohortId) {
+		return jdbc.queryForList("SELECT r.attempt_id, r.lives_after FROM economy_life_recovery r"
+				+ " JOIN economy_account c ON c.id = r.account_id WHERE c.cohort_id = ? ORDER BY r.created_at", cohortId);
 	}
 
 	private AccountView cuenta(Curso curso) {

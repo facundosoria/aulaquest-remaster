@@ -15,6 +15,7 @@ que dicen qué hay que aprobar o completar, o cuánta XP hace falta, para abrir 
     un solo nodo) y `livesPolicy` (`STANDARD` o `RECOVERY`).
   - Uno de contenido lleva `"type": "CONTENT"`, título, descripción y enlace `https://`.
 - Reglas (`rule`): un grupo `{op: AND|OR, minXp?, operands: [{node: id} | {section: id} | grupo]}`.
+  - Un campo de más, un tipo equivocado o una clave repetida en un mismo objeto es 400 `validation-error`.
   - Una regla no se guarda si cierra un ciclo: 409 `rule-cycle`.
   - Un nodo o una sección que nombra una regla no se borra: 409 `referenced-by-rule`, con quién la nombra.
   - Una sección con nodos tampoco se borra: 409 `section-not-empty`.
@@ -34,7 +35,7 @@ Solo backend.
 - Lo de otra organización es 404 en la ruta y 400 en el cuerpo.
 
 Código: `backend/.../roadmap` (`RoadmapController`, `RoadmapStructureService`, `RoadmapAccess`; reglas `Rule`,
-`RuleParser`, `RuleGraph`, `RoadmapLimits`).
+`RuleParser`, `DependencyGraph`, `RoadmapLimits`; el `rule` del pedido se lee con `RuleJson`).
 
 ## Cómo se prueba
 
@@ -61,4 +62,7 @@ Tests: `EstructuraRoadmapIT`, `CiclosConcurrentesIT`, `AislamientoRoadmapIT`, y 
 
 - Un desafío archivado sigue en su nodo, y su hoja en una regla se da por cumplida.
 - Una hoja no puede apuntar a un nodo de contenido, a uno de recuperación ni a algo de otro camino.
+- Pendiente del dueño (`docs/specs/roadmap/spec.md`, "Pendientes del dueño"): una hoja **sí** puede apuntar a un nodo
+  cuyo desafío es optativo, un nodo de recuperación puede tener regla propia y un camino puede no tener ningún nodo
+  de recuperación. En el viejo, las tres cosas se rechazaban.
 - El grafo vive en Postgres (`roadmap_section`, `roadmap_node`): no hay Neo4j.

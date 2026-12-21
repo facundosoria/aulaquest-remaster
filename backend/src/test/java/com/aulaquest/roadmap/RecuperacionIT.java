@@ -172,6 +172,37 @@ class RecuperacionIT {
 		EconomyInvariants.assertHold(jdbc, e.cohorte());
 	}
 
+	/**
+	 * Los intentos de recuperación no cuentan para los intentos gratis ni como "ya aprobó" (spec, "Recuperación"; hallazgo
+	 * 3 de la revisión, {@code criterio-sin-test}). Se llega por la API: dos de recuperación (uno desaprobado y otro
+	 * aprobado), el docente pasa el nodo a {@code STANDARD} y el alumno abre uno normal. Es el número 3, pero el primero
+	 * normal: gratis (sin vida en juego, aunque tiene la recuperada) y con premio, porque no aprobó ninguno normal.
+	 */
+	@Test
+	void los_de_recuperacion_no_cuentan_para_los_gratis_ni_como_ya_aprobo() {
+		Escenario e = escenario(0, 100, 100);
+		perderLaVida(e);
+		assertThat(intentar(e.curso().alumno(), e.recuperacion())).containsEntry("passed", false);
+		assertThat(intentar(e.curso().alumno(), e.recuperacion())).containsEntry("passed", true)
+				.containsEntry("lifeRecovered", true);
+		assertThat(vidas(e)).containsEntry("lives", 1);
+		UUID seccionDelNodo = jdbc.queryForObject("SELECT section_id FROM roadmap_node WHERE id = ?", UUID.class, e.nodo());
+		Camino.reemplazarNodo(e.curso().docente(), e.nodo(), Map.of("sectionId", seccionDelNodo, "type", "CHALLENGE",
+				"challengeId", e.recuperacion(), "livesPolicy", "STANDARD")).expectStatus().isOk();
+
+		Map<String, Object> normal = body(abrir(e.curso().alumno(), e.recuperacion()).expectStatus().isCreated());
+		assertThat(normal).containsEntry("attemptKind", "NORMAL").containsEntry("number", 3)
+				.containsEntry("lifeAtStake", false);
+		assertThat(vidas(e)).containsEntry("lives", 1).containsEntry("reserved_lives", 0);
+		Map<String, Object> aprobado = body(entregar(e.curso().alumno(), UUID.fromString((String) normal.get("id")))
+				.expectStatus().isOk());
+		assertThat(aprobado).containsEntry("passed", true).containsEntry("attemptKind", "NORMAL");
+		assertThat(((Number) aprobado.get("coinsAwarded")).doubleValue()).as("monedas del primer aprobado normal")
+				.isPositive();
+		assertThat(((Number) aprobado.get("xpAwarded")).intValue()).as("XP del primer aprobado normal").isPositive();
+		EconomyInvariants.assertHold(jdbc, e.cohorte());
+	}
+
 	// --- Armado ---
 
 	/** Una vida (máximo 3), un desafío que se desaprueba siempre y un nodo de recuperación con esas notas. */

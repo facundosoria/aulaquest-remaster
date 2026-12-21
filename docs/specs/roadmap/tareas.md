@@ -161,6 +161,9 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
 - **Depende de:** T7
 - **Puede tocar:** tests de `roadmap`, `docs/mapa-funcionalidades`, `backend/**/roadmap/**` (solo
   para corregir lo que encuentre el test de aislamiento)
+- **Ampliación sin aviso, declarada después de la revisión** (hallazgo 6, `fuera-de-alcance`): T8 escribió
+  `docs/specs/roadmap/plan.md` ("Lo que se encontró al implementar"), que no estaba en su "Puede tocar". El texto se
+  queda porque es útil; la fila está en `docs/fallos.md`.
 - **No puede tocar:** otros módulos
 - **Qué hacer:** `AislamientoRoadmapIT` completo (criterio 27, con cada endpoint y el `spi`); las
   entradas del mapa (`camino.md`, `progreso-roadmap.md`, `recuperacion-vidas.md`) y sus filas en el
@@ -534,3 +537,31 @@ Mediciones (`PLAN.md` §12):
 Lo que encontró el cierre y no se cambió está en `plan.md`, "Lo que se encontró al implementar":
 - la regla del viejo que la spec perdió (un nodo de recuperación sin reglas propias y al menos uno por camino);
 - la auditoría de Kafka y de los flags. `XpCredits` todavía no tiene quién la llame: `market` no tiene cofres.
+
+### Corrección de la revisión de T1 a T8
+
+La revisión independiente (`D:\dev-cache\tmp\rev-roadmap\informe.md`) no tuvo bloqueantes. Cada hallazgo tiene su
+fila en `docs/fallos.md`. Las salidas están en `D:\dev-cache\tmp\corr-roadmap\`.
+
+| Hallazgo | Qué se hizo | Test | ¿Fallaba antes? | Estado |
+|---|---|---|---|---|
+| 1. Tres reglas del viejo sobre la recuperación (`regla-perdida-del-viejo`) | No se implementó: lo decide el dueño. Declarado con la cita y el caso del alumno trabado en `spec.md` ("Pendientes del dueño") y `plan.md` | — | — | pendiente del dueño |
+| 2. Hoja a un nodo optativo (`regla-perdida-del-viejo`) | Igual que el 1 | — | — | pendiente del dueño |
+| 3. Recuperación y gratis / "ya aprobó" sin test (`criterio-sin-test`) | Test nuevo por la API: dos de recuperación, el nodo pasa a `STANDARD` y el intento normal n.º 3 es gratis y paga | `RecuperacionIT.los_de_recuperacion_no_cuentan_para_los_gratis_ni_como_ya_aprobo` | El código ya era correcto. Falla con cada rotura de la revisión: `normalNumber = number` da `"lifeAtStake"=true (expected: false)` (`h3-mut3.log`); `alreadyPassed = result.hasPassed()` da monedas 0 (`h3-mut4.log`) | comprobado |
+| 4. `recoverLife` sin constancia en el máximo y sin 409 con otra cuenta (`idempotencia-con-huecos`) | Tabla `economy_life_recovery` en la migración nueva de `economy` (una fila por intento, con el asiento si lo hubo y las vidas), leída y escrita en `EconomySpiService.recoverLife` con la cuenta bloqueada y releída (`Ledger.lock`). Repetido devuelve lo de la primera y no suma; otra cuenta es 409 `conflict`. `Ledger.creditLives` sin cambios | `RecuperarVidaIT.en_el_maximo_deja_constancia_y_el_mismo_intento_despues_de_perder_una_vida_no_suma`, `.el_mismo_intento_en_otra_cuenta_es_409_y_no_escribe` y `.en_el_maximo_dos_veces_el_mismo_intento_a_la_vez_dejan_una_constancia` (hilos y `pg_stat_activity`), con `EconomyInvariants.assertHold` | Sí, los tres (`h4-antes.log`: "expected: RecoveryReceipt[…, repeated=true]" dos veces y "Expecting code to raise a throwable") | comprobado |
+| 5. El mapa nombraba `RuleGraph` (`comentario-que-miente`) | `DependencyGraph` en `camino.md` y en el `README` | — | — | comprobado |
+| 6. T8 escribió `plan.md` (`fuera-de-alcance`) | Declarado en T8, arriba; el texto se queda | — | — | comprobado |
+| 7. Clave JSON repetida en la regla (`regla-con-huecos`) | `RuleParser.readTree` arma el árbol con detección de claves repetidas (400). Lo usan el pedido, por `@JsonDeserialize(using = RuleJson.class)` en el `rule` de `SectionRequest` y `NodeRequest`, y `RuleParser.read` para la regla guardada. El `ObjectMapper` global no cambió | `RuleParserTest.una_clave_repetida_es_400`, `.sin_claves_repetidas_el_lector_estricto_lee_lo_mismo`, `.el_lector_estricto_corta_lo_demasiado_hondo` y `EstructuraRoadmapIT.una_clave_repetida_en_la_regla_es_400` | Sí: con el lector de antes, "Expecting code to raise a throwable" (`h7-antes-unit.log`) y "Status expected:<400> but was:<200 OK>" (`h7-antes-it.log`) | comprobado |
+| Duda: `plan.md` anunciaba una sonda en `testsupport` (`comentario-que-miente`) | "Qué se toca" dice lo que se hizo | — | — | comprobado |
+
+Contra la app (puerto 8087, Postgres propio en 5447; `cr.py` y `cr.out`, 13 controles bien):
+- tres reglas con una clave repetida (`op` dos veces y `node` dos veces) dan 400 `validation-error` y la sección
+  sigue sin regla; la misma sin repetir da 200 y `"rule": null` deja la sección sin regla;
+- dos intentos de recuperación (desaprobado y aprobado, vuelve a 1 vida), el nodo pasa a `STANDARD` y el intento
+  normal sale `{attemptKind: NORMAL, number: 3, lifeAtStake: false}`, y aprobado paga monedas y XP;
+- `economy_life_recovery` tiene una fila, la del intento aprobado, con su asiento y 1 vida; un solo `RECOVERY_CREDIT`.
+
+**Escrituras y qué fila bloquean.** `recoverLife` asegura la cuenta, la bloquea (`economy_account` `FOR UPDATE`,
+releída), lee la constancia del intento, y recién ahí llama a `creditLives` (que vuelve a pedir el mismo bloqueo, sin
+espera) y guarda la constancia con la hora de después del bloqueo. Dos cuentas distintas con el mismo intento a la vez
+no se esperan entre sí: el único `(organization_id, attempt_id)` hace de respaldo (`plan.md`, "Riesgos").

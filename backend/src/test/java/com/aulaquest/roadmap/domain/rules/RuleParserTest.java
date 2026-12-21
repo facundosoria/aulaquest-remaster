@@ -5,6 +5,7 @@ import java.util.UUID;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
 import org.junit.jupiter.api.Test;
+import tools.jackson.core.JsonParser;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -62,6 +63,50 @@ class RuleParserTest {
 	@Test
 	void node_y_section_juntos_es_400() {
 		assertInvalid("{\"op\": \"AND\", \"operands\": [{\"node\": \"" + A + "\", \"section\": \"" + B + "\"}]}");
+	}
+
+	/**
+	 * Una clave repetida es 400, en el grupo y en la hoja, venga del pedido o de la base (hallazgo 7 de la revisión,
+	 * {@code regla-con-huecos}): un lector que se queda con la última haría que la lista de lo permitido no viera la
+	 * primera.
+	 */
+	@Test
+	void una_clave_repetida_es_400() {
+		for (String repetida : java.util.List.of(
+				"{\"op\": \"AND\", \"op\": \"OR\", \"operands\": [{\"node\": \"" + A + "\"}]}",
+				"{\"op\": \"XOR\", \"op\": \"AND\", \"operands\": [{\"node\": \"" + A + "\"}]}",
+				"{\"op\": \"AND\", \"minXp\": 1, \"minXp\": 2, \"operands\": [{\"node\": \"" + A + "\"}]}",
+				"{\"op\": \"AND\", \"operands\": [], \"operands\": [{\"node\": \"" + A + "\"}]}",
+				"{\"op\": \"AND\", \"operands\": [{\"node\": \"" + A + "\", \"node\": \"" + B + "\"}]}",
+				"{\"op\": \"AND\", \"operands\": [{\"op\": \"OR\", \"op\": \"OR\", \"operands\": [{\"section\": \"" + B
+						+ "\"}]}]}")) {
+			assertThatThrownBy(() -> RuleParser.read(repetida)).as(repetida)
+					.isInstanceOfSatisfying(ProblemException.class,
+							problem -> assertThat(problem.type()).isEqualTo(ProblemType.VALIDATION_ERROR));
+			assertThatThrownBy(() -> {
+				try (JsonParser parser = JSON.createParser(repetida)) {
+					RuleParser.readTree(parser);
+				}
+			}).as(repetida).isInstanceOfSatisfying(ProblemException.class,
+					problem -> assertThat(problem.type()).isEqualTo(ProblemType.VALIDATION_ERROR));
+		}
+	}
+
+	/** El lector estricto arma el mismo árbol que el de Jackson cuando no hay claves repetidas. */
+	@Test
+	void sin_claves_repetidas_el_lector_estricto_lee_lo_mismo() {
+		String text = "{\"op\": \"AND\", \"minXp\": 200, \"operands\": [{\"node\": \"" + A
+				+ "\"}, {\"op\": \"OR\", \"operands\": [{\"section\": \"" + B + "\"}]}], \"x\": [true, null, 1.5]}";
+		try (JsonParser parser = JSON.createParser(text)) {
+			assertThat(RuleParser.readTree(parser)).isEqualTo(json(text));
+		}
+	}
+
+	/** Lo armado para colgar al lector estricto lo corta el tope de anidamiento del lector, sin agotar la pila. */
+	@Test
+	void el_lector_estricto_corta_lo_demasiado_hondo() {
+		String hondo = "{\"op\": \"AND\", \"operands\": [".repeat(3_000) + "]}".repeat(3_000);
+		assertThatThrownBy(() -> RuleParser.read(hondo)).isInstanceOf(tools.jackson.core.JacksonException.class);
 	}
 
 	@Test
