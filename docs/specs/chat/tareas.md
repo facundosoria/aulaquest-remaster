@@ -130,3 +130,29 @@ Lo que cada tarea entregó, con el test de cada criterio y la rotura a propósit
 
 Decisiones que la spec no daba: `plan.md`, "Decisiones al implementar". Corregida en `plan.md` una afirmación
 falsa de la spec ("NFC nunca alarga": `U+0958` pasa a dos caracteres).
+
+### T2 — Datos y entities (hecha)
+
+Migración `db/migration/chat/V202612192700__chat_nucleo.sql` con las seis tablas del plan (más `report_id` en
+`chat_moderation_action`, ver `plan.md`, "Decisiones al implementar"). Entities `Room`, `Message`, `ReadState`,
+`Block`, `Report` y `ModerationAction`, con `@TenantId`; puertos en `domain/port` (`Rooms`, `Messages`,
+`ReadStates`, `Blocks`, `Reports`, `ModerationActions`, `RowLocks`) y sus repositorios en `infrastructure`. La
+aplicación arranca sobre la base vacía con el esquema validado por Hibernate (corrida contra el PostgreSQL local, la
+base de `\d chat_message` de abajo).
+
+| Criterio | Test | Rotura a propósito que lo atrapa |
+|---|---|---|
+| `Room` da el número siguiente sin saltos y deja la hora del último | `RoomTest.el_numero_siguiente_no_salta_ninguno`, `deja_la_hora_del_ultimo_mensaje_y_esa_hora_no_retrocede` | Subir `lastSeq` de a dos |
+| Toda entity es de una organización | `DataOwnershipTest` (existente) | Sacar `@TenantId` de `Message`: falla `toda_entity_es_de_una_organizacion_o_se_declara_global` |
+| La sala bloqueada se relee de la base | `DatosChatIT.la_sala_bloqueada_se_lee_de_la_base_aunque_ya_estuviera_cargada`, `una_sala_ajena_no_se_bloquea` | Devolver la instancia cargada sin `refresh` |
+| Una sola sala por cohorte y por par; el par con los dos extremos de uuid entra al `CHECK` | `DatosChatIT.una_sala_de_cohorte_y_un_directo_se_guardan_y_se_leen`, `dos_salas_de_la_misma_cohorte_o_del_mismo_par_chocan`, `la_forma_de_la_sala_la_cuida_la_base` | Ordenar el par con `UUID.compareTo`: el `CHECK` rechaza el directo `ffff…`/`0000…` |
+| Número e id propio únicos; texto de hasta 2.000 con emojis y hangul, no 2.001 | `DatosChatIT.un_numero_repetido_en_la_sala_choca_y_en_otra_sala_no`, `el_id_propio_es_unico_por_sala_y_autor_y_sin_id_no_choca`, `el_texto_llega_a_2000_caracteres_en_cualquier_escritura_y_vuelve_igual` | Sacar un único parcial o el `CHECK` del texto |
+| Mensajes por `(room_id, seq)` en los dos sentidos | `DatosChatIT.los_mensajes_se_piden_por_numero_en_los_dos_sentidos`, `los_mensajes_de_una_cuenta_despues_de_una_hora_salen_por_su_indice` | — |
+| La marca de lectura es una por sala y cuenta, y la primera siempre inserta | `DatosChatIT.la_marca_de_lectura_es_una_por_sala_y_cuenta`, `MensajeYReporteTest.la_marca_de_lectura_sube_y_no_retrocede` | Sacar `Persistable` de `ReadState`: la segunda primera marca hace `merge` y pisa la fila (fallaba antes de la corrección) |
+| Un reporte pendiente por miembro y mensaje; el resuelto deja quién y cuándo | `DatosChatIT.un_miembro_no_tiene_dos_reportes_pendientes…`, `la_base_cuida_que_un_reporte_resuelto_tenga_quien_y_cuando` | Sacar el único parcial |
+| Aislamiento de los datos | `DatosChatIT.una_sala_de_otra_organizacion_no_se_ve_ni_por_su_id` | — |
+
+`\d chat_message` y `\d chat_room` de la base local: `D:\dev-cache\tmp\chat\T2-d-chat_message.txt`.
+
+Fila que bloquea cada escritura (barrido de `carrera-sin-bloqueo`): T2 no tiene servicios; solo `RowLocks.lockRoom`
+(`FOR UPDATE` de `chat_room`, releída con `refresh`). Los servicios de T3 en adelante anotan acá cuál toman.

@@ -248,3 +248,18 @@ Lo que la spec no decía y se resolvió al escribir el código. Cada una tiene s
   `readOnlyReason` va vacío (no es una sala de solo lectura: no tiene lugar).
 - **Un directo con las dos faltas (sin cohorte en común y bloqueado) dice `NO_SHARED_ACTIVE_COHORT`**: no cuenta
   nada del bloqueo.
+
+### T2 — Datos y entities
+
+- **Los únicos incluyen la organización** (`unico-sin-organizacion`, `docs/fallos.md`): `(organization_id, cohort_id)`,
+  `(organization_id, account_low, account_high)`, `(organization_id, room_id, author_id, client_message_id)`,
+  `(organization_id, blocker_id, blocked_id)` y `(organization_id, reporter_id, message_id)`. El plan los daba sin
+  ella; los ids son uuid y no chocarían de todos modos, pero así ninguna organización se entera de lo de otra por un
+  409.
+- **`chat_moderation_action` suma `report_id`** (nulo en ocultar y restaurar, con el reporte en resolver y
+  descartar, con un `CHECK` que lo exige). El plan decía "message_id"; sin el reporte, el registro no dice cuál
+  de varios reportes de un mismo mensaje se resolvió.
+- **`ReadState` es `Persistable`**: tiene la clave puesta por quien la crea y, sin eso, Spring Data guarda con `merge`:
+  la primera marca de dos pedidos a la vez no chocaría contra la clave sino que la segunda pisaría la primera (la misma
+  clase de fallo que `economy/CoinGrant`, `idempotencia-con-huecos`).
+- Versión de la migración `V202612192700`: sigue a `community` (`…2600`). Otras ramas en paralelo eligen las suyas.
