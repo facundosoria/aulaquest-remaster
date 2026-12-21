@@ -318,6 +318,47 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   (anotado en `PLAN.md` §12). Rotura a propósito: listar trabajos sin el filtro de la organización
   (falla el 18).
 
+- **Entregado** (opus-5.5-alto, 2026-12-21): `application.GradingAccess` (la única clase de permisos: los dos
+  permisos y el `PermissionGrants`), `application.GradingStaffService` y `api.GradingController`
+  (`GET /api/v1/grading/profiles` y `GET /api/v1/grading/jobs`); la entrada del mapa
+  `docs/mapa-funcionalidades/correccion-automatica.md` y su fila en el `README`.
+  - "Quién puede qué", `comprobado` en `GradingAccessTest.cada_rol_tiene_los_permisos_de_la_tabla`:
+
+    | Rol | Permisos de `grading` |
+    |---|---|
+    | `ADMIN` | `grading.profiles.read`, `grading.jobs.read-all` |
+    | `GESTOR` | `grading.profiles.read` |
+    | `PROFESSOR` | `grading.profiles.read` |
+    | `STUDENT` | ninguno |
+  - Criterio 16, `comprobado`: el estado en `EncolarIT.su_organizacion_ve_el_trabajo_y_otra_no` (T4); el resultado
+    con suites y salida por `GradingJobs.find` en `WorkerApiIT.un_resultado_valido_termina_el_trabajo_y_repetido_no_cambia_nada`
+    (T5); desde otra organización, vacío, en `AislamientoGradingIT.por_el_spi_cada_organizacion_ve_solo_lo_suyo`.
+  - Criterio 17, `comprobado`: `ConsultaGradingIT.los_perfiles_los_ven_administrador_gestor_y_docente` (alumno 403,
+    sin sesión 401) y `el_administrador_lista_los_trabajos_por_estado_y_paginados` (los más nuevos primero, la
+    segunda página, por estado, `size=100` pasa; `size=101`, `size=0`, `page=-1`, `status=running`, `status=0` y
+    `status=OTRO` son 400; gestor, docente y alumno 403).
+  - Criterio 18, `comprobado`: `AislamientoGradingIT.el_administrador_de_una_no_ve_los_trabajos_de_la_otra` (sin
+    filtro, por estado y con `size=100`). Rotura: listar con una consulta nativa que no pasa por `@TenantId`: el
+    administrador de A ve 7 trabajos en vez de 1 (`AislamientoGradingIT.java:78`). Además,
+    `el_worker_ve_un_trabajo_de_otra_organizacion_solo_con_su_lease`: el lease de un trabajo no sirve para el de
+    otra organización (404); la sesión del administrador de A sin la credencial no abre el API del worker (401); con
+    la credencial y esa sesión, el trabajo de B se baja y se termina con el lease de B, y el de A no cambia.
+  - Criterios 1 a 15 siguen verdes: `verify -Dmodulo=grading` en verde (36 de integración y 94 unitarios de
+    `grading`, más la regla de T1).
+  - Contra la app en `local` (8083), en `D:\dev-cache\tmp\grading\T6-curl.txt`: los perfiles con 200 para
+    `admin`, `gestor` y `docente` de `demo` y 403 para `alumno`; los trabajos con 200 para `admin` (vacío: no hay
+    quién encole hasta `practical`) y 403 para `docente`; `size=101` y `status=0` dan 400; sin sesión, 401; la
+    sesión del administrador en `/worker/claims`, 401.
+  - Medición: `verify -Dmodulo=grading` tarda 50 s (55 y 64 en otras dos corridas); los tests de `grading` suman
+    12,2 s más el arranque del contexto (16 s). El módulo, 53 archivos y 2.860 líneas; sus tests, 19 archivos y
+    2.607 líneas (`PLAN.md` §12).
+  - Escrituras con `@Transactional`: ninguna nueva (`GradingStaffService.jobs` es de solo lectura).
+  - Diferencia con el plan: los perfiles salen también con `minTimeoutSeconds` y `minMemoryMb`, el mínimo que T2
+    copió del viejo.
+  - Gate: verde, backend completo, 232 s (`D:\dev-cache\tmp\grading\gate-T6.txt`). La primera corrida salió roja
+    en "secretos": el ejemplo de `curl` del mapa llevaba una credencial inventada en `Authorization: Bearer`.
+    Ahora el ejemplo la toma de la variable.
+
 ## T7 — El worker y su prueba hostil
 
 - **Depende de:** T5 (el contrato del worker en el monolito) y la decisión del dueño sobre dónde vive

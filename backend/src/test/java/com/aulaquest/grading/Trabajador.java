@@ -28,9 +28,28 @@ public final class Trabajador {
 
 	private final HttpClient http = HttpClient.newHttpClient();
 	private final String base;
+	private final String cookie;
 
 	public Trabajador(int puerto) {
-		this.base = "http://localhost:" + puerto + PREFIJO;
+		this("http://localhost:" + puerto + PREFIJO, null);
+	}
+
+	private Trabajador(String base, String cookie) {
+		this.base = base;
+		this.cookie = cookie;
+	}
+
+	/** El mismo worker, mandando además la cookie de sesión de una persona en cada pedido. */
+	public Trabajador conCookie(String cookie) {
+		return new Trabajador(base, cookie);
+	}
+
+	private HttpRequest.Builder nuevo(String ruta) {
+		HttpRequest.Builder pedido = HttpRequest.newBuilder(URI.create(base + ruta));
+		if (cookie != null) {
+			pedido.header("Cookie", cookie);
+		}
+		return pedido;
 	}
 
 	public record Respuesta(int status, String cuerpo, HttpHeaders encabezados) {
@@ -54,7 +73,7 @@ public final class Trabajador {
 	}
 
 	public Respuesta pedirConCuerpo(String cuerpo, String autorizacion) {
-		HttpRequest.Builder pedido = HttpRequest.newBuilder(URI.create(base + "/claims"))
+		HttpRequest.Builder pedido = nuevo("/claims")
 				.header("Content-Type", "application/json")
 				.POST(HttpRequest.BodyPublishers.ofString(cuerpo));
 		if (autorizacion != null) {
@@ -81,7 +100,7 @@ public final class Trabajador {
 	}
 
 	public Bajada bajar(String ruta, String lease, String autorizacion) {
-		HttpRequest.Builder pedido = HttpRequest.newBuilder(URI.create(base + ruta)).GET();
+		HttpRequest.Builder pedido = nuevo(ruta).GET();
 		if (lease != null) {
 			pedido.header(LEASE, lease);
 		}
@@ -124,7 +143,7 @@ public final class Trabajador {
 	}
 
 	public Respuesta mandar(String ruta, String lease, String autorizacion, HttpRequest.BodyPublisher cuerpo) {
-		HttpRequest.Builder pedido = HttpRequest.newBuilder(URI.create(base + ruta))
+		HttpRequest.Builder pedido = nuevo(ruta)
 				.header("Content-Type", "application/json")
 				.POST(cuerpo);
 		if (lease != null) {
