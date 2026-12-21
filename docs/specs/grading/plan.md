@@ -295,6 +295,15 @@ este plan. Las reglas que se copian enteras no se repiten acá salvo que la spec
 | Plan de corrida | Lo arma la `api` vieja (`GradingManifest.java:49`) | Además de ser objeto: sin claves repetidas y sin nada después del objeto | El monolito y el worker leen el mismo JSON: con una clave repetida cada uno podría quedarse con un valor distinto |
 | Hash del pedido | `Idempotency-Key` del viejo (`sbx/executions/adapter/controller/ExecutionController.java:179-190`) | SHA-256 de todos los datos con el tiempo y la memoria ya resueltos: pedir sin tiempo o con el de por defecto escrito es el mismo pedido | Lo que corre es lo mismo |
 
+**Datos (T3)**
+
+| Qué | Plan | Nuevo | Por qué |
+|---|---|---|---|
+| `run_plan` | `jsonb` con `CHECK (octet_length(run_plan::text) <= 262144)` | `text` con `CHECK (octet_length(run_plan) <= 262144)` | `jsonb` reescribe el JSON (espacios después de `:` y `,`, orden de las claves): un plan de 256 KiB compacto puede pasar el tope una vez guardado y la base lo rechaza con 500. `grading` no lee el plan: lo pasa al worker tal como llegó (`AGENTS.md` n.º 8) |
+| La entrada de un trabajo que terminó | Se borra ("la entrada existe mientras el trabajo no terminó") | Queda `CLOSED` con el hash del lease con el que se cerró (nulo si terminó por vencimiento) | El resultado repetido (200) y el resultado para un trabajo cerrado por `SOURCE_TOO_LARGE` (409 `grading-job-closed`) llegan sin organización: sin la entrada no se sabe de qué organización es el trabajo. Los cupos cuentan por estado (`QUEUED`; `QUEUED` y `RUNNING` del alumno), no filas |
+| Columnas del trabajo | — | Suma `result_hash` (el mismo resultado otra vez es 200, otro es 409), `worker_id` (quién mandó el resultado; el plan lo pide en "Riesgos") y `duration_ms` (lo manda el worker; se mide en T8) | |
+| Hashes | `char(64)` | `varchar(64)` | Hibernate valida `char` contra `varchar` y la aplicación no arranca |
+
 ## Decisiones para `PLAN.md` §11
 
 | Decisión | Por qué | Alternativa descartada |

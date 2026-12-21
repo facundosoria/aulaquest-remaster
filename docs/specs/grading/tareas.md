@@ -122,6 +122,29 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   en la base local. Rotura a propósito: dejar que `GradingJob` termine dos veces (falla
   `GradingJobTest`).
 
+- **Entregado** (opus-5.5-alto, 2026-12-21): `db/migration/grading/V202612192700__grading_cola.sql`;
+  `GradingJob` (`@TenantId`), `QueueEntry` y `QueueLock` (`@GlobalEntity`), `EntryStatus`, `ProfileConverter`,
+  `SuitesJson`; `spi.JobStatus` y `spi.Outcome`; los puertos `Jobs`, `QueueEntries` y `RowLocks` (candado de la
+  cola, entrada y trabajo bloqueados con `PESSIMISTIC_WRITE` y releídos, como `community.CommunityRowLocking`) y
+  sus repositorios en `infrastructure`.
+  - Tests: `GradingJobTest` (nace en cola; termina una sola vez con el resultado del worker, rechazado por el
+    monolito o como falla de infraestructura; vuelve a la cola una vez; no se toma una tercera vez) y
+    `QueueEntryTest` (se toma con un lease que vale hasta su vencimiento; vencida la primera vez vuelve sin lease,
+    la segunda se cierra; cerrada por un resultado recuerda el lease; una nueva siempre se inserta).
+    `DataOwnershipTest` y `ModuleStructureTest` pasan con las dos tablas globales (`verify -Dmodulo=grading`,
+    48 s). La aplicación arranca sobre la base vacía: `AulaQuestApplicationIT` en el mismo verify, y en local
+    contra un PostgreSQL propio en el puerto 5443 (`/actuator/health` en `UP`).
+  - `\d grading_queue_entry`, `select * from grading_queue_lock` (una fila, `id = 1`) y la fila de Flyway, en
+    `D:\dev-cache\tmp\grading\T3-base-local.txt`.
+  - Rotura: sacar `require(RUNNING)` de `GradingJob.finish` → fallan `GradingJobTest.no_termina_dos_veces`,
+    `rechazado_por_el_monolito_queda_done_sin_hash_y_no_acepta_resultado` y `sin_tomar_no_termina`.
+  - Diferencias con el plan (anotadas en `plan.md`, "Diferencias"): `run_plan` es `text` y no `jsonb`; la entrada
+    no se borra al terminar, queda `CLOSED`; el trabajo suma `result_hash`, `worker_id` y `duration_ms`; los
+    hashes son `varchar(64)` (con `char(64)` la validación de Hibernate no arranca).
+  - Escrituras con `@Transactional`: ninguna en esta tarea (solo entities y puertos; las escrituras llegan en T4
+    y T5).
+  - Gate: verde, backend completo, 243 s (`D:\dev-cache\tmp\grading\gate-T3.txt`).
+
 ## T4 — `spi` y encolar
 
 - **Depende de:** T2, T3
