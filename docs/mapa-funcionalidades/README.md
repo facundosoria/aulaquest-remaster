@@ -34,6 +34,7 @@ un módulo no se cierra sin sus funcionalidades acá.
 | Composición de un desafío teórico (puntos, grupos, congelada al publicar) | Gestor y docente; el administrador ve | [`composicion-teorica.md`](composicion-teorica.md) | `backend/.../theoretical` (`CompositionController`, `CompositionService`, `TheoreticalContent`) |
 | Responder un desafío teórico (preguntas sin clave, respuestas, corrección, revisión) | Alumno; docentes de la cohorte | [`responder-desafio-teorico.md`](responder-desafio-teorico.md) | `backend/.../theoretical` (`AttemptContentController`, `AttemptContentService`, `PublicView`, correctores) |
 | Comunidad de la cohorte (foros, preguntas, respuestas, votos, aceptar, moderación, sello docente, reportes, solo lectura al archivar) | Alumno validado; docentes de la cohorte; administrador y gestor | [`comunidad.md`](comunidad.md) | `backend/.../community` (`PostController`, `AnswerController`, `ModerationController`, `ReportController`, `CommunityAccess`, `CommunityMarkdown`) |
+| Chat (sala de la cohorte, mensajes, no leídos, directos, bloqueo, reportes y moderación de la sala) | Alumno validado; docentes de la cohorte; administrador | [`chat.md`](chat.md) | `backend/.../chat` (`RoomController`, `MessageController`, `BlockController`, `ChatModerationController`, `ChatAccess`, `MessageService`, `MessageText`) |
 
 ## Cómo entrar para probar
 

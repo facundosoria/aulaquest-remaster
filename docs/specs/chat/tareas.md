@@ -320,3 +320,45 @@ con tilde en el cuerpo de `curl` (Windows) dio 400 ("no se puede interpretar") y
 
 Gate: `git gate --agente=sonnet-5.5-alto --tarea=chat/T5` **verde en 226 s** (`D:\dev-cache\tmp\chat\gate-T5.log`); el paso
 "backend" (`chat`, `courses` y `platform`) tardó 219 s. Mismo aviso de tamaño y de "sin commitear" que en T3 y T4.
+
+### T6 — Aislamiento, mapa y cierre (hecha)
+
+Entregó `AislamientoChatIT` (4 tests, sin tocar código de producción) y la entrada del mapa de funcionalidades
+(`docs/mapa-funcionalidades/chat.md` y su fila en el `README`).
+
+| Criterio | Test | Rotura a propósito que lo atrapa |
+|---|---|---|
+| 19: pedir la sala de una cohorte ajena (por la cohorte o por su id), sus mensajes, escribir o marcar leído, es 404 para el alumno, el docente, el gestor y el administrador de la otra organización; pedir desde afuera no crea la sala | `AislamientoChatIT.la_sala_los_mensajes_y_las_marcas_de_otra_organizacion_son_404` | Sacar `@TenantId` de `Message`: falla `DataOwnershipTest.toda_entity_es_de_una_organizacion_o_se_declara_global`, y los 4 tests de `AislamientoChatIT` (corridos sin los tests unitarios) también, pero porque la base rechaza el mensaje sin organización (409 al mandar el primero), no por un 404 que se vuelva 200: **la barrera de aislamiento la comprueba `DataOwnershipTest`, y estos tests comprueban de punta a punta que ningún endpoint la saltea** |
+| 19: reportar, ver los reportes, resolver, ocultar o restaurar lo de la otra organización es 404 y el dato queda como estaba | `AislamientoChatIT.los_mensajes_y_los_reportes_de_otra_organizacion_no_se_reportan_ni_se_moderan` | ídem |
+| 19: abrir un directo con una cuenta de la otra, o bloquearla, es 404 (en los dos sentidos); el directo ajeno es 404 para todos (sala, mensajes, escribir, leído); no queda ni un directo ni un bloqueo | `AislamientoChatIT.un_directo_o_un_bloqueo_con_una_cuenta_de_otra_organizacion_es_404` (y `DirectosIT.los_directos_y_los_bloqueos_no_cruzan_organizaciones`, que repite del lado de los directos y los bloqueos propios; no se borró) | ídem |
+| 19: las listas, los no leídos, los bloqueos y los reportes de cada organización traen solo lo suyo | `AislamientoChatIT.las_listas_de_cada_organizacion_traen_solo_lo_suyo` | ídem |
+
+Cierre de la spec, criterio por criterio (cada uno tiene su test arriba): 1 a 3 `SalaCohorteIT`; 4 y 5 `MensajesIT`
+(y `MessageTextTest`); 6 `MensajesIT` y `CarreraChatIT`; 7 `CarreraChatIT`; 8 `MensajesIT`; 9 `MensajesIT`; 10
+`NoLeidosIT` y `DirectosIT`; 11 a 14 `DirectosIT` y `CarreraChatIT`; 15 a 18 `ModeracionChatIT`; 19
+`AislamientoChatIT`. Las filas de las tareas anteriores tienen su rotura a propósito.
+
+Tiempos (esta máquina, Docker local; sin otros procesos pesados al medir):
+
+| Qué | Tiempo |
+|---|---|
+| `./mvnw -B clean verify -Dmodulo=chat` (196 tests unitarios y de arquitectura; 97 de integración: 94 de `chat` y 3 del presupuesto de contextos) | **1 min 32 s** en total (`BUILD SUCCESS`); las ocho suites de integración de `chat`, 37 s entre todas (`CarreraChatIT` 9 s, `DirectosIT` 7 s, `ModeracionChatIT` 5 s, `AislamientoChatIT` 5 s, `MensajesIT` 5 s, `SalaCohorteIT` 4 s, `NoLeidosIT` 1 s, `DatosChatIT` 1 s). Cumple "los tests de chat solos, menos de 60 s" |
+| `./mvnw -B clean verify` del backend completo (918 tests unitarios y de arquitectura, 521 de integración, todos los módulos) | **3 min 38 s**, verde. Cumple los 15 minutos del gate completo |
+| `git gate` con el cambio de la rama (módulos `chat`, `courses` y `platform`) | 226 s en T5, 228 s en T4 y 199 s en T3, con otros trabajos corriendo en la máquina; **no cumple los 120 s por módulo** del `PLAN.md` §6, pero tampoco salió como rojo: el gate corre los tres módulos juntos porque la rama toca `courses` (la copia de `notifications/T1`) y `platform` (`ProblemType`), y `platform` sube el límite a 900 s. Corrido a solas, `chat` tarda 92 s |
+
+Los tiempos de `DirectosIT` (34 s) y `CarreraChatIT` (29 s) que figuran en T4 se midieron con la máquina cargada por
+otros workers; a solas son 7 s y 9 s.
+
+Fila que bloquea, resumen de las seis tareas (`carrera-sin-bloqueo`): `chat_room` (`FOR UPDATE`) y después la cohorte
+(`FOR SHARE`) al mandar un mensaje; `chat_read_state` al marcar leído; `chat_block_owner` al bloquear o desbloquear;
+`chat_message` al ocultar o restaurar; `chat_report` al resolver o descartar; ninguna (único en la base) al crear una
+sala de cohorte, un directo o un reporte. Detalle por método en T3, T4 y T5.
+
+Gate: `git gate --agente=sonnet-5.5-alto --tarea=chat/T6` **verde en 209 s** (`D:\dev-cache\tmp\chat\gate-T6.log`); el paso
+"backend" (`chat`, `courses` y `platform`) tardó 204 s. Como el gate solo corre los módulos que toca la rama, el
+backend completo se corrió aparte con `./mvnw -B clean verify` (arriba): verde, 3 min 38 s.
+
+**Las tareas que quedan siguen valiendo**: no quedan tareas de esta spec. Las specs siguientes (`chat-cifrado` antes de
+producción, `chat-tiempo-real`, `chat-grupos`, `chat-sala-extras`, `chat-moderacion-automatica`, `chat-retencion`) siguen
+como las describe la spec. Para el `PLAN.md` §11, las decisiones están en `plan.md` ("Decisiones para `PLAN.md` §11" y
+"Decisiones al implementar"): esta rama no tocó `PLAN.md`.
