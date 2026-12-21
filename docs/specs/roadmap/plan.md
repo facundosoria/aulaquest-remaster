@@ -362,3 +362,59 @@ Sin mocks de servicios (`PLAN.md` §6): los tests de apertura y recuperación pa
    `ChallengeResultStatus` y `ClosedBy` ya están en `challenges.spi` (`challenges/T2`).
 8. Alineado con el código de `platform`: `student-not-enrolled` no existe en `ProblemType` y lo suma
    `roadmap/T3` en su sección.
+
+## Lo que se encontró al implementar (T1 a T8)
+
+Diferencias con el sistema viejo que la spec no decía, con su cita. Las de cada tarea con la spec están en
+`tareas.md`, "Evidencia".
+
+1. **Regla perdida del viejo: un nodo de recuperación no tiene reglas propias, y el camino tiene al menos uno.** En el
+   viejo:
+   - darle prerrequisitos a un nodo de recuperación es 400 `node.recovery-has-prerequisites`
+     (`rm/services/RuleLeafEligibility.java:139-156`: "se ofrece apenas el alumno se queda sin vidas");
+   - pasar a recuperación un nodo que tiene prerrequisitos es 409 `node.recovery-node-has-prerequisites` (`:157-180`);
+   - borrar el último nodo de recuperación, o sacarlo de `RECOVERY`, es 409 `roadmap.recovery-node-required`
+     (`rm/services/GraphValidator.java:447`).
+
+   La spec solo trajo que una hoja no puede apuntar a un nodo de recuperación (`:133-137` del mismo archivo). En el
+   backend nuevo, un nodo de recuperación acepta una regla propia (se exige además de las cero vidas) y un camino puede
+   no tener ninguno. No se cambió: la estructura es de T3, ya cerrada, y T8 no puede tocarla. Lo decide el dueño:
+   traer las dos reglas como una tarea de `roadmap` (400 y 409 en `RoadmapStructureService`, con sus tests), o
+   anotar en §11 que se dejan.
+2. **Las vidas se leen en la transacción, sin caché.**
+   - En el viejo, el gate las pedía a Accounting por HTTP, con una caché de 30 s (`rm-props:131-136`,
+     `rm/clients/inventory/HttpInventoryClient.java:94-99`), que invalidaba un oyente de `accounting.events`
+     (`rm/events/lives/AccountingEventsListener.java:93-112`). Una respuesta inválida era una excepción (`:124-131`):
+     no se abría.
+   - En el nuevo, `roadmap` lee `economy.spi.EconomyAccounts` en la transacción de `challenges`, solo si el camino tiene
+     nodos de recuperación, y sin caché. Un alumno sin cuenta cuenta como que tiene vidas: tampoco se abre.
+3. **El nodo de recuperación nunca está `PASSED` en la vista.** Aprobarlo no lo cierra: se vuelve a hacer cada vez que
+   el alumno se queda sin vidas (criterio 23). No busqué qué mostraba el viejo: queda dicho solo lo del nuevo.
+4. **Auditoría de Kafka y de los flags del viejo.**
+
+   Oyentes de Kafka del viejo:
+   - `challenges.events` (`rm/events/RoadmapEventListener.java:158-160`: cierre, rectificación, aborto, publicación y
+     archivo de desafíos) y su barrido (`ChallengePublicationSweep.java:50-54`): no se escucha nada. El estado y la XP se
+     leen de `challenges.spi` en cada pedido.
+   - `accounting.events` (`AccountingEventsListener.java:93-112`: la caché de vidas y las reversiones de liquidación):
+     sin caché y sin libro de XP copiado, no hay nada que invalidar ni que revertir.
+   - `market.events` (`rm/events/market/MarketEventsListener.java:89-102`: la XP de los cofres): la reemplaza
+     `roadmap.spi.XpCredits.credit`. **Nadie la llama todavía**: el backend nuevo no tiene cofres en `market`
+     (no hay ninguna referencia a `roadmap.spi` fuera de `roadmap`). La tarea que sume los cofres tiene que llamarla
+     en su transacción, con la referencia de la apertura.
+   - `courses.events` (`rm/events/CoursesLifecycleEventListener.java:92-135`: alta y baja de alumnos, archivo de la
+     cohorte): `roadmap` pregunta a `courses.spi` en cada pedido (`CohortMemberships`, `CohortDirectory`).
+   - `administration.events` (`rm/events/ParRefreshListener.java:54-69`,
+     `rm/parameters/DynamicParameterListener.java:28-32`: la caché de parámetros): `PAR-09` se lee de
+     `administration.spi.Parameters` en cada pedido.
+   - `users.events` (`authz.kafka.enabled`, `rm-props:21-22`): los permisos vienen de la sesión.
+
+   Lo que publicaba el viejo (`roadmap.events`, outbox y DLT, `rm-props:474-487`): nada. Lo dice "Fuera de alcance"
+   de la spec.
+
+   Flags del viejo:
+   - `app.kafka.enabled` (`rm-props:468`) y `org.neo4j.migrations.enabled` / `management.health.neo4j.enabled`
+     (`:406-409`): no aplican.
+   - `app.sync.jobs.enabled` (`:380-390`, sincronizar unidades con `course`): fuera de alcance (huecos n.º 4).
+   - `app.recovery.enabled`, `auto-provision-without-ai` y `system-managed` (`:394-400`, el trabajo que genera el
+     desafío de recuperación): fuera de alcance (`roadmap-recuperacion-pool`). El nuevo no tiene flags en `roadmap`.

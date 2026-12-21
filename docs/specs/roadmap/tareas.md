@@ -503,3 +503,34 @@ Diferencias con la spec o el plan:
   servicio lo frenaba.
 - **El `number` del intento sigue siendo correlativo para todos los intentos del alumno en el desafío.** Los gratis,
   en cambio, cuentan solo los `NORMAL`.
+
+### T8 — Mapa, aislamiento y cierre
+
+`AislamientoRoadmapIT` suma `el_spi_y_la_apertura_no_cruzan_organizaciones`. Con la organización de B en el hilo:
+- el progreso de un alumno de A, pedido por el alumno o el gestor de B, es 404;
+- abrir un desafío de A que está en su camino es 404;
+- `XpCredits.credit` con la cohorte de A es `NOT_FOUND` y no guarda nada;
+- la condición de apertura de `roadmap` no ve el nodo de A: no opina y no revela su regla. Para A, el mismo desafío
+  sigue siendo `RULE_NOT_MET`.
+
+Con los dos tests que ya estaban, el criterio 27 cubre las diez rutas de `RoadmapController` (las de estructura con el
+docente, el administrador y el gestor de B; las de progreso con el alumno, el docente, el administrador y el gestor de
+B), los ids de A en el cuerpo (400) y el `spi` (`StudentProgress`, `XpCredits` y `AttemptOpeningCondition`).
+
+| Criterio | Test | Rotura a propósito que lo atrapa | Estado |
+|---|---|---|---|
+| 27. Lo de otra organización es 404; `XpCredits.credit` con una cohorte de otra, `NOT_FOUND` | `AislamientoRoadmapIT` (3 tests) y `XpCreditsIT.sin_transaccion_sin_organizacion_o_con_otra_organizacion_no_acredita` | sacar `requireCohort` de `RoadmapSpiService.credit` y de `.of`: fallan `el_progreso_de_otra_organizacion_es_404` ("Expecting code to raise a throwable") y `el_spi_y_la_apertura_no_cruzan_organizaciones` ("expected: NOT_FOUND but was: STUDENT_NOT_ENROLLED") | comprobado |
+| Todos los anteriores siguen verdes | `./mvnw verify -Dmodulo=roadmap`: 40 de integración y 130 unitarios, verdes | — | comprobado |
+| Gate en verde con el backend completo | `git gate --agente=opus-5.5-alto --tarea=roadmap/T8` (`D:\dev-cache\tmp\roadmap\gate-T8.txt`): verde en 188 s, 182 s de "backend completo" | — | comprobado |
+
+Mapa: `camino.md`, `progreso-roadmap.md` y `recuperacion-vidas.md`, con sus tres filas al final de la tabla del
+`README`.
+
+Mediciones (`PLAN.md` §12):
+- `./mvnw verify -Dmodulo=roadmap` tarda 65 s de pared. Los tests de `roadmap` suman 17,9 s los de integración y
+  2,9 s los unitarios.
+- El gate con el backend completo tarda 219 s (el de T7).
+
+Lo que encontró el cierre y no se cambió está en `plan.md`, "Lo que se encontró al implementar":
+- la regla del viejo que la spec perdió (un nodo de recuperación sin reglas propias y al menos uno por camino);
+- la auditoría de Kafka y de los flags. `XpCredits` todavía no tiene quién la llame: `market` no tiene cofres.

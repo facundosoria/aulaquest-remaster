@@ -623,3 +623,8 @@ La comparación no es pareja: el núcleo nuevo cubre entrar, sesión, permisos, 
 - Lo que encontraron los tests de integración y no las reglas puras: la pregunta no se podía guardar (el `CHECK` de la versión, n.º 175) y dos entregas iguales devolvían horas distintas (n.º 166). Probar contra la app en `local` no encontró nada del backend; sí que `curl` en Windows no manda en UTF-8 un cuerpo con tildes pasado como argumento (400 "el cuerpo no se puede interpretar"), y un `\u00bf` escrito en el argumento llega sin la barra; con el cuerpo en un archivo (`--data-binary @archivo`) o sin tildes, pasa.
 - El registro de corridas del gate está en `.git/agent-kit/gate-corridas.tsv` (no se sube).
 - `roadmap/T5`, la vista del alumno (`GET …/roadmap/me`) con un camino de 500 nodos (50 secciones encadenadas por su regla, cada una con un desafío publicado y nueve contenidos de 500 caracteres), contra la app en `local` en la máquina de desarrollo: de a uno, mediana 34 ms, p95 40 ms y máximo 47 ms (30 pedidos después de 5 de calentamiento); 50 a la vez, todos 200, mediana 319 ms, máximo 493 ms y 573 ms en total. Son diez consultas por pedido (acceso ×2, camino ×3, desafíos de la cohorte, resultados del alumno ×2, créditos, `PAR-09`); el riesgo del plan ("Siete consultas por pedido") queda medido y no hace falta caché.
+- `roadmap/T8`, el módulo `roadmap` en la máquina de desarrollo:
+  - `./mvnw verify -Dmodulo=roadmap` tarda 65 s de pared. De eso, 40 tests de integración (37 de `roadmap`, 17,9 s) y
+    68 unitarios de `roadmap` (2,9 s); el resto es compilar, levantar el contexto y los de arquitectura.
+  - El gate con el backend completo (`roadmap/T7`, 7 commits de la rama) tarda 219 s, de los que 211 s son el paso
+    "backend completo".

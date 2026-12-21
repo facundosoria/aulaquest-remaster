@@ -1,21 +1,31 @@
 package com.aulaquest.roadmap;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import com.aulaquest.challenges.Desafios;
+import com.aulaquest.challenges.DesafiosIT;
+import com.aulaquest.challenges.spi.OpeningDecision;
+import com.aulaquest.challenges.spi.OpeningRequest;
 import com.aulaquest.identity.domain.Role;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
 import com.aulaquest.platform.spi.tenant.TenantScope;
+import com.aulaquest.roadmap.application.RoadmapOpeningCondition;
 import com.aulaquest.roadmap.spi.StudentProgress;
+import com.aulaquest.roadmap.spi.XpCredit;
+import com.aulaquest.roadmap.spi.XpCredits;
+import com.aulaquest.roadmap.spi.XpSource;
 import com.aulaquest.testsupport.IntegrationTest;
 import com.aulaquest.testsupport.TestOrganizations;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static com.aulaquest.challenges.Desafios.problema;
 import static com.aulaquest.roadmap.Camino.borrarNodo;
@@ -40,12 +50,21 @@ class AislamientoRoadmapIT {
 	private final TestOrganizations organizations;
 	private final JdbcTemplate jdbc;
 	private final StudentProgress progress;
+	private final XpCredits credits;
+	private final RoadmapOpeningCondition condition;
+	private final DesafiosIT.Contenido contenido;
+	private final TransactionTemplate transaction;
 
 	@Autowired
-	AislamientoRoadmapIT(TestOrganizations organizations, JdbcTemplate jdbc, StudentProgress progress) {
+	AislamientoRoadmapIT(TestOrganizations organizations, JdbcTemplate jdbc, StudentProgress progress, XpCredits credits,
+			RoadmapOpeningCondition condition, DesafiosIT.Contenido contenido, PlatformTransactionManager transactions) {
 		this.organizations = organizations;
 		this.jdbc = jdbc;
 		this.progress = progress;
+		this.credits = credits;
+		this.condition = condition;
+		this.contenido = contenido;
+		this.transaction = new TransactionTemplate(transactions);
 	}
 
 	@Test
@@ -105,5 +124,42 @@ class AislamientoRoadmapIT {
 		problema(Camino.deAlumno(deB.docente(), deB.cohorte().id(), deA.alumnoId()), 404, "not-found");
 		assertThatThrownBy(() -> TenantScope.call(deB.escuela().id(), () -> progress.of(cohorteA, deA.alumnoId())))
 				.isInstanceOfSatisfying(ProblemException.class, e -> assertThat(e.type()).isEqualTo(ProblemType.NOT_FOUND));
+	}
+
+	/**
+	 * Criterio 27, el {@code spi} y la apertura: con la organización de B en el hilo, nada de A existe. El crédito de XP
+	 * con la cohorte de A es {@code NOT_FOUND} y no guarda nada; abrir un desafío de A que está en su camino es 404 (lo
+	 * dice {@code challenges}); y la condición de apertura de {@code roadmap} no ve el nodo de A, así que no opina ni
+	 * revela su regla.
+	 */
+	@Test
+	void el_spi_y_la_apertura_no_cruzan_organizaciones() {
+		Desafios.Curso deA = Desafios.curso(organizations.create());
+		UUID cohorteA = deA.cohorte().id();
+		UUID seccionA = seccion(deA.docente(), cohorteA, "Unidad A");
+		UUID requisitoA = nodoDeDesafio(deA.docente(), seccionA, Desafios.publicado(deA, contenido, Map.of()));
+		UUID desafioA = Desafios.publicado(deA, contenido, Map.of());
+		crearNodo(deA.docente(), seccionA, Map.of("type", "CHALLENGE", "challengeId", desafioA, "rule",
+				y(nodo(requisitoA)))).expectStatus().isCreated();
+		Desafios.Curso deB = Desafios.curso(organizations.create());
+		UUID referencia = UUID.randomUUID();
+
+		for (RestTestClient deOtra : List.of(deB.alumno(), deB.escuela().as(Role.GESTOR))) {
+			problema(Camino.deAlumno(deOtra, cohorteA, deA.alumnoId()), 404, "not-found");
+		}
+		problema(Desafios.abrir(deB.alumno(), desafioA), 404, "not-found");
+		assertThatThrownBy(() -> TenantScope.call(deB.escuela().id(), () -> transaction.execute(status -> credits.credit(
+				new XpCredit(cohorteA, deA.alumnoId(), XpSource.MARKET_CHEST, referencia, 50)))))
+				.isInstanceOfSatisfying(ProblemException.class, e -> assertThat(e.type()).isEqualTo(ProblemType.NOT_FOUND));
+		OpeningDecision decision = TenantScope.call(deB.escuela().id(), () -> transaction.execute(status -> condition
+				.check(new OpeningRequest(desafioA, cohorteA, deA.alumnoId(), Instant.now()))));
+
+		assertThat(decision).isEqualTo(OpeningDecision.allow());
+		assertThat(jdbc.queryForObject("select count(*) from roadmap_xp_credit where reference_id = ?", Long.class,
+				referencia)).isZero();
+		// Para A, el mismo desafío sigue cerrado por su regla.
+		assertThat(TenantScope.call(deA.escuela().id(), () -> transaction.execute(status -> condition
+				.check(new OpeningRequest(desafioA, cohorteA, deA.alumnoId(), Instant.now()))).reason()))
+				.isEqualTo("RULE_NOT_MET");
 	}
 }
