@@ -38,6 +38,8 @@ public final class ResultLimits {
 	public static final BigDecimal MAX_POINTS = new BigDecimal(1_000_000);
 	public static final int MAX_TESTS = 100_000;
 	public static final long MAX_DURATION_MS = 86_400_000L;
+	/** El cuerpo del resultado, en bytes, antes de leerlo: más es 413 ({@code sbx-props:150}). */
+	public static final int MAX_BODY_BYTES = 1024 * 1024;
 
 	private ResultLimits() {
 	}

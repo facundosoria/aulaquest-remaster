@@ -85,3 +85,7 @@ aulaquest:
     jwt:
       # Clave de firma del token de acceso: 32 bytes o más. Cambiarla cierra todas las sesiones.
       secret: ${AULAQUEST_JWT_SECRET}
+  grading:
+    # Credencial del worker de corrección: de 32 caracteres o más. Sin la variable, el API del worker
+    # responde 401 a todo. Cambiarla en los dos lados la rota.
+    worker-token: ${AULAQUEST_GRADING_WORKER_TOKEN:}

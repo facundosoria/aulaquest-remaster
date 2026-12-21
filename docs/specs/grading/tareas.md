@@ -193,7 +193,7 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
     `GradingJobsService` son de solo lectura.
   - Diferencias con el viejo (anotadas en `plan.md`, "Encolar (T4)"): el cupo cuenta trabajos sin terminar y no
     entregas distintas; el 502 se suma acá; la sonda vive en los tests de `grading`.
-  - `verify -Dmodulo=grading`: 55 s. Gate: `D:\dev-cache\tmp\grading\gate-T4.txt`.
+  - `verify -Dmodulo=grading`: 55 s. Gate: verde, backend completo, 218 s (`D:\dev-cache\tmp\grading\gate-T4.txt`).
 
 ## T5 — API del worker y vencimiento del lease
 
@@ -217,6 +217,88 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   registrar el interceptor para un prefijo que no cubre `/result` (falla el 7 o el 10), repartir sin
   el candado (la carrera da el mismo trabajo a los dos) y no devolver a la cola al vencer (falla el
   14).
+
+- **Entregado** (opus-5.5-alto, 2026-12-21): `api.WorkerController` (los cuatro endpoints, `@PublicEndpoint`);
+  `infrastructure.WorkerGate` (registrado por `GradingWebConfig` para el prefijo y todo lo que cuelga de él) y
+  `LeaseExpiryJob` (cada minuto, en el segundo 30); `application.WorkerSettings` y `WorkerCredential` (el único
+  lugar que compara la credencial: SHA-256 y `MessageDigest.isEqual`), `WorkerService` y `LeaseExpirySweep`;
+  `domain.rules.ClaimLimits` y `ResultLimits.MAX_BODY_BYTES`. La propiedad `aulaquest.grading.worker-token` va en
+  `application.yml` (de `AULAQUEST_GRADING_WORKER_TOKEN`, sin valor por defecto) y en `application-test.yml`. En los
+  tests, el worker por HTTP `grading/Trabajador.java`.
+  - Criterio 7, `comprobado`. `WorkerApiIT.sin_la_credencial_es_401_y_no_se_entrega_nada` cubre 10 formas de
+    `Authorization`: sin el encabezado, vacía, `Bearer` solo, recortada, con un carácter de más, `bearer`, dos
+    espacios, `Basic` y sin esquema. El trabajo sigue `QUEUED`. `cada_ruta_del_worker_pide_la_credencial_y_las_de_un_trabajo_el_lease`
+    recorre las rutas registradas bajo el prefijo (son las cuatro): sin credencial, 401; en las de un trabajo, con
+    credencial y sin lease, 404; y una ruta inventada bajo el prefijo, 401. La credencial sin configurar:
+    `WorkerCredentialTest.sin_configurar_no_reconoce_nada`. La que frena el arranque, en
+    `WorkerCredentialTest.una_credencial_corta_o_con_otros_caracteres_frena_el_arranque` y en la app:
+    `D:\dev-cache\tmp\grading\T5-arranque-corta.txt` ("APPLICATION FAILED TO START", sin el valor en el log).
+    Rotura: registrar la puerta solo para `/claims`, `/source` y `/tests`. Falla la prueba de las rutas: `/result`
+    sin credencial da 400, no 401.
+  - Criterio 8, `comprobado`: `WorkerApiIT.el_worker_recibe_el_mas_viejo_de_sus_perfiles_sin_alumno_ni_organizacion`.
+    Los campos de la respuesta son exactamente `jobId`, `lease`, `leaseExpiresAt`, `profile`, `limits` y `runPlan`.
+    En la base queda solo el hash del lease. Sin trabajo de sus perfiles, 204. Los topes del pedido van en
+    `un_pedido_de_trabajo_fuera_de_los_topes_es_400`, con 13 casos y el `workerId` de 100 caracteres.
+  - Criterio 9, `comprobado`. `RepartoConcurrenteIT.dos_workers_a_la_vez_con_un_solo_trabajo_uno_lo_recibe_y_el_otro_204`
+    usa transacciones reales: el test tiene el candado, los dos workers esperan (lo ve en `pg_stat_activity`) y al
+    soltarlo uno recibe 200 y el otro 204. `sueltos_veinte_veces_nunca_reciben_los_dos_el_mismo` corre la misma carrera
+    20 veces sin orden externo. Roturas:
+    - Sacar `lockQueue()` de repartir: falla la primera, porque nadie espera el candado (`RepartoConcurrenteIT.java:85`).
+    - Sacar además el bloqueo de la entrada: fallan las dos. En la vuelta 0 llegan `[200, 500]`: el segundo
+      bloquea el trabajo, lo encuentra `RUNNING` y la máquina de estados lanza. No recibe el mismo trabajo, como
+      decía la tarea, pero tampoco 204.
+  - Criterio 10, `comprobado`: `WorkerApiIT.un_lease_equivocado_de_otro_trabajo_o_vencido_es_404`. Cubre el lease de
+    otro trabajo, uno inventado, uno de 44 y uno de 42 caracteres, uno vacío, el lease de un trabajo con el id del
+    otro, un id que no existe y el lease vencido (por base). Siempre 404, sin contenido, y el trabajo sigue `RUNNING`.
+  - Criterio 11, `comprobado`. `WorkerApiIT.el_codigo_y_las_pruebas_bajan_enteros_hasta_10_mib_justos` baja
+    10.485.760 bytes enteros con 200. `un_codigo_de_10_mib_y_un_byte_corta_el_pedido_y_rechaza_el_trabajo`
+    comprueba que el cliente ve el corte (`IOException`) con 10 MiB como mucho, que el trabajo queda `DONE`,
+    `REJECTED`, `SOURCE_TOO_LARGE`, con un solo `GradingFinished`, y que el mismo lease después da 404 al bajar y
+    409 `grading-job-closed` al mandar el resultado. Cómo corta está en `plan.md`, "API del worker y vencimiento
+    (T5)". Si la fuente falla: `si_quien_encolo_no_da_el_archivo_es_502_y_el_trabajo_sigue`.
+  - Criterio 12, `comprobado`: `WorkerApiIT.un_resultado_valido_termina_el_trabajo_y_repetido_no_cambia_nada`. El
+    resultado guarda dos suites, la salida con el NUL sacado y la mitad suelta cambiada por U+FFFD, `worker_id` y
+    `duration_ms`. Sale un solo evento. El mismo resultado otra vez da 200 con `repeated`. Otro resultado da 409,
+    sin cambios ni otro evento.
+  - Criterio 13, `comprobado`. `WorkerApiIT.un_resultado_fuera_de_los_topes_es_400_y_el_trabajo_sigue_corriendo`
+    cubre 17 casos con 400 (51 suites, salida de 64 KiB + 1, más aprobadas que totales, puntos negativos, por encima
+    del máximo, con tres decimales, un entero con decimales, un campo desconocido, una clave repetida, algo después
+    del objeto, un resultado en minúsculas, `REJECTED` con suites, motivo sin `REJECTED`, sin duración, vacío,
+    `null` y una lista). El trabajo sigue `RUNNING` y sin evento.
+    `un_resultado_de_mas_de_1_mib_es_413_y_en_1_mib_justo_entra` da 413 con `Content-Length` y en trozos, y 1 MiB
+    justo entra.
+  - Criterio 14, `comprobado`. `LeaseIT.vencido_vuelve_a_la_cola_una_vez_y_la_segunda_queda_infra_failed` pasa por
+    estos pasos:
+    - con la hora de ahora no vence;
+    - con la hora del test vuelve a `QUEUED` sin lease y otro worker lo toma;
+    - el lease viejo da 404;
+    - la segunda vez queda `INFRA_FAILED` con un `GradingFinished` sin `outcome`;
+    - una tercera pasada no hace nada.
+
+    `un_error_en_uno_no_frena_a_los_demas` usa un trabajo terminado por fuera con la entrada tomada: ese falla y el
+    otro vuelve a la cola. `el_resultado_y_el_vencimiento_a_la_vez_gana_uno_solo` usa transacciones reales: el
+    test tiene la entrada, esperan el resultado y después el vencimiento. Gana el resultado y el vencimiento, que
+    relee, no hace nada. Rotura: que la pasada no venza ninguno. Fallan las dos primeras.
+  - Criterio 15, `comprobado`: `WorkerApiIT.timeout_y_memoria_se_guardan_con_sus_puntos_parciales`.
+  - Escrituras con `@Transactional`, en `TransactionTemplate` por organización:
+    - Repartir bloquea el candado de la cola, después la entrada en cola más vieja de esos perfiles
+      (`lockOldestQueued`) y después el trabajo. Toma la hora después.
+    - Mandar el resultado, marcar `SOURCE_TOO_LARGE` y vencer un lease bloquean la entrada y después el trabajo, los
+      releen y toman la hora después.
+    - Bajar un archivo no escribe ni abre transacción: `GradingSources.open` corre sin transacción, en la
+      organización del trabajo.
+  - Medición: 100 en cola y 4 workers, 104 pedidos en 1.120 ms; mediana 21 ms, p95 32 ms, máximo 60 ms (`PLAN.md`
+    §12).
+  - Contra la app en `local` (puerto 8083, PostgreSQL propio en 5443, la credencial de una variable), en
+    `D:\dev-cache\tmp\grading\T5-curl.txt`:
+    - `/claims` sin credencial y con una equivocada: 401 `unauthenticated`;
+    - con la credencial y la cola vacía: 204;
+    - un perfil desconocido: 400;
+    - `/source` sin lease y `/result` con un lease inventado: 404.
+  - Gate: verde, backend completo, 219 s (`D:\dev-cache\tmp\grading\gate-T5.txt`); `verify -Dmodulo=grading`: 55 s.
+  - Diferencias (en `plan.md`, "API del worker y vencimiento (T5)"): cómo se corta la bajada; dónde se revisa el
+    lease; la devolución sin el candado; la forma de la credencial; la propiedad solo en `application.yml`; la
+    respuesta del resultado.
 
 ## T6 — API del personal, aislamiento, mapa y cierre del backend
 
