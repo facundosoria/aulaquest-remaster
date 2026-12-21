@@ -56,6 +56,14 @@ public final class ChatAccessRules {
 		public boolean canRead() {
 			return outcome == Outcome.OK;
 		}
+
+		/**
+		 * Si tiene lugar en la sala: puede escribir o la ve de solo lectura por un motivo. El administrador que la
+		 * lee para moderar sin ser miembro no tiene lugar.
+		 */
+		public boolean isMember() {
+			return canWrite || readOnlyReason != null;
+		}
 	}
 
 	/**

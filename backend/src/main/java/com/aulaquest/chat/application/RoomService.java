@@ -1,0 +1,158 @@
+package com.aulaquest.chat.application;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import com.aulaquest.chat.domain.ReadState;
+import com.aulaquest.chat.domain.Room;
+import com.aulaquest.chat.domain.port.Messages;
+import com.aulaquest.chat.domain.port.ReadStates;
+import com.aulaquest.chat.domain.port.Rooms;
+import com.aulaquest.chat.domain.rules.ChatAccessRules;
+import com.aulaquest.chat.domain.rules.ChatAccessRules.Access;
+import com.aulaquest.chat.domain.rules.ChatAccessRules.Outcome;
+import com.aulaquest.courses.spi.CohortDirectory;
+import com.aulaquest.courses.spi.CohortMemberships;
+import com.aulaquest.courses.spi.CohortSummary;
+import com.aulaquest.courses.spi.StaffRole;
+import com.aulaquest.platform.spi.page.PageResponse;
+import com.aulaquest.platform.spi.page.Pages;
+import com.aulaquest.platform.spi.security.AuthenticatedUser;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Las salas que ve una cuenta: la de una cohorte (se crea la primera vez que alguien la pide), la de una sala por su
+ * id y la lista de las suyas. El acceso lo decide {@link ChatAccess}; este servicio solo arma lo que se ve. Lo que se
+ * lee por el {@code spi} de otros módulos se pregunta en cada pedido: la lista de "mis salas" es la unión de las
+ * cohortes que la cuenta cursa y las que da, en una consulta por cada una de las dos listas y, por cohorte, el
+ * estado y el papel.
+ */
+@Service
+public class RoomService {
+
+	private final Rooms rooms;
+	private final Messages messages;
+	private final ReadStates readStates;
+	private final ChatAccess access;
+	private final RoomProvisioner provisioner;
+	private final CohortDirectory directory;
+	private final CohortMemberships memberships;
+	private final TransactionTemplate readOnly;
+
+	public RoomService(Rooms rooms, Messages messages, ReadStates readStates, ChatAccess access,
+			RoomProvisioner provisioner, CohortDirectory directory, CohortMemberships memberships,
+			PlatformTransactionManager transactions) {
+		this.rooms = rooms;
+		this.messages = messages;
+		this.readStates = readStates;
+		this.access = access;
+		this.provisioner = provisioner;
+		this.directory = directory;
+		this.memberships = memberships;
+		this.readOnly = new TransactionTemplate(transactions);
+		this.readOnly.setReadOnly(true);
+	}
+
+	/** La sala de la cohorte, creada la primera vez que se pide. 404 o 403 si no es de quien pide. */
+	public RoomDetails cohortRoom(AuthenticatedUser user, UUID cohortId) {
+		// Sin transacción: crear la sala confirma en la suya, y recién después se lee con ella.
+		access.cohortAccess(cohortId, user);
+		Room room = provisioner.ensureCohortRoom(cohortId);
+		return readOnly.execute(status -> {
+			ChatAccess.Resolved resolved = access.resolve(room.id(), user);
+			return details(List.of(resolved), user).get(0);
+		});
+	}
+
+	/** Una sala por su id. */
+	public RoomDetails room(AuthenticatedUser user, UUID roomId) {
+		return readOnly.execute(status -> details(List.of(access.resolve(roomId, user)), user).get(0));
+	}
+
+	/**
+	 * Las salas de la cuenta, la que tuvo el último mensaje primero: las de las cohortes que cursa o en las que tiene un
+	 * papel (las que todavía no existen se crean ahora, una vez por cohorte). Una cohorte en borrador solo la ve su
+	 * personal.
+	 */
+	public PageResponse<RoomDetails> list(AuthenticatedUser user, int page, int size) {
+		Pages.request(page, size, Sort.unsorted());
+		Set<UUID> staffIn = memberships.cohortsWhereStaff(user.accountId());
+		Set<UUID> studentIn = memberships.cohortsWhereStudent(user.accountId());
+		Set<UUID> cohortIds = new HashSet<>(staffIn);
+		cohortIds.addAll(studentIn);
+		Map<UUID, CohortSummary> cohorts = cohortsById(cohortIds);
+		// Crear las que faltan fuera de la transacción de lectura: cada una confirma en la suya.
+		cohorts.keySet().forEach(provisioner::ensureCohortRoom);
+		return readOnly.execute(status -> {
+			List<ChatAccess.Resolved> visible = new ArrayList<>();
+			for (Room room : rooms.findByCohortIdIn(cohorts.keySet())) {
+				CohortSummary cohort = cohorts.get(room.cohortId());
+				StaffRole role = staffIn.contains(cohort.id()) ? memberships.staffRole(cohort.id(), user.accountId())
+						.orElse(null) : null;
+				Access decided = ChatAccessRules.cohortRoom(cohort.status(), role, studentIn.contains(cohort.id()), false);
+				if (decided.outcome() == Outcome.OK) {
+					visible.add(new ChatAccess.Resolved(room, cohort, decided, role));
+				}
+			}
+			List<RoomDetails> all = details(visible, user);
+			List<RoomDetails> ordered = all.stream().sorted(Comparator
+					.comparing(RoomDetails::lastMessageAt, Comparator.nullsLast(Comparator.<Instant>reverseOrder()))
+					.thenComparing(RoomDetails::title, Comparator.nullsLast(Comparator.<String>naturalOrder()))
+					.thenComparing(RoomDetails::id)).toList();
+			int from = (int) Math.min((long) page * size, ordered.size());
+			int to = Math.min(from + size, ordered.size());
+			return new PageResponse<>(ordered.subList(from, to), page, size, ordered.size());
+		});
+	}
+
+	/**
+	 * Arma el detalle de cada sala para quien pide: lo que puede hacer, la marca de lectura y lo que le falta leer,
+	 * con dos consultas para todas las salas (marcas y no leídos).
+	 */
+	List<RoomDetails> details(List<ChatAccess.Resolved> resolved, AuthenticatedUser user) {
+		List<UUID> roomIds = resolved.stream().map(r -> r.room().id()).toList();
+		Map<UUID, Long> readUpTo = new HashMap<>();
+		Map<UUID, Long> unread = new HashMap<>();
+		if (!roomIds.isEmpty()) {
+			for (ReadState state : readStates.findByAccountIdAndRoomIdIn(user.accountId(), roomIds)) {
+				readUpTo.put(state.roomId(), state.lastReadSeq());
+			}
+			for (Messages.RoomUnread row : messages.unreadByRoom(roomIds, user.accountId())) {
+				unread.put(row.roomId(), row.unread());
+			}
+		}
+		List<RoomDetails> details = new ArrayList<>();
+		for (ChatAccess.Resolved r : resolved) {
+			Room room = r.room();
+			Access decided = r.access();
+			// Quien lee para moderar sin ser miembro no tiene nada pendiente que leer.
+			long pending = decided.isMember() ? unread.getOrDefault(room.id(), 0L) : 0;
+			details.add(new RoomDetails(room.id(), room.kind(), room.cohortId(), r.cohort().name(), null,
+					decided.canWrite(), decided.readOnlyReason(), decided.canModerate(), room.lastSeq(),
+					readUpTo.getOrDefault(room.id(), 0L), pending, room.lastMessageAt()));
+		}
+		return details;
+	}
+
+	private Map<UUID, CohortSummary> cohortsById(Set<UUID> cohortIds) {
+		Map<UUID, CohortSummary> byId = new HashMap<>();
+		// Las activas vienen juntas; solo las demás (borrador, archivadas) se piden una por una.
+		directory.active().stream().filter(c -> cohortIds.contains(c.id())).forEach(c -> byId.put(c.id(), c));
+		for (UUID id : cohortIds) {
+			if (!byId.containsKey(id)) {
+				directory.find(id).ifPresent(c -> byId.put(id, c));
+			}
+		}
+		return byId;
+	}
+}

@@ -1,5 +1,7 @@
 package com.aulaquest.chat.domain.port;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -12,4 +14,7 @@ public interface ReadStates {
 	ReadState saveAndFlush(ReadState state);
 
 	Optional<ReadState> findByRoomIdAndAccountId(UUID roomId, UUID accountId);
+
+	/** Las marcas de esa cuenta en esas salas. */
+	List<ReadState> findByAccountIdAndRoomIdIn(UUID accountId, Collection<UUID> roomIds);
 }

@@ -1,6 +1,7 @@
 package com.aulaquest.chat.domain.port;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -33,4 +34,14 @@ public interface Messages {
 
 	/** Los mensajes de la cuenta después de esa hora, el más nuevo primero: lo que cuenta el tope de envío. */
 	List<Message> findByAuthorIdAndSentAtAfterOrderBySentAtDesc(UUID authorId, Instant after, Limit limit);
+
+	/** Cuántos no leídos tiene una cuenta en una sala. */
+	record RoomUnread(UUID roomId, long unread) {
+	}
+
+	/**
+	 * Los no leídos de la cuenta en cada una de esas salas, solo las que tienen: los mensajes de otros, no ocultos,
+	 * con número mayor a su marca de lectura (0 si nunca marcó). Una sola consulta por el índice {@code (room_id, seq)}.
+	 */
+	List<RoomUnread> unreadByRoom(Collection<UUID> roomIds, UUID accountId);
 }

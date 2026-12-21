@@ -3,6 +3,7 @@ package com.aulaquest.chat.domain.port;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.aulaquest.chat.domain.ReadState;
 import com.aulaquest.chat.domain.Room;
 
 /**
@@ -15,4 +16,7 @@ public interface RowLocks {
 
 	/** La sala de la organización del hilo, para cambiarla (el número del próximo mensaje). */
 	Optional<Room> lockRoom(UUID roomId);
+
+	/** La marca de lectura de la cuenta en la sala, para subirla. */
+	Optional<ReadState> lockReadState(UUID roomId, UUID accountId);
 }

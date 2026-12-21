@@ -156,3 +156,58 @@ base de `\d chat_message` de abajo).
 
 Fila que bloquea cada escritura (barrido de `carrera-sin-bloqueo`): T2 no tiene servicios; solo `RowLocks.lockRoom`
 (`FOR UPDATE` de `chat_room`, releída con `refresh`). Los servicios de T3 en adelante anotan acá cuál toman.
+
+### T3 — Sala de la cohorte, mensajes y no leídos (hecha)
+
+**T3 usa `notifications/T1` copiado tal cual** (`courses.spi`: `CohortMemberships.staff` y `cohortsWhereStudent`):
+por pedido del coordinador se copiaron byte a byte, sin editarlos, desde el checkout principal en un commit aparte
+(`ea60d81b`), para que el merge con `notifications/T1` sea idéntico. Nada de eso se tocó después.
+
+Entregó: `ChatAccess` (una sola puerta para "quién puede qué en la sala", sobre `ChatAccessRules` y `courses.spi`),
+`ChatPermissions` y `ChatPermissionGrants`, los errores `chat-read-only` (409, con `reason`) y `chat-rate-limited`
+(429, con `Retry-After`), `GET /rooms` (solo salas de cohorte; crea las que faltan), `GET /cohorts/{id}/room`,
+`GET /rooms/{id}`, `GET` y `POST /rooms/{id}/messages`, `POST /rooms/{id}/read` y `GET /unread`.
+
+| Criterio | Test | Rotura a propósito que lo atrapa |
+|---|---|---|
+| 1: el alumno validado recibe la sala (se crea la primera vez) y escribe: 201; dos pedidos a la vez dejan una sola sala | `SalaCohorteIT.el_alumno_validado_recibe_la_sala_y_escribe`, `dos_pedidos_a_la_vez_dejan_una_sola_sala` | — (no se probó una rotura de este criterio; las tres de T3 están en las filas 2, 7 y 7 «lo que se pregunta a `courses`») |
+| 2: pendiente o retirado, 403; el docente de solo lectura la lee y escribe | `SalaCohorteIT.el_pendiente_y_el_retirado_no_entran_y_el_docente_de_solo_lectura_si`, `quien_se_retira_deja_de_ver_la_sala_en_el_acto`, `el_gestor_sin_papel_no_entra_y_el_administrador_lee_y_modera_sin_escribir` | Dejar de preguntar a `courses` si el alumno está validado (`isValidatedStudent` → `true`): fallan 4 (3 de `SalaCohorteIT` y 1 de `CarreraChatIT`) |
+| 3: borrador solo para su personal (y el administrador), archivada se lee y da 409 `chat-read-only`, dada de baja 404 | `SalaCohorteIT.en_borrador_la_ve_el_personal_y_el_administrador_y_nadie_mas`, `archivada_se_lee_y_no_se_escribe`, `dada_de_baja_no_existe` | — |
+| 4: 2.000 pasan (letras, emojis, hangul) y 2.001, vacío o solo espacios dan 400 y no queda nada | `MensajesIT.mensajes_de_2000_caracteres_pasan_con_letras_emojis_y_hangul_y_vuelven_iguales`, `de_2001_caracteres_vacios_o_solo_espacios_es_400_y_no_queda_nada` | Contar unidades UTF-16 (rotura de T1) |
+| 5: control, `U+202E`, `U+200B`, uso privado o sustituto suelto, 400; `<script>`, emoji con `U+200D`, tilde combinada y `data:` pasan y vuelven iguales | `MensajesIT.un_caracter_fuera_de_la_lista_es_400_y_no_queda_nada`, `el_texto_con_formas_de_marcado_pasa_y_vuelve_igual_como_texto`, `la_tilde_combinada_se_guarda_normalizada_y_los_saltos_de_linea_como_n` | Aceptar la categoría de formato entera (rotura de T1) |
+| 6: el mismo id propio dos veces deja un mensaje y la segunda respuesta es 200 con el mismo; con otro texto, 409 (regla `idempotencia-con-huecos`) | `MensajesIT.el_mismo_id_propio_dos_veces_deja_un_mensaje_y_la_segunda_respuesta_es_200`, `el_mismo_id_propio_con_otro_texto_es_409_y_otro_autor_puede_usar_el_mismo_id`, `el_id_propio_tiene_tope_y_lista_de_caracteres` (tope en 80 y 81), `un_reintento_con_el_mismo_id_vuelve_aunque_la_sala_ya_sea_de_solo_lectura`, `CarreraChatIT.el_mismo_id_propio_a_la_vez_deja_un_mensaje` | — (no se probó una rotura de este criterio) |
+| 7: números seguidos con veinte cuentas a la vez, y quien pide `after` recibe cada mensaje una vez y en orden | `CarreraChatIT.veinte_cuentas_escribiendo_a_la_vez_dejan_numeros_seguidos`, `dos_que_esperan_la_sala_salen_en_orden`, `la_hora_del_mensaje_es_la_de_despues_de_esperar_la_sala` | Tomar el número sin bloquear la sala (`lockRoom` → leer la sala sin `FOR UPDATE`): fallan 7 de `CarreraChatIT` (repite o saltea números) |
+| 7 (lo que se pregunta a `courses`, después de esperar): archivo o retiro mientras se espera la sala; archivo sin confirmar mientras se espera la cohorte | `CarreraChatIT.una_cohorte_que_se_archiva_mientras_el_alumno_espera_la_sala_es_409_y_no_se_escribe`, `…_el_docente_espera_…`, `un_alumno_que_se_retira_mientras_espera_la_sala_es_403_y_no_se_escribe`, `una_cohorte_que_se_archiva_sin_confirmar_hace_esperar_al_mensaje_y_es_409` | No tomar la cohorte para compartir (`confirmed = true`, sin llamar a `confirmStudying`/`confirmOpen`): falla `una_cohorte_que_se_archiva_sin_confirmar…` ("el mensaje espera la cohorte"). Los otros tres no la atrapan —el archivo ya está confirmado cuando el mensaje lee la cohorte—; ese test se sumó para esto |
+| 8: el mensaje 11 en 5 s da 429 con `Retry-After`, no se guarda ni consume número; los de hace más de 5 s no cuentan | `MensajesIT.el_mensaje_11_en_5_segundos_es_429_con_retry_after_y_no_se_guarda`, `los_mensajes_de_hace_mas_de_5_segundos_no_cuentan_y_los_de_hace_menos_si`, `un_mensaje_rechazado_por_el_tope_no_consume_un_numero` | Cambiar `<` por `<=` en `SendLimit` (rotura de T1) |
+| 9: sin cursor los últimos 50; `before` los anteriores; `after` los siguientes; `limit=101`, 400 | `MensajesIT.sin_cursor_llegan_los_ultimos_50_con_before_los_anteriores_con_after_los_siguientes`, `un_limite_o_un_cursor_fuera_de_rango_es_400` | — |
+| 10 (sala de cohorte): no leídos por sala y total, marcar leído baja y un número menor no sube; marcar más allá del último, 400; lo oculto y lo propio no cuentan | `NoLeidosIT` (5 tests), `CarreraChatIT.marcar_leido_a_la_vez_deja_una_fila_con_el_mayor` | Sacar `Persistable` de `ReadState` (rotura de T2) |
+| 19 (salas): una cuenta ve solo las salas de sus cohortes | `SalaCohorteIT` (lista y sala de otra cohorte), el resto en T6 | — |
+
+Fila que bloquea cada método de servicio que escribe (`carrera-sin-bloqueo`):
+
+| Método (`@Transactional`) | Qué lee y escribe | Fila que bloquea | Cuándo toma la hora |
+|---|---|---|---|
+| `MessageService.send` (transacción de escritura) | número de la sala, el mensaje, la hora de la sala | `chat_room` `FOR UPDATE` (`RowLocks.lockRoom`, releída con `refresh`), y después `courses_cohort` `FOR SHARE` (`confirmStudying` o `confirmOpen`) hasta el final de la transacción | `clock.instant()` después de los dos bloqueos y de la idempotencia; el tope de envío se cuenta con esa hora |
+| `ReadService.markRead` | `last_read_seq` de quien marca | `chat_read_state` `FOR UPDATE` (`RowLocks.lockReadState`); la primera fila se crea en otra transacción (`REQUIRES_NEW`) y el choque contra el único se captura | la hora de la marca, después del bloqueo |
+| `RoomProvisioner.ensureCohortRoom` | crea la sala de la cohorte | ninguna: `REQUIRES_NEW` y el único `(organization_id, cohort_id)`; quien pierde la carrera relee la ganadora | — |
+| `MessageService.list`, `RoomService.*`, `ReadService.unread` | solo leen | ninguna | — |
+
+Orden de los bloqueos: sala, después cohorte. Quien archiva una cohorte no toma la sala, así que no hay ciclo.
+
+Evidencia, contra la app en `local` (puerto 8082, organización `demo`; salida completa en
+`D:\dev-cache	mp\chat\evidencia-T3.txt`): el alumno abre la sala de la cohorte nueva (`canWrite: true`, `unread: 0`);
+manda `<b>hola</b>` y vuelve igual (201, `seq: 1`); el docente lo lee con `after=0` (200) y ve `unread: 1` en
+`/unread`; lo marca leído con `{"seq":1}` y el contador pasa a 0 (`total: 0`); tras esperar 6 s, el alumno manda 10
+mensajes seguidos (201) y el 11.º da 429 con `Retry-After: 5` y `retryAfterSeconds: 5`. (El primer intento de
+mandar 11 seguidos con tilde en el cuerpo dio 400 por la codificación de la consola de Windows, no del chat: se
+repitió con ASCII.)
+
+Mediciones (tiempos de cliente `curl`, una instancia local, PostgreSQL en Docker; para `plan.md`, "Riesgos"):
+20 cuentas a la vez en una sala, 440 ms en total, 22 ms por mensaje (`CarreraChatIT`); `after` con 500 mensajes en la
+sala: mediana 17 a 19 ms; lista de salas con 20 cohortes: mediana 44 ms; `/unread` con 20 salas: 14 ms.
+
+Gate: `git gate --agente=sonnet-5.5-alto --tarea=chat/T3` **verde en 199 s** (`D:\dev-cache\tmp\chat\gate-T3.log`);
+el paso "backend" corrió los módulos `chat`, `courses` y `platform` (por el `ProblemType` y por haber tocado `courses` la
+copia de `notifications/T1`) en 191 s: no salió como rojo, pero está por encima de los 120 s por módulo del `PLAN.md`
+§6 porque son tres módulos juntos. Avisos: el cambio es de 3.191 líneas (la tarea incluye los controladores,
+servicios, cinco suites de integración y la ayuda de tests) y se corrió antes de commitear.

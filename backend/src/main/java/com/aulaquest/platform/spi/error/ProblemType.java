@@ -82,6 +82,12 @@ public enum ProblemType {
 	 */
 	OFFER_UNAVAILABLE("offer-unavailable", 409, "La oferta no se puede comprar"),
 
+	// --- chat ---
+	/** Escribir donde solo se lee. Lleva {@code reason}: {@code COHORT_ARCHIVED}, {@code NO_SHARED_ACTIVE_COHORT} o {@code BLOCKED}. */
+	CHAT_READ_ONLY("chat-read-only", 409, "La sala es de solo lectura"),
+	/** Más de 10 mensajes en 5 segundos. Lleva {@code retryAfterSeconds} y el encabezado {@code Retry-After}. */
+	CHAT_RATE_LIMITED("chat-rate-limited", 429, "Demasiados mensajes"),
+
 	// --- community ---
 	/** Cualquier escritura con la cohorte archivada: la comunidad queda de solo lectura. */
 	COMMUNITY_READ_ONLY("community-read-only", 409, "La comunidad es de solo lectura"),

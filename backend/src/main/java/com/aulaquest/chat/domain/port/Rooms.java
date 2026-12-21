@@ -1,5 +1,7 @@
 package com.aulaquest.chat.domain.port;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -15,6 +17,9 @@ public interface Rooms {
 
 	/** La sala de la cohorte, si ya la pidió alguien. */
 	Optional<Room> findByCohortId(UUID cohortId);
+
+	/** Las salas de esas cohortes (las que ya se pidieron). */
+	List<Room> findByCohortIdIn(Collection<UUID> cohortIds);
 
 	/** El directo del par (el menor id primero, como {@code PairKey}). */
 	Optional<Room> findByAccountLowAndAccountHigh(UUID low, UUID high);

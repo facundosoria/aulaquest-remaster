@@ -159,14 +159,22 @@ comentario y notas hasta 500. Test en el largo máximo con letras de un byte, em
 - **Preguntar cada pocos segundos.** Con 500 personas con la sala abierta y un pedido cada 5 s son
   100 pedidos por segundo, cada uno con tres preguntas a `courses` (por clave) y una consulta por
   índice `(room_id, seq)`. Se mide en T3 contra `local` y se anota; si no alcanza, `chat-tiempo-real`
-  sube de lugar en la lista.
+  sube de lugar en la lista. **Medido en T3** (una instancia local, PostgreSQL en Docker, cliente `curl`
+  en la misma máquina, 20 pedidos): `after` con 500 mensajes en la sala, mediana 17 ms con nada nuevo y 19 ms con
+  uno nuevo (máximo 45 ms); los 50 más viejos, 18 ms; `GET /unread` 14 ms con 20 salas. A 100 pedidos por segundo
+  son unos 2 s de trabajo por segundo en un solo hilo de servidor: alcanza para la clase, no para 500 personas con
+  un solo núcleo; no se probó con carga concurrente de pedidos, así que no se afirma más que lo medido.
 - **El bloqueo de la sala serializa los envíos** en una sala. Con una clase escribiendo a la vez son
-  milisegundos; se mide en T3 con 20 hilos sobre la misma sala.
+  milisegundos; se mide en T3 con 20 hilos sobre la misma sala. **Medido en T3**: 20 cuentas a la vez en una
+  sala, 440 ms en total, 22 ms por mensaje (`CarreraChatIT.veinte_cuentas_escribiendo_a_la_vez_dejan_numeros_seguidos`;
+  entre 297 y 734 ms en las corridas de esta tarea).
 - **El límite de envío no es exacto.** Cuenta los mensajes de la cuenta en los últimos 5 s antes de
   bloquear la sala; dos envíos a la vez en dos salas pueden pasar los dos el número 10. Es un freno,
   no una regla de negocio.
 - **Mis salas cruza dos módulos.** `GET /rooms` arma la lista con `cohortsWhereStudent`,
   `cohortsWhereStaff` y los directos propios. Se mide con una cuenta en 20 cohortes y 200 directos.
+  **Medido en T3, sin directos** (aún no existen): una cuenta en 20 cohortes, `GET /rooms` mediana 44 ms (la
+  primera vez, que crea las 19 salas que faltan, 140 ms). Los 200 directos se miden en T4.
 - **El texto queda en claro en la base hasta `chat-cifrado`.** El viejo lo cifraba
   (`cht/message/crypto/MessageCipher.java:38-112`). Un volcado de la base expone las conversaciones
   privadas: no se sale a producción sin esa spec.
@@ -263,3 +271,34 @@ Lo que la spec no decía y se resolvió al escribir el código. Cada una tiene s
   la primera marca de dos pedidos a la vez no chocaría contra la clave sino que la segunda pisaría la primera (la misma
   clase de fallo que `economy/CoinGrant`, `idempotencia-con-huecos`).
 - Versión de la migración `V202612192700`: sigue a `community` (`…2600`). Otras ramas en paralelo eligen las suyas.
+
+### T3 — Sala de la cohorte, mensajes y no leídos
+
+- **`ChatAccess` es la única puerta**: resuelve la sala, la cohorte y lo que cada cuenta puede hacer con
+  `ChatAccessRules` y `courses.spi`; los servicios no vuelven a preguntar. Para escribir, `resolveForWrite` corre
+  *después* de bloquear la sala: toma la cohorte para compartir (`confirmStudying` / `confirmOpen`) y recién ahí la
+  lee. Leerla antes de esperar la sala dejaba en la transacción una entity con el estado de antes; si la cohorte
+  cambiaba mientras tanto, la consulta con bloqueo fallaba con "conflicting version" (500 `concurrent-modification`
+  en vez de 409). Orden de los bloqueos: sala, luego cohorte.
+- **`GET /rooms` crea las salas de cohorte que faltan** (con `RoomProvisioner`, en su propia transacción), y la
+  lista es la de `cohortsWhereStudent` + `cohortsWhereStaff`, ordenada por última actividad y paginada en memoria
+  (tamaño de página de 1 a `PageResponse.MAX_SIZE`). Una cuenta con muchas cohortes paga una pregunta a `courses` por cohorte; con 20 son 44 ms.
+- **Los directos devuelven 404 hasta T4**: `ChatAccess.resolve` no tiene todavía su regla; T4 la completa (404 para
+  el tercero, incluido el administrador).
+- **El tope de envío se cuenta después de los dos bloqueos y con la hora tomada ahí**: contarlo antes (como pedía el
+  riesgo) dejaba pasar la ráfaga de la misma cuenta a la vez en la misma sala; ahora dos pedidos de la misma cuenta
+  se ordenan por el bloqueo de la sala. Sigue siendo inexacto entre salas distintas (un freno, no una regla).
+- **Un reintento con el mismo `clientMessageId` y el mismo texto vuelve aunque la sala ya sea de solo lectura**
+  (devuelve el mensaje que ya existe, 200); con otro texto es 409. *Cambia:* el viejo no comparaba el texto
+  (`ntf-mig/V20__create_chat_core_schema.sql:94` solo tenía la columna).
+- **`after` y `before` son excluyentes** y `limit` va de 1 a 100 (por defecto 50); sin cursor llegan los últimos 50,
+  en orden ascendente. Marcar leído más allá del último número es 400; marcar uno menor no cambia nada (200).
+- **Lo oculto no cuenta como no leído**, ni lo propio, ni lo de una sala de la que la cuenta ya no es miembro
+  (queda fuera de `/unread`, como pide el criterio 10).
+- **Sin tope propio de tamaño del cuerpo del pedido**: el tope de 2.000 caracteres lo pone `MessageText` después
+  de normalizar; el del cuerpo HTTP es el general de Spring/Jackson, igual que en los otros módulos. Un cuerpo de
+  decenas de MB lo para el servidor antes de llegar al chat.
+- **Permisos**: `chat.rooms.use` (alumno, docente, gestor, administrador), `chat.moderation.write` (docente, gestor,
+  administrador) y `chat.moderation.all` (administrador), concedidos por `ChatPermissionGrants`.
+- **Errores nuevos**: `chat-read-only` (409, con la propiedad `reason`) y `chat-rate-limited` (429, con
+  `retryAfterSeconds`; `GlobalExceptionHandler` lo vuelve el encabezado `Retry-After`).
