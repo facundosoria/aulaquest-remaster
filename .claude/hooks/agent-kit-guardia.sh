@@ -13,6 +13,18 @@
 entrada=$(cat | tr '\n\r' '  ' | tr '\134' '/' | sed 's|//*|/|g')
 
 bloquear() {
+  # Cada bloqueo queda anotado junto al registro del gate, para medir qué atajos intenta el
+  # agente. Si no se puede anotar (fuera de un repo, sin permisos), se bloquea igual y en silencio.
+  (
+    cd "${CLAUDE_PROJECT_DIR:-.}" || exit 0
+    dir=${GATE_DIR_REGISTRO:-$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/agent-kit}
+    [ "$dir" != /agent-kit ] || exit 0
+    mkdir -p "$dir" || exit 0
+    archivo=$dir/guardia-bloqueos.tsv
+    [ -f "$archivo" ] || printf 'fecha\trama\tmotivo\n' > "$archivo"
+    printf '%s\t%s\t%s\n' "$(date +%Y-%m-%dT%H:%M:%S%z)" \
+      "$(git symbolic-ref --short -q HEAD 2>/dev/null || echo -)" "$1" >> "$archivo"
+  ) >/dev/null 2>&1 || true
   echo "agent-kit: bloqueado. $1 Eso lo decide la persona: avisale y seguí con lo demás." >&2
   exit 2
 }
