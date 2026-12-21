@@ -3,9 +3,9 @@ package com.aulaquest.economy.spi;
 import java.util.UUID;
 
 /**
- * Las vidas en juego y el premio de un desafío, para {@code challenges}. Corre en la transacción de
- * quien llama ({@code Propagation.MANDATORY}), como {@link EconomyLedger}. Solo escribe asientos
- * {@code CHALLENGE_CREDIT} y {@code CHALLENGE_DEBIT}.
+ * Las vidas en juego, el premio y la vida recuperada de un desafío, para {@code challenges}. Corre en la
+ * transacción de quien llama ({@code Propagation.MANDATORY}), como {@link EconomyLedger}. Solo escribe asientos
+ * {@code CHALLENGE_CREDIT} y {@code CHALLENGE_DEBIT}, y {@code RECOVERY_CREDIT} solo desde {@link #recoverLife}.
  *
  * @see com.aulaquest.economy.spi
  */
@@ -32,4 +32,16 @@ public interface ChallengeStakes {
 	 * pendiente, {@code released = false}.
 	 */
 	ReleaseReceipt releaseLife(UUID cohortId, UUID studentId, UUID attemptId);
+
+	/**
+	 * Devuelve una vida por un intento de recuperación aprobado. Asegura y bloquea la cuenta; con la cuenta abierta y
+	 * menos vidas que el máximo de {@code PAR-12}, escribe un {@code RECOVERY_CREDIT} de +1 con el intento de
+	 * referencia y publica {@code LivesMoved}; en el máximo no escribe nada y devuelve {@code recovered = false} (no es
+	 * un error). El mismo intento otra vez devuelve el asiento que hay con {@code repeated}. Lanza
+	 * {@code ProblemException} {@code account-closed} y {@code not-found} como {@link EconomyLedger#charge}.
+	 *
+	 * <p>En el máximo no queda constancia: si se llamara otra vez con el mismo intento después de que el alumno perdiera
+	 * una vida, sumaría. No pasa porque {@code challenges} cierra un intento una sola vez, con el intento bloqueado.
+	 */
+	RecoveryReceipt recoverLife(LifeRecovery recovery);
 }

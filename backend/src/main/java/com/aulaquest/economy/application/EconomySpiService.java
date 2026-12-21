@@ -21,9 +21,11 @@ import com.aulaquest.economy.spi.EconomyAccounts;
 import com.aulaquest.economy.spi.EconomyLedger;
 import com.aulaquest.economy.spi.ItemDelivery;
 import com.aulaquest.economy.spi.ItemReceipt;
+import com.aulaquest.economy.spi.LifeRecovery;
 import com.aulaquest.economy.spi.LifeStake;
 import com.aulaquest.economy.spi.LivesPurchase;
 import com.aulaquest.economy.spi.LivesReceipt;
+import com.aulaquest.economy.spi.RecoveryReceipt;
 import com.aulaquest.economy.spi.ReleaseReceipt;
 import com.aulaquest.economy.spi.SettlementReceipt;
 import com.aulaquest.economy.spi.StakeReceipt;
@@ -157,6 +159,19 @@ public class EconomySpiService implements EconomyAccounts, EconomyLedger, Challe
 		Optional<UUID> accountId = accounts.findIdByCohortIdAndStudentId(required(cohortId, "la cohorte"),
 				required(studentId, "el alumno"));
 		return new ReleaseReceipt(accountId.map(id -> ledger.release(id, attemptId)).orElse(false));
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public RecoveryReceipt recoverLife(LifeRecovery recovery) {
+		requireOrganization();
+		Objects.requireNonNull(recovery, "Falta la recuperación");
+		required(recovery.attemptId(), "el intento");
+		UUID accountId = ensured(recovery.cohortId(), recovery.studentId());
+		Ledger.LifePosted posted = ledger.creditLives(LedgerSource.RECOVERY, accountId, LifeEntryType.RECOVERY_CREDIT, 1,
+				recovery.attemptId(), false, parameters.current().max());
+		UUID entryId = posted.entry() == null ? null : posted.entry().id();
+		return new RecoveryReceipt(entryId, posted.lives(), entryId != null, posted.repeated());
 	}
 
 	/** La cuenta asegurada: si no existe y el alumno no cursa, 404. Solo el id: el {@code Ledger} la bloquea. */

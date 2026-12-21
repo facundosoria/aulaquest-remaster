@@ -386,3 +386,45 @@ Diferencias con la spec o el plan:
 - Lo que falta en un nodo `LOCKED` junta lo de la regla de su sección y lo de la suya (los nodos y secciones de las dos y
   la XP más alta).
 - El mapa de funcionalidades se actualiza en T8, como dice esa tarea.
+
+### T6 — En `economy`: recuperar una vida
+
+`ChallengeStakes.recoverLife(LifeRecovery)` → `RecoveryReceipt(lifeEntryId, livesAfter, recovered, repeated)`, en
+`EconomySpiService` con `Ledger.creditLives` (la cuenta asegurada y bloqueada, la referencia revisada después del
+bloqueo, cuenta abierta, cortado en el máximo de `PAR-12`, `LivesMoved`). `LifeEntryType.RECOVERY_CREDIT` (siempre +1) y
+un `LedgerSource.RECOVERY` propio, que solo usa `recoverLife`: ningún otro método de `ChallengeStakes` puede escribir
+`RECOVERY_CREDIT`. Migración `V202612212000__economy_recuperar_vida.sql`: el tipo en el `CHECK` de tipos y +1 exacto en
+el de cantidades.
+
+| Criterio | Test | Rotura a propósito que lo atrapa | Estado |
+|---|---|---|---|
+| Suma una vida | `RecuperarVidaIT.suma_una_vida_con_el_intento_de_referencia_y_otra_vez_es_repetido` | — | comprobado |
+| En el máximo no suma | `RecuperarVidaIT.en_el_maximo_no_suma_y_no_es_un_error` | cortar en `maxLives + 1` (`EconomySpiService.recoverLife`): "expected: RecoveryReceipt[lifeEntryId=null, livesAfter=3, recovered=false, …] but was: RecoveryReceipt[lifeEntryId=…, livesAfter=4, recovered=true, …]" | comprobado |
+| Dos veces el mismo intento, un asiento | `RecuperarVidaIT.suma_una_vida_…` (seguidas) y `dos_veces_el_mismo_intento_a_la_vez_dejan_un_asiento` (a la vez: el primero no confirma hasta que `pg_stat_activity` muestra al segundo esperando la cuenta) | — | comprobado |
+| Cuenta cerrada, `account-closed` | `RecuperarVidaIT.con_la_cuenta_cerrada_es_account_closed_y_sin_transaccion_no_corre` (y sin transacción, `IllegalTransactionStateException`) | — | comprobado |
+| `EconomyInvariants` al final | los cuatro tests de `RecuperarVidaIT` | — | comprobado |
+| Los tests de `economy` siguen verdes | `./mvnw verify -Dmodulo=economy`: 183 de integración y los unitarios, verdes | — | comprobado |
+
+Las filas de `economy_life_entry` del primer test (`D:\dev-cache\tmp\roadmap\t6-filas.txt`; la referencia de
+`INITIAL_CREDIT` es la cuenta, la de `RECOVERY_CREDIT` el intento):
+
+```
+{type=INITIAL_CREDIT, quantity=1, lives_after=1, reference_id=4ebcfee2-…}
+{type=RECOVERY_CREDIT, quantity=1, lives_after=2, reference_id=d03b07f4-…}
+{type=RECOVERY_CREDIT, quantity=1, lives_after=3, reference_id=ad34673e-…}
+```
+
+**Escrituras y qué fila bloquean.** `EconomySpiService.recoverLife` (`MANDATORY`): asegura la cuenta
+(`AccountOpener.ensure`) y la bloquea con `Ledger.lock` (`economy_account` `FOR UPDATE`, releída); después toma la
+hora, busca el asiento de esa referencia, exige la cuenta abierta y lee las vidas para cortar en el máximo.
+
+Diferencias con la spec o el plan:
+
+- El plan decía "`RECOVERY_CREDIT` entra en la lista de lo permitido de `ChallengeStakes` en el `Ledger`". Entra en una
+  lista propia (`LedgerSource.RECOVERY`) y no en la de `CHALLENGES`, que usan los otros métodos: así lo que pide la
+  tarea ("ningún otro método de `ChallengeStakes` puede escribir `RECOVERY_CREDIT`") lo hace cumplir el `Ledger`.
+- El `CHECK` pide +1 exacto para `RECOVERY_CREDIT` (el plan dice "de +1"), como el -1 exacto del débito.
+- No hizo falta una sonda en `testsupport`: el test llama a `ChallengeStakes` dentro de un `TransactionTemplate`, como
+  `VidasEnJuegoIT`.
+- El `package-info` de `economy.spi` no se tocó (no está en la lista de la tarea): el javadoc de `ChallengeStakes` dice
+  que escribe `RECOVERY_CREDIT` desde `recoverLife`.
