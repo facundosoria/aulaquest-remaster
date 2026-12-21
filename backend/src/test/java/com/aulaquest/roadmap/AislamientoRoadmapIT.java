@@ -6,6 +6,10 @@ import java.util.UUID;
 
 import com.aulaquest.challenges.Desafios;
 import com.aulaquest.identity.domain.Role;
+import com.aulaquest.platform.spi.error.ProblemException;
+import com.aulaquest.platform.spi.error.ProblemType;
+import com.aulaquest.platform.spi.tenant.TenantScope;
+import com.aulaquest.roadmap.spi.StudentProgress;
 import com.aulaquest.testsupport.IntegrationTest;
 import com.aulaquest.testsupport.TestOrganizations;
 import org.junit.jupiter.api.Test;
@@ -27,6 +31,7 @@ import static com.aulaquest.roadmap.Camino.seccionHoja;
 import static com.aulaquest.roadmap.Camino.ver;
 import static com.aulaquest.roadmap.Camino.y;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Criterio 27: lo de otra organización no existe, ni en la ruta ni en el cuerpo. */
 @IntegrationTest
@@ -34,11 +39,13 @@ class AislamientoRoadmapIT {
 
 	private final TestOrganizations organizations;
 	private final JdbcTemplate jdbc;
+	private final StudentProgress progress;
 
 	@Autowired
-	AislamientoRoadmapIT(TestOrganizations organizations, JdbcTemplate jdbc) {
+	AislamientoRoadmapIT(TestOrganizations organizations, JdbcTemplate jdbc, StudentProgress progress) {
 		this.organizations = organizations;
 		this.jdbc = jdbc;
+		this.progress = progress;
 	}
 
 	@Test
@@ -80,5 +87,23 @@ class AislamientoRoadmapIT {
 		assertThat(jdbc.queryForObject("select name from roadmap_section where id = ?", String.class, seccionA))
 				.isEqualTo("Unidad A");
 		assertThat(jdbc.queryForObject("select count(*) from roadmap_node where id = ?", Long.class, nodoA)).isEqualTo(1);
+	}
+
+	/** Criterio 27, el progreso: el camino de un alumno de otra organización es 404, por la API y por el {@code spi}. */
+	@Test
+	void el_progreso_de_otra_organizacion_es_404() {
+		Desafios.Curso deA = Desafios.curso(organizations.create());
+		UUID cohorteA = deA.cohorte().id();
+		seccion(deA.docente(), cohorteA, "Unidad A");
+		Desafios.Curso deB = Desafios.curso(organizations.create());
+
+		problema(Camino.mio(deB.alumno(), cohorteA), 404, "not-found");
+		for (RestTestClient deOtra : List.of(deB.docente(), deB.escuela().as(Role.ADMIN))) {
+			problema(Camino.deAlumno(deOtra, cohorteA, deA.alumnoId()), 404, "not-found");
+		}
+		// La cohorte de B con el alumno de A: no cursa en B.
+		problema(Camino.deAlumno(deB.docente(), deB.cohorte().id(), deA.alumnoId()), 404, "not-found");
+		assertThatThrownBy(() -> TenantScope.call(deB.escuela().id(), () -> progress.of(cohorteA, deA.alumnoId())))
+				.isInstanceOfSatisfying(ProblemException.class, e -> assertThat(e.type()).isEqualTo(ProblemType.NOT_FOUND));
 	}
 }

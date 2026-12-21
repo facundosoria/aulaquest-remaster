@@ -7,7 +7,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
@@ -95,8 +94,7 @@ public class RoadmapStructureService {
 			}
 			List<Section> allSections = sections.findByRoadmapIdOrderByPositionAscIdAsc(roadmap.get().id());
 			List<Node> allNodes = nodes.findByRoadmapIdOrderByPositionAscIdAsc(roadmap.get().id());
-			Map<UUID, ChallengeSummary> summaries = catalog.of(cohortId,
-					allNodes.stream().map(Node::challengeId).filter(Objects::nonNull).toList());
+			Map<UUID, ChallengeSummary> summaries = catalog.of(cohortId);
 			Map<UUID, List<NodeDetails>> bySection = new LinkedHashMap<>();
 			for (Node node : allNodes) {
 				bySection.computeIfAbsent(node.sectionId(), id -> new ArrayList<>())
@@ -143,8 +141,7 @@ public class RoadmapStructureService {
 			sections.saveAndFlush(section);
 			locked.roadmap().touch(now);
 			List<Node> inSection = locked.nodes().stream().filter(node -> node.sectionId().equals(sectionId)).toList();
-			Map<UUID, ChallengeSummary> summaries = catalog.of(locked.roadmap().cohortId(),
-					inSection.stream().map(Node::challengeId).filter(Objects::nonNull).toList());
+			Map<UUID, ChallengeSummary> summaries = catalog.of(locked.roadmap().cohortId());
 			return SectionDetails.of(section, inSection.stream()
 					.map(node -> NodeDetails.of(node, node.challengeId() == null ? null : summaries.get(node.challengeId())))
 					.toList());
@@ -230,7 +227,7 @@ public class RoadmapStructureService {
 			nodes.saveAndFlush(node);
 			locked.roadmap().touch(now);
 			ChallengeSummary challenge = node.challengeId() == null ? null
-					: catalog.of(locked.roadmap().cohortId(), List.of(node.challengeId())).get(node.challengeId());
+					: challenges.find(node.challengeId()).orElse(null);
 			return NodeDetails.of(node, challenge);
 		});
 	}

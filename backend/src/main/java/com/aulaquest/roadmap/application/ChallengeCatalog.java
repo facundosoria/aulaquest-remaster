@@ -1,9 +1,9 @@
 package com.aulaquest.roadmap.application;
 
-import java.util.Collection;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import com.aulaquest.challenges.spi.ChallengeDirectory;
 import com.aulaquest.challenges.spi.ChallengeSummary;
@@ -19,13 +19,8 @@ class ChallengeCatalog {
 		this.directory = directory;
 	}
 
-	/** Los desafíos pedidos que existen, por id. */
-	Map<UUID, ChallengeSummary> of(UUID cohortId, Collection<UUID> challengeIds) {
-		Map<UUID, ChallengeSummary> found = new HashMap<>();
-		for (UUID id : challengeIds) {
-			directory.find(id).filter(summary -> summary.cohortId().equals(cohortId))
-					.ifPresent(summary -> found.put(id, summary));
-		}
-		return found;
+	/** Los desafíos de la cohorte, por id, en una consulta. */
+	Map<UUID, ChallengeSummary> of(UUID cohortId) {
+		return directory.inCohort(cohortId).stream().collect(Collectors.toMap(ChallengeSummary::id, Function.identity()));
 	}
 }

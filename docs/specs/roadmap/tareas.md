@@ -320,3 +320,69 @@ Contra la app: no hay en T4 ninguna condición que niegue (la del camino llega e
 no bloquea. `AttemptService.openLocked` sigue bloqueando lo mismo y en el mismo orden (el desafío para compartir, el
 resultado, el intento abierto, la cohorte para compartir con `confirmStudying`, lo que bloquee el contenido, la cuenta de
 `economy`); la condición se pregunta con la hora `openedAt`, tomada después de `confirmStudying`, y lee lo confirmado.
+
+### T5 — Progreso, apertura según el camino y XP
+
+`application.ProgressEvaluator` es el único punto que evalúa (puro: recibe el camino, lo que dice `challenges` de los
+desafíos y de los resultados, la XP de desafíos y la hora); `ProgressReader` lee lo que necesita sin bloquear
+(secciones, nodos, `ChallengeDirectory.inCohort`, `ChallengeResults.ofStudent`). Lo usan `ProgressService` (las dos
+vistas), `RoadmapOpeningCondition` (implementa `challenges.spi.AttemptOpeningCondition`: un desafío fuera del camino,
+`allow`; si no, `NOT_YET_OPEN` o `RULE_NOT_MET` con la hora de la apertura) y `RoadmapSpiService` (`StudentProgress` y
+`XpCredits`). `ChallengeCatalog` pasa a `inCohort` (una consulta). Endpoints `GET /cohorts/{cohortId}/roadmap/me` y
+`GET /cohorts/{cohortId}/roadmap/students/{studentId}`.
+
+| Criterio | Test | Rotura a propósito que lo atrapa | Estado |
+|---|---|---|---|
+| 9 | `ProgresoRoadmapIT.el_alumno_ve_cada_nodo_con_su_estado_su_xp_y_su_nivel`, `solo_el_alumno_validado_ve_su_camino`; `ProgressEvaluatorTest.los_estados_siguen_su_precedencia` | mostrar el enlace de un contenido cerrado (`hidden = false` en `ProgressService.nodeView`): `Expecting map … "description"="Secreto" … to contain entries ["description"=null]` | comprobado |
+| 10 | `AperturaRoadmapIT.sin_aprobar_a_no_se_abre_b_y_despues_si` (B ya tiene un intento desaprobado: el 409 no deja intento ni vida reservada, y después de aprobar A el intento 2 pone la vida en juego) | — (la de T4: preguntar después de reservar la vida) | comprobado |
+| 11 | `AperturaRoadmapIT.un_or_de_dos_nodos_se_cumple_con_uno`; `ProgressEvaluatorTest.un_or_de_dos_nodos_se_cumple_con_uno_aprobado` | — | comprobado |
+| 12 | `AperturaRoadmapIT.la_xp_minima_cuenta_solo_la_de_desafios`; `ProgressEvaluatorTest.con_199_de_xp_falta_1_y_con_200_se_abre` | contar la XP acreditada en las reglas (sumar `XpCreditLedger.sumXp` a los resultados en `ProgressReader`): `Expecting map … "state"="AVAILABLE" … to contain entries ["state"="LOCKED"]` | comprobado |
+| 13 | `AperturaRoadmapIT.la_seccion_se_completa_con_los_obligatorios`; `ProgressEvaluatorTest.la_seccion_se_completa_con_los_obligatorios_y_abre_la_que_la_pide` | — | comprobado |
+| 14 | `AperturaRoadmapIT.antes_de_la_apertura_no_se_abre` (en el nodo y en la sección; ya pasada, abre); el instante exacto, `ProgressEvaluatorTest.en_el_instante_de_la_apertura_se_abre` | — | comprobado |
+| 15 | `AperturaRoadmapIT.un_desafio_vencido_queda_cerrado` | — | comprobado |
+| 16 | `AperturaRoadmapIT.un_desafio_fuera_del_camino_se_abre_como_siempre` | — | comprobado |
+| 17 | `AperturaRoadmapIT.un_obligatorio_archivado_sin_aprobar_no_traba`; `ProgressEvaluatorTest.un_desafio_archivado_sin_aprobar_no_traba` | — | comprobado |
+| 18 | `AperturaRoadmapIT.retomar_el_intento_abierto_no_mira_la_regla_nueva` | preguntar al camino al retomar (llamar a las condiciones en `AttemptService.openLocked` antes de mirar el intento abierto): `Status expected:<200 OK> but was:<409 CONFLICT>` | comprobado |
+| 19 | `ProgresoRoadmapIT.el_alumno_ve_cada_nodo_con_su_estado_su_xp_y_su_nivel` (100 → nivel 2 con 300 de siguiente; 300 con lo acreditado → nivel 3 sin siguiente), `sin_camino_el_alumno_ve_su_xp_y_su_nivel` (99 → nivel 1); `LevelCurveTest` | — | comprobado |
+| 20 | `XpCreditsIT.la_misma_referencia_acredita_una_vez_y_con_otros_datos_es_409`, `la_xp_va_de_1_a_1000000_y_el_alumno_tiene_que_cursar`, `sin_transaccion_sin_organizacion_o_con_otra_organizacion_no_acredita`, `dos_creditos_de_la_misma_referencia_a_la_vez_dejan_uno`; suma al nivel (`ProgresoRoadmapIT`, criterio 19) y no a las reglas (`AperturaRoadmapIT`, criterio 12) | — | comprobado |
+| 26 | `ProgresoRoadmapIT.el_docente_con_papel_y_el_administrador_ven_el_camino_de_un_alumno` | — | comprobado |
+| 27 (progreso) | `AislamientoRoadmapIT.el_progreso_de_otra_organizacion_es_404`; `XpCreditsIT.sin_transaccion_sin_organizacion_o_con_otra_organizacion_no_acredita` (`NOT_FOUND`) | — | comprobado |
+
+Resultado: `ProgresoRoadmapIT` 4 tests, `AperturaRoadmapIT` 9, `XpCreditsIT` 4, `AislamientoRoadmapIT` 2 y
+`ProgressEvaluatorTest` 6, todos verdes (`./mvnw verify -Dmodulo=roadmap`).
+
+La vista del alumno con 500 nodos (`D:\dev-cache\tmp\roadmap\t5-medicion.txt`, anotado en `PLAN.md` §12): de a uno,
+mediana 34 ms; 50 a la vez, todos 200 en 573 ms.
+
+Contra la app (`local`, organización `demo`, puerto 8084; `D:\dev-cache\tmp\roadmap\t5-curl.txt`), con contenido teórico
+real (una pregunta de verdadero o falso): el alumno abre B sin aprobar A → 409 `challenge-locked` con `reason`
+`RULE_NOT_MET`, y su camino muestra B `LOCKED` con `missing.nodes` = [A]; aprueba A (201, entrega 200 con `xpAwarded`
+40); abre B → 201; su camino: `xp` `{challenges: 40, credited: 0, total: 40}`, nivel 1 con 250 para el siguiente; el
+docente ve lo mismo en `/students/{studentId}`.
+
+**Escrituras y qué fila bloquean.**
+
+| Método | Qué bloquea | Hora |
+|---|---|---|
+| `RoadmapSpiService.credit` (`MANDATORY`) | nada propio: quien llama tiene bloqueada su referencia (plan, "Entre módulos"); el único `(organization_id, source, reference_id)` es el respaldo. Dos a la vez sin ese bloqueo: el segundo espera al primero en el único y su transacción se deshace (`XpCreditsIT.dos_creditos_de_la_misma_referencia_a_la_vez_dejan_uno`, con el primero sin confirmar hasta que `pg_stat_activity` muestra al segundo esperando) | después de leer la referencia |
+| `RoadmapOpeningCondition.check` (`MANDATORY`, en la transacción de `challenges`) | nada: lee el camino y los resultados confirmados; el resultado del desafío que se abre ya lo bloqueó `challenges` | la de `challenges` (`OpeningRequest.at`, después de sus bloqueos) |
+| `ProgressService.mine`, `ofStudent`, `RoadmapSpiService.of` | nada (solo lectura) | después de leer |
+
+Diferencias con la spec o el plan:
+
+- `GET …/students/{studentId}` lleva `@Authenticated` y no `@RequirePermission`: lo pueden pedir dos permisos que no se
+  incluyen (`roadmap.progress.read` con papel y `roadmap.progress.read-all`), y lo decide `RoadmapAccess`. Un alumno que
+  no cursa la cohorte es 404 (decisión de T3).
+- El instante de la apertura del criterio 14 se prueba en `ProgressEvaluatorTest` con la hora fija: el contexto de los
+  tests usa el `Clock` del sistema y no hay uno de prueba. El IT prueba una apertura futura (409) y una recién pasada (201).
+- No hizo falta la sonda en `PostgresTestConfiguration`: los tests llaman a `XpCredits` dentro de un `TransactionTemplate`,
+  como `EconomiaSpiIT` con `EconomyLedger`.
+- `StudentProgress.of` con una cohorte de otra organización es `not-found`, como `XpCredits` (el plan solo lo decía de
+  `credit`).
+- La XP de desafíos es la de todos los intentos del alumno en la cohorte, estén sus desafíos en el camino o no (spec,
+  "XP y nivel").
+- Un desafío obligatorio en borrador cuenta como pendiente para completar su sección (la spec solo exceptúa el archivado);
+  uno que `challenges` ya no devuelve cuenta como archivado.
+- Lo que falta en un nodo `LOCKED` junta lo de la regla de su sección y lo de la suya (los nodos y secciones de las dos y
+  la XP más alta).
+- El mapa de funcionalidades se actualiza en T8, como dice esa tarea.

@@ -65,6 +65,33 @@ final class Camino {
 		return client.delete().uri(BASE + "/nodes/{id}", nodeId).exchange();
 	}
 
+	/** El camino de quien pide, con su estado. */
+	static RestTestClient.ResponseSpec mio(RestTestClient client, UUID cohortId) {
+		return Desafios.get(client, BASE + "/cohorts/{cohortId}/roadmap/me", cohortId);
+	}
+
+	/** El camino de un alumno, para el personal. */
+	static RestTestClient.ResponseSpec deAlumno(RestTestClient client, UUID cohortId, UUID studentId) {
+		return Desafios.get(client, BASE + "/cohorts/{cohortId}/roadmap/students/{studentId}", cohortId, studentId);
+	}
+
+	/** Las secciones de un camino con estado, por id. */
+	@SuppressWarnings("unchecked")
+	static Map<String, Map<String, Object>> secciones(Map<String, Object> camino) {
+		Map<String, Map<String, Object>> porId = new HashMap<>();
+		((List<Map<String, Object>>) camino.get("sections")).forEach(s -> porId.put((String) s.get("id"), s));
+		return porId;
+	}
+
+	/** Los nodos de un camino con estado, de todas las secciones, por id. */
+	@SuppressWarnings("unchecked")
+	static Map<String, Map<String, Object>> nodos(Map<String, Object> camino) {
+		Map<String, Map<String, Object>> porId = new HashMap<>();
+		((List<Map<String, Object>>) camino.get("sections")).forEach(s -> ((List<Map<String, Object>>) s.get("nodes"))
+				.forEach(n -> porId.put((String) n.get("id"), n)));
+		return porId;
+	}
+
 	/** Un pedido de sección: nombre "Sección" y posición 0 si no vienen. */
 	static Map<String, Object> seccion(Map<String, Object> datos) {
 		Map<String, Object> pedido = new HashMap<>();

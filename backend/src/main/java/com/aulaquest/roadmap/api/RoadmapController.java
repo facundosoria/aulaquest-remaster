@@ -2,6 +2,7 @@ package com.aulaquest.roadmap.api;
 
 import java.util.UUID;
 
+import com.aulaquest.platform.spi.security.Authenticated;
 import com.aulaquest.platform.spi.security.CurrentUser;
 import com.aulaquest.platform.spi.security.RequirePermission;
 import com.aulaquest.roadmap.api.dto.NodeRequest;
@@ -9,6 +10,8 @@ import com.aulaquest.roadmap.api.dto.RoadmapResponse;
 import com.aulaquest.roadmap.api.dto.RoadmapResponse.NodeResponse;
 import com.aulaquest.roadmap.api.dto.RoadmapResponse.SectionResponse;
 import com.aulaquest.roadmap.api.dto.SectionRequest;
+import com.aulaquest.roadmap.api.dto.StudentRoadmapResponse;
+import com.aulaquest.roadmap.application.ProgressService;
 import com.aulaquest.roadmap.application.RoadmapStructureService;
 import com.aulaquest.roadmap.domain.RoadmapPermissions;
 import org.springframework.http.HttpStatus;
@@ -23,7 +26,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * La estructura del camino de una cohorte. El permiso de cada endpoint es el más chico que puede dar acceso; el papel
+ * La estructura del camino de una cohorte y el camino de un alumno. El permiso de cada endpoint es el más chico que puede dar acceso; el papel
  * en la cohorte (o {@code roadmap.roadmaps.manage-all}) lo decide {@code RoadmapAccess}.
  */
 @RestController
@@ -31,9 +34,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class RoadmapController {
 
 	private final RoadmapStructureService structure;
+	private final ProgressService progress;
 
-	public RoadmapController(RoadmapStructureService structure) {
+	public RoadmapController(RoadmapStructureService structure, ProgressService progress) {
 		this.structure = structure;
+		this.progress = progress;
 	}
 
 	@RequirePermission(RoadmapPermissions.ROADMAPS_READ)
@@ -80,5 +85,21 @@ public class RoadmapController {
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	public void deleteNode(@PathVariable UUID nodeId) {
 		structure.deleteNode(CurrentUser.require(), nodeId);
+	}
+
+	@RequirePermission(RoadmapPermissions.PROGRESS_SELF)
+	@GetMapping("/cohorts/{cohortId}/roadmap/me")
+	public StudentRoadmapResponse mine(@PathVariable UUID cohortId) {
+		return StudentRoadmapResponse.of(progress.mine(CurrentUser.require(), cohortId));
+	}
+
+	/**
+	 * Lo puede pedir quien tiene {@code roadmap.progress.read} con papel en la cohorte o {@code roadmap.progress.read-all}:
+	 * dos permisos que no se incluyen, así que lo decide {@code RoadmapAccess} y no la anotación.
+	 */
+	@Authenticated
+	@GetMapping("/cohorts/{cohortId}/roadmap/students/{studentId}")
+	public StudentRoadmapResponse ofStudent(@PathVariable UUID cohortId, @PathVariable UUID studentId) {
+		return StudentRoadmapResponse.of(progress.ofStudent(CurrentUser.require(), cohortId, studentId));
 	}
 }
