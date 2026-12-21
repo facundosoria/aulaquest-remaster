@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import com.aulaquest.chat.domain.Room;
 import com.aulaquest.chat.domain.port.Rooms;
+import com.aulaquest.chat.domain.rules.PairKey;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -43,5 +44,30 @@ class RoomProvisioner {
 			return rooms.findByCohortId(cohortId).orElseThrow(() -> new IllegalStateException(
 					"La sala de la cohorte no se pudo crear ni leer"));
 		});
+	}
+
+	/** El directo y si lo creó este pedido ({@code false}: ya estaba, o lo creó otro a la vez). */
+	record Ensured(Room room, boolean created) {
+	}
+
+	/**
+	 * El directo del par, creado si no existía, con las mismas garantías que la sala de la cohorte: se crea en su
+	 * transacción, y quien pierde contra el único {@code (organization_id, account_low, account_high)} usa el del otro
+	 * y no cuenta como quien lo creó. Quien llama ya comprobó que pueden tener un directo.
+	 */
+	Ensured ensureDirect(PairKey pair) {
+		Room existing = rooms.findByAccountLowAndAccountHigh(pair.low(), pair.high()).orElse(null);
+		if (existing != null) {
+			return new Ensured(existing, false);
+		}
+		boolean created = true;
+		try {
+			ownTransaction.executeWithoutResult(status -> rooms.saveAndFlush(Room.direct(pair, clock.instant())));
+		}
+		catch (DataIntegrityViolationException createdByAnother) {
+			created = false;
+		}
+		return new Ensured(rooms.findByAccountLowAndAccountHigh(pair.low(), pair.high()).orElseThrow(
+				() -> new IllegalStateException("El directo no se pudo crear ni leer")), created);
 	}
 }

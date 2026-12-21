@@ -3,6 +3,7 @@ package com.aulaquest.chat.domain.port;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.aulaquest.chat.domain.BlockOwner;
 import com.aulaquest.chat.domain.ReadState;
 import com.aulaquest.chat.domain.Room;
 
@@ -19,4 +20,7 @@ public interface RowLocks {
 
 	/** La marca de lectura de la cuenta en la sala, para subirla. */
 	Optional<ReadState> lockReadState(UUID roomId, UUID accountId);
+
+	/** La fila de la cuenta que bloquea, para dar de alta o de baja sus bloqueos de a uno. */
+	Optional<BlockOwner> lockBlockOwner(UUID accountId);
 }

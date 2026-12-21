@@ -211,3 +211,62 @@ el paso "backend" corrió los módulos `chat`, `courses` y `platform` (por el `P
 copia de `notifications/T1`) en 191 s: no salió como rojo, pero está por encima de los 120 s por módulo del `PLAN.md`
 §6 porque son tres módulos juntos. Avisos: el cambio es de 3.191 líneas (la tarea incluye los controladores,
 servicios, cinco suites de integración y la ayuda de tests) y se corrió antes de commitear.
+
+### T4 — Directos y bloqueo (hecha)
+
+Entregó: `POST /directs` (201 el nuevo, 200 el que ya estaba), los directos en `GET /rooms` y `GET /unread`,
+`GET`, `PUT` y `DELETE /blocks`, `DirectService`, `BlockService`, la rama de directos de `ChatAccess` (lectura y
+escritura), la migración `V202612192710__chat_directos.sql` (tabla `chat_block_owner` y un índice por bloqueado) y las
+entities `BlockOwner`. No se tocó `ProblemType`: el tope de 500 bloqueos es `CONFLICT` (409) y abrir sin cohorte en
+común o con un bloqueo es `FORBIDDEN` (403).
+
+| Criterio | Test | Rotura a propósito que lo atrapa |
+|---|---|---|
+| 10 (directos): 3 de la sala y 2 de un directo suman 5; marcar la sala deja 2; un número menor no lo sube; marcar el directo deja 0 | `DirectosIT.los_no_leidos_suman_la_sala_y_los_directos` | — |
+| 11: dos alumnos de la misma cohorte activa abren un directo (201), otra vez el mismo (200), también desde el otro; docente-alumno y personal entre sí | `DirectosIT.dos_alumnos_de_la_misma_cohorte_abren_un_directo_y_abrirlo_otra_vez_devuelve_el_mismo`, `el_docente_abre_un_directo_con_su_alumno_y_el_alumno_con_su_docente`, `CarreraChatIT.abrir_el_mismo_directo_a_la_vez_deja_una_sola_sala` | — |
+| 11: con un alumno de otra cohorte, un pendiente o una cuenta suelta, 403; consigo mismo o sin cuenta, 400; cuenta inexistente, 404 | `DirectosIT.sin_cohorte_activa_en_comun_no_se_abre_y_los_pedidos_mal_formados_se_rechazan` | — |
+| 12: retirado de la única cohorte en común, el directo se lee y escribir da 409 `NO_SHARED_ACTIVE_COHORT`; con dos en común sigue hasta dejar las dos | `DirectosIT.retirado_de_la_unica_cohorte_en_comun_el_directo_se_lee_y_no_se_escribe`, `con_dos_cohortes_en_comun_el_directo_sigue_hasta_que_deja_de_haber_una_activa` | — |
+| 12: una cohorte archivada no cuenta como "en común" | `DirectosIT.una_cohorte_archivada_no_cuenta_como_en_comun` | Aceptar una cohorte no borrador como "en común" (`status != DRAFT` en `Sharing.isActive`): falla (`abrir` con el docente da 201 en vez de 403) |
+| 13: un bloqueo en cualquier sentido corta el directo (409 `BLOCKED` para los dos), no abre uno nuevo (403), la sala de la cohorte sigue; desbloqueado, vuelven | `DirectosIT.un_bloqueo_en_cualquier_sentido_corta_el_directo_y_la_sala_de_la_cohorte_sigue`, `con_un_bloqueo_no_se_abre_un_directo_nuevo` | Mirar el bloqueo en un solo sentido (sacar `blocker = second AND blocked = first` de `existsBetween`): fallan 3 |
+| Bloqueos: cada cuenta ve los suyos, bloquear o desbloquear dos veces es 204, consigo mismo 400, cuenta ajena 404 | `DirectosIT.cada_cuenta_lleva_sus_bloqueos_y_bloquear_o_desbloquear_dos_veces_no_falla` | — |
+| Hasta 500 bloqueos por cuenta: el 500 entra, el 501 es 409 | `DirectosIT.hasta_500_bloqueos_por_cuenta`, `CarreraChatIT.dos_bloqueos_a_la_vez_con_un_solo_lugar_dejan_500_y_un_409` | No tomar la fila de quien bloquea (`lockBlockOwner`): falla la carrera ("los dos bloqueos esperan la fila de la cuenta") |
+| 14: un tercero, también el administrador, el gestor y el docente de la cohorte, recibe 404 de la sala, los mensajes, el envío y la marca; no aparece en su lista ni en sus no leídos | `DirectosIT.un_tercero_incluido_el_administrador_recibe_404_del_directo_ajeno` | — |
+| La lista de salas trae los directos con el otro, el estado de cada uno y el orden por último mensaje, paginados | `DirectosIT.la_lista_trae_los_directos_con_el_otro_y_lo_que_puedo_hacer` | — |
+| 7, en directos: el bloqueo o el retiro que se confirma mientras el mensaje espera la sala decide con lo de después de esperar; una cohorte que se archiva sin confirmar hace esperar al mensaje | `CarreraChatIT.un_bloqueo_que_se_confirma_mientras_el_mensaje_espera_la_sala_es_409`, `un_retiro_que_se_confirma_mientras_el_mensaje_espera_la_sala_es_409`, `una_cohorte_en_comun_que_se_archiva_sin_confirmar_hace_esperar_al_mensaje_del_directo` | No tomar la cohorte en común (`stillOpenFor` → `true`): falla la última ("el mensaje espera la cohorte") |
+| 19 (directos): una organización no ve ni toca los directos, los bloqueos ni las cuentas de otra | `DirectosIT.los_directos_y_los_bloqueos_no_cruzan_organizaciones` | — (el resto del 19 es de T6) |
+
+Fila que bloquea cada método de servicio que escribe (`carrera-sin-bloqueo`):
+
+| Método | Qué lee y escribe | Fila que bloquea | Cuándo toma la hora |
+|---|---|---|---|
+| `MessageService.send` en un directo (el mismo método de T3) | número de la sala y el mensaje; lee bloqueos y quién cursa o enseña | `chat_room` `FOR UPDATE` y, después, `courses_cohort` `FOR SHARE` de la primera cohorte activa en común que las dos cuentas siguen compartiendo (se confirman las dos con `confirmStudying` o `confirmOpen`, en orden por id); el bloqueo entre las cuentas se lee con lo confirmado después de esperar la sala | `clock.instant()` después de todos los bloqueos |
+| `BlockService.block` | cuenta los bloqueos de quien bloquea y guarda uno | `chat_block_owner` de quien bloquea (`FOR UPDATE`, releída); la fila se crea la primera vez en otra transacción (`REQUIRES_NEW`) y quien pierde contra la clave usa la del otro | después del bloqueo de la fila |
+| `BlockService.unblock` | borra el bloqueo de quien lo hizo | la misma fila de quien bloquea | — |
+| `DirectService.open` | crea la sala del par | ninguna: `REQUIRES_NEW` y el único `(organization_id, account_low, account_high)`; quien pierde relee y devuelve 200 | la hora de creación, tomada dentro de su transacción |
+| `RoomService.list`, `ReadService.unread`, `BlockService.list` | solo leen | ninguna | — |
+
+**Un bloqueo y un mensaje a la vez no se ordenan por la sala**: bloquear no toma la sala del directo (puede no existir
+ni haber ninguno), así que son concurrentes y cualquiera de los dos órdenes es válido. Lo que se garantiza es que un
+mensaje que ya esperaba la sala decide con el bloqueo que esté confirmado cuando le toca
+(`CarreraChatIT.un_bloqueo_que_se_confirma_mientras_el_mensaje_espera_la_sala_es_409`).
+
+Evidencia, contra la app en `local` (puerto 8082, organización `demo`; `D:\\dev-cache\\tmp\\chat\\evidencia-T4.txt`): la
+demo tiene **un solo alumno**, así que el par de la prueba es alumno-docente (el par alumno-alumno lo cubren los
+tests). El alumno abre el directo con el docente (201); el docente lo abre otra vez desde su lado (200, el mismo id);
+se escriben y el contador del alumno es 1; el administrador pide la sala y los mensajes del directo y recibe 404; el
+alumno bloquea al docente y el siguiente mensaje de cada uno da 409 con `reason: BLOCKED`, `GET /blocks` lo lista y al
+desbloquear vuelven a escribirse; el docente retira al alumno de **todas** las cohortes que comparten (por una sola
+seguía escribiendo, porque la demo ya tenía las de la tarea anterior en común: es el criterio 12) y entonces el
+alumno y el docente reciben 409 `NO_SHARED_ACTIVE_COHORT`, el alumno sigue leyendo y la sala dice
+`canWrite: false`.
+
+Mediciones (una instancia local, PostgreSQL en Docker, `curl`, 15 pedidos; el docente de la demo con 22 cohortes y
+200 directos, los 200 creados por SQL con cuentas que no comparten cohortes, así que cada una cuesta lo de las dos
+consultas de sus cohortes pero sin filas): `GET /rooms?size=20` mediana 143 ms (máximo 166 ms); `size=100`, 301 ms;
+`GET /unread`, 16 ms. Con la página de 20, solo las 20 salas devueltas calculan su acceso; el resto solo se ordena.
+
+Gate: `git gate --agente=sonnet-5.5-alto --tarea=chat/T4` **verde en 228 s** (`D:\dev-cache\tmp\chat\gate-T4.log`); el
+paso "backend" (`chat`, `courses` y `platform`) tardó 222 s, contra 191 s en T3: las suites de integración de `chat`
+crecen con cada tarea (`DirectosIT` 14 tests, 34 s; `CarreraChatIT` 14 tests, 29 s). No salió como rojo, pero queda
+muy por encima de los 120 s por módulo del `PLAN.md` §6: se vuelve a medir y se informa en T6. El aviso de tamaño
+(5.840 líneas) cuenta lo acumulado de la rama contra `remaster`; esta tarea sola son 1.317 líneas agregadas.

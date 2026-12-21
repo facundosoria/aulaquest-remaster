@@ -19,5 +19,11 @@ public interface Blocks {
 
 	int countByBlockerId(UUID blockerId);
 
+	/** Si alguna de las dos cuentas bloqueó a la otra. */
+	boolean existsBetween(UUID first, UUID second);
+
+	/** Los bloqueos en que la cuenta bloquea o es bloqueada (para saber, de un golpe, con quién no se puede escribir). */
+	List<Block> findInvolving(UUID accountId);
+
 	void delete(Block block);
 }

@@ -194,6 +194,27 @@ final class Chat {
 		return post(client, BASE + "/rooms/{roomId}/read", mapa("seq", seq), roomId);
 	}
 
+	/** Abre (o devuelve) el directo con la otra cuenta. */
+	static RestTestClient.ResponseSpec abrir(RestTestClient client, UUID peerId) {
+		return post(client, BASE + "/directs", mapa("peerId", peerId));
+	}
+
+	static UUID directo(RestTestClient client, UUID peerId) {
+		return id(abrir(client, peerId).expectStatus().is2xxSuccessful());
+	}
+
+	static RestTestClient.ResponseSpec bloquear(RestTestClient client, UUID accountId) {
+		return client.put().uri(BASE + "/blocks/{accountId}", accountId).exchange();
+	}
+
+	static RestTestClient.ResponseSpec desbloquear(RestTestClient client, UUID accountId) {
+		return client.delete().uri(BASE + "/blocks/{accountId}", accountId).exchange();
+	}
+
+	static RestTestClient.ResponseSpec bloqueos(RestTestClient client) {
+		return get(client, BASE + "/blocks");
+	}
+
 	static RestTestClient.ResponseSpec noLeidos(RestTestClient client) {
 		return get(client, BASE + "/unread");
 	}

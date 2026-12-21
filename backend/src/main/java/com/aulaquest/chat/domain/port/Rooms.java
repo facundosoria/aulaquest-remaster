@@ -21,6 +21,9 @@ public interface Rooms {
 	/** Las salas de esas cohortes (las que ya se pidieron). */
 	List<Room> findByCohortIdIn(Collection<UUID> cohortIds);
 
+	/** Los directos de la cuenta, en los que es una de las dos. */
+	List<Room> findDirectsOf(UUID accountId);
+
 	/** El directo del par (el menor id primero, como {@code PairKey}). */
 	Optional<Room> findByAccountLowAndAccountHigh(UUID low, UUID high);
 }

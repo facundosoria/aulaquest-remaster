@@ -44,18 +44,20 @@ public class RoomService {
 	private final Messages messages;
 	private final ReadStates readStates;
 	private final ChatAccess access;
+	private final ChatNames names;
 	private final RoomProvisioner provisioner;
 	private final CohortDirectory directory;
 	private final CohortMemberships memberships;
 	private final TransactionTemplate readOnly;
 
-	public RoomService(Rooms rooms, Messages messages, ReadStates readStates, ChatAccess access,
+	public RoomService(Rooms rooms, Messages messages, ReadStates readStates, ChatAccess access, ChatNames names,
 			RoomProvisioner provisioner, CohortDirectory directory, CohortMemberships memberships,
 			PlatformTransactionManager transactions) {
 		this.rooms = rooms;
 		this.messages = messages;
 		this.readStates = readStates;
 		this.access = access;
+		this.names = names;
 		this.provisioner = provisioner;
 		this.directory = directory;
 		this.memberships = memberships;
@@ -70,19 +72,20 @@ public class RoomService {
 		Room room = provisioner.ensureCohortRoom(cohortId);
 		return readOnly.execute(status -> {
 			ChatAccess.Resolved resolved = access.resolve(room.id(), user);
-			return details(List.of(resolved), user).get(0);
+			return details(List.of(resolved), user, null).get(0);
 		});
 	}
 
 	/** Una sala por su id. */
 	public RoomDetails room(AuthenticatedUser user, UUID roomId) {
-		return readOnly.execute(status -> details(List.of(access.resolve(roomId, user)), user).get(0));
+		return readOnly.execute(status -> details(List.of(access.resolve(roomId, user)), user, null).get(0));
 	}
 
 	/**
 	 * Las salas de la cuenta, la que tuvo el último mensaje primero: las de las cohortes que cursa o en las que tiene un
-	 * papel (las que todavía no existen se crean ahora, una vez por cohorte). Una cohorte en borrador solo la ve su
-	 * personal.
+	 * papel (las que todavía no existen se crean ahora, una vez por cohorte) y sus directos. Una cohorte en borrador solo
+	 * la ve su personal. Lo que puede hacer en cada sala (y por eso cuánto cuesta saberlo) se calcula solo para las de
+	 * la página que se devuelve: para ordenar basta con la hora del último mensaje y el nombre.
 	 */
 	public PageResponse<RoomDetails> list(AuthenticatedUser user, int page, int size) {
 		Pages.request(page, size, Sort.unsorted());
@@ -94,32 +97,46 @@ public class RoomService {
 		// Crear las que faltan fuera de la transacción de lectura: cada una confirma en la suya.
 		cohorts.keySet().forEach(provisioner::ensureCohortRoom);
 		return readOnly.execute(status -> {
-			List<ChatAccess.Resolved> visible = new ArrayList<>();
+			List<Listed> all = new ArrayList<>();
 			for (Room room : rooms.findByCohortIdIn(cohorts.keySet())) {
 				CohortSummary cohort = cohorts.get(room.cohortId());
 				StaffRole role = staffIn.contains(cohort.id()) ? memberships.staffRole(cohort.id(), user.accountId())
 						.orElse(null) : null;
 				Access decided = ChatAccessRules.cohortRoom(cohort.status(), role, studentIn.contains(cohort.id()), false);
 				if (decided.outcome() == Outcome.OK) {
-					visible.add(new ChatAccess.Resolved(room, cohort, decided, role));
+					all.add(new Listed(room, cohort.name(), new ChatAccess.Resolved(room, cohort, decided, role)));
 				}
 			}
-			List<RoomDetails> all = details(visible, user);
-			List<RoomDetails> ordered = all.stream().sorted(Comparator
-					.comparing(RoomDetails::lastMessageAt, Comparator.nullsLast(Comparator.<Instant>reverseOrder()))
-					.thenComparing(RoomDetails::title, Comparator.nullsLast(Comparator.<String>naturalOrder()))
-					.thenComparing(RoomDetails::id)).toList();
+			List<Room> directs = rooms.findDirectsOf(user.accountId());
+			ChatNames.Lookup peers = names.of(directs.stream().map(r -> r.pair().otherThan(user.accountId())).toList());
+			for (Room room : directs) {
+				all.add(new Listed(room, fullName(peers.person(room.pair().otherThan(user.accountId()))), null));
+			}
+			List<Listed> ordered = all.stream().sorted(Comparator
+					.comparing((Listed l) -> l.room().lastMessageAt(), Comparator.nullsLast(Comparator.<Instant>reverseOrder()))
+					.thenComparing(Listed::title, Comparator.nullsLast(Comparator.<String>naturalOrder()))
+					.thenComparing(l -> l.room().id())).toList();
 			int from = (int) Math.min((long) page * size, ordered.size());
 			int to = Math.min(from + size, ordered.size());
-			return new PageResponse<>(ordered.subList(from, to), page, size, ordered.size());
+			ChatAccess.Sharing sharing = access.sharing(user.accountId(), cohorts);
+			List<ChatAccess.Resolved> visible = new ArrayList<>();
+			for (Listed listed : ordered.subList(from, to)) {
+				visible.add(listed.resolved() != null ? listed.resolved() : access.resolveDirect(listed.room(), user, sharing));
+			}
+			return new PageResponse<>(details(visible, user, peers), page, size, ordered.size());
 		});
+	}
+
+	/** Una sala de la lista: con lo que hace falta para ordenarla y, si es de cohorte, ya con su acceso. */
+	private record Listed(Room room, String title, ChatAccess.Resolved resolved) {
 	}
 
 	/**
 	 * Arma el detalle de cada sala para quien pide: lo que puede hacer, la marca de lectura y lo que le falta leer,
-	 * con dos consultas para todas las salas (marcas y no leídos).
+	 * con dos consultas para todas las salas (marcas y no leídos). Los nombres de los directos salen de {@code known}
+	 * si ya se buscaron, o de una consulta.
 	 */
-	List<RoomDetails> details(List<ChatAccess.Resolved> resolved, AuthenticatedUser user) {
+	List<RoomDetails> details(List<ChatAccess.Resolved> resolved, AuthenticatedUser user, ChatNames.Lookup known) {
 		List<UUID> roomIds = resolved.stream().map(r -> r.room().id()).toList();
 		Map<UUID, Long> readUpTo = new HashMap<>();
 		Map<UUID, Long> unread = new HashMap<>();
@@ -131,17 +148,30 @@ public class RoomService {
 				unread.put(row.roomId(), row.unread());
 			}
 		}
+		ChatNames.Lookup people = known != null ? known : names.of(resolved.stream().filter(r -> r.room().isDirect())
+				.map(r -> r.room().pair().otherThan(user.accountId())).toList());
 		List<RoomDetails> details = new ArrayList<>();
 		for (ChatAccess.Resolved r : resolved) {
 			Room room = r.room();
 			Access decided = r.access();
 			// Quien lee para moderar sin ser miembro no tiene nada pendiente que leer.
 			long pending = decided.isMember() ? unread.getOrDefault(room.id(), 0L) : 0;
-			details.add(new RoomDetails(room.id(), room.kind(), room.cohortId(), r.cohort().name(), null,
-					decided.canWrite(), decided.readOnlyReason(), decided.canModerate(), room.lastSeq(),
-					readUpTo.getOrDefault(room.id(), 0L), pending, room.lastMessageAt()));
+			RoomDetails.Person peer = room.isDirect() ? people.person(room.pair().otherThan(user.accountId())) : null;
+			String title = room.isDirect() ? fullName(peer) : r.cohort().name();
+			details.add(new RoomDetails(room.id(), room.kind(), room.cohortId(), title, peer, decided.canWrite(),
+					decided.readOnlyReason(), decided.canModerate(), room.lastSeq(), readUpTo.getOrDefault(room.id(), 0L),
+					pending, room.lastMessageAt()));
 		}
 		return details;
+	}
+
+	/** El nombre de una cuenta para titular el directo; nulo si la cuenta ya no existe. */
+	private static String fullName(RoomDetails.Person person) {
+		if (person.firstNames() == null && person.lastNames() == null) {
+			return null;
+		}
+		return ((person.firstNames() == null ? "" : person.firstNames()) + " "
+				+ (person.lastNames() == null ? "" : person.lastNames())).trim();
 	}
 
 	private Map<UUID, CohortSummary> cohortsById(Set<UUID> cohortIds) {

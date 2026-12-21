@@ -1,6 +1,7 @@
 package com.aulaquest.chat.application;
 
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -94,12 +95,13 @@ public class ReadService {
 		});
 	}
 
-	/** Lo que le falta leer en cada una de las salas de sus cohortes: las que ya existen y donde tiene lugar. */
+	/** Lo que le falta leer en cada una de sus salas: las de sus cohortes que ya existen y sus directos. */
 	public Unread unread(AuthenticatedUser user) {
 		Set<UUID> cohortIds = new HashSet<>(memberships.cohortsWhereStaff(user.accountId()));
 		cohortIds.addAll(memberships.cohortsWhereStudent(user.accountId()));
 		return readOnly.execute(status -> {
-			List<UUID> roomIds = rooms.findByCohortIdIn(cohortIds).stream().map(Room::id).toList();
+			List<UUID> roomIds = new ArrayList<>(rooms.findByCohortIdIn(cohortIds).stream().map(Room::id).toList());
+			rooms.findDirectsOf(user.accountId()).forEach(direct -> roomIds.add(direct.id()));
 			List<RoomUnread> perRoom = roomIds.isEmpty() ? List.of() : messages.unreadByRoom(roomIds, user.accountId())
 					.stream().map(row -> new RoomUnread(row.roomId(), row.unread())).toList();
 			return new Unread(perRoom.stream().mapToLong(RoomUnread::unread).sum(), perRoom);

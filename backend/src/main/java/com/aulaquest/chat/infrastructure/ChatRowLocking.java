@@ -3,6 +3,7 @@ package com.aulaquest.chat.infrastructure;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.aulaquest.chat.domain.BlockOwner;
 import com.aulaquest.chat.domain.ReadState;
 import com.aulaquest.chat.domain.Room;
 import com.aulaquest.chat.domain.port.RowLocks;
@@ -19,11 +20,14 @@ class ChatRowLocking implements RowLocks {
 
 	private final ChatRoomRepository rooms;
 	private final ChatReadStateRepository readStates;
+	private final ChatBlockOwnerRepository blockOwners;
 	private final EntityManager entityManager;
 
-	ChatRowLocking(ChatRoomRepository rooms, ChatReadStateRepository readStates, EntityManager entityManager) {
+	ChatRowLocking(ChatRoomRepository rooms, ChatReadStateRepository readStates, ChatBlockOwnerRepository blockOwners,
+			EntityManager entityManager) {
 		this.rooms = rooms;
 		this.readStates = readStates;
+		this.blockOwners = blockOwners;
 		this.entityManager = entityManager;
 	}
 
@@ -35,6 +39,11 @@ class ChatRowLocking implements RowLocks {
 	@Override
 	public Optional<ReadState> lockReadState(UUID roomId, UUID accountId) {
 		return readStates.findForUpdateByRoomIdAndAccountId(roomId, accountId).map(this::reread);
+	}
+
+	@Override
+	public Optional<BlockOwner> lockBlockOwner(UUID accountId) {
+		return blockOwners.findForUpdateById(accountId).map(this::reread);
 	}
 
 	private <T> T reread(T locked) {

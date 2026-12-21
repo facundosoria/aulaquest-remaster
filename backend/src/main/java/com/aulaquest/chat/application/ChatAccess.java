@@ -1,10 +1,15 @@
 package com.aulaquest.chat.application;
 
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import com.aulaquest.chat.domain.ChatPermissions;
 import com.aulaquest.chat.domain.Room;
+import com.aulaquest.chat.domain.port.Blocks;
 import com.aulaquest.chat.domain.port.Rooms;
 import com.aulaquest.chat.domain.rules.ChatAccessRules;
 import com.aulaquest.chat.domain.rules.ChatAccessRules.Access;
@@ -33,6 +38,13 @@ import org.springframework.stereotype.Component;
  * {@code CohortMemberships.confirmStudying} (alumno) o {@code confirmOpen} (personal), que ordenan lo que se escribe
  * contra un retiro o un archivo en curso, y recién después lee el estado y el papel. Lo que decide sale de lo que
  * {@code courses} dice después de esperar, y la hora de la escritura se toma después.
+ *
+ * <p>Un directo es de sus dos cuentas y de nadie más (404 para cualquier otra, también el administrador). Se escribe
+ * mientras compartan una cohorte activa (cada una, alumno validado o con un papel) y ninguna haya bloqueado a la otra.
+ * Para escribir, con la sala bloqueada, toma para compartir una de esas cohortes confirmando a las dos cuentas
+ * ({@link #resolveForWrite}); el bloqueo se lee después de esperar la sala. Los bloqueos se ordenan por la fila de quien
+ * bloquea ({@code BlockService}), no por la sala: un bloqueo y un mensaje a la vez son concurrentes y vale cualquiera
+ * de los dos órdenes, pero un mensaje que espera la sala decide con el bloqueo confirmado cuando le toca.
  */
 @Component
 public class ChatAccess {
@@ -40,14 +52,16 @@ public class ChatAccess {
 	private final Rooms rooms;
 	private final CohortDirectory directory;
 	private final CohortMemberships memberships;
+	private final Blocks blocks;
 
-	ChatAccess(Rooms rooms, CohortDirectory directory, CohortMemberships memberships) {
+	ChatAccess(Rooms rooms, CohortDirectory directory, CohortMemberships memberships, Blocks blocks) {
 		this.rooms = rooms;
 		this.directory = directory;
 		this.memberships = memberships;
+		this.blocks = blocks;
 	}
 
-	/** La sala de una cohorte, la cohorte y lo que puede hacer quien pide. */
+	/** La sala, su cohorte (nula en un directo) y lo que puede hacer quien pide, con el papel (nulo en un directo). */
 	public record Resolved(Room room, CohortSummary cohort, Access access, StaffRole role) {
 	}
 
@@ -60,19 +74,43 @@ public class ChatAccess {
 		return standing(cohortSummary(cohortId), user).access();
 	}
 
+	/** Con quién comparte cohortes activas quien pide, para preguntar por varias cuentas; {@code known} son estados ya leídos. */
+	Sharing sharing(UUID me, Map<UUID, CohortSummary> known) {
+		return new Sharing(me, known);
+	}
+
+	/** Las cohortes activas que dos cuentas comparten, ordenadas por id; vacío si ninguna. */
+	List<UUID> sharedActiveCohorts(UUID me, UUID peer) {
+		return new Sharing(me).activeCohortsWith(peer);
+	}
+
 	/** Para leer, pidiendo la sala por su id: 404 si no existe o no es de quien pide, 403 si es de otro. */
 	public Resolved resolve(UUID roomId, AuthenticatedUser user) {
 		Room room = roomId == null ? null : rooms.findById(roomId).orElse(null);
 		if (room == null) {
 			throw notFound();
 		}
-		if (!room.isCohort()) {
-			// Los directos son de la tarea siguiente: hasta entonces no hay ninguno que resolver.
-			throw notFound();
+		if (room.isDirect()) {
+			return resolveDirect(room, user, new Sharing(user.accountId()));
 		}
 		CohortSummary cohort = cohortSummary(room.cohortId());
 		Standing standing = standing(cohort, user);
 		return new Resolved(room, cohort, standing.access(), standing.role());
+	}
+
+	/**
+	 * Un directo para leerlo: solo lo ven sus dos cuentas (para cualquier otra, también el administrador, es 404). Se
+	 * escribe si comparten una cohorte activa y ninguna bloqueó a la otra; si no, se lee con su motivo. {@code sharing}
+	 * es de quien pide, y se reutiliza al armar la lista de salas.
+	 */
+	Resolved resolveDirect(Room room, AuthenticatedUser user, Sharing sharing) {
+		UUID me = user.accountId();
+		UUID peer = room.pair().otherThan(me);
+		if (peer == null) {
+			throw notFound();
+		}
+		boolean shares = !sharing.activeCohortsWith(peer).isEmpty();
+		return new Resolved(room, null, decided(ChatAccessRules.direct(true, shares, blocks.existsBetween(me, peer))), null);
 	}
 
 	/**
@@ -86,6 +124,9 @@ public class ChatAccess {
 	 * y la consulta con bloqueo que viene después, si el estado cambió, falla con "conflicting version".
 	 */
 	public Access resolveForWrite(Room room, AuthenticatedUser user) {
+		if (room.isDirect()) {
+			return resolveDirectForWrite(room, user);
+		}
 		UUID cohortId = room.cohortId();
 		boolean staff = memberships.staffRole(cohortId, user.accountId()).isPresent();
 		boolean confirmed = staff ? memberships.confirmOpen(cohortId) : memberships.confirmStudying(cohortId, user.accountId());
@@ -101,6 +142,81 @@ public class ChatAccess {
 			throw readOnly(ReadOnlyReason.COHORT_ARCHIVED);
 		}
 		return access;
+	}
+
+	/**
+	 * Un directo para escribir, con la sala ya bloqueada: busca una cohorte activa que las dos cuentas sigan
+	 * compartiendo y la toma para compartir ({@code confirmStudying} o {@code confirmOpen} de cada una, en orden por
+	 * id para que dos pedidos las tomen siempre igual), y recién después mira el bloqueo, que se lee con lo confirmado
+	 * hasta ahora. Una cuenta que ya no comparte ninguna (la retiraron, la cohorte se archivó) es 409
+	 * {@code NO_SHARED_ACTIVE_COHORT}; un bloqueo, 409 {@code BLOCKED}.
+	 */
+	private Access resolveDirectForWrite(Room room, AuthenticatedUser user) {
+		UUID me = user.accountId();
+		UUID peer = room.pair().otherThan(me);
+		if (peer == null) {
+			throw notFound();
+		}
+		boolean shares = false;
+		for (UUID cohortId : new Sharing(me).activeCohortsWith(peer)) {
+			if (stillOpenFor(cohortId, me) && stillOpenFor(cohortId, peer)) {
+				shares = true;
+				break;
+			}
+		}
+		Access access = decided(ChatAccessRules.direct(true, shares, blocks.existsBetween(me, peer)));
+		if (!access.canWrite()) {
+			throw readOnly(access.readOnlyReason());
+		}
+		return access;
+	}
+
+	/** Si la cuenta sigue en la cohorte sin archivar, con la cohorte tomada para compartir hasta el final. */
+	private boolean stillOpenFor(UUID cohortId, UUID accountId) {
+		return memberships.staffRole(cohortId, accountId).isPresent() ? memberships.confirmOpen(cohortId)
+				: memberships.confirmStudying(cohortId, accountId);
+	}
+
+	/**
+	 * Las cohortes activas que una cuenta comparte con otra: cada una es alumno validado o tiene un papel en ella. Se
+	 * arma una vez por pedido para quien pide (sus cohortes y lo que ya se sabe del estado de cada una) y se pregunta
+	 * por cada otra cuenta con dos consultas.
+	 */
+	final class Sharing {
+
+		private final Set<UUID> mine;
+		private final Map<UUID, Boolean> active = new HashMap<>();
+
+		Sharing(UUID me) {
+			this.mine = cohortsOf(me);
+		}
+
+		/** Sabiendo ya el estado de algunas cohortes (la lista de salas ya las leyó): no se vuelven a pedir. */
+		Sharing(UUID me, Map<UUID, CohortSummary> known) {
+			this(me);
+			known.forEach((id, cohort) -> active.put(id, cohort.status() == CohortStatus.ACTIVE));
+		}
+
+		/** Las que comparte con {@code peer}, ordenadas por id; vacío si ninguna. */
+		List<UUID> activeCohortsWith(UUID peer) {
+			if (mine.isEmpty()) {
+				return List.of();
+			}
+			Set<UUID> common = new HashSet<>(cohortsOf(peer));
+			common.retainAll(mine);
+			return common.stream().filter(this::isActive).sorted().toList();
+		}
+
+		private boolean isActive(UUID cohortId) {
+			return active.computeIfAbsent(cohortId,
+					id -> directory.find(id).map(cohort -> cohort.status() == CohortStatus.ACTIVE).orElse(false));
+		}
+	}
+
+	private Set<UUID> cohortsOf(UUID accountId) {
+		Set<UUID> cohorts = new HashSet<>(memberships.cohortsWhereStaff(accountId));
+		cohorts.addAll(memberships.cohortsWhereStudent(accountId));
+		return cohorts;
 	}
 
 	private CohortSummary cohortSummary(UUID cohortId) {

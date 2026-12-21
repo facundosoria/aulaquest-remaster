@@ -174,7 +174,11 @@ comentario y notas hasta 500. Test en el largo máximo con letras de un byte, em
 - **Mis salas cruza dos módulos.** `GET /rooms` arma la lista con `cohortsWhereStudent`,
   `cohortsWhereStaff` y los directos propios. Se mide con una cuenta en 20 cohortes y 200 directos.
   **Medido en T3, sin directos** (aún no existen): una cuenta en 20 cohortes, `GET /rooms` mediana 44 ms (la
-  primera vez, que crea las 19 salas que faltan, 140 ms). Los 200 directos se miden en T4.
+  primera vez, que crea las 19 salas que faltan, 140 ms). **Medido en T4, con 200 directos más** (cuenta con 22
+  cohortes; los directos con cuentas sintéticas que no comparten cohortes): página de 20, 143 ms; página de 100,
+  301 ms. Subió de 44 a 143 ms porque cada directo de la página pregunta dos veces a `courses` con quién comparte;
+  por eso solo se calcula para las salas de la página. Es lo que hay que mirar si el front pide la lista seguido:
+  el contador de no leídos (`/unread`, 16 ms) es lo que se pregunta cada pocos segundos, no la lista.
 - **El texto queda en claro en la base hasta `chat-cifrado`.** El viejo lo cifraba
   (`cht/message/crypto/MessageCipher.java:38-112`). Un volcado de la base expone las conversaciones
   privadas: no se sale a producción sin esa spec.
@@ -302,3 +306,34 @@ Lo que la spec no decía y se resolvió al escribir el código. Cada una tiene s
   administrador) y `chat.moderation.all` (administrador), concedidos por `ChatPermissionGrants`.
 - **Errores nuevos**: `chat-read-only` (409, con la propiedad `reason`) y `chat-rate-limited` (429, con
   `retryAfterSeconds`; `GlobalExceptionHandler` lo vuelve el encabezado `Retry-After`).
+
+### T4 — Directos y bloqueo
+
+- **"Comparten una cohorte activa" se pregunta por cuenta, no por cohorte**: la unión de `cohortsWhereStudent` y
+  `cohortsWhereStaff` de cada una, la intersección, y de esas, las que `CohortDirectory.find` dice `ACTIVE`. Dos
+  consultas por la otra cuenta (las de la propia se hacen una vez por pedido). Para la lista, solo se calcula para
+  las salas de la página (ver "Riesgos"). Un papel de solo lectura cuenta: la spec dice "tiene un papel en ella".
+- **Escribir en un directo toma una cohorte en común**: con la sala bloqueada, la primera cohorte activa en común (por
+  id) en la que `confirmStudying` o `confirmOpen` confirman a las dos cuentas queda tomada para compartir hasta el
+  commit. Si ninguna confirma, 409 `NO_SHARED_ACTIVE_COHORT`. Así un retiro o un archivo en curso termina antes de que
+  el mensaje decida, o espera al mensaje (el mismo orden que la sala de la cohorte: sala, después cohorte).
+- **Abrir un directo que ya existe devuelve 200 aunque ahora haya un bloqueo o ya no compartan cohorte**: el directo se
+  lee, no se vuelve a crear; las condiciones (cohorte activa en común y sin bloqueo) valen solo para crear uno nuevo
+  (403 si no se cumplen) y para escribir (409). Una cuenta inexistente o de otra organización es 404; consigo misma, 400.
+- **Un directo con una cuenta que ya no existe** sigue en la lista, sin nombre (`title` nulo, `peer` sin nombres; sin test propio): la
+  conversación es de las dos.
+- **El tope de 500 bloqueos se ordena con una fila por cuenta** (`chat_block_owner`, migración
+  `V202612192710__chat_directos.sql`) que el plan no tenía: sin ninguna fila que tomar la primera vez (cero
+  bloqueos), no hay cómo ordenar dos altas a la vez, y contar y guardar sin bloqueo deja pasar el 501. Mismo patrón que
+  la marca de lectura (se crea en `REQUIRES_NEW`; quien pierde contra la clave usa la del otro). Se descartó
+  `SERIALIZABLE` con reintento (depende de cómo se traduce el fallo al confirmar) y un número de lugar por bloqueo con
+  único (cambia la tabla de T2 y los tests que ya existían).
+- **Bloquear no toma la sala del directo**: ni siquiera existe siempre. Un bloqueo y un mensaje a la vez son
+  concurrentes y vale cualquier orden; lo que no puede pasar es que un mensaje que esperaba la sala decida con un
+  bloqueo anterior a esa espera (`CarreraChatIT`).
+- **Bloquear a quien ya está bloqueado, y desbloquear a quien no lo está, es 204**: son idempotentes. Quien fue
+  bloqueado no ve que lo bloquearon más que por el motivo `BLOCKED` del directo (la spec lo pide para las dos puntas).
+- **`GET /blocks` solo lista los que esa cuenta bloqueó**, el último primero; quién la bloqueó a ella no se expone.
+- **`GET /rooms` ordena por último mensaje y calcula el acceso solo de la página**: las salas sin mensajes van al
+  final, por título y por id. Los directos entran siempre (también los de solo lectura).
+- **`POST /directs` toma `peerId` del cuerpo y nada más**: quién es cada cuenta sale de la sesión y de `courses.spi`.

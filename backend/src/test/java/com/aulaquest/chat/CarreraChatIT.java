@@ -228,6 +228,148 @@ class CarreraChatIT {
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_message WHERE room_id = ?", Integer.class, sala)).isZero();
 	}
 
+	// --- directos y bloqueo ---------------------------------------------------------------------------------------------
+
+	/** Dos cuentas que se abren el directo una a la otra, varias veces a la vez: una sola sala; uno la crea, los demás la reciben. */
+	@Test
+	void abrir_el_mismo_directo_a_la_vez_deja_una_sola_sala() throws Exception {
+		Curso curso = Chat.curso(organizations.create());
+		var beta = chat.alumno(curso, "Beta");
+		List<RestTestClient> pedidos = List.of(curso.alumno(), beta.client(), curso.alumno(), beta.client(),
+				curso.alumno(), beta.client());
+
+		List<Integer> estados = simultaneos(pedidos,
+				cliente -> abrir(cliente, cliente == beta.client() ? curso.alumnoId() : beta.id()));
+
+		assertThat(estados).containsOnly(200, 201).containsOnlyOnce(201);
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_room WHERE kind = 'DIRECT' AND organization_id = ?",
+				Integer.class, curso.escuela().id())).isEqualTo(1);
+	}
+
+	/**
+	 * Un bloqueo que se confirma mientras el mensaje espera la sala: el mensaje decide con el bloqueo de después de
+	 * esperar, no con el de antes, y no se escribe.
+	 */
+	@Test
+	void un_bloqueo_que_se_confirma_mientras_el_mensaje_espera_la_sala_es_409() throws Exception {
+		Curso curso = Chat.curso(organizations.create());
+		var beta = chat.alumno(curso, "Beta");
+		UUID directo = directo(curso.alumno(), beta.id());
+
+		Trabado<Map<String, Object>> trabado = trabar(directo,
+				() -> bloquear(beta.client(), curso.alumnoId()).expectStatus().isNoContent(),
+				() -> body(enviar(curso.alumno(), directo, "justo antes del bloqueo")));
+
+		assertThat(trabado.respuesta()).containsEntry("type", PROBLEM + "chat-read-only").containsEntry("reason", "BLOCKED");
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_message WHERE room_id = ?", Integer.class, directo)).isZero();
+	}
+
+	/** Lo mismo con un retiro: la otra cuenta deja la única cohorte en común mientras el mensaje espera la sala. */
+	@Test
+	void un_retiro_que_se_confirma_mientras_el_mensaje_espera_la_sala_es_409() throws Exception {
+		Curso curso = Chat.curso(organizations.create());
+		var beta = chat.inscripto(curso, "Beta");
+		UUID directo = directo(curso.alumno(), beta.cuenta().id());
+
+		Trabado<Map<String, Object>> trabado = trabar(directo, () -> Chat.retirar(curso.docente(), beta.inscripcion()),
+				() -> body(enviar(curso.alumno(), directo, "justo antes del retiro")));
+
+		assertThat(trabado.respuesta()).containsEntry("type", PROBLEM + "chat-read-only")
+				.containsEntry("reason", "NO_SHARED_ACTIVE_COHORT");
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_message WHERE room_id = ?", Integer.class, directo)).isZero();
+	}
+
+	/**
+	 * La cohorte en común se está archivando (sin confirmar) cuando el mensaje ya tiene la sala: el mensaje espera la
+	 * cohorte y, confirmado el archivo, decide con lo nuevo. Sin tomar la cohorte leería "activa" y escribiría.
+	 */
+	@Test
+	void una_cohorte_en_comun_que_se_archiva_sin_confirmar_hace_esperar_al_mensaje_del_directo() throws Exception {
+		Curso curso = Chat.curso(organizations.create());
+		var beta = chat.alumno(curso, "Beta");
+		UUID directo = directo(curso.alumno(), beta.id());
+		CountDownLatch tomada = new CountDownLatch(1);
+		CountDownLatch confirmar = new CountDownLatch(1);
+		ExecutorService hilos = Executors.newFixedThreadPool(2);
+		try {
+			Future<?> archivo = hilos.submit(() -> transaction.executeWithoutResult(tx -> {
+				jdbc.update("UPDATE courses_cohort SET status = 'ARCHIVED' WHERE id = ?", curso.cohorte().id());
+				tomada.countDown();
+				try {
+					confirmar.await(30, TimeUnit.SECONDS);
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+			}));
+			assertThat(tomada.await(10, TimeUnit.SECONDS)).isTrue();
+			Future<Map<String, Object>> respuesta = hilos
+					.submit(() -> body(enviar(curso.alumno(), directo, "justo mientras se archiva")));
+			for (int i = 0; i < 200 && esperandoCohorte() < 1; i++) {
+				Thread.sleep(25);
+			}
+			assertThat(esperandoCohorte()).as("el mensaje espera la cohorte").isPositive();
+			confirmar.countDown();
+			archivo.get(10, TimeUnit.SECONDS);
+
+			assertThat(respuesta.get(30, TimeUnit.SECONDS)).containsEntry("type", PROBLEM + "chat-read-only")
+					.containsEntry("reason", "NO_SHARED_ACTIVE_COHORT");
+			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_message WHERE room_id = ?", Integer.class, directo))
+					.isZero();
+		} finally {
+			confirmar.countDown();
+			hilos.shutdownNow();
+		}
+	}
+
+	/**
+	 * Dos bloqueos de la misma cuenta a la vez cuando le queda un lugar: entra uno y el otro es 409. El test toma la
+	 * fila de la cuenta que bloquea, deja que los dos pedidos queden esperando en ella, y la suelta: cada uno cuenta
+	 * después de esperar. Sin la fila, los dos contarían 499 y quedarían 501.
+	 */
+	@Test
+	void dos_bloqueos_a_la_vez_con_un_solo_lugar_dejan_500_y_un_409() throws Exception {
+		var escuela = organizations.create();
+		Curso curso = Chat.curso(escuela);
+		var beta = chat.alumno(curso, "Beta");
+		var gamma = chat.alumno(curso, "Gamma");
+		var delta = chat.alumno(curso, "Delta");
+		// La fila de la cuenta ya existe (la crea el primer bloqueo) y le queda un lugar.
+		bloquear(curso.alumno(), delta.id()).expectStatus().isNoContent();
+		jdbc.update("INSERT INTO chat_block (id, organization_id, blocker_id, blocked_id, created_at)"
+				+ " SELECT gen_random_uuid(), ?, ?, gen_random_uuid(), now() FROM generate_series(1, 498)", escuela.id(),
+				curso.alumnoId());
+		CountDownLatch tomada = new CountDownLatch(1);
+		CountDownLatch soltar = new CountDownLatch(1);
+		ExecutorService hilos = Executors.newFixedThreadPool(3);
+		try {
+			Future<?> bloqueo = hilos.submit(() -> transaction.executeWithoutResult(tx -> {
+				jdbc.queryForList("SELECT account_id FROM chat_block_owner WHERE account_id = ? FOR UPDATE", curso.alumnoId());
+				tomada.countDown();
+				try {
+					soltar.await(30, TimeUnit.SECONDS);
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+			}));
+			assertThat(tomada.await(10, TimeUnit.SECONDS)).isTrue();
+			Future<Integer> aBeta = hilos.submit(() -> bloquear(curso.alumno(), beta.id()).returnResult(String.class).getStatus().value());
+			Future<Integer> aGamma = hilos.submit(() -> bloquear(curso.alumno(), gamma.id()).returnResult(String.class).getStatus().value());
+			for (int i = 0; i < 200 && esperando("chat_block_owner") < 2; i++) {
+				Thread.sleep(25);
+			}
+			assertThat(esperando("chat_block_owner")).as("los dos bloqueos esperan la fila de la cuenta").isEqualTo(2);
+			soltar.countDown();
+			bloqueo.get(10, TimeUnit.SECONDS);
+
+			assertThat(List.of(aBeta.get(30, TimeUnit.SECONDS), aGamma.get(30, TimeUnit.SECONDS))).containsExactlyInAnyOrder(204, 409);
+			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_block WHERE blocker_id = ?", Integer.class,
+					curso.alumnoId())).isEqualTo(500);
+		} finally {
+			soltar.countDown();
+			hilos.shutdownNow();
+		}
+	}
+
 	/**
 	 * Marcar leído a la vez, sin marca previa: una sola fila y gana el número mayor, sea cual sea el que llega primero.
 	 */
@@ -297,6 +439,11 @@ class CarreraChatIT {
 	private int esperando() {
 		return jdbc.queryForObject("SELECT COUNT(*) FROM pg_stat_activity WHERE datname = current_database()"
 				+ " AND wait_event_type = 'Lock' AND query ILIKE '%chat_room%'", Integer.class);
+	}
+
+	private int esperando(String tabla) {
+		return jdbc.queryForObject("SELECT COUNT(*) FROM pg_stat_activity WHERE datname = current_database()"
+				+ " AND wait_event_type = 'Lock' AND query ILIKE '%" + tabla + "%'", Integer.class);
 	}
 
 	private int esperandoCohorte() {

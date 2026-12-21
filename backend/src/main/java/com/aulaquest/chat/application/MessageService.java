@@ -39,7 +39,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * {@code isValidatedStudent}).
  *
  * <p><b>Fila que bloquea:</b> {@code chat_room} del mensaje ({@code FOR UPDATE}); después, la cohorte para compartir
- * ({@code courses}). Siempre ese orden.
+ * ({@code courses}): la de la sala, o la primera de las cohortes activas en común del par (por id) que las dos cuentas
+ * siguen compartiendo, en un directo. Siempre ese orden.
  *
  * <p>El mismo id propio en la misma sala y autor devuelve el mismo mensaje (200) si el texto es el mismo, y 409 si es
  * otro: la misma referencia con otro contenido no es un reintento. Un reintento ya guardado no cuenta para el tope de
