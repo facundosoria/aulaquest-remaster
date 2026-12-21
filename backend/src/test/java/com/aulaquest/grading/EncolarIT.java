@@ -96,20 +96,15 @@ class EncolarIT {
 		assertThat(enOtra.jobId()).isNotEqualTo(enUna.jobId());
 	}
 
+	/**
+	 * Un caso por cada revisión que hace {@code submit}: los topes (sus bordes los prueba {@code RequestLimitsTest}) y
+	 * que haya un {@code GradingSources} con ese requester.
+	 */
 	@Test
 	void un_pedido_fuera_de_los_topes_lanza_y_no_deja_nada() {
 		TestOrganization escuela = organizations.create();
-		String refLarga = "한".repeat(501);
 		GradingRequest[] invalidos = {
-				new GradingRequest("prueba", "sin-perfil", null, null, null, null, "a", "b", Cola.PLAN),
 				new GradingRequest("prueba", "tiempo", null, GradingProfile.JAVA21_JUNIT, 121, null, "a", "b", Cola.PLAN),
-				new GradingRequest("prueba", "memoria", null, GradingProfile.NODE22_VITEST, null, 1025, "a", "b", Cola.PLAN),
-				new GradingRequest("prueba", "codigo", null, GradingProfile.JAVA21_JUNIT, null, null, refLarga, "b", Cola.PLAN),
-				new GradingRequest("prueba", "pruebas", null, GradingProfile.JAVA21_JUNIT, null, null, "a", refLarga, Cola.PLAN),
-				new GradingRequest("prueba", "한".repeat(101), null, GradingProfile.JAVA21_JUNIT, null, null, "a", "b", Cola.PLAN),
-				new GradingRequest("prueba", "lista", null, GradingProfile.JAVA21_JUNIT, null, null, "a", "b", "[]"),
-				new GradingRequest("prueba", "plan", null, GradingProfile.JAVA21_JUNIT, null, null, "a", "b",
-						planDeBytes(256 * 1024 + 1)),
 				new GradingRequest("practical", "sin-fuentes", null, GradingProfile.JAVA21_JUNIT, null, null, "a", "b",
 						Cola.PLAN),
 		};

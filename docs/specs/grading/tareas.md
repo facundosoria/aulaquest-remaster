@@ -44,8 +44,8 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   - Además de lo que pide la tarea, la regla prohíbe compilar o evaluar código dentro de la JVM
     (`javax.tools`, `javax.script`, `jdk.jshell`), con dos sondas más (`ConCompiladorEnLaJvm`,
     `ConMotorDeScripts`): correr el código de un alumno en el proceso del monolito es peor que lanzar un
-    proceso. Lo que no ve: una clase armada por reflexión con su nombre en un texto
-    (`Class.forName("java.lang.ProcessBuilder")`).
+    proceso. Lo que atrapa y lo que no (los huecos conocidos), después de la corrección de la revisión: en
+    "Corrección de la revisión de T1 a T6", al final de T6.
   - La regla fallando contra cada sonda (el detalle de ArchUnit), en
     `D:\dev-cache\tmp\grading\T1-regla-contra-sondas.txt`; por ejemplo, la referencia a método:
     `Method <…ConReferenciaDeMetodoARuntimeExec.run()> references method <java.lang.Runtime.exec([Ljava.lang.String;)>`.
@@ -97,8 +97,9 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
     aceptar como plan cualquier JSON y no solo un objeto → fallan 5 casos de
     `RequestLimitsTest.el_plan_de_corrida_tiene_que_ser_un_objeto_json`.
   - Además de la tarea (del viejo, anotado en `plan.md`, "Diferencias"): los mínimos de tiempo y memoria de
-    cada perfil (`sbx-mig/V60__add_grading_profile_minimum_limits.sql:5-8`). Queda para el dueño: la spec
-    pone 50 suites y el viejo aceptaba 100 en el plan de corrida.
+    cada perfil (`sbx-mig/V60__add_grading_profile_minimum_limits.sql:5-8`). La spec pone 50 suites y el viejo
+    aceptaba 100 en el plan de corrida; ya está decidido: `practical` arma de 1 a 50 suites, "el tope de suites
+    de un resultado en `grading`" (`docs/specs/practical/spec.md:136`).
   - Se amplió lo que puede tocar: `docs/specs/grading/plan.md` (sección "Diferencias"), lo pide la tarea del
     coordinador ("cada diferencia con el sistema viejo se anota en `plan.md`").
   - Gate: verde, backend completo, 196 s (`D:\dev-cache\tmp\grading\gate-T2.txt`).
@@ -260,11 +261,12 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
     resultado guarda dos suites, la salida con el NUL sacado y la mitad suelta cambiada por U+FFFD, `worker_id` y
     `duration_ms`. Sale un solo evento. El mismo resultado otra vez da 200 con `repeated`. Otro resultado da 409,
     sin cambios ni otro evento.
-  - Criterio 13, `comprobado`. `WorkerApiIT.un_resultado_fuera_de_los_topes_es_400_y_el_trabajo_sigue_corriendo`
-    cubre 17 casos con 400 (51 suites, salida de 64 KiB + 1, más aprobadas que totales, puntos negativos, por encima
-    del máximo, con tres decimales, un entero con decimales, un campo desconocido, una clave repetida, algo después
-    del objeto, un resultado en minúsculas, `REJECTED` con suites, motivo sin `REJECTED`, sin duración, vacío,
-    `null` y una lista). El trabajo sigue `RUNNING` y sin evento.
+  - Criterio 13, `comprobado`. `WorkerApiIT.un_resultado_fuera_de_los_topes_es_400_y_el_trabajo_sigue_corriendo`:
+    un caso (más aprobadas que totales) da 400, el trabajo sigue `RUNNING` y sin evento; los bordes de cada tope
+    están en `ResultLimitsTest` (T2). `un_cuerpo_que_no_se_lee_como_resultado_es_400`: lo que revisa el controller
+    al leer el cuerpo, con 8 casos (un entero con decimales, un campo desconocido, una clave repetida, algo después
+    del objeto, un resultado en minúsculas, vacío, `null` y una lista). Así quedó en la corrección de la revisión;
+    antes eran 17 casos en un solo test.
     `un_resultado_de_mas_de_1_mib_es_413_y_en_1_mib_justo_entra` da 413 con `Content-Length` y en trozos, y 1 MiB
     justo entra.
   - Criterio 14, `comprobado`. `LeaseIT.vencido_vuelve_a_la_cola_una_vez_y_la_segunda_queda_infra_failed` pasa por
@@ -288,7 +290,8 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
     - Bajar un archivo no escribe ni abre transacción: `GradingSources.open` corre sin transacción, en la
       organización del trabajo.
   - Medición: 100 en cola y 4 workers, 104 pedidos en 1.120 ms; mediana 21 ms, p95 32 ms, máximo 60 ms (`PLAN.md`
-    §12).
+    §12). La corre `RepartoConcurrenteIT.cien_en_cola_y_cuatro_workers_cada_trabajo_sale_una_vez`, que desde la
+    corrección de la revisión solo corre a pedido: `./mvnw verify -Dmodulo=grading -Dmedir=grading`.
   - Contra la app en `local` (puerto 8083, PostgreSQL propio en 5443, la credencial de una variable), en
     `D:\dev-cache\tmp\grading\T5-curl.txt`:
     - `/claims` sin credencial y con una equivocada: 401 `unauthenticated`;
@@ -358,6 +361,59 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   - Gate: verde, backend completo, 232 s (`D:\dev-cache\tmp\grading\gate-T6.txt`). La primera corrida salió roja
     en "secretos": el ejemplo de `curl` del mapa llevaba una credencial inventada en `Authorization: Bearer`.
     Ahora el ejemplo la toma de la variable.
+
+- **Corrección de la revisión de T1 a T6** (opus-5.5-alto, 2026-12-21; informe del revisor en
+  `D:\dev-cache\tmp\rev-grading\informe.md`, el de la corrección en `D:\dev-cache\tmp\corr-grading\informe.md`).
+  - Hallazgo 1 (`regla-con-huecos`), `comprobado`. La regla de T1 atrapa ahora 13 formas más, cada una con su
+    sonda en `CodeExecutionProbes`, que fallaban todas con la regla de antes (14 fallos: las 13 y
+    `ConGetClassDeRuntime`, que resultó ser un hueco). La regla prohíbe en `backend/src/main`: lanzar procesos
+    (`ProcessBuilder`, `Runtime.exec`, el servlet CGI de Tomcat, `Desktop`), hablar con Docker por su cliente
+    (docker-java, Testcontainers) o por su socket (`UnixDomainSocketAddress`), compilar o evaluar código dentro de
+    la JVM (`javax.tools`, `javax.script`, `jdk.jshell`, SpEL), y cargar código nativo (`System.load`,
+    `System.loadLibrary`) o clases armadas con bytes o bajadas de una URL (`defineClass`, `URLClassLoader`). De
+    `Runtime` solo se usan `getRuntime`, `availableProcessors`, `freeMemory`, `totalMemory`, `maxMemory` y
+    `version`, y `Runtime.class` no se usa. Huecos conocidos, que no se ven sin correr el código: lo que se arma
+    por reflexión o con `MethodHandles` sin nombrar el tipo en el código (su nombre en un texto,
+    `Class.forName("java.lang.ProcessBuilder")`, o el `getClass()` de un objeto, que el compilador escribe como
+    `Object.getClass`); una expresión SpEL que evalúa Spring desde un texto de una anotación (`@Value("#{…}")`,
+    `@PreAuthorize`, la condición de `@EventListener`) o de la configuración; hablarle a Docker por TCP o por la
+    tubería de Windows, que es un cliente HTTP o un archivo con la dirección en un texto; y una biblioteca que
+    compila o evalúa código y que hoy no está en el classpath (Groovy, GraalJS, …), que hay que sumar a la regla
+    si entra.
+    - Tests: `CodingConventionsTest.cada_forma_de_ejecutar_codigo_rompe_la_regla` (24 sondas),
+      `los_huecos_declarados_no_la_rompen` (`HuecoForNameDeUnTexto`, `HuecoGetClassDeRuntime`,
+      `HuecoSpelEnUnaAnotacion`: si uno empieza a romperla, el hueco se cerró y hay que sacarlo de los documentos)
+      y `el_codigo_que_no_ejecuta_nada_no_la_rompe` (ahora también con `SinEjecutarNada`, lo permitido de
+      `Runtime`).
+    - Roturas, cada una atrapada: sin `Runtime.class` fallan las dos sondas de reflexión y `MethodHandles`; sin
+      `cargaCodigoNativoOClases` fallan cinco (`System.load`, `loadLibrary`, los dos `define` de `Lookup` y el
+      `ClassLoader` propio); sin la lista de `Runtime` falla `ConLoadLibraryDeRuntime`; sacando del predicado
+      `CGIServlet`, `UnixDomainSocketAddress`, `Desktop`, `URLClassLoader` o `org.springframework.expression`
+      falla su sonda.
+    - Ninguna regla anterior a esta rama cambió: `git diff remaster..HEAD -- backend/src/test/java/com/aulaquest/architecture/`
+      sigue siendo solo agregados.
+  - Hallazgo 2 (`comentario-que-miente`), `comprobado`: `plan.md` ("Diferencias", "Suites por resultado") y T2 de
+    este archivo dicen lo decidido, con la cita a `docs/specs/practical/spec.md:136`.
+  - Hallazgo 3 (`comentario-que-miente`), `comprobado`: la sección "Diferencias" pasó al final de `plan.md`. Las
+    líneas que citan las auditorías (`:16-17`, `:56`, `:287`, `:296`, `:297-298`, `:331`, `:333`) tienen el mismo
+    texto que en `remaster`. La decisión de `plan.md:297` ("comprobado por ArchUnit") no se tocó porque la citan
+    las auditorías; lo que la regla atrapa y sus huecos están en "Diferencias", "La regla (T1)".
+  - Hallazgo 4 (`carrera-sin-bloqueo`), `comprobado`: `LeaseIT.el_resultado_bloquea_la_entrada_antes_que_el_trabajo`
+    y `el_vencimiento_bloquea_la_entrada_antes_que_el_trabajo`. Con transacciones reales: el test bloquea el
+    trabajo; mientras la operación lo espera (`pg_stat_activity`), otra transacción pide la entrada con
+    `FOR UPDATE NOWAIT` y tiene que recibir `55P03`. Roturas: `locks.lockEntry(jobId)` cambiado por
+    `entries.findById(jobId)` en `WorkerService.java:213` (M3) falla el primero; en `LeaseExpirySweep.java:77`
+    (M8) falla el segundo (`LeaseIT.java:228`, "Expecting code to raise a throwable"). Bloquear el trabajo antes
+    que la entrada en el resultado también lo rompe (falla el primero).
+  - Hallazgo 5 (`test-repetido`), `comprobado`: `WorkerApiIT` deja un caso para el criterio 13 y pasa a
+    `un_cuerpo_que_no_se_lee_como_resultado_es_400` lo que solo revisa el controller (no tiene otro test);
+    `EncolarIT.un_pedido_fuera_de_los_topes_lanza_y_no_deja_nada` deja un tope (el tiempo) y el `requester` sin
+    `GradingSources`, que no prueba otro test; la medición de T5 corre solo con `-Dmedir=grading` (el criterio 9
+    lo cubren `dos_workers_a_la_vez…` y `sueltos_veinte_veces…`). `./mvnw verify -Dmodulo=grading`: 43 s de reloj
+    (Maven 39,3 s), contra 45,5 s (39,8 s) del revisor; `RepartoConcurrenteIT` baja de 2,1 s a 0,6 s y `LeaseIT`
+    sube de 0,4 s a 0,9 s con los dos tests del hallazgo 4. La máquina es compartida: la diferencia de reloj está
+    dentro del ruido.
+  - Gate: verde, backend completo, 195 s (`D:\dev-cache\tmp\corr-grading\gate.log`).
 
 ## T7 — El worker y su prueba hostil
 

@@ -1,11 +1,14 @@
 package com.aulaquest.grading;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -163,6 +166,83 @@ class LeaseIT {
 			soltar.countDown();
 			hilos.shutdownNow();
 		}
+	}
+
+	/**
+	 * Orden de bloqueos ({@code plan.md}, "Enfoque"): mandar el resultado bloquea la entrada y después el trabajo. Una
+	 * transacción del test tiene el trabajo; mientras el resultado lo espera, la entrada ya tiene que ser suya: otra
+	 * transacción no la consigue. Leer la entrada sin bloquearla, o bloquearla después del trabajo, lo rompe.
+	 */
+	@Test
+	void el_resultado_bloquea_la_entrada_antes_que_el_trabajo() throws Exception {
+		TestOrganization escuela = organizations.create();
+		GradingTicket ticket = cola.encolar(escuela.id(), Cola.pedido("entrega-1", UUID.randomUUID()));
+		Tomado tomado = worker.tomar("w1", "java21-junit");
+
+		int status = conElTrabajoBloqueado(ticket.jobId(), () -> worker.mandar(tomado.jobId(), tomado.lease(),
+				Trabajador.completado("basicos", "10", "10", 3, 3)).status());
+
+		assertThat(status).isEqualTo(200);
+		assertThat(fila(ticket.jobId())).isEqualTo("DONE 1 CLOSED con-lease");
+	}
+
+	/** Lo mismo para el vencimiento: bloquea la entrada antes que el trabajo. */
+	@Test
+	void el_vencimiento_bloquea_la_entrada_antes_que_el_trabajo() throws Exception {
+		TestOrganization escuela = organizations.create();
+		GradingTicket ticket = cola.encolar(escuela.id(), Cola.pedido("entrega-1", UUID.randomUUID()));
+		worker.tomar("w1", "java21-junit");
+
+		int vencidos = conElTrabajoBloqueado(ticket.jobId(), () -> sweep.expire(dentroDeUnaHora()));
+
+		assertThat(vencidos).isEqualTo(1);
+		assertThat(fila(ticket.jobId())).isEqualTo("QUEUED 1 QUEUED sin-lease");
+	}
+
+	/**
+	 * Corre la operación con el trabajo bloqueado por una transacción del test. Cuando la operación espera el
+	 * trabajo, comprueba que la entrada ya está bloqueada ({@code FOR UPDATE NOWAIT} falla con {@code 55P03}); después
+	 * suelta el trabajo y devuelve lo que dio la operación.
+	 */
+	private <T> T conElTrabajoBloqueado(UUID jobId, Callable<T> operacion) throws Exception {
+		CountDownLatch bloqueado = new CountDownLatch(1);
+		CountDownLatch soltar = new CountDownLatch(1);
+		ExecutorService hilos = Executors.newFixedThreadPool(2);
+		try {
+			Future<?> trabajo = hilos.submit(() -> transaction.executeWithoutResult(tx -> {
+				jdbc.queryForList("SELECT id FROM grading_job WHERE id = ? FOR UPDATE", jobId);
+				bloqueado.countDown();
+				try {
+					soltar.await(20, TimeUnit.SECONDS);
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+			}));
+			assertThat(bloqueado.await(10, TimeUnit.SECONDS)).isTrue();
+			Future<T> operada = hilos.submit(operacion);
+			for (int i = 0; i < 200 && esperandoElTrabajo() < 1; i++) {
+				Thread.sleep(25);
+			}
+			assertThat(esperandoElTrabajo()).as("la operación espera el trabajo").isEqualTo(1);
+
+			assertThatThrownBy(() -> transaction.executeWithoutResult(tx -> jdbc.queryForList(
+					"SELECT job_id FROM grading_queue_entry WHERE job_id = ? FOR UPDATE NOWAIT", jobId)))
+					.as("la entrada ya la bloqueó la operación, antes de esperar el trabajo")
+					.rootCause().isInstanceOfSatisfying(SQLException.class,
+							e -> assertThat(e.getSQLState()).isEqualTo("55P03"));
+
+			soltar.countDown();
+			trabajo.get(10, TimeUnit.SECONDS);
+			return operada.get(10, TimeUnit.SECONDS);
+		} finally {
+			soltar.countDown();
+			hilos.shutdownNow();
+		}
+	}
+
+	private int esperandoElTrabajo() {
+		return jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+				+ " AND wait_event_type = 'Lock' AND query ILIKE '%from grading_job %'", Integer.class);
 	}
 
 	private void esperarQueEsperen(int cuantos) throws InterruptedException {

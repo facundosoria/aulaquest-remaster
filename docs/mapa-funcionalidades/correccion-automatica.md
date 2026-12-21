@@ -2,7 +2,8 @@
 
 Otro módulo encola la corrección de un código; un worker externo la pide, baja el código y las pruebas, las
 corre en un contenedor aislado y manda el resultado; el módulo que encoló se entera por un evento o
-consultando. El backend no ejecuta código: lo comprueba `CodingConventionsTest.el_backend_no_ejecuta_codigo`.
+consultando. El backend no ejecuta código: lo comprueba `CodingConventionsTest.el_backend_no_ejecuta_codigo`,
+con los huecos que dice "Cuidados".
 
 ## Partes
 
@@ -95,5 +96,19 @@ recorrido entero (encolar, pedir, bajar, mandar, vencer) lo hacen los tests de i
   resultado repetido es 200 y otro es 409.
 - Un trabajo de un perfil que ningún worker corre queda en cola para siempre y ocupa cupo; el administrador lo
   ve en `GET /jobs?status=QUEUED`.
+- La regla prohíbe en `backend/src/main`: lanzar procesos (`ProcessBuilder`, `Runtime.exec`, el servlet
+  CGI de Tomcat, `Desktop`), hablar con Docker por su cliente (docker-java, Testcontainers) o por su
+  socket (`UnixDomainSocketAddress`), compilar o evaluar código dentro de la JVM (`javax.tools`,
+  `javax.script`, `jdk.jshell`, SpEL), y cargar código nativo (`System.load`, `System.loadLibrary`) o
+  clases armadas con bytes o bajadas de una URL (`defineClass`, `URLClassLoader`). De `Runtime` solo se
+  usan `getRuntime`, `availableProcessors`, `freeMemory`, `totalMemory`, `maxMemory` y `version`, y
+  `Runtime.class` no se usa. Huecos conocidos, que no se ven sin correr el código: lo que se arma por
+  reflexión o con `MethodHandles` sin nombrar el tipo en el código (su nombre en un texto,
+  `Class.forName("java.lang.ProcessBuilder")`, o el `getClass()` de un objeto, que el compilador escribe
+  como `Object.getClass`); una expresión SpEL que evalúa Spring desde un texto de una anotación
+  (`@Value("#{…}")`, `@PreAuthorize`, la condición de `@EventListener`) o de la configuración; hablarle a
+  Docker por TCP o por la tubería de Windows, que es un cliente HTTP o un archivo con la dirección en un
+  texto; y una biblioteca que compila o evalúa código y que hoy no está en el classpath (Groovy, GraalJS,
+  …), que hay que sumar a la regla si entra.
 - El worker (el proceso que corre el código en Docker) todavía no está: es `grading/T7`, que espera la
   decisión del dueño sobre `grader/` y su paso en el gate.

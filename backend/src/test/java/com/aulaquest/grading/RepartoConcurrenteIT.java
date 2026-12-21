@@ -22,13 +22,14 @@ import com.aulaquest.testsupport.TestOrganizations;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Criterio 9: dos workers a la vez nunca reciben el mismo trabajo. Y cuánto tarda repartir con 4 workers. */
+/** Criterio 9: dos workers a la vez nunca reciben el mismo trabajo. Y, a pedido, cuánto tarda repartir con 4 workers. */
 @IntegrationTest
 class RepartoConcurrenteIT {
 
@@ -128,9 +129,11 @@ class RepartoConcurrenteIT {
 
 	/**
 	 * La medición de {@code grading/T5}: 100 en cola, 4 workers que piden hasta vaciarla. Cada trabajo sale una sola
-	 * vez. Imprime el total y el pedido más lento para anotarlos en {@code PLAN.md} §12.
+	 * vez. Imprime el total y el pedido más lento para anotarlos en {@code PLAN.md} §12. No corre en cada build (el
+	 * criterio 9 lo cubren los dos de arriba): {@code ./mvnw verify -Dmodulo=grading -Dmedir=grading}.
 	 */
 	@Test
+	@EnabledIfSystemProperty(named = "medir", matches = "grading")
 	void cien_en_cola_y_cuatro_workers_cada_trabajo_sale_una_vez() throws Exception {
 		TestOrganization a = organizations.create();
 		TestOrganization b = organizations.create();

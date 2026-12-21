@@ -344,33 +344,39 @@ class WorkerApiIT {
 
 	// Criterio 13
 
+	/** Un caso: los bordes de cada tope los prueba {@code ResultLimitsTest}. */
 	@Test
 	void un_resultado_fuera_de_los_topes_es_400_y_el_trabajo_sigue_corriendo() {
 		TestOrganization escuela = organizations.create();
 		GradingTicket ticket = cola.encolar(escuela.id(), Cola.pedido("entrega-1", UUID.randomUUID()));
 		Tomado tomado = worker.tomar("w1", "java21-junit");
-		String suites51 = IntStream.range(0, 51).mapToObj(i -> "{\"suiteId\":\"s" + i
-				+ "\",\"earned\":1,\"max\":1,\"passedTests\":1,\"totalTests\":1}").collect(Collectors.joining(",", "[", "]"));
+
+		Respuesta respuesta = worker.mandar(tomado.jobId(), tomado.lease(),
+				Trabajador.completado("basicos", "1", "10", 4, 3));
+
+		assertThat(respuesta.status()).isEqualTo(400);
+		assertThat(estado(ticket.jobId())).isEqualTo("RUNNING");
+		assertThat(fuentes.terminadosDe(ticket.jobId())).isEmpty();
+	}
+
+	/**
+	 * Lo que revisa el controller al leer el cuerpo, antes de {@code ResultLimits}: no tiene otro test. Un campo
+	 * desconocido, una clave repetida o algo después del objeto cambiarían el hash que decide 200 o 409.
+	 */
+	@Test
+	void un_cuerpo_que_no_se_lee_como_resultado_es_400() {
+		TestOrganization escuela = organizations.create();
+		GradingTicket ticket = cola.encolar(escuela.id(), Cola.pedido("entrega-1", UUID.randomUUID()));
+		Tomado tomado = worker.tomar("w1", "java21-junit");
 		String bien = Trabajador.completado("basicos", "10", "10", 3, 3);
 
 		Map<String, String> malos = Map.ofEntries(
-				Map.entry("51 suites", "{\"outcome\":\"COMPLETED\",\"suites\":" + suites51 + ",\"durationMs\":1}"),
-				Map.entry("salida de 64 KiB y un byte", bien.replace("\"stdout\":\"ok\"",
-						"\"stdout\":\"" + "x".repeat(64 * 1024 + 1) + "\"")),
-				Map.entry("más aprobadas que totales", Trabajador.completado("basicos", "1", "10", 4, 3)),
-				Map.entry("puntos negativos", Trabajador.completado("basicos", "-1", "10", 3, 3)),
-				Map.entry("más puntos que el máximo", Trabajador.completado("basicos", "11", "10", 3, 3)),
-				Map.entry("tres decimales", Trabajador.completado("basicos", "1.125", "10", 3, 3)),
-				Map.entry("un entero con decimales", Trabajador.completado("basicos", "1", "10", 3, 3)
-						.replace("\"durationMs\":1234", "\"durationMs\":12.5")),
+				Map.entry("un entero con decimales", bien.replace("\"durationMs\":1234", "\"durationMs\":12.5")),
 				Map.entry("un campo desconocido", bien.replace("{\"outcome\"", "{\"organizationId\":\"x\",\"outcome\"")),
 				Map.entry("una clave repetida", bien.replace("{\"outcome\":\"COMPLETED\"",
 						"{\"outcome\":\"REJECTED\",\"outcome\":\"COMPLETED\"")),
 				Map.entry("algo después del objeto", bien + "{}"),
 				Map.entry("un resultado que no existe", bien.replace("COMPLETED", "completed")),
-				Map.entry("REJECTED con suites", bien.replace("\"COMPLETED\"", "\"REJECTED\",\"reason\":\"X\"")),
-				Map.entry("motivo sin REJECTED", bien.replace("\"COMPLETED\"", "\"COMPLETED\",\"reason\":\"X\"")),
-				Map.entry("sin duración", bien.replace(",\"durationMs\":1234", "")),
 				Map.entry("vacío", ""),
 				Map.entry("null", "null"),
 				Map.entry("una lista", "[]"));
@@ -379,7 +385,6 @@ class WorkerApiIT {
 			assertThat(respuesta.status()).as(caso).isEqualTo(400);
 		});
 		assertThat(estado(ticket.jobId())).isEqualTo("RUNNING");
-		assertThat(fuentes.terminadosDe(ticket.jobId())).isEmpty();
 	}
 
 	@Test
