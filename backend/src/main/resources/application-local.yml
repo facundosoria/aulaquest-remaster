@@ -41,3 +41,7 @@ aulaquest:
     cookies:
       # En local no hay HTTPS, y el navegador descarta una cookie Secure que llega por HTTP.
       secure: false
+  practical:
+    github:
+      # Para apuntar api-url y web-url a un GitHub de mentira en http://localhost.
+      allow-insecure-localhost: true

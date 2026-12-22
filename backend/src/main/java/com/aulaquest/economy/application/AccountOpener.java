@@ -7,6 +7,8 @@ import com.aulaquest.courses.spi.CohortMemberships;
 import com.aulaquest.economy.domain.AccountStatus;
 import com.aulaquest.economy.domain.port.Accounts;
 import com.aulaquest.platform.spi.tenant.TenantScope;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -36,10 +38,17 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Nunca cierra: cerrar es de los oyentes. La transacción de quien llama tiene que poder escribir.
  *
  * <p>Abrir toma una segunda conexión mientras la de quien llama sigue tomada; pasa una vez por alumno y
- * cohorte.
+ * cohorte. El oyente de {@code StudentEnrolled} corre después del commit, con la conexión del pedido todavía
+ * tomada: por eso usa {@link #ensureOnEnrollment}, que hace todo en una sola transacción propia. Ningún
+ * camino puede tomar más de dos conexiones a la vez: de eso depende el tamaño del pool
+ * ({@code application.yml}; {@code PLAN.md} §11 n.º 220).
  */
 @Component
 public class AccountOpener {
+
+	/** El único de la cuenta por cohorte y alumno, con el nombre que le da la migración. */
+	private static final String ACCOUNT_CONSTRAINT = "economy_account_key";
+	private static final Logger log = LoggerFactory.getLogger(AccountOpener.class);
 
 	private final Accounts accounts;
 	private final CohortMemberships memberships;
@@ -62,6 +71,24 @@ public class AccountOpener {
 	 * @return si el alumno tiene cuenta en la cohorte, abierta o cerrada
 	 */
 	public boolean ensure(UUID cohortId, UUID studentId, UUID enrollmentId) {
+		return ensure(cohortId, studentId, enrollmentId, true);
+	}
+
+	/**
+	 * Lo mismo para quien no tiene una transacción que sirva (el oyente de la inscripción): pregunta, bloquea y
+	 * escribe en una sola transacción propia, sin otra adentro. Si otro abrió la cuenta a la vez, esta pierde
+	 * contra el único, se deshace entera y la cuenta igual existe.
+	 */
+	void ensureOnEnrollment(UUID cohortId, UUID studentId, UUID enrollmentId) {
+		try {
+			ownTransaction.executeWithoutResult(tx -> ensure(cohortId, studentId, enrollmentId, false));
+		} catch (DataIntegrityViolationException openedByAnother) {
+			// La abrió otro a la vez: ya existe.
+			requireAccountTaken(openedByAnother, cohortId, studentId);
+		}
+	}
+
+	private boolean ensure(UUID cohortId, UUID studentId, UUID enrollmentId, boolean openInOwnTransaction) {
 		if (TenantScope.current().isEmpty()) {
 			throw new IllegalStateException("Sin organización en el hilo no se asegura una cuenta");
 		}
@@ -73,15 +100,28 @@ public class AccountOpener {
 			return status.isPresent();
 		}
 		if (status.isEmpty()) {
+			if (!openInOwnTransaction) {
+				ledger.open(cohortId, studentId, enrollmentId, lives.current().initial());
+				return true;
+			}
 			try {
 				ownTransaction.executeWithoutResult(tx -> ledger.open(cohortId, studentId, enrollmentId,
 						lives.current().initial()));
 			} catch (DataIntegrityViolationException openedByAnother) {
 				// La abrió otro a la vez: ya existe, y el que llama la lee al bloquearla.
+				requireAccountTaken(openedByAnother, cohortId, studentId);
 			}
 			return true;
 		}
 		ledger.lockIfPresent(cohortId, studentId).ifPresent(account -> ledger.reopen(account, enrollmentId));
 		return true;
+	}
+
+	/** Solo el choque contra el único de la cuenta quiere decir "ya existe": cualquier otro rechazo sigue. */
+	private static void requireAccountTaken(DataIntegrityViolationException exception, UUID cohortId, UUID studentId) {
+		if (!UniqueKeys.violated(exception, ACCOUNT_CONSTRAINT)) {
+			log.warn("No se pudo abrir la cuenta de {} en la cohorte {}: la base la rechazó", studentId, cohortId);
+			throw exception;
+		}
 	}
 }
