@@ -490,6 +490,8 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
 - Sin separar al corredor de las pruebas más que por la JVM: el código del alumno corre en la misma JVM que las
   pruebas y puede falsear el resultado, como ya dice `plan.md`, "Riesgos".
 - Sin análisis estático (PMD, Checkstyle) ni composición de varios componentes.
+- Los recursos del alumno con otra extensión o sin ella (`banner.md`, `META-INF/services/...`) no entran; el
+  `java21-junit` viejo los copiaba (`services/sandbox/runner/.../workspace/StudentProjectCopier.java`).
 - De las pruebas solo entran los `.java`: **los datos de prueba** (un `.txt` o `.json` junto a los tests) **no
   llegan**, como en el camino `java21-junit` del viejo (`TestLanguage.java:16`).
 - El archivo es más estricto que el viejo: solo nombres ASCII `[A-Za-z0-9._-]` sin `-` inicial (ni espacios ni acentos), un
@@ -538,8 +540,8 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
   motivos son `SOURCE_` o `TESTS_` más `UNREADABLE`, `ENTRY_TYPE`, `ENTRY_NAME`, `NAME_COLLISION`, `LAYOUT`,
   `TOO_MANY_ENTRIES`, `FILE_TOO_LARGE`, `TOTAL_TOO_LARGE`, `TOO_DEEP` o `PATH_TOO_LONG`, y `TESTS_EMPTY`.
   - Qué entra (corrección de la revisión de T7b): de las pruebas, los `.java` bajo `tests/` fuera de
-    `reference/`; del alumno, las extensiones de un proyecto Java sin `tests/`, `target/`, `build/`, `.git/`,
-    `.idea/`, `.mvn/` ni `node_modules/` (`PLAN.md` §11 n.º 314 y 315). Tests en `ProjectAssemblerTest`:
+    `reference/`; del alumno, las extensiones de un proyecto Java sin `tests/`, `.git/`, `.idea/`, `.mvn/`,
+    `node_modules/`, ni `target/` o `build/` fuera de `src/` (`PLAN.md` §11 n.º 314 y 315). Tests en `ProjectAssemblerTest`:
     `de_las_pruebas_solo_entran_los_java_y_nunca_la_solucion_del_docente`,
     `una_rama_de_pruebas_con_solo_la_solucion_y_la_configuracion_esta_vacia`, `del_alumno_solo_entra_lo_de_un_proyecto_java`.
   - Criterio 27, `comprobado` el rechazo y su motivo (`TarReaderTest`: `un_nombre_fuera_de_lo_permitido_no_entra`,
@@ -569,7 +571,8 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
   - Borrar las fuentes de las pruebas después de compilar, como el viejo (`runner/.../RunnerMain.java:183`).
 - **Para `practical`** (de T7b): la rama `tests` tiene que traer las pruebas bajo `tests/`, o el trabajo da
   `TESTS_EMPTY`; conviene que la verificación del contenido lo exija, y que rechace nombres y enlaces que el
-  worker no acepta.
+  worker no acepta. En particular, el editor hoy deja guardar un nombre que empieza con `-`
+  (`WorkspacePath.java`) y el worker rechaza por él toda la entrega (`SOURCE_ENTRY_NAME`).
 - **Para T7d** (de la revisión de T7a): un plan de corrida que se lee pero no se entiende se devuelve
   `REJECTED` con su motivo, no se deja vencer; puede tener hasta 500 niveles. Un archivo de más de 10 MiB lo
   corta el monolito: el cliente lo ve como `UNAVAILABLE`, reintenta y recibe `NOT_FOUND`, y el ciclo descarta

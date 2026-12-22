@@ -116,20 +116,22 @@ class ProjectAssemblerTest {
 	void del_alumno_solo_entra_lo_de_un_proyecto_java() throws Exception {
 		Tar source = tar();
 		for (String kept : new String[] { "src/A.java", "src/a.properties", "a.sql", "a.yml", "a.yaml", "a.json",
-				"pom.xml", "a.txt", "a.csv", "a.html", "src/rebuild/B.java", "build.txt" }) {
+				"pom.xml", "a.txt", "a.csv", "a.html", "src/rebuild/B.java", "build.txt", "src/main/java/app/build/Builder.java",
+				"api/src/main/java/game/target/Target.java" }) {
 			source.file(kept, "");
 		}
 		for (String left : new String[] { "target/generated/C.java", "sub/Target/C.java", ".git/config.txt",
 				".idea/a.xml", ".mvn/wrapper/MavenWrapperDownloader.java", "web/node_modules/a.json", "build/D.java",
-				"lib/junit.jar", "out/A.class", "mvnw", "META-INF/services/org.junit.jupiter.api.extension.Extension" }) {
+				"lib/junit.jar", "out/A.class", "mvnw", "build/src/E.java", "src/node_modules/a.json", "src/.idea/a.xml", "META-INF/services/org.junit.jupiter.api.extension.Extension" }) {
 			source.file(left, "");
 		}
 
 		ProjectAssembler.Project project = assemble(source, TESTS);
 
 		assertThat(onDisk()).containsOnlyKeys("src/A.java", "src/a.properties", "a.sql", "a.yml", "a.yaml", "a.json",
-				"pom.xml", "a.txt", "a.csv", "a.html", "src/rebuild/B.java", "build.txt", "src/SumaTest.java");
-		assertThat(project.ignored()).isEqualTo(11);
+				"pom.xml", "a.txt", "a.csv", "a.html", "src/rebuild/B.java", "build.txt", "src/main/java/app/build/Builder.java",
+				"api/src/main/java/game/target/Target.java", "src/SumaTest.java");
+		assertThat(project.ignored()).isEqualTo(14);
 	}
 
 	@Test

@@ -34,7 +34,9 @@ public final class ProjectAssembler {
 	private static final String REFERENCE = "reference/";
 	private static final List<String> STUDENT_EXTENSIONS = List.of(".java", ".properties", ".sql", ".yml", ".yaml",
 			".json", ".xml", ".txt", ".csv", ".html");
-	private static final Set<String> SKIPPED_FOLDERS = Set.of("target", ".git", ".idea", ".mvn", "node_modules", "build");
+	private static final Set<String> SKIPPED_FOLDERS = Set.of(".git", ".idea", ".mvn", "node_modules");
+	/** Salida de compilación, salvo bajo {@code src/}, donde son nombres de paquete válidos. */
+	private static final Set<String> BUILD_OUTPUT = Set.of("target", "build");
 
 	/**
 	 * @param testFiles las rutas que vinieron del archivo de pruebas
@@ -86,8 +88,19 @@ public final class ProjectAssembler {
 	private static boolean isStudentSource(String path) {
 		List<String> segments = List.of(path.toLowerCase(Locale.ROOT).split("/"));
 		return !path.toLowerCase(Locale.ROOT).startsWith(TESTS)
-				&& segments.subList(0, segments.size() - 1).stream().noneMatch(SKIPPED_FOLDERS::contains)
+				&& !isInSkippedFolder(segments.subList(0, segments.size() - 1))
 				&& STUDENT_EXTENSIONS.stream().anyMatch(path::endsWith);
+	}
+
+	private static boolean isInSkippedFolder(List<String> folders) {
+		boolean underSources = false;
+		for (String folder : folders) {
+			if (SKIPPED_FOLDERS.contains(folder) || (!underSources && BUILD_OUTPUT.contains(folder))) {
+				return true;
+			}
+			underSources |= folder.equals("src");
+		}
+		return false;
 	}
 
 	static void write(Path directory, Map<String, byte[]> files) throws IOException {
