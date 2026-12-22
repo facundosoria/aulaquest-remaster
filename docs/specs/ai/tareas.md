@@ -48,12 +48,14 @@ Tests en `backend/src/test/java/com/aulaquest/ai/domain/rules`, todos con datos 
 
 Decisiones tomadas en T1:
 
-- **Número "agrupado".** Además de 8 a 12 dígitos seguidos, se reemplaza el mismo número escrito en grupos
-  (espacio, punto o guion) si cada grupo después del primero tiene 3 dígitos o más, más el verificador de un
-  CUIL: `12.345.678`, `351 123-4567`. Una fecha `2026-12-21` no entra. No se unen con coma ni con paréntesis.
-  Test: `RedactorTest` (`12.345.678`, `20-12345678-9`, la fecha y el arreglo de números).
-- **Nombres cortos** (hasta 4 letras) solo se reemplazan fuera de otra palabra; los de 5 o más, también
-  pegados. Las partículas y las letras sueltas no se buscan solas. Test: `RedactorTest.un_nombre_corto_no_rompe_otras_palabras`.
+- **Números, lista cerrada de formatos** (corrige la unión de grupos por cercanía, que borraba cuentas y listas),
+  dentro de una línea: 8 a 12 dígitos seguidos; documento `12.345.678`; CUIL `20-12345678-9`; teléfono de 10 a 13
+  dígitos con `+` (país de hasta tres) o `0` y área (`011`, `02xx`, `03xx`), con un espacio o un guion entre grupos.
+- **Nombres:** la palabra entera o la parte de un identificador separada por mayúscula, guion, guion bajo o dígito;
+  un pedazo de otra palabra queda. La spec dice "donde aparezcan": se lee como la palabra, no como sus letras dentro
+  de otra. Las partículas y las letras sueltas no se buscan solas.
+- **Correos:** un salto de línea antes del `@`, `{}` en la parte local, un dominio cuyo último tramo no empieza con
+  una letra, o (con espacio solo antes del `@`) un dominio con mayúscula inicial o seguido de `(`, no son un correo.
 - **El contexto también se sanea** (criterio 5, "en ningún lado"). Test: `PromptAssemblerTest`.
 - **Costo** redondeado hacia arriba a 6 decimales. Test: `QuotaTest.el_costo_lleva_seis_decimales...`.
 - **Cortacircuitos** con ventana de las últimas 10 llamadas, como el viejo
@@ -61,8 +63,16 @@ Decisiones tomadas en T1:
 - `ReplyCleaner` saca además las letras y marcas que no se ven (rellenos de hangul, `U+034F`, selectores
   suplementarios); `U+FE0F` queda (emojis).
 
-Lo que `Redactor` no reconoce (es una capa de más): datos escritos con palabras, con letras de otro alfabeto
-parecidas, partidos entre dos mensajes, o un número separado con comas, barras o paréntesis.
+Lo que `Redactor` no reconoce (es una capa de más) está en su javadoc.
+
+### Corrección de la revisión (2026-12-22)
+
+| Qué | Test | Rotura a propósito que lo atrapa |
+|---|---|---|
+| Números que están juntos quedan; solo los formatos de la lista salen | `RedactorTest.reemplaza_cada_dato_por_su_marca`, `.lo_que_no_es_un_dato_queda_como_estaba`, `.un_dni_seguido_de_otro_numero_sale_solo` | Juntar grupos; aceptar 7 o 9; quitar documento, CUIL o teléfono; cualquier `0`; punto o dos separadores; cruzar líneas |
+| El código no se toma por correo | `RedactorTest.lo_que_no_es_un_dato...`, `.un_correo_sale_sin_llevarse_lo_que_lo_rodea` | Cada condición de "Correos", de a una |
+| Nombres por palabra o parte de identificador | `RedactorTest.un_nombre_sale_como_palabra_o_parte_de_un_identificador` | Buscar los largos dentro de otra palabra; no cortar `PEREZTutor` |
+| `UsageRecord`: cortes, día UTC y `OK` sin falla | `UsageRecordTest` | No cortar el modelo; UTC-12; UTC+12; aceptar `OK` con falla |
 
 ## T2 — Datos y entities
 
@@ -104,9 +114,8 @@ Para T4 a T6:
   empezar **otra** transacción (como `reporting.ActivityRecorder`). `TenantScope` se fija antes de abrirla.
 - `TutorMessage` rechaza `NUL` y sustitutos sueltos (PostgreSQL no los guarda): T6 tiene que responder 400.
 - Los valores de fábrica de los ajustes no están en la entity: entran con T5.
-- `TutorMessages` cuenta los mensajes desde la hora que se le pida. La tarea dice "en el desafío en el día"; la
-  tabla y el criterio 8 de la spec no dicen si el tope por desafío es por día o en total: lo tiene que confirmar el
-  dueño antes de T6.
+- `TutorMessages` cuenta los mensajes desde la hora que se le pida. El tope por desafío es por día (`PLAN.md`
+  §11 n.º 209).
 
 ## T3 — Proveedor y configuración
 
@@ -149,9 +158,12 @@ Decisiones tomadas en T3:
 - `max-output-tokens` de 1 a 512; la tarifa, mayor que cero.
 - `provider: scripted` fuera de los tests se comporta como `none`.
 
-**Sin hacer, falta un dato:** el techo (y el valor de fábrica) de **tokens por usuario y día**. La spec pide el
-tope (`userDailyTokens` en `SettingsRequest`) y la tabla de "Topes" no le da número. La columna existe; no se
-inventó un valor. Lo necesita T5.
+El techo y el valor de fábrica de **tokens por usuario y día** no están en la spec: los propone el "Qué hacer" de
+T5.
+
+Corrección de la revisión (2026-12-22): con un status de error no se espera el cuerpo.
+`OpenAiCompatibleProviderTest.un_error_con_el_cuerpo_sin_terminar...` falla si se vuelve a leer;
+`AiPropertiesTest.el_proveedor_de_prueba_fuera_de_los_tests...` falla si `scripted` arma el adaptador.
 
 Para T4: `application` no puede ver `AiProperties` (está en `infrastructure.config`, como pide la tarea): T4 le
 pone una interfaz en `domain.port` o mueve ahí lo que necesite. El adaptador hace una sola llamada: los reintentos,
@@ -168,7 +180,9 @@ el cortacircuitos (`domain.rules.Breaker`, `RetryPolicy`) y el plazo total son d
   validación, `PromptAssembler` con `Redactor`, reserva con los contadores bloqueados en orden
   organización → usuario, llamada con plazo, reintentos y *breaker*, `ReplyCleaner`, ajuste y una fila
   de `ai_usage`; una falla libera la reserva del usuario; `InstructionCatalog` con la instrucción del
-  tutor; los tipos de error del plan.
+  tutor; los tipos de error del plan. Además: un puerto en `domain/port` para que `application` lea la
+  configuración; los tokens que informa el proveedor se acotan antes de anotarlos; se reserva de más y,
+  si el gasto real pasa un tope, los pedidos siguientes se cortan.
 - **Listo cuando:** criterios 1, 12 a 15 y 26 + gate en verde.
 - **Evidencia:** resultado de `GatewayTest`, `ResilienciaIT` y `GatewayTransaccionIT`; el tiempo medido
   del 12 (plazo más margen). Roturas a propósito: reintentar también los 400 (falla el 13) y llamar al
@@ -182,7 +196,12 @@ el cortacircuitos (`domain.rules.Breaker`, `RetryPolicy`) y el plazo total son d
 - **Qué hacer:** `AiAccess` (una sola clase) y los tres permisos con su `PermissionGrants`;
   `GET`/`PUT /settings` (sin fila: apagada con los valores de fábrica; topes contra los techos);
   `GET /usage` (hasta 92 días); los topes de la organización y del usuario aplicados en `Gateway` con los
-  ajustes; `ai-disabled`; `nosniff` en `/api/v1/ai/**` si `platform` no lo pone.
+  ajustes; `ai-disabled`; `nosniff` en `/api/v1/ai/**` si `platform` no lo pone. El tope de tokens por
+  usuario y día tiene **50.000 de fábrica y techo 600.000** (propuesta). La cuenta: un mensaje del tutor se
+  estima en 3.000 tokens (512 de salida y unos 2.500 de entrada con los 6 turnos; no está medido).
+  De fábrica, 15 mensajes (el tope por desafío) x 3.000 = 45.000, redondeado a 50.000: un 2,5 % de los
+  2.000.000 de la organización, parecido a 60 de 2.000 llamadas. Techo, 200 mensajes (su techo) x 3.000 =
+  600.000: un 3 % de los 20.000.000.
 - **Listo cuando:** criterios 9 a 11, 22 y 23 (9 y 10 contra `AiGateway`, sin el tutor) + gate en verde.
 - **Evidencia:** resultado de `AjustesIaIT`, `ConsumoIT`, `TopesIT` y `TopesConcurrentesIT`; la salida
   de la carrera del 10; la tabla "Quién puede qué" con los permisos reales de cada rol
@@ -199,7 +218,7 @@ el cortacircuitos (`domain.rules.Breaker`, `RetryPolicy`) y el plazo total son d
   corrección, de un desafío `PRACTICAL`, alumno validado (`courses.spi`), IA y tutor prendidos; los datos
   de quien escribe para `Redactor` (`identity.spi.AccountDirectory` y `courses.spi.CohortRoster`); el
   contexto (título y últimos 6 turnos); el tope por desafío con la fila del usuario bloqueada; guardar los
-  dos turnos solo si hubo respuesta.
+  dos turnos solo si hubo respuesta. El tope de mensajes del tutor por desafío es por día.
 - **Listo cuando:** criterios 5 a 8 y 16 a 21 (7 y 8 se suman a `TopesIT` por el endpoint del tutor) +
   gate en verde.
 - **Evidencia:** resultado de `TutorIT` con lo que registró `ScriptedModelProvider` para el criterio 5
