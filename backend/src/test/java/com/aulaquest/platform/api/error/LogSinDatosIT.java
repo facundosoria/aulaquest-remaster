@@ -82,6 +82,21 @@ class LogSinDatosIT {
 		assertThat(text(log)).allSatisfy(line -> assertThat(line).doesNotContain("MARCA"));
 	}
 
+	/** Con un pedido de verdad: que el manejador esté conectado, y no solo que haga lo suyo. */
+	@Test
+	void un_parametro_ilegible_es_400_y_su_valor_no_llega_al_log() throws IOException {
+		ListAppender<ILoggingEvent> log = listen(Logger.ROOT_LOGGER_NAME);
+		try {
+			assertThat(send("GET /actuator/health?continue&q=MARCA%zz HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"))
+					.startsWith("HTTP/1.1 400");
+		} finally {
+			stop(log, Logger.ROOT_LOGGER_NAME);
+		}
+
+		assertThat(text(log)).anySatisfy(line -> assertThat(line).startsWith("Parámetro ilegible"))
+				.allSatisfy(line -> assertThat(line).doesNotContain("MARCA"));
+	}
+
 	private void run(String sql) {
 		database.createNativeQuery(sql).executeUpdate();
 	}
