@@ -103,6 +103,7 @@ limpio() { printf '%s' "$1" | tr '\t\n\r' '   '; }
 
 # Rama base del cambio, para medir su tamaño y si toca los controles. Se fija en gate.pasos con
 # BASE=<rama>; si no, vale la primera rama de solo_por_merge. Sin base, esas columnas quedan en "-".
+# Con base pero sin poder encontrarla, también quedan en "-" y el gate lo avisa.
 BASE=""
 PRIMERA_PROTEGIDA=""
 # Archivos que, si un cambio los toca, puede estar aflojando sus propios controles. El proyecto
@@ -113,15 +114,33 @@ AVISO_LINEAS=400
 LINEAS_CAMBIO=-
 TOCA_CONTROLES=-
 ARCHIVOS_CONTROLES=""
+# Por qué no se pudo medir el cambio, si hay base configurada. Vacío = se midió o no hay base.
+SIN_MEDIR=""
 
 # medir_cambio: llena LINEAS_CAMBIO, TOCA_CONTROLES y ARCHIVOS_CONTROLES con el cambio desde el
 # punto en que la rama salió de la base hasta la carpeta de trabajo.
+# La base puede estar en varias copias: la rama local y la de cada remoto (que no siempre se llama
+# origin). Una copia atrasada cuenta como propio lo que otros ya mergearon, así que se mide desde
+# el punto más cercano al cambio entre todas (git merge-base con todas las copias). No trae nada
+# del remoto: vale lo que haya llegado con el último fetch.
 medir_cambio() {
+  SIN_MEDIR=""
   rama_base=${BASE:-$PRIMERA_PROTEGIDA}
   [ -n "$rama_base" ] || return 0
-  ref_base=$(git rev-parse -q --verify "origin/$rama_base^{commit}" 2>/dev/null \
-    || git rev-parse -q --verify "$rama_base^{commit}" 2>/dev/null) || return 0
-  desde_base=$(git merge-base "$ref_base" HEAD 2>/dev/null) || return 0
+  git rev-parse -q --verify HEAD >/dev/null 2>&1 || return 0
+  copias=$(git rev-parse -q --verify "refs/heads/$rama_base^{commit}" 2>/dev/null || true)
+  for remoto in $(git remote 2>/dev/null || true); do
+    copias="$copias $(git rev-parse -q --verify "refs/remotes/$remoto/$rama_base^{commit}" 2>/dev/null || true)"
+  done
+  set -f; copias=$(echo $copias); set +f
+  if [ -z "$copias" ]; then
+    SIN_MEDIR="la rama base \"$rama_base\" no está en este clon, ni local ni de un remoto"
+    return 0
+  fi
+  if ! desde_base=$(git merge-base HEAD $copias 2>/dev/null); then
+    SIN_MEDIR="la rama base \"$rama_base\" no tiene historia en común con este cambio"
+    return 0
+  fi
   LINEAS_CAMBIO=$(git diff --numstat "$desde_base" -- 2>/dev/null \
     | awk '{ if ($1 != "-") n += $1 + $2 } END { print n + 0 }') || return 0
   ARCHIVOS_CONTROLES=$(git diff --name-only --no-renames "$desde_base" -- 2>/dev/null \
@@ -372,6 +391,9 @@ registrar verde
 printf '\nGATE VERDE (%ss)\n' "$total"
 
 # Avisos: no ponen rojo, pero quien revisa tiene que verlos.
+if [ -n "$SIN_MEDIR" ]; then
+  echo "aviso: no se midió el cambio: $SIN_MEDIR. No se sabe su tamaño ni si toca los controles; revisá BASE en scripts/gate.pasos."
+fi
 if [ "$TOCA_CONTROLES" = si ]; then
   echo "aviso: el cambio toca los controles; quien revisa mira si los afloja:"
   printf '%s\n' "$ARCHIVOS_CONTROLES" | sed 's/^/  /'
