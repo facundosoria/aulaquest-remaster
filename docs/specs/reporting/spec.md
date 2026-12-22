@@ -155,7 +155,9 @@ su respuesta igual)
 - `LivesExhausted`: esas vidas agotadas no se cuentan y no se reconstruyen. Hoy el factor está
   apagado, así que el riesgo no cambia.
 - Lo mismo si el proceso se cae entre el commit y el oyente.
-- Lo que pasó antes de T7 no se carga solo: los intentos no se cuentan hacia atrás.
+- Los intentos y las vidas agotadas anteriores a T7 no se cargan hacia atrás. Los aprobados y
+  fallados anteriores sí aparecen, enteros, con el primer cambio de resultado del alumno en la
+  cohorte; hasta entonces no. Por eso un alumno puede mostrar más aprobados que intentos.
 
 ## Criterios de aceptación
 

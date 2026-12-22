@@ -164,6 +164,9 @@ Lo que frena el gate no se anota acá: el gate ya lleva su propio registro.
 | 2026-12-22 | ai/T2 | `criterio-sin-test` | `UsageRecord` no tenía ningún test: no cortar el modelo, el día en UTC-12 y `OK` con falla dejaban todo verde (N3) | revision | corregido: `UsageRecordTest`. Se repite (regla n.º 10) |
 | 2026-12-22 | ai/T1 | `regla-con-huecos` | Un correo seguido de un punto y un número (`beto@correo.com.2024`) salía entero: lo abrió la corrección de N1 | segunda revision | corregido: el correo termina en el último tramo que empieza con una letra (`RedactorTest.un_correo_sale_sin_llevarse_lo_que_lo_rodea`) |
 | 2026-12-22 | community | `test-intermitente` | `HoraDespuesDelBloqueoComunidadIT` comparaba dos horas seguidas y recortaba solo la segunda a microsegundos: con la máquina cargada coincidían y daba rojo sin nada roto | revision | corregido: espera a que el reloj avance antes de soltar, como `CarreraChatIT`. Las comprobaciones no cambiaron |
+| 2026-12-22 | reporting/T7 | `criterio-sin-test` | Sin `touched` en `StudentActivity.results`, abrir otro desafío dejaba de mover la última actividad y todo quedaba verde (n.º 272) | revision | corregido: `ActividadPorEventosIT.abrir_un_segundo_desafio_mueve_la_ultima_actividad`. Se repite (regla n.º 10) |
+| 2026-12-22 | reporting/T7 | `criterio-sin-test` | Saltear en el oyente los intentos de recuperación no rompía ningún test (n.º 272) | revision | corregido: `un_intento_de_recuperacion_tambien_cuenta_como_intento`. El cierre por vencimiento queda sin test: el dueño tiene que decidir si es última actividad |
+| 2026-12-22 | reporting/T7 | `comentario-que-miente` | La spec y la n.º 273 decían que lo anterior no se cargaba, y los aprobados y fallados sí aparecen enteros con el primer cambio de resultado | revision | corregido: spec y n.º 273. Se repite y sigue sin regla |
 
 **Después de la revisión de `community` y de la segunda corrección** (2026-12-21):
 

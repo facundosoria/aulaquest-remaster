@@ -93,6 +93,31 @@ class ActividadPorEventosIT {
 		});
 	}
 
+	/** En una fila que ya existe, el cambio de resultado mueve la última actividad. */
+	@Test
+	void abrir_un_segundo_desafio_mueve_la_ultima_actividad() {
+		Desafios.Curso curso = Desafios.curso(organizations.create());
+		abrir(curso.alumno(), publicado(curso, contenido, Map.of())).expectStatus().isCreated();
+		jdbc.update("UPDATE reporting_student_activity SET last_activity_at = now() - interval '20 days' WHERE cohort_id = ?",
+				curso.cohorte().id());
+
+		abrir(curso.alumno(), publicado(curso, contenido, Map.of())).expectStatus().isCreated();
+
+		assertThat(jdbc.queryForObject("""
+				SELECT last_activity_at > now() - interval '1 day' FROM reporting_student_activity
+				WHERE cohort_id = ?""", Boolean.class, curso.cohorte().id())).isTrue();
+	}
+
+	@Test
+	void un_intento_de_recuperacion_tambien_cuenta_como_intento() {
+		Desafios.Curso curso = Desafios.curso(organizations.create());
+
+		publicar(curso.escuela(), corregido(curso, UUID.randomUUID(), UUID.randomUUID(), curso.alumnoId(),
+				AttemptKind.RECOVERY));
+
+		assertThat(actividad(curso)).containsEntry("attempts", 1);
+	}
+
 	/** Criterios 22 y 23: se pierden las tres vidas; los dos eventos repetidos no suman. */
 	@Test
 	void quedarse_sin_vidas_se_cuenta_una_vez_y_los_eventos_repetidos_no_suman() {
@@ -193,8 +218,13 @@ class ActividadPorEventosIT {
 	}
 
 	private static AttemptGraded corregido(Desafios.Curso curso, UUID desafio, UUID intento, UUID alumno) {
+		return corregido(curso, desafio, intento, alumno, AttemptKind.NORMAL);
+	}
+
+	private static AttemptGraded corregido(Desafios.Curso curso, UUID desafio, UUID intento, UUID alumno,
+			AttemptKind tipo) {
 		return new AttemptGraded(curso.escuela().id(), curso.cohorte().id(), desafio, intento, alumno, 1,
-				ChallengeKind.THEORETICAL, BigDecimal.TEN, false, ClosedBy.STUDENT, 0, 0, false, AttemptKind.NORMAL, false,
+				ChallengeKind.THEORETICAL, BigDecimal.TEN, false, ClosedBy.STUDENT, 0, 0, false, tipo, false,
 				Instant.now());
 	}
 
