@@ -493,9 +493,13 @@ el primer acceso. Para `ai/T6`: `ContenidoPractico` y `Correccion.practicoPublic
   - Plantillas con `.github/workflows` en `main`: a comprobar si GitHub deja copiarlas sin el permiso `workflows`;
     si no, se rechazan al verificar.
 - **Además, pedido por el dueño** (2026-12-22): al verificar, avisar al docente, diciendo cuál es el problema, si
-  - la rama `tests` no tiene ningún `.java` bajo `tests/` fuera de `tests/reference/`: el worker no tendría qué correr;
-  - `main` o `tests` tienen un enlace o un nombre de archivo que el worker no acepta: ese archivo hace rechazar la
-    entrega de todos. La regla de nombres es la de `grader/` (`archive/PathTree`, `archive/TarReader`).
+  - la rama `tests` no tiene ningún `.java` bajo `tests/` fuera de `tests/reference/` (sin distinguir mayúsculas): el worker no
+    tendría qué correr;
+  - `main` o `tests` tienen algo que el worker no acepta, porque hace rechazar la entrega de todos: un enlace, un nombre
+    fuera de lo permitido, dos rutas que solo difieren en mayúsculas, o más niveles, largo, tamaño o cantidad que sus
+    topes. La regla es la de `grader/` (`archive/PathTree`, `archive/TarReader`).
+- **Para el front:** `frontend/app/.../practical-challenges/data-access/language-registry.ts` ofrece Node y .NET. Al
+  conectarlo al monolito, los lenguajes salen de `GET /api/v1/grading/profiles`.
 - **Listo cuando:** criterios 7 a 10 + gate en verde.
 - **Evidencia:** resultado de `ContenidoIT` y `ContentRequestTest`; la tabla "Quién puede qué" con los
   permisos reales de cada rol (`PracticalAccessTest`). Roturas a propósito: no borrar la verificación al
