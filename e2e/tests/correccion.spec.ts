@@ -14,7 +14,7 @@ test('perfiles y trabajos: quién los ve', async () => {
   for (const quien of [c.administrador, c.gestor, c.docente]) {
     const perfiles = await ok(quien.get(`${G}/profiles`));
     expect(JSON.stringify(perfiles)).toContain('java21-junit');
-    expect(perfiles).toHaveLength(4);
+    expect(perfiles).toHaveLength(1);
   }
   await ok(c.administrador.get(`${G}/jobs?status=QUEUED&size=5`));
   await rechaza(c.administrador.get(`${G}/jobs?size=101`), 400);

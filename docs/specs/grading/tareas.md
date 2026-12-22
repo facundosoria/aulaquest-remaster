@@ -496,11 +496,9 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
   llegan**, como en el camino `java21-junit` del viejo (`TestLanguage.java:16`).
 - El archivo es más estricto que el viejo: solo nombres ASCII `[A-Za-z0-9._-]` sin `-` inicial (ni espacios ni acentos), un
   enlace en cualquier parte del repositorio rechaza todo y no se acepta gzip.
-- **Node, Spring y .NET no corren.** El monolito sigue ofreciendo los cuatro perfiles (`GradingProfile`) y
-  `practical` acepta cualquiera (`ContentRules`). Un trabajo de un perfil que ningún worker corre queda `QUEUED`
-  para siempre: no vence (el vencimiento es del lease), ocupa uno de los 3 lugares del alumno y uno de los 100 de
-  la instalación, y 100 trabajos así frenan también los de Java. Pendiente de decidir con el dueño (`backend/` no
-  se toca en T7).
+- **Node, Spring y .NET no corren.** Por eso el monolito ofrece solo `java21-junit` y `practical` rechaza los demás
+  (`GradingProfile.isOffered`, `PLAN.md` §11 n.º 320). La cola no lo impide: si otro módulo encolara un perfil que
+  ningún worker corre, el trabajo quedaría `QUEUED` para siempre y ocuparía cupo.
 
 - **T7a entregado** (sonnet-medio, 2026-12-22): `grader/` (Java 21, una dependencia: Jackson).
   `config.GraderConfig` (archivo `.properties`; la credencial en `AULAQUEST_GRADING_WORKER_TOKEN` o en

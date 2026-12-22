@@ -47,6 +47,14 @@ public enum GradingProfile {
 		return Arrays.stream(values()).filter(profile -> profile.key.equals(key)).findFirst();
 	}
 
+	/**
+	 * Si se le ofrece al docente. Por ahora, solo Java: el worker no tiene cómo correr los demás, y un trabajo de
+	 * un perfil que nadie corre queda en cola para siempre. Los otros siguen existiendo para lo ya guardado.
+	 */
+	public boolean isOffered() {
+		return this == JAVA21_JUNIT;
+	}
+
 	public String key() {
 		return key;
 	}

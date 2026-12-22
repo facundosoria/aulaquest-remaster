@@ -44,8 +44,10 @@ public class GradingStaffService {
 			Instant finishedAt) {
 	}
 
+	/** Los que se ofrecen. */
 	public List<ProfileSummary> profiles() {
 		return Arrays.stream(GradingProfile.values())
+				.filter(GradingProfile::isOffered)
 				.map(p -> new ProfileSummary(p.key(), p.cpus(), p.pids(), p.minTimeoutSeconds(), p.defaultTimeoutSeconds(),
 						p.maxTimeoutSeconds(), p.minMemoryMb(), p.defaultMemoryMb(), p.maxMemoryMb()))
 				.toList();
