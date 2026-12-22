@@ -1,8 +1,10 @@
 package com.aulaquest.identity.domain;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
@@ -24,6 +26,26 @@ public class Account {
 
 	private static final int MAX_NAME = 100;
 	private static final int MAX_EMAIL = 255;
+	/**
+	 * Lo único que puede tener el correo de una cuenta nueva: antes de la {@code @}, letras sin acento o acentuadas del
+	 * alfabeto latino de un byte ({@code ñ}, {@code é}), números y {@code _%+'-}, en partes separadas por puntos; una
+	 * sola {@code @}; y un dominio de etiquetas con letras sin acento, números y guiones.
+	 */
+	private static final Pattern EMAIL = Pattern.compile("[a-zà-öø-ÿ0-9_%+'-]+(?:\\.[a-zà-öø-ÿ0-9_%+'-]+)*"
+			+ "@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*");
+
+	/** Letras y marcas que no se ven (rellenos de hangul, selectores de variante y parecidos): no entran. */
+	private static final String INVISIBLE = "\\u034F\\u115F\\u1160\\u17B4\\u17B5\\u180B-\\u180F\\u3164"
+			+ "\\uFE00-\\uFE0F\\uFFA0\\x{E0100}-\\x{E01EF}";
+	private static final String INITIAL = "[\\p{L}&&[^" + INVISIBLE + "]][\\p{M}&&[^" + INVISIBLE + "]]*";
+	/**
+	 * Una palabra de un nombre o de un apellido, por lo que puede tener: letras y marcas de cualquier alfabeto,
+	 * números, apóstrofos, guiones y el punto medio. El punto va solo al final de la palabra o entre iniciales de
+	 * una letra ({@code J.R.R.}, {@code J.-P.}): así no se puede escribir una dirección que el correo vuelva enlace.
+	 */
+	private static final Pattern NAME_WORD = Pattern.compile(
+			"[[\\p{L}\\p{M}0-9'’ʼ‐·・׳-]&&[^" + INVISIBLE + "]]+\\.?"
+					+ "|" + INITIAL + "(?:\\.-?" + INITIAL + ")*\\.?");
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.UUID)
@@ -81,12 +103,13 @@ public class Account {
 		this.createdAt = now;
 	}
 
-	/** El email se compara siempre así: sin espacios alrededor y en minúsculas. */
+	/**
+	 * El correo con el que se guarda una cuenta nueva: sin espacios alrededor, en minúsculas y solo con lo de la
+	 * lista. Todo camino que crea una cuenta pasa por acá. Buscar no: una cuenta que ya existe se encuentra como está.
+	 */
 	public static String normalizeEmail(String email) {
 		String normalized = email == null ? "" : email.strip().toLowerCase(Locale.ROOT);
-		// Con un espacio adentro el servidor de correo lo rechaza: esa cuenta nunca recibiría su código.
-		if (normalized.isEmpty() || normalized.length() > MAX_EMAIL || normalized.indexOf('@') < 1
-				|| normalized.chars().anyMatch(Character::isWhitespace)) {
+		if (normalized.length() > MAX_EMAIL || !EMAIL.matcher(normalized).matches()) {
 			throw new ProblemException(ProblemType.VALIDATION_ERROR, "El email no es válido.");
 		}
 		return normalized;
@@ -120,11 +143,15 @@ public class Account {
 	}
 
 	private static String requireName(String value, String what) {
-		if (value == null || value.isBlank() || value.strip().length() > MAX_NAME) {
-			throw new ProblemException(ProblemType.VALIDATION_ERROR,
-					what + " son obligatorios y llevan hasta " + MAX_NAME + " caracteres.");
+		String name = value == null ? "" : value.strip();
+		// El espacio común es lo único que separa palabras: cualquier otro hace fallar la palabra que lo trae.
+		if (name.isEmpty() || name.length() > MAX_NAME || !Arrays.stream(name.split(" +"))
+				.allMatch(word -> NAME_WORD.matcher(word).matches())) {
+			throw new ProblemException(ProblemType.VALIDATION_ERROR, what + " son obligatorios, llevan hasta "
+					+ MAX_NAME + " caracteres y solo letras, números, espacios, apóstrofos, guiones y puntos de "
+					+ "abreviatura.");
 		}
-		return value.strip();
+		return name;
 	}
 
 	public UUID id() {

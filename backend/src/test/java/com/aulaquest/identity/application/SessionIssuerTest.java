@@ -25,7 +25,8 @@ class SessionIssuerTest {
 		SessionIssuer issuer = issuerWith(module);
 
 		assertThat(issuer.permissionsOf(Role.PROFESSOR)).containsExactly("identity.probes.read");
-		assertThat(issuer.permissionsOf(Role.ADMIN)).containsExactlyInAnyOrder("identity.accounts.read", "identity.accounts.create");
+		assertThat(issuer.permissionsOf(Role.ADMIN)).containsExactlyInAnyOrder("identity.accounts.read", "identity.accounts.create",
+				"identity.accounts.invite");
 	}
 
 	/** Es lo que pasa al arrancar: Spring crea este bean con todos los {@code PermissionGrants}. */

@@ -14,6 +14,9 @@ public interface Accounts {
 
 	Account save(Account account);
 
+	/** Guarda ya: la violación del índice del email se ve acá y no al confirmar. */
+	Account saveAndFlush(Account account);
+
 	Optional<Account> findById(UUID id);
 
 	/** Las que existen entre esos ids; las de otra organización no aparecen. */
