@@ -81,6 +81,33 @@ parecidas, partidos entre dos mensajes, o un número separado con comas, barras 
   `NULLS NOT DISTINCT` (dos contadores de organización el mismo día en un test de integración corto con
   dos inserciones).
 
+### Evidencia de T2 (2026-12-21)
+
+| Qué | Test | Rotura a propósito que lo atrapa |
+|---|---|---|
+| Un contador de organización por día | `ContadoresDeCupoIT.la_organizacion_tiene_un_solo_contador_por_dia` | Quitar `NULLS NOT DISTINCT` |
+| El contador se bloquea (`FOR UPDATE`) y se relee | `ContadoresDeCupoIT.quien_bloquea_despues_espera_y_relee_la_fila` | Quitar el `@Lock`; quitar el `refresh` |
+| Sin transacción no se bloquea | `ContadoresDeCupoIT.sin_transaccion_no_hay_bloqueo_y_se_rechaza` | — |
+| El contador guarda lo que dice `Quota` | `QuotaCounterTest` | — |
+| 8.000 caracteres de 4 bytes, sin `NUL` ni sustitutos sueltos | `TutorMessageTest` | Aceptar 8.001 |
+
+La aplicación arrancó con el perfil `local` sobre una base vacía (24 migraciones, hasta `202612212343`) y
+`\d ai_quota_counter` muestra `ai_quota_counter_key UNIQUE (organization_id, day, scope, account_id) NULLS NOT DISTINCT`
+y los dos `CHECK`.
+
+Qué fila bloquea cada método que escribe: `QuotaCounters.lockOrganization` y `.lockUser` bloquean su contador
+(siempre organización y después usuario). `ModelProvider` y los demás puertos no bloquean nada.
+
+Para T4 a T6:
+
+- Si dos crean el mismo contador a la vez, el que pierde recibe la violación de `ai_quota_counter_key` y tiene que
+  empezar **otra** transacción (como `reporting.ActivityRecorder`). `TenantScope` se fija antes de abrirla.
+- `TutorMessage` rechaza `NUL` y sustitutos sueltos (PostgreSQL no los guarda): T6 tiene que responder 400.
+- Los valores de fábrica de los ajustes no están en la entity: entran con T5.
+- `TutorMessages` cuenta los mensajes desde la hora que se le pida. La tarea dice "en el desafío en el día"; la
+  tabla y el criterio 8 de la spec no dicen si el tope por desafío es por día o en total: lo tiene que confirmar el
+  dueño antes de T6.
+
 ## T3 — Proveedor y configuración
 
 - **Depende de:** T1
