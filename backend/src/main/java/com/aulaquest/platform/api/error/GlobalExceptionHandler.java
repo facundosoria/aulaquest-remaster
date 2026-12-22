@@ -65,9 +65,10 @@ public class GlobalExceptionHandler {
 		return problem;
 	}
 
+	/** Al log van solo las clases: el mensaje de Jackson copia trozos del cuerpo, que puede traer una clave o un token. */
 	@ExceptionHandler(HttpMessageNotReadableException.class)
 	public ProblemDetail handleUnreadableBody(HttpMessageNotReadableException exception) {
-		log.info("Cuerpo ilegible: {}", exception.getMessage());
+		log.info("Cuerpo ilegible: {}", exception.getMostSpecificCause().getClass().getName());
 		return problem(ProblemType.VALIDATION_ERROR, "El cuerpo de la solicitud no se puede interpretar.");
 	}
 
