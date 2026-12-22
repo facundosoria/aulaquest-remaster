@@ -14,9 +14,10 @@
 # no se modifican ni se les agrega nada. Borrarlas sí se puede, cuando el dueño lo decida.
 VIEJO="services libs clients platform"
 
-# Rama donde se junta el trabajo. Desde otra rama, a mano, el backend se prueba solo por lo que
-# cambió respecto de esta. En esta rama, en un push y en GitHub Actions se prueba lo que sale.
-RAMA_BASE=remaster
+# Rama donde se junta el trabajo (kit 0012: develop junta, main es producción). Desde otra rama, a
+# mano, el backend se prueba solo por lo que cambió respecto de esta. En esta rama, en un push y en
+# GitHub Actions se prueba lo que sale.
+RAMA_BASE=develop
 
 # Contra esta rama se mide el tamaño del cambio y si toca los controles (kit 0.6.0). Controles del
 # proyecto, además de los del kit: los scripts propios del gate y los tests de arquitectura.
@@ -56,9 +57,9 @@ backend() {
   ( cd backend && sh ./mvnw -B -q clean verify "$@" )
 }
 
-# A estas ramas no se pushea: se llega por pull request (kit 0.4.0). Corta antes de los pasos.
-# El primer push de remaster lo hace el dueño con --no-verify.
-solo_por_merge main remaster
+# A estas ramas no se pushea: se llega por pull request (kit 0.4.0 y 0012). Corta antes de los pasos.
+# develop la crea el dueño desde GitHub, a partir de main.
+solo_por_merge main develop
 
 paso "pruebas del gate" sh scripts/gate-alcance-test
 como_arreglar "deshacé el cambio en esas carpetas (git restore, o sacá el archivo del commit); el código nuevo va en backend/. No agregues excepciones a VIEJO"
