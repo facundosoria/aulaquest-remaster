@@ -21,6 +21,12 @@ Una sección por módulo: cada uno agrega sus filas solo en la suya.
 | Cuentas (listar, ver, crear un administrador) | Administrador y gestor | [`cuentas.md`](cuentas.md) | `backend/.../identity` (`AccountController`, `AccountService`) |
 | Invitaciones (dar de alta por correo una cuenta de cualquier rol y activarla) | Administrador y gestor; activa la persona invitada | [`invitaciones.md`](invitaciones.md) | `backend/.../identity` (`AccountController`, `AuthController`, `InvitationService`, `InvitationPolicy`) |
 
+### `ai`
+
+| Funcionalidad | Quién la usa | Archivo | Código |
+|---|---|---|---|
+| IA: tutor del intento práctico, ajustes y consumo | Alumno (tutor); administrador (ajustes y consumo) | [`ia.md`](ia.md) | `backend/.../ai` (`TutorController`, `TutorService`, `SettingsController`, `UsageController`, `Gateway`; `ai.spi.AiGateway`) |
+
 ### `administration`
 
 | Funcionalidad | Quién la usa | Archivo | Código |

@@ -15,6 +15,13 @@ import com.aulaquest.ai.domain.port.ModelAnswer;
 import com.aulaquest.ai.domain.port.OrgSettings;
 import com.aulaquest.ai.domain.port.QuotaCounters;
 import com.aulaquest.ai.domain.port.UsageRecords;
+import com.aulaquest.ai.domain.TutorMessage;
+import com.aulaquest.ai.domain.port.TutorMessages;
+import com.aulaquest.challenges.ContenidoPractico;
+import com.aulaquest.challenges.Desafios;
+import com.aulaquest.identity.application.AccountService;
+import com.aulaquest.testsupport.TestOrganizations;
+import org.springframework.test.web.servlet.client.RestTestClient;
 import com.aulaquest.ai.spi.AiActor;
 import com.aulaquest.ai.spi.AiFunction;
 import com.aulaquest.ai.spi.AiGateway;
@@ -172,6 +179,56 @@ class TopesIT {
 				UUID.randomUUID(), school, java.time.LocalDate.of(2026, 12, 22), account);
 
 		rechaza(own, school, AiProblem.AI_QUOTA_EXCEEDED);
+	}
+
+	/** Criterio 7 por el tutor: apagada, 403 sin llamar. */
+	@Test
+	void por_el_tutor_apagada_es_403_sin_llamar(@Autowired TestOrganizations organizations,
+			@Autowired AccountService accounts, @Autowired RestTestClient http, @Autowired OrgSettings settings,
+			@Autowired ContenidoPractico practico, @Autowired ScriptedModelProvider model) {
+		for (String column : List.of("enabled", "tutor_enabled")) {
+			Aula aula = Aula.armar(organizations, accounts, http, settings, practico);
+			jdbc.update("UPDATE ai_org_settings SET " + column + " = false WHERE organization_id = ?",
+					aula.escuela().id());
+			model.reset();
+
+			Desafios.problema(Aula.escribir(aula.alumna(), aula.intento(), "hola"), 403, "ai-disabled");
+
+			assertThat(model.prompts()).isEmpty();
+			assertThat(rows(aula.escuela().id())).isZero();
+		}
+	}
+
+	/** Criterio 8: 60 mensajes en el día, o 15 en el desafío, son 429 con {@code Retry-After}. */
+	@Test
+	void por_el_tutor_los_topes_del_dia_y_del_desafio(@Autowired TestOrganizations organizations,
+			@Autowired AccountService accounts, @Autowired RestTestClient http, @Autowired OrgSettings settings,
+			@Autowired ContenidoPractico practico, @Autowired ScriptedModelProvider model,
+			@Autowired TutorMessages messages) {
+		Aula day = Aula.armar(organizations, accounts, http, settings, practico);
+		jdbc.update("INSERT INTO ai_quota_counter VALUES (?, ?, ?, 'USER', ?, 59, 0, 0, 0, 0, 0, now())",
+				UUID.randomUUID(), day.escuela().id(), java.time.LocalDate.now(java.time.ZoneOffset.UTC),
+				day.alumnaId());
+		model.reset();
+		Aula.escribir(day.alumna(), day.intento(), "el 60").expectStatus().isOk();
+		Desafios.problema(Aula.escribir(day.alumna(), day.intento(), "el 61"), 429, "ai-quota-exceeded");
+		Aula.escribir(day.alumna(), day.intento(), "otra vez").expectHeader().exists("Retry-After");
+
+		Aula challenge = Aula.armar(organizations, accounts, http, settings, practico);
+		java.time.Instant now = java.time.Instant.now();
+		TenantScope.run(challenge.escuela().id(), () -> {
+			for (int sent = 0; sent < 14; sent++) {
+				messages.save(new TutorMessage(challenge.intento(), challenge.desafio(), challenge.alumnaId(),
+						TutorMessage.Role.STUDENT, "antes", now));
+			}
+			// Los de ayer no cuentan.
+			messages.save(new TutorMessage(challenge.intento(), challenge.desafio(), challenge.alumnaId(),
+					TutorMessage.Role.STUDENT, "ayer", now.minus(java.time.Duration.ofDays(1))));
+		});
+		Aula.escribir(challenge.alumna(), challenge.intento(), "el 15").expectStatus().isOk();
+		Desafios.problema(Aula.escribir(challenge.alumna(), challenge.intento(), "el 16"), 429, "ai-quota-exceeded");
+		Aula.escribir(challenge.alumna(), challenge.intento(), "otra vez").expectHeader().exists("Retry-After");
+		assertThat(model.prompts()).hasSize(2);
 	}
 
 	private static AiOrgSettings.Limits limits(int orgCalls, long orgTokens, String orgCost, int userCalls,

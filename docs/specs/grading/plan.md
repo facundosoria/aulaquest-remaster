@@ -302,12 +302,12 @@ Los criterios 20 a 29 no corren en el gate de hoy: el paso "backend" corre `./mv
 
 ## Huecos del plan
 
-1. **El worker no tiene dónde vivir en el repo ni paso en el gate.** `AGENTS.md` lista `backend/`
-   como lo nuevo y `services/` como viejo que no se toca; el plan dice que el worker es proceso
-   aparte pero no dónde va su código. Se propone `grader/` en la raíz, con su Maven, y un paso
-   "grader" en `scripts/gate.pasos` que corra sus unitarios siempre que cambie `grader/` y la prueba
-   hostil con Docker. Agregar una carpeta de primer nivel y un paso del gate lo decide el dueño:
-   hasta entonces T7 no empieza, y el backend (T1 a T6) se puede cerrar igual.
+1. **Resuelto** (dueño, 2026-12-22): el worker vive en `grader/`, en la raíz del repo, con su propio
+   Maven, separado de `backend/` (`PLAN.md` §11 n.º 300). El paso "grader" del gate todavía no está
+   pedido: hasta entonces el gate no corre sus tests y cada tarea de T7 entrega su salida. Antes
+   decía: el worker no tenía dónde vivir ni paso en el gate, y T7 no empezaba sin esa decisión.
+   Las partes de T7 están en `tareas.md`,
+   en "Partes de T7".
 2. **Hace falta infraestructura que hoy no está**, y no la puede crear esta spec:
    - una máquina (VM) solo para el worker, aparte del monolito y de la base, con Docker Engine 25 o
      más y cgroup v2; entrada cerrada, salida solo al monolito por HTTPS y al registro de imágenes;

@@ -50,6 +50,32 @@ public final class ReplyCleaner {
 		return visible ? Optional.of(new Cleaned(kept.toString(), truncated)) : Optional.empty();
 	}
 
+	/** Si tiene algo que leer: la misma regla que decide que una respuesta está vacía. */
+	public static boolean hasSomethingToRead(String text) {
+		return clean(text).isPresent();
+	}
+
+	/**
+	 * El texto en una sola línea, con la misma lista de lo permitido: cada tramo de espacios, saltos de línea o
+	 * controles queda como un espacio; lo demás que no está permitido se descarta.
+	 */
+	static String oneLine(String text) {
+		StringBuilder line = new StringBuilder();
+		boolean gap = false;
+		for (int code : text.codePoints().toArray()) {
+			if (Character.isISOControl(code) || Character.isSpaceChar(code)) {
+				gap = !line.isEmpty();
+			} else if (isAllowed(code)) {
+				if (gap) {
+					line.append(' ');
+					gap = false;
+				}
+				line.appendCodePoint(code);
+			}
+		}
+		return line.toString();
+	}
+
 	private static boolean isAllowed(int code) {
 		if (code == '\n' || code == '\t') {
 			return true;

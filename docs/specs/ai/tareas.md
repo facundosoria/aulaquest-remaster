@@ -333,6 +333,44 @@ De `OpenAiCompatibleProviderTest` (T3) cambiaron dos expectativas, las que la re
   mensaje por `Redactor` (falla el 5), aceptar un intento teórico (falla el 19) y guardar el turno cuando
   el proveedor falla (falla el 12 en `TutorIT`).
 
+### Evidencia de T6 (2026-12-22)
+
+Entró entera en un pull request (unas 320 líneas de producción, solo `ai`): no se partió.
+
+| Criterio | Test | Rotura a propósito que lo atrapa |
+|---|---|---|
+| 5: al proveedor llegan las marcas y ninguna identidad | `TutorIT.al_proveedor_no_llega_ningun_dato_de_quien_escribe` | No pasarle a la puerta los datos de quien escribe |
+| 6: instrucción, título, 6 turnos y el mensaje | `TutorIT.van_la_instruccion_el_titulo_y_los_ultimos_seis_turnos` | Leer 4 turnos en vez de 6 |
+| 7: IA o tutor apagado, 403 sin llamar | `TopesIT.por_el_tutor_apagada_es_403_sin_llamar` | Que el tutor no mire los ajustes (deja creado el contador) |
+| 8: 60 en el día o 15 en el desafío, 429 con `Retry-After` | `TopesIT.por_el_tutor_los_topes_del_dia_y_del_desafio` | — |
+| 8: el tope, con la fila bloqueada y el día tomado después | `TutorConcurrenteIT` (tres) | Contar sin bloquear; no volver a mirar al guardar; tomar la hora antes del bloqueo |
+| 12: si el proveedor falla, ni turnos ni cupo | `TutorIT.si_el_proveedor_falla...` | Guardar el mensaje cuando falla |
+| 16 y 17: texto limpio en JSON, `nosniff`, cortada en 8.000, vacía 503 | `TutorIT.la_respuesta_es_texto_limpio_dentro_de_un_json` | No pasar `truncated` |
+| 18: respuesta, lo que queda, dos turnos y una fila de consumo | `TutorIT.responde_guarda_los_dos_turnos...` | Contar mal lo que queda en el desafío |
+| 19: teórico, cerrado, en corrección o vencido 409; ajeno 404; personal y retirado 403 | `TutorIT.un_intento_teorico...`, `.solo_el_alumno_dueno_que_cursa` | Aceptar un teórico; no usar `lockOpen`; no filtrar por dueño |
+| 20: de 1 a 2.000, también hangul y emojis | `TutorIT.el_mensaje_va_de_1_a_2000...` | Aceptar 2.001 |
+| 21: del más viejo al más nuevo, de a 100 como mucho | `TutorIT.la_conversacion_va_del_mas_viejo...` | Ordenar al revés |
+
+Corrección de la revisión (2026-12-22):
+
+| Hallazgo | Test | Rotura a propósito que lo atrapa |
+|---|---|---|
+| 1: el tope es por alumno y desafío | `TutorIT.el_tope_del_desafio_cuenta_por_alumno_en_todos_sus_intentos` | Contar por intento; contar a todos los alumnos |
+| 2: con la IA apagada se lee | `TutorIT.con_la_ia_o_el_tutor_apagados_se_lee_pero_no_se_escribe` | Mirar los ajustes al leer |
+| 3: un mensaje sin nada visible es 400 | `TutorIT.el_mensaje_va_de_1_a_2000...` | Volver a `isBlank` |
+| 4: `toString` sin texto | `TextoOcultoTest` | Que muestren el texto |
+| 5: el contexto en un renglón | `PromptAssemblerTest.un_texto_de_contexto_queda_en_un_solo_renglon...` | No juntarlo |
+| 6: valor de `Retry-After` del desafío | `TutorConcurrenteIT.el_tope_del_desafio_dice_cuanto_falta_para_manana` | Devolver 1 |
+| Intento cerrado mientras responde (n.º 293) | `TutorConcurrenteIT.si_el_intento_se_cierra_mientras_responde_se_guarda_igual` | Volver a comprobarlo después de llamar |
+
+Qué fila bloquea cada paso de `TutorService`, cada uno en su transacción corta y sin anidar: el intento
+(`lockOpen`, se suelta enseguida), el contador del usuario antes de llamar y el mismo contador al guardar.
+`TutorIT` le habla al endpoint por HTTP con el proveedor de prueba; el camino completo no se probó a mano contra la
+app, porque publicar un desafío práctico fuera de los tests pide GitHub.
+
+Las decisiones están en `PLAN.md` §11 n.º 290 a 295. `docs/mapa-funcionalidades/ia.md` ya tiene ajustes, consumo y
+tutor: a T7 le queda revisarlo. T7 sigue valiendo.
+
 ## T7 — Secretos, aislamiento, mapa y cierre
 
 - **Depende de:** T6
@@ -352,3 +390,67 @@ De `OpenAiCompatibleProviderTest` (T3) cambiaron dos expectativas, las que la re
   proveedor, el modelo, la latencia y los tokens de cada turno (sin textos); salida de
   `git gate --agente=<modelo>-<esfuerzo> --tarea=ai/T7`. Rotura a propósito: loguear la clave al armar el
   cliente del proveedor (falla el 4 por el log).
+
+### Evidencia de T7 (2026-12-22)
+
+| Criterio | Test | Rotura a propósito que lo atrapa |
+|---|---|---|
+| 4: la clave no sale | `SecretosIaIT` | Loguear la clave (nivel `debug`) al armar el cliente: falla por el log. No descartar la respuesta que la repite: 200 en vez de 503 |
+| 1: por la API, 503 y `provider: none` | `SinProveedorIT` | Que `NoProvider` se llame de otra forma |
+| 24: aislamiento | `AislamientoIaIT` | No filtrar el intento por dueño: 200 en vez de 404. Quitar `@TenantId` de `UsageRecord`: el consumo suma las dos organizaciones |
+
+`SecretosIaIT` usa el adaptador real, armado por `AiConfig`, contra un servidor local que responde un 401 con la clave
+en el cuerpo y después un 200 que la repite. Buscó en: las 5 respuestas de la API (cuerpo y encabezados; las dos del
+tutor, la conversación, los ajustes y el consumo), las tablas `ai_usage`, `ai_tutor_message`, `ai_quota_counter` y
+`ai_org_settings`, y todo el log con `com.aulaquest` en `TRACE`. Coincidencias: cero. El servidor sí la recibió, en
+`Authorization`.
+
+`SecretosIaIT` y `SinProveedorIT` ponen, mientras duran, otro proveedor detrás de los controllers (`Instalada`), sin
+abrir un segundo contexto de Spring.
+
+No se encontraron defectos en `backend/src/main`. No se modificó ningún test que ya existía.
+
+### Criterios de la spec y sus tests
+
+`ai/` es `backend/src/test/java/com/aulaquest/ai`.
+
+| # | Qué pide | Test |
+|---|---|---|
+| 1 | Sin proveedor: 503, sin conexión, `provider: none` | `SinProveedorIT`, `GatewayTest.sin_proveedor_es_503...`, `AiPropertiesTest.sin_configurar...`. "Sin conexión" lo da el tipo: `NoProvider` no tiene cliente HTTP, no hay a quién espiar |
+| 2 | Configuración incompleta no arranca | `AiPropertiesTest.al_que_le_falta_algo_no_arranca`, `.una_direccion_que_no_es_segura...` |
+| 3 | Qué manda el adaptador | `OpenAiCompatibleProviderTest.manda_el_modelo...`, `.no_sigue_una_redireccion` |
+| 4 | La clave no sale | `SecretosIaIT`, `OpenAiCompatibleProviderTest.un_error_lleva_solo_la_categoria...` |
+| 5 | Sin identidad y saneado | `TutorIT.al_proveedor_no_llega_ningun_dato_de_quien_escribe`, `RedactorTest` |
+| 6 | Instrucción, título y 6 turnos | `TutorIT.van_la_instruccion...`, `PromptAssemblerTest.salen_los_ultimos_seis_turnos...` |
+| 7 | Apagada: 403 sin llamar | `TopesIT.por_el_tutor_apagada...`, `.sin_fila_o_apagada...` |
+| 8 | 60 al día o 15 por desafío | `TopesIT.por_el_tutor_los_topes...`, `TutorConcurrenteIT.el_tope_del_desafio_dice_cuanto_falta...` |
+| 9 | Topes de la organización | `TopesIT.el_tope_de_llamadas...`, `.el_tope_de_tokens...`, `.el_tope_de_costo_usa_la_tarifa` |
+| 10 | Dos a la vez | `TopesConcurrentesIT.con_un_mensaje_libre...` |
+| 11 | Topes de 0 al techo | `AjustesIaIT.los_topes_van_de_cero_a_los_techos` |
+| 12 | Plazo vencido | `ResilienciaIT.un_proveedor_mas_lento...`, `TutorIT.si_el_proveedor_falla...` |
+| 13 | Reintento de 500, no de 400 | `ResilienciaIT.un_500_se_reintenta_y_un_400_no` |
+| 14 | Cortacircuitos | `ResilienciaIT.con_tres_fallas_en_cinco...`, `BreakerTest` |
+| 15 | Sin transacción | `GatewayTransaccionIT` |
+| 16 | HTML como texto en JSON, `nosniff` | `TutorIT.la_respuesta_es_texto_limpio...` |
+| 17 | Limpieza, corte y vacía | `TutorIT.la_respuesta_es_texto_limpio...`, `ReplyCleanerTest` |
+| 18 | Respuesta, lo que queda y lo guardado | `TutorIT.responde_guarda_los_dos_turnos...` |
+| 19 | Quién y con qué intento | `TutorIT.un_intento_teorico...`, `.solo_el_alumno_dueno_que_cursa` |
+| 20 | De 1 a 2.000 | `TutorIT.el_mensaje_va_de_1_a_2000...` |
+| 21 | Conversación paginada | `TutorIT.la_conversacion_va_del_mas_viejo...` |
+| 22 | Ajustes | `AjustesIaIT` |
+| 23 | Consumo | `ConsumoIT` |
+| 24 | Dos organizaciones | `AislamientoIaIT`, `TopesIT.el_tope_de_llamadas...`, `AjustesIaIT`, `ConsumoIT` |
+| 25 | Ningún proveedor real en los tests | `ProveedorDePruebaIT` |
+| 26 | Función o instrucción inválidas | `GatewayTest.sin_funcion_o_sin_instruccion_no_se_llama`. Una función no declarada no se puede escribir (`AiFunction` es un enum): se prueba la nula |
+
+### Lo que queda pendiente
+
+- **Corrida contra un proveedor real: no hecha.** Falta que el dueño decida si el texto de los alumnos puede salir y
+  con qué proveedor (`plan.md`, huecos n.º 1). Sin ella no se sabe la latencia, los tokens reales de un turno (la
+  estimación de 3.000 no está medida) ni si la instrucción del tutor guía sin resolver.
+- La IA apagada mientras el modelo responde no tiene test propio (`PLAN.md` §11 n.º 293).
+- El camino del tutor no se probó a mano contra la app: publicar un práctico fuera de los tests pide GitHub.
+
+Tiempos (`PLAN.md` §12): módulo, de 87 a 93 s; backend completo, 309 s en verde (2.008 unitarios y de arquitectura,
+803 de integración). `git gate` no tiene una opción para pedir el backend completo: por el alcance prueba `ai`, y el
+completo se corrió aparte con `./mvnw clean verify`.
