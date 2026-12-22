@@ -1,5 +1,5 @@
 #!/bin/sh
-# Casos de prueba de scripts/gate-alcance. Corre como primer paso del gate.
+# Casos de prueba de scripts/gate-alcance y scripts/gate-arrastre. Corre como primer paso del gate.
 set -eu
 cd "$(dirname "$0")"
 
@@ -43,8 +43,33 @@ caso completo "módulo que no existe"      $J/billing/api/A.java
 caso completo "migración sin módulo"      $M/billing/V1__x.sql
 caso completo "módulo y algo común"       $J/identity/api/A.java backend/pom.xml
 
+# Módulos de mentira: a usa b y b usa c; d no usa a nadie. En ese orden, llegar de c hasta a pide
+# mirar las dependencias más de una vez.
+fuentes=$(mktemp -d)
+trap 'rm -rf "$fuentes"' EXIT
+mkdir -p "$fuentes/a/api" "$fuentes/b/application" "$fuentes/c/spi" "$fuentes/d/domain"
+printf 'package com.aulaquest.a.api;\nimport com.aulaquest.b.spi.B;\n' > "$fuentes/a/api/A.java"
+printf 'package com.aulaquest.b.application;\nimport com.aulaquest.c.spi.C;\n' > "$fuentes/b/application/B.java"
+echo 'package com.aulaquest.c.spi;' > "$fuentes/c/spi/C.java"
+echo 'package com.aulaquest.d.domain;' > "$fuentes/d/domain/D.java"
+
+# arrastre <esperado> <descripción> <módulos>
+arrastre() {
+  obtenido=$(sh ./gate-arrastre "$3" "$fuentes")
+  if [ "$obtenido" != "$1" ]; then
+    echo "FALLO: $2: esperaba $1 y dio '$obtenido'"
+    fallas=$((fallas + 1))
+  fi
+}
+
+arrastre 1 "nadie depende de él"          d
+arrastre 3 "dependencia de dependencia"   c
+arrastre 2 "una sola dependencia"         b
+arrastre 3 "no cuenta dos veces"          b,c
+arrastre 4 "módulos sin relación"         c,d
+
 if [ "$fallas" -gt 0 ]; then
   echo "$fallas casos fallaron"
   exit 1
 fi
-echo "gate-alcance: todos los casos pasan"
+echo "gate-alcance y gate-arrastre: todos los casos pasan"
