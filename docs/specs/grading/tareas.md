@@ -439,6 +439,55 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   `NetworkMode("none")` (falla el 20), sacar el `PidsLimit` (falla el 23) y montar la raíz con
   escritura (falla el 24).
 
+### Partes de T7
+
+T7 se entrega en partes, cada una un pull request verde por sí solo. Identificador para el gate:
+`grading/T7a`, etc. Lo de T7 (arriba) sigue valiendo entero; acá se reparte. Los tamaños son líneas de
+código de producción estimadas contando el código viejo (`services/sandbox`: `runner` 6.043 líneas con
+comentarios, `supervisor.sh` 633); una parte que pase de unas 500 se vuelve a partir.
+
+**Común a todas.** Puede tocar: `grader/**`, este archivo y `docs/remaster/PLAN.md` §11 y §12. No puede
+tocar: `backend/`, `services/` (se lee y se copia anonimizado; no se modifica), `scripts/`, hooks. El
+código de un alumno solo se ejecuta dentro de un contenedor con todos sus límites: no hay corredor sin
+aislamiento, tampoco para tests. Los tests que usan Docker corren aparte de los unitarios (perfil de
+Maven `docker`, desde T7c).
+
+| Parte | Qué | Líneas | Depende de | "Listo cuando" (criterios) | Evidencia |
+|---|---|---|---|---|---|
+| T7a | Proyecto Maven, configuración, techo propio, cliente HTTP del contrato | 550 (hecho) | T5 | 29; unitarios sin Docker | Salida de `./mvnw verify`; roturas |
+| T7b | El archivo del alumno y el de pruebas: revisar y extraer con topes, con la lista de lo permitido (tipos de entrada, nombres), sin salirse de la carpeta y sin enlaces que salgan | 300 | T7a | 27 (cada archivo hostil da `REJECTED` con su motivo; que no corre nada se prueba en T7d); unitarios sin Docker | Un tar por caso; rotura: aceptar `..` |
+| T7c | El contenedor y sus límites (lanzar, esperar, matar, borrar, salida acotada), imagen por digest, socket local. `TrabajosHostilesIT` con una imagen base de sondeo | 450 | T7a | La parte del contenedor de 20 a 26 y 28 (red, `MemorySwap`, plazo, `PidsLimit`, solo lectura, usuario y capacidades, registro de 8 MiB, entorno) | `TrabajosHostilesIT` en Linux o Docker Desktop; `docker ps -a --filter label=…` vacío; `id`, `CapEff` y `NoNewPrivs`; roturas: sacar `NetworkMode("none")`, sacar `PidsLimit`, raíz con escritura |
+| T7d | El ciclo: pedir, revisar el techo, bajar, revisar el archivo, correr, mandar; N lugares (2); salidas a 64 KiB; barrido de huérfanos; apagado; cómo se empaqueta y arranca | 350 | T7b, T7c | 29 (se rechaza sin bajar ni crear contenedor), 27 (no se crea contenedor), 28 (la credencial no entra) | Contra la app en `local` (`localhost`, credencial de una variable): sin trabajo, 204; unitarios sin Docker |
+| T7e | Corredor dentro del contenedor, 1: extraer, copiar el proyecto, compilar Java | 450 | T7b | Unitarios sin Docker que no ejecutan código de alumnos | `./mvnw verify` |
+| T7f | Corredor, 2: suites en sus grupos de procesos, plazo por suite, límites del cgroup | 500 | T7e, T7c | 22 (no quedan procesos), 23 dentro del contenedor | Tests en contenedor |
+| T7g | Corredor, 3: resultados por suite y su lectura en el worker (puntos, parciales, `TIMEOUT`, `MEMORY_LIMIT`) | 450 | T7f | Formato del resultado del contrato; un resultado falso escrito por el alumno (`plan.md`, "Riesgos") queda anotado | Unitarios sin Docker |
+| T7h | Imagen `java21-junit` reconstruida desde las fuentes, y los trabajos hostiles de punta a punta | 250 | T7d, T7g | 20 a 28 con `java21-junit` | `TrabajosHostilesIT` con cada criterio y su resultado (`COMPLETED` desaprobado, `MEMORY_LIMIT`, `TIMEOUT` con el tiempo medido) y las roturas de T7 |
+| T7i | Modo supervisado (`supervisor.sh`, tope de 55 s) | 500 | T7h | La parte supervisada de 20 a 28 | `TrabajosHostilesIT` |
+| T7j | Perfil `node22-vitest`: imagen y lectura de resultados | 450 | T7i | 20 a 28 con Node | `TrabajosHostilesIT` |
+| T7k | Perfil `java21-spring` | 400 | T7i | 20 a 28 con Spring | `TrabajosHostilesIT` |
+| T7l | Perfil `dotnet10-mstest` | 500 | T7i | 20 a 28 con .NET; cierra T7: todo su "Listo cuando" y el gate en verde | `TrabajosHostilesIT` completa |
+
+T8 espera a T7h para el perfil Java y a T7j para el de Node.
+
+- **T7a entregado** (sonnet-medio, 2026-12-22): `grader/` (Java 21, una dependencia: Jackson).
+  `config.GraderConfig` (archivo `.properties`; la credencial en `AULAQUEST_GRADING_WORKER_TOKEN` o en
+  `worker.token-file`), `config.WorkerToken`, `job.Ceiling`, `client.MonolithClient` y `GraderMain` (revisa
+  la configuración y termina: el ciclo es T7d). El contrato no tiene un pedido para renovar el lease, así que
+  no se renueva.
+  - Criterio 29, `comprobado` la parte de la configuración (`GraderConfigTest.una_imagen_sin_digest_frena_el_arranque`,
+    `GraderMainTest.con_una_imagen_sin_digest_el_worker_no_arranca`) y la decisión del techo
+    (`CeilingTest.fuera_del_techo_o_sin_limite_se_rechaza`). Que el trabajo se devuelva `REJECTED` sin correrlo,
+    `no hecho`: lo une el ciclo (T7d).
+  - Criterios 20 a 28, `no hecho`.
+  - Unitarios sin Docker: `comprobado`, 76 (`cd grader && ./mvnw verify`). El gate no los corre.
+  - Cliente contra el monolito levantado: `no pude comprobar` (se probó contra un servidor de mentira del JDK,
+    con los campos leídos de `WorkerController`); va en la evidencia de T7d.
+  - Roturas, cada una atrapada: imagen sin digest aceptada (`GraderConfigTest`, `GraderMainTest`); sin techo
+    de memoria o memoria 0 (`CeilingTest`); `http` a cualquier máquina y claves desconocidas ignoradas
+    (`GraderConfigTest`); la credencial en `toString` (`GraderConfigTest`, `GraderMainTest`); seguir
+    redirecciones, sin tope de cuerpo, dejar la bajada a medias, repetir el pedido de trabajo, plazo que no
+    cubre el cuerpo y reintentos sin tope (`MonolithClientTest`).
+
 ## T8 — Circuito completo y cierre
 
 - **Depende de:** T6, T7 y la tarea de `practical` que implementa `GradingSources` y encola
