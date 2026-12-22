@@ -1,0 +1,210 @@
+package com.aulaquest.grader.container;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.time.Duration;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.UnaryOperator;
+import java.util.regex.Pattern;
+
+import com.github.dockerjava.transport.DockerHttpClient;
+import com.github.dockerjava.transport.DockerHttpClient.Request;
+import com.github.dockerjava.zerodep.ZerodepDockerHttpClient;
+
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * Los pedidos al demonio de Docker, solo por un socket local ({@code unix://} o {@code npipe://}), como
+ * {@code services/sandbox/grader-agent/src/main/java/ar/edu/utn/frc/tup/p4/agent/run/DockerClients.java:28} y
+ * {@code :72-74}. Un socket TCP daría el control de la máquina a quien llegue a él.
+ */
+public final class DockerApi implements AutoCloseable {
+
+	/** Pide Docker 25 o más. */
+	private static final String VERSION = "/v1.44";
+	/** El socket de esta máquina; una tubería de otra máquina ({@code npipe:////servidor/...}) no lo es. */
+	private static final Pattern LOCAL = Pattern.compile("unix:///[^?#]+|npipe:////\\./pipe/[A-Za-z0-9._-]+");
+	private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
+	private static final Duration CALL_TIMEOUT = Duration.ofSeconds(30);
+	private static final JsonMapper JSON = JsonMapper.builder().build();
+
+	private final DockerHttpClient http;
+	private final Duration callTimeout;
+
+	DockerApi(DockerHttpClient http) {
+		this(http, CALL_TIMEOUT);
+	}
+
+	/** Con otro plazo por pedido, para que un test no espere 30 s. */
+	DockerApi(DockerHttpClient http, Duration callTimeout) {
+		this.http = http;
+		this.callTimeout = callTimeout;
+	}
+
+	/** El socket de {@code DOCKER_HOST}, o el de siempre del sistema. */
+	public static DockerApi connect(UnaryOperator<String> environment) throws ContainerException {
+		URI host = socket(environment.apply("DOCKER_HOST"), System.getProperty("os.name"));
+		return new DockerApi(new ZerodepDockerHttpClient.Builder()
+				.dockerHost(host)
+				.maxConnections(20)
+				.connectionTimeout(CONNECT_TIMEOUT)
+				.responseTimeout(CALL_TIMEOUT)
+				.build());
+	}
+
+	static URI socket(String configured, String os) throws ContainerException {
+		String host = configured == null || configured.isEmpty()
+				? os.startsWith("Windows") ? "npipe:////./pipe/docker_engine" : "unix:///var/run/docker.sock"
+				: configured;
+		if (!LOCAL.matcher(host).matches()) {
+			throw new ContainerException("DOCKER_HOST tiene que ser un socket local (unix:// o npipe://).");
+		}
+		return URI.create(host);
+	}
+
+	void create(String name, ObjectNode body) throws ContainerException {
+		call("create", Request.Method.POST, "/containers/create?name=" + name, JSON.writeValueAsBytes(body), 201);
+	}
+
+	void start(String name) throws ContainerException {
+		call("start", Request.Method.POST, "/containers/" + name + "/start", null, 204);
+	}
+
+	/** @return el {@code State} del contenedor */
+	JsonNode state(String name) throws ContainerException {
+		byte[] answer = call("inspect", Request.Method.GET, "/containers/" + name + "/json", null, 200);
+		try {
+			JsonNode state = JSON.readTree(answer).path("State");
+			if (!state.path("Running").isBoolean()) {
+				throw new ContainerException("Docker no dijo si el contenedor corre.");
+			}
+			return state;
+		} catch (JacksonException e) {
+			throw new ContainerException("Docker contestó algo que no se entiende: inspect.", e);
+		}
+	}
+
+	/** Un contenedor que terminó justo antes (409) ya está muerto. */
+	void kill(String name) throws ContainerException {
+		call("kill", Request.Method.POST, "/containers/" + name + "/kill", null, 204, 409);
+	}
+
+	/** Lo borra, corriendo o no, con sus volúmenes. Que ya no esté (404) sirve igual. */
+	void remove(String name) throws ContainerException {
+		call("remove", Request.Method.DELETE, "/containers/" + name + "?force=1&v=1", null, 204, 404);
+	}
+
+	/**
+	 * La salida que conserva el registro, repartida en sus dos colas. Cada tramo llega con un encabezado de 8 bytes:
+	 * el flujo, tres ceros y el largo.
+	 *
+	 * @return los bytes leídos, sin los encabezados
+	 */
+	long logs(String name, TailBuffer stdout, TailBuffer stderr) throws ContainerException {
+		Request request = request(Request.Method.GET, "/containers/" + name + "/logs?stdout=1&stderr=1", null);
+		return bounded("logs", () -> {
+			try (DockerHttpClient.Response response = http.execute(request)) {
+				expect("logs", response.getStatusCode(), 200);
+				return tails(response.getBody(), stdout, stderr);
+			}
+		});
+	}
+
+	private static long tails(InputStream in, TailBuffer stdout, TailBuffer stderr)
+			throws IOException, ContainerException {
+		byte[] header = new byte[8];
+		byte[] chunk = new byte[8192];
+		long total = 0;
+		for (int read = in.readNBytes(header, 0, 8); read > 0; read = in.readNBytes(header, 0, 8)) {
+			if (read < 8) {
+				throw new ContainerException("La salida del contenedor llegó cortada.");
+			}
+			TailBuffer target = header[0] == 2 ? stderr : stdout;
+			long left = Integer.toUnsignedLong((header[4] & 0xFF) << 24 | (header[5] & 0xFF) << 16
+					| (header[6] & 0xFF) << 8 | header[7] & 0xFF);
+			while (left > 0) {
+				int size = in.read(chunk, 0, (int) Math.min(left, chunk.length));
+				if (size < 0) {
+					throw new ContainerException("La salida del contenedor llegó cortada.");
+				}
+				target.append(chunk, size);
+				left -= size;
+				total += size;
+			}
+		}
+		return total;
+	}
+
+	private byte[] call(String step, Request.Method method, String path, byte[] body, int... accepted)
+			throws ContainerException {
+		Request request = request(method, path, body);
+		return bounded(step, () -> {
+			try (DockerHttpClient.Response response = http.execute(request)) {
+				expect(step, response.getStatusCode(), accepted);
+				return response.getBody().readAllBytes();
+			}
+		});
+	}
+
+	/**
+	 * Cada pedido corre en un hilo propio, que nadie interrumpe, y con plazo. Sobre una tubería de Windows el
+	 * transporte no aplica ningún plazo, y si se interrumpe el hilo que pide se queda esperando para siempre. La
+	 * interrupción de quien llama se le devuelve al terminar el pedido y la ve en su próxima espera.
+	 */
+	private <T> T bounded(String step, Callable<T> pending) throws ContainerException {
+		FutureTask<T> task = new FutureTask<>(pending);
+		Thread.ofPlatform().daemon().name("docker-" + step).start(task);
+		long deadline = System.nanoTime() + callTimeout.toNanos();
+		boolean interrupted = false;
+		try {
+			while (true) {
+				try {
+					return task.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+				} catch (InterruptedException e) {
+					interrupted = true;
+				}
+			}
+		} catch (TimeoutException e) {
+			throw new ContainerException("Docker no contestó a tiempo: " + step + ".", e);
+		} catch (ExecutionException e) {
+			if (e.getCause() instanceof ContainerException rejected) {
+				throw rejected;
+			}
+			throw new ContainerException("Falló el pedido a Docker: " + step + ".", e.getCause());
+		} finally {
+			if (interrupted) {
+				Thread.currentThread().interrupt();
+			}
+		}
+	}
+
+	private static Request request(Request.Method method, String path, byte[] body) {
+		Request.Builder request = Request.builder().method(method).path(VERSION + path);
+		if (body != null) {
+			request.putHeader("Content-Type", "application/json").bodyBytes(body);
+		}
+		return request.build();
+	}
+
+	private static void expect(String step, int status, int... accepted) throws ContainerException {
+		for (int expected : accepted) {
+			if (status == expected) {
+				return;
+			}
+		}
+		throw new ContainerException("Docker rechazó el pedido: " + step + " (" + status + ").");
+	}
+
+	@Override
+	public void close() throws IOException {
+		http.close();
+	}
+}

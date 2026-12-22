@@ -1,0 +1,97 @@
+package com.aulaquest.grader.container;
+
+import java.io.PrintStream;
+import java.time.Duration;
+import java.util.UUID;
+
+import com.aulaquest.grader.container.ContainerRun.Ending;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Corre un contenedor nuevo y siempre lo borra: crear, arrancar, esperar hasta el plazo, matar si hace falta, leer la
+ * salida y borrar ({@code services/sandbox/grader-agent/src/main/java/ar/edu/utn/frc/tup/p4/agent/run/RunnerContainer.java},
+ * {@code :231-270}). Sirve a varios hilos a la vez.
+ */
+public final class ContainerRunner {
+
+	/** Lo que se suma al tiempo del trabajo: 20 s para arrancar y compilar y 10 de margen ({@code :32-34}). */
+	static final Duration ALLOWANCE = Duration.ofSeconds(30);
+	/** Lo más que se guarda de cada salida ({@code :36}). */
+	static final int EVIDENCE_BYTES = 64 * 1024;
+
+	private static final Duration POLL = Duration.ofMillis(100);
+	private static final JsonMapper JSON = JsonMapper.builder().build();
+
+	private final DockerApi docker;
+	private final Duration allowance;
+	private final PrintStream warnings;
+
+	public ContainerRunner(DockerApi docker, PrintStream warnings) {
+		this(docker, ALLOWANCE, warnings);
+	}
+
+	/** Con otro margen, para que un test llegue pronto al plazo. */
+	ContainerRunner(DockerApi docker, Duration allowance, PrintStream warnings) {
+		this.docker = docker;
+		this.allowance = allowance;
+		this.warnings = warnings;
+	}
+
+	/**
+	 * El contenedor ya no está cuando esto vuelve o lanza.
+	 *
+	 * @throws ContainerException falló Docker, o se interrumpió la espera
+	 */
+	public ContainerRun run(ContainerSpec spec) throws ContainerException {
+		String name = "grader-" + spec.jobId().toString().substring(0, 8) + "-"
+				+ UUID.randomUUID().toString().substring(0, 8);
+		try {
+			docker.create(name, spec.body(JSON));
+			docker.start(name);
+			Duration deadline = Duration.ofSeconds(spec.limits().timeoutSeconds()).plus(allowance);
+			return await(name, System.nanoTime() + deadline.toNanos());
+		} finally {
+			// Se borra por nombre, aunque la creación haya fallado a medias o nos hayan interrumpido.
+			try {
+				docker.remove(name);
+			} catch (ContainerException e) {
+				warnings.println("grader: no se pudo borrar el contenedor " + name + "; puede seguir ahí.");
+			}
+		}
+	}
+
+	private ContainerRun await(String name, long deadline) throws ContainerException {
+		JsonNode state = docker.state(name);
+		while (state.path("Running").asBoolean()) {
+			long left = deadline - System.nanoTime();
+			if (left <= 0) {
+				docker.kill(name);
+				return collect(name, Ending.TIMED_OUT, -1);
+			}
+			try {
+				Thread.sleep(Duration.ofNanos(Math.min(left, POLL.toNanos())));
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				throw new ContainerException("Se interrumpió la espera del contenedor.", e);
+			}
+			state = docker.state(name);
+		}
+		if (!state.path("ExitCode").isInt()) {
+			throw new ContainerException("Docker no dijo cómo terminó el contenedor.");
+		}
+		int exitCode = state.path("ExitCode").asInt();
+		// La salida 0 gana: el corredor sobrevive a que una suite se quede sin memoria y deja sus resultados (:267-270).
+		boolean outOfMemory = exitCode != 0 && state.path("OOMKilled").asBoolean(false);
+		return collect(name, outOfMemory ? Ending.OOM_KILLED : Ending.EXITED, exitCode);
+	}
+
+	private ContainerRun collect(String name, Ending ending, int exitCode) throws ContainerException {
+		TailBuffer stdout = new TailBuffer(EVIDENCE_BYTES);
+		TailBuffer stderr = new TailBuffer(EVIDENCE_BYTES);
+		long bytes = docker.logs(name, stdout, stderr);
+		return new ContainerRun(ending, exitCode, stdout.text(), stderr.text(),
+				stdout.truncated() || stderr.truncated(), bytes);
+	}
+}
