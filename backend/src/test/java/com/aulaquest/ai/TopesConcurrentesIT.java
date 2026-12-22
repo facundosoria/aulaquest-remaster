@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -35,7 +36,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Criterio 10 y las carreras de la reserva, con transacciones reales: el test toma la fila por la que compiten,
- * espera a que los pedidos queden trabados en la base y recién ahí la suelta.
+ * espera a que los pedidos queden trabados en la base y recién ahí la suelta. Cada pedido entra por una puerta
+ * distinta: la puerta ya frena en memoria el segundo de una persona, y acá se prueba la base.
  */
 @IntegrationTest
 class TopesConcurrentesIT {
@@ -62,10 +64,9 @@ class TopesConcurrentesIT {
 	@Test
 	void con_un_mensaje_libre_y_dos_a_la_vez_pasa_uno_solo() throws Exception {
 		UUID school = puerta.organizacion(limits(100, 2));
-		Gateway gateway = puerta.con(new ScriptedModelProvider(), clock);
-		pedir(gateway, school, account);
+		pedir(gate(), school, account);
 
-		List<String> results = atOnce(school, gateway, 2,
+		List<String> results = atOnce(school, List.of(gate(), gate()),
 				now -> counters.lockOrganization(DAY, now), () -> { });
 
 		assertThat(results).containsExactlyInAnyOrder("ok", "ai-quota-exceeded");
@@ -77,9 +78,8 @@ class TopesConcurrentesIT {
 	@Test
 	void los_dos_primeros_pedidos_del_dia_a_la_vez_no_pasan_el_tope() throws Exception {
 		UUID school = puerta.organizacion(limits(1, 10));
-		Gateway gateway = puerta.con(new ScriptedModelProvider(), clock);
 
-		List<String> results = atOnce(school, gateway, 2,
+		List<String> results = atOnce(school, List.of(gate(), gate()),
 				now -> counters.lockOrganization(DAY, now), () -> { });
 
 		assertThat(results).containsExactlyInAnyOrder("ok", "ai-quota-exceeded");
@@ -90,10 +90,9 @@ class TopesConcurrentesIT {
 	@Test
 	void quien_espera_el_bloqueo_mas_alla_de_medianoche_reserva_en_el_dia_nuevo() throws Exception {
 		UUID school = puerta.organizacion(limits(100, 2));
-		Gateway gateway = puerta.con(new ScriptedModelProvider(), clock);
-		pedir(gateway, school, account);
+		pedir(gate(), school, account);
 
-		List<String> results = atOnce(school, gateway, 1,
+		List<String> results = atOnce(school, List.of(gate()),
 				now -> counters.lockOrganization(DAY, now), () -> clock.advance(Duration.ofSeconds(2)));
 
 		assertThat(results).containsExactly("ok");
@@ -104,13 +103,34 @@ class TopesConcurrentesIT {
 				String.class, school)).containsExactly("2026-12-22", "2026-12-23");
 	}
 
-	private List<String> atOnce(UUID school, Gateway gateway, int requests, Consumer<Instant> lock,
-			Runnable beforeRelease) throws Exception {
+	/** Lo que se cambia en los ajustes mientras se espera la fila se ve: se leen con los contadores bloqueados. */
+	@Test
+	void apagar_la_ia_mientras_un_pedido_espera_el_bloqueo_lo_rechaza() throws Exception {
+		UUID school = puerta.organizacion(limits(100, 10));
+		pedir(gate(), school, account);
+
+		List<String> results = atOnce(school, List.of(gate()), now -> counters.lockOrganization(DAY, now),
+				// En otro hilo: así se confirma ya, fuera de la transacción que tiene la fila.
+				() -> CompletableFuture.runAsync(
+						() -> jdbc.update("UPDATE ai_org_settings SET enabled = false WHERE organization_id = ?",
+								school))
+						.join());
+
+		assertThat(results).containsExactly("ai-disabled");
+	}
+
+	private Gateway gate() {
+		return puerta.con(new ScriptedModelProvider(), clock);
+	}
+
+	private List<String> atOnce(UUID school, List<Gateway> gateways, Consumer<Instant> lock, Runnable beforeRelease)
+			throws Exception {
+		int requests = gateways.size();
 		try (ExecutorService threads = Executors.newFixedThreadPool(requests)) {
 			List<Future<String>> running = TenantScope.call(school, () -> transaction.execute(status -> {
 				lock.accept(clock.instant());
 				List<Future<String>> started = new ArrayList<>();
-				for (int i = 0; i < requests; i++) {
+				for (Gateway gateway : gateways) {
 					started.add(threads.submit(() -> result(gateway, school)));
 				}
 				waitUntilBlocked(requests);

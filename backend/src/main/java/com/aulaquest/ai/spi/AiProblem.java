@@ -7,7 +7,7 @@ public enum AiProblem implements ProblemKind {
 
 	/** La IA o el tutor están apagados en la organización. */
 	AI_DISABLED("ai-disabled", 403, "La IA está apagada"),
-	/** Un tope del día o del desafío. Lleva {@code retryAfterSeconds} y el encabezado {@code Retry-After}. */
+	/** Un tope del día o del desafío, o el freno por persona (una consulta en curso o varias fallas seguidas). Lleva {@code retryAfterSeconds} y el encabezado {@code Retry-After}. */
 	AI_QUOTA_EXCEEDED("ai-quota-exceeded", 429, "Se llegó al tope de uso de IA"),
 	/** Sin proveedor, cortacircuitos abierto, plazo vencido, error del proveedor, respuesta vacía o demasiadas
 	 * llamadas a la vez (esta lleva {@code retryAfterSeconds}). */

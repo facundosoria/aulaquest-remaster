@@ -8,11 +8,15 @@ import com.aulaquest.ai.domain.port.AiInstallation;
 import com.aulaquest.ai.domain.rules.RetryPolicy;
 
 /** {@link AiProperties} vista desde la puerta. */
-record ConfiguredInstallation(AiProperties properties, int maxConcurrentCalls) implements AiInstallation {
+record ConfiguredInstallation(AiProperties properties, int maxConcurrentCalls, int maxUserFailures,
+		Duration userFailureWindow) implements AiInstallation {
 
 	ConfiguredInstallation {
 		if (maxConcurrentCalls < 1) {
 			throw new IllegalArgumentException("aulaquest.ai.max-concurrent-calls: desde 1");
+		}
+		if (maxUserFailures < 1 || !userFailureWindow.isPositive()) {
+			throw new IllegalArgumentException("aulaquest.ai.user-brake: max-failures desde 1 y window positiva");
 		}
 	}
 

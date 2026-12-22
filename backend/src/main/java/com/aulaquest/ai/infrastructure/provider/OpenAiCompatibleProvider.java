@@ -21,6 +21,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Flow;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.aulaquest.ai.domain.port.ModelAnswer;
 import com.aulaquest.ai.domain.port.ModelPrompt;
@@ -40,6 +41,10 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>El plazo cubre toda la llamada, también la lectura del cuerpo. Una respuesta de más de 1 MiB se corta. De un
  * error no se lee el cuerpo: la falla lleva solo su categoría. Una respuesta que repite la clave se descarta.
+ *
+ * <p>400, 413 y 422 son un rechazo de ese pedido; los demás 4xx, del proveedor. Un 200 cuyo cuerpo se corta es una
+ * respuesta inservible (ya se pudo cobrar), no una falla de conexión. Una cuenta de tokens que no entra en un
+ * {@code int} se informa como el mayor {@code int}: quien la anota la acota.
  */
 public class OpenAiCompatibleProvider implements ModelProvider {
 
@@ -95,6 +100,9 @@ public class OpenAiCompatibleProvider implements ModelProvider {
 		if (status >= 500) {
 			throw new ProviderFailure(FailureKind.HTTP_5XX);
 		}
+		if (status == 400 || status == 413 || status == 422) {
+			throw new ProviderFailure(FailureKind.HTTP_REJECTED);
+		}
 		if (status >= 400) {
 			throw new ProviderFailure(FailureKind.HTTP_4XX);
 		}
@@ -120,8 +128,14 @@ public class OpenAiCompatibleProvider implements ModelProvider {
 	}
 
 	private HttpResponse<byte[]> send(HttpRequest request, Duration timeout) throws ProviderFailure {
-		CompletableFuture<HttpResponse<byte[]>> pending = client.sendAsync(request,
-				info -> info.statusCode() == 200 ? new LimitedBody() : new NoBody());
+		AtomicBoolean answered = new AtomicBoolean();
+		CompletableFuture<HttpResponse<byte[]>> pending = client.sendAsync(request, info -> {
+			if (info.statusCode() != 200) {
+				return new NoBody();
+			}
+			answered.set(true);
+			return new LimitedBody();
+		});
 		try {
 			// El plazo del pedido termina al llegar los encabezados; este cubre también el cuerpo.
 			return pending.get(timeout.toNanos(), TimeUnit.NANOSECONDS);
@@ -133,7 +147,9 @@ public class OpenAiCompatibleProvider implements ModelProvider {
 			Thread.currentThread().interrupt();
 			throw new ProviderFailure(FailureKind.TIMEOUT);
 		} catch (ExecutionException failed) {
-			throw new ProviderFailure(kindOf(failed));
+			FailureKind kind = kindOf(failed);
+			throw new ProviderFailure(
+					kind == FailureKind.CONNECTION && answered.get() ? FailureKind.INVALID_REPLY : kind);
 		}
 	}
 
@@ -177,6 +193,9 @@ public class OpenAiCompatibleProvider implements ModelProvider {
 	}
 
 	private static Integer tokens(JsonNode node) {
+		if (node.isNumber() && node.asDouble() > Integer.MAX_VALUE) {
+			return Integer.MAX_VALUE;
+		}
 		return node.isIntegralNumber() && node.canConvertToInt() && node.asInt() >= 0 ? node.asInt() : null;
 	}
 

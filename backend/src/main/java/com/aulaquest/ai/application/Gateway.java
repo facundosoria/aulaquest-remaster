@@ -28,6 +28,7 @@ import com.aulaquest.ai.domain.port.UsageRecords;
 import com.aulaquest.ai.domain.rules.Breaker;
 import com.aulaquest.ai.domain.rules.CostEstimate;
 import com.aulaquest.ai.domain.rules.FailureKind;
+import com.aulaquest.ai.domain.rules.PersonBrake;
 import com.aulaquest.ai.domain.rules.PersonData;
 import com.aulaquest.ai.domain.rules.PromptAssembler;
 import com.aulaquest.ai.domain.rules.PromptMessage;
@@ -59,7 +60,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * de la organización y después el del usuario; ninguna va anidada en otra.
  *
  * <p><b>Cupo.</b> Se reserva antes de llamar la salida máxima más una estimación de la entrada. El gasto real se
- * anota aunque sea mayor: la respuesta ya está pagada, y los pedidos siguientes se cortan. Del usuario solo se
+ * anota aunque sea mayor: la respuesta ya está pagada, y los pedidos siguientes se cortan. Por cada pedido en curso
+ * se puede pasar como mucho en 2/3 de los bytes ASCII de la entrada más 16 por mensaje; si además el proveedor
+ * ignora la salida máxima, en lo que su respuesta pase de ella. Del usuario solo se
  * gasta un pedido que anduvo. De la organización, además, lo que el proveedor pudo haber cobrado: una respuesta
  * inservible, o un plazo vencido (se anota la reserva entera).
  *
@@ -69,6 +72,14 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p><b>Topes.</b> La IA de una organización está apagada hasta que su administrador la prende. Los topes son los
  * que guardó, nunca más que los techos de la instalación, y se leen con los contadores ya bloqueados.
+ *
+ * <p><b>Frenos en memoria</b> (una sola instancia), antes de tocar la base: una llamada en curso por persona; con
+ * varias fallas propias seguidas, la persona espera ({@link PersonBrake}); y un tope de pedidos en curso en toda la
+ * instalación. Cuentan para la persona las fallas que dependen de lo que mandó (rechazo del pedido, respuesta vacía
+ * o inservible), no las del proveedor caído.
+ *
+ * <p><b>Consumo.</b> Deja fila el pedido que llegó al proveedor. El que se rechaza sin llamarlo (tope, apagada,
+ * frenos, cortacircuitos abierto o sin proveedor) no deja ninguna.
  *
  * <p>Los tokens que informa el proveedor se acotan: la entrada, a los bytes de lo que se mandó (más el armado de
  * cada mensaje); la salida, a lo mayor entre la salida máxima pedida y los bytes de lo que devolvió. Sin informar
@@ -83,6 +94,11 @@ public class Gateway implements AiGateway {
 	/** Lo que el armado de un mensaje puede sumar a la cuenta de tokens del proveedor. */
 	private static final int TOKENS_PER_MESSAGE = 16;
 	private static final int BUSY_RETRY_SECONDS = 5;
+	/** De cuántas personas se recuerdan las fallas. */
+	private static final int REMEMBERED_PEOPLE = 10_000;
+
+	private record Caller(UUID organization, UUID account) {
+	}
 
 	/** Lo reservado: cuándo y en qué día, cuánto, y la estimación y el máximo de la entrada. */
 	private record Reservation(Instant at, LocalDate day, Quota.Amount amount, long estimatedInput, long inputCap) {
@@ -102,6 +118,7 @@ public class Gateway implements AiGateway {
 	private final Clock clock;
 	private final Breaker breaker;
 	private final Semaphore slots;
+	private final PersonBrake<Caller> brake;
 
 	public Gateway(ModelProvider provider, AiInstallation installation, OrgSettings settings, QuotaCounters counters,
 			UsageRecords usage, PlatformTransactionManager transactions, Clock clock) {
@@ -115,6 +132,8 @@ public class Gateway implements AiGateway {
 		this.breaker = new Breaker(clock, installation.breakerMinCalls(), installation.breakerFailureRate(),
 				installation.breakerOpenWait());
 		this.slots = new Semaphore(installation.maxConcurrentCalls());
+		this.brake = new PersonBrake<>(clock, installation.maxUserFailures(), installation.userFailureWindow(),
+				REMEMBERED_PEOPLE);
 	}
 
 	@Override
@@ -129,15 +148,34 @@ public class Gateway implements AiGateway {
 		}
 		Objects.requireNonNull(actor, "Falta quién pide");
 		ModelPrompt prompt = assemble(request);
+		Caller caller = new Caller(TenantScope.current().orElseThrow(), actor.accountId());
+		if (!brake.enter(caller)) {
+			throw quotaExceeded("Ya tenés una consulta en curso: esperá su respuesta.", installation.tutorTimeout());
+		}
+		try {
+			brake.blockedFor(caller).ifPresent(wait -> {
+				throw quotaExceeded("Varias consultas seguidas no se pudieron responder. Probá más tarde.", wait);
+			});
+			return answer(caller, request, prompt);
+		} finally {
+			brake.leave(caller);
+		}
+	}
+
+	/** Con un lugar de los de la instalación: reservar, llamar y ajustar. */
+	private AiReply answer(Caller caller, AiRequest request, ModelPrompt prompt) {
 		if (!slots.tryAcquire()) {
 			throw new ProblemException(AiProblem.AI_UNAVAILABLE,
 					"Hay demasiadas consultas a la IA en este momento. Probá de nuevo en unos segundos.",
 					Map.of("retryAfterSeconds", BUSY_RETRY_SECONDS));
 		}
 		try {
-			Reservation reservation = reserve(request.function(), actor.accountId(), prompt);
+			Reservation reservation = reserve(request.function(), caller.account(), prompt);
 			Call call = call(prompt, installation.tutorTimeout());
-			settle(actor.accountId(), request, reservation, call);
+			if (dependsOnTheRequest(call.failure())) {
+				brake.failed(caller);
+			}
+			settle(caller.account(), request, reservation, call);
 			if (call.reply() == null) {
 				throw new ProblemException(AiProblem.AI_UNAVAILABLE, "La IA no está disponible en este momento.");
 			}
@@ -147,6 +185,12 @@ public class Gateway implements AiGateway {
 		} finally {
 			slots.release();
 		}
+	}
+
+	/** Las fallas que puede provocar quien escribe; el proveedor caído, lento o mal configurado no es culpa suya. */
+	private static boolean dependsOnTheRequest(FailureKind failure) {
+		return failure == FailureKind.HTTP_REJECTED || failure == FailureKind.EMPTY_REPLY
+				|| failure == FailureKind.INVALID_REPLY;
 	}
 
 	private ModelPrompt assemble(AiRequest request) {
@@ -176,7 +220,7 @@ public class Gateway implements AiGateway {
 	}
 
 	private Reservation reserve(AiFunction function, UUID account, ModelPrompt prompt) {
-		long estimated = Quota.estimateInputTokens(
+		long estimated = Quota.reservedInputTokens(
 				new PromptAssembler.Prompt(prompt.instruction(), prompt.messages()));
 		long bytes = prompt.instruction().getBytes(StandardCharsets.UTF_8).length;
 		for (PromptMessage message : prompt.messages()) {
@@ -217,7 +261,8 @@ public class Gateway implements AiGateway {
 					limits.orgDailyCostUsd()), now)
 					|| !user.reserve(amount, new Quota.Limits(limits.userDailyCalls(), limits.userDailyTokens(), null),
 							now)) {
-				throw quotaExceeded(now);
+				Instant tomorrow = dayOf(now).plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+				throw quotaExceeded("Se llegó al tope de uso de IA de hoy.", Duration.between(now, tomorrow));
 			}
 			return new Reservation(now, day, amount, estimated, inputCap);
 		});
@@ -232,11 +277,9 @@ public class Gateway implements AiGateway {
 		return own.limits().cappedAt(installation.ceilings());
 	}
 
-	private static ProblemException quotaExceeded(Instant now) {
-		Instant tomorrow = dayOf(now).plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
-		long seconds = Math.max(1, Duration.between(now, tomorrow).plusNanos(999_999_999).toSeconds());
-		return new ProblemException(AiProblem.AI_QUOTA_EXCEEDED, "Se llegó al tope de uso de IA de hoy.",
-				Map.of("retryAfterSeconds", seconds));
+	private static ProblemException quotaExceeded(String detail, Duration wait) {
+		long seconds = Math.max(1, wait.plusNanos(999_999_999).toSeconds());
+		return new ProblemException(AiProblem.AI_QUOTA_EXCEEDED, detail, Map.of("retryAfterSeconds", seconds));
 	}
 
 	/** Con plazo, reintentos y cortacircuitos. Corre sin transacción y no lanza por una falla del proveedor. */
@@ -261,7 +304,7 @@ public class Gateway implements AiGateway {
 					permit.get().success();
 					return new Call(UsageRecord.Outcome.OK, null, attempts, reply.get(), answer, millisSince(start));
 				}
-				failure = FailureKind.INVALID_REPLY;
+				failure = FailureKind.EMPTY_REPLY;
 			} catch (ProviderFailure failed) {
 				failure = failed.kind();
 				if (failure == FailureKind.NOT_CONFIGURED) {
@@ -276,7 +319,12 @@ public class Gateway implements AiGateway {
 				log.warn("El adaptador del proveedor lanzó {}", bug.getClass().getName());
 				failure = FailureKind.INVALID_REPLY;
 			}
-			permit.get().failure();
+			// Lo que fue culpa del pedido no le corta la IA a las demás.
+			if (failure == FailureKind.HTTP_REJECTED || failure == FailureKind.EMPTY_REPLY) {
+				permit.get().neutral();
+			} else {
+				permit.get().failure();
+			}
 			log.info("Falló un pedido a la IA: {} tras {} intento(s)", failure, attempts);
 			return new Call(UsageRecord.Outcome.FAILED, failure, attempts, null, answer, millisSince(start));
 		}
@@ -316,6 +364,9 @@ public class Gateway implements AiGateway {
 				user.settle(reservation.amount(), charged, now);
 			} else {
 				user.release(reservation.amount(), now);
+			}
+			if (call.attempts() == 0) {
+				return;
 			}
 			// Con la hora de la reserva: el consumo cae en el mismo día que sus contadores.
 			usage.save(new UsageRecord(new UsageRecord.Entry(request.function().name(), account, call.outcome(),

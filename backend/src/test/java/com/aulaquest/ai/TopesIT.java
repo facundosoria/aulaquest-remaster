@@ -152,6 +152,17 @@ class TopesIT {
 		assertThat(provider.prompts()).hasSize(3);
 	}
 
+	/** Contado por caracteres, este pedido entraría en el tope; reservado por bytes, no. */
+	@Test
+	void un_texto_de_emojis_reserva_por_sus_bytes() {
+		UUID school = puerta.organizacion(limits(100, 1_000_000, "50", 10, 3_000));
+
+		assertThatThrownBy(() -> ask(puerta.con(provider, clock), school, "\uD83D\uDE00".repeat(1_000)))
+				.isInstanceOfSatisfying(ProblemException.class,
+						e -> assertThat(e.type()).isEqualTo(AiProblem.AI_QUOTA_EXCEEDED));
+		assertThat(provider.prompts()).isEmpty();
+	}
+
 	/** Un tope guardado por encima del techo (la instalación lo bajó después) vale lo que el techo. */
 	@Test
 	void lo_guardado_por_encima_del_techo_vale_el_techo() {

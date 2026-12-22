@@ -1,6 +1,7 @@
 package com.aulaquest.ai.infrastructure.config;
 
 import java.net.URI;
+import java.time.Duration;
 
 import com.aulaquest.ai.domain.port.AiInstallation;
 import com.aulaquest.ai.domain.port.ModelProvider;
@@ -20,12 +21,15 @@ public class AiConfig {
 
 	/**
 	 * {@code aulaquest.ai.max-concurrent-calls} (20): cada pedido en curso ocupa un hilo de la aplicación hasta el
-	 * plazo; el tope evita que una clase entera los ocupe todos.
+	 * plazo; el tope evita que una clase entera los ocupe todos. {@code aulaquest.ai.user-brake.max-failures} (5) y
+	 * {@code window} (10 minutos): el freno a quien acumula pedidos que no se pueden responder.
 	 */
 	@Bean
 	AiInstallation aiInstallation(AiProperties properties,
-			@Value("${aulaquest.ai.max-concurrent-calls:20}") int maxConcurrentCalls) {
-		return new ConfiguredInstallation(properties, maxConcurrentCalls);
+			@Value("${aulaquest.ai.max-concurrent-calls:20}") int maxConcurrentCalls,
+			@Value("${aulaquest.ai.user-brake.max-failures:5}") int maxUserFailures,
+			@Value("${aulaquest.ai.user-brake.window:PT10M}") Duration userFailureWindow) {
+		return new ConfiguredInstallation(properties, maxConcurrentCalls, maxUserFailures, userFailureWindow);
 	}
 
 	/**

@@ -65,7 +65,7 @@ final class Puerta {
 
 	record Instalacion(String model, BigDecimal usdPer1kTokens, int maxOutputTokens, Duration tutorTimeout,
 			RetryPolicy retryPolicy, int breakerMinCalls, int breakerFailureRate, Duration breakerOpenWait,
-			int maxConcurrentCalls) implements AiInstallation {
+			int maxConcurrentCalls, int maxUserFailures, Duration userFailureWindow) implements AiInstallation {
 
 		@Override
 		public AiOrgSettings.Limits ceilings() {
@@ -74,12 +74,13 @@ final class Puerta {
 
 		static Instalacion dePrueba() {
 			return new Instalacion("modelo-inventado", new BigDecimal("0.0006"), 512, Duration.ofSeconds(6),
-					new RetryPolicy(3, Duration.ofMillis(1)), 5, 50, Duration.ofSeconds(30), 20);
+					new RetryPolicy(3, Duration.ofMillis(1)), 5, 50, Duration.ofSeconds(30), 20, 5, Duration.ofMinutes(10));
 		}
 
 		Instalacion conTarifa(String usd) {
 			return new Instalacion(model, new BigDecimal(usd), maxOutputTokens, tutorTimeout, retryPolicy,
-					breakerMinCalls, breakerFailureRate, breakerOpenWait, maxConcurrentCalls);
+					breakerMinCalls, breakerFailureRate, breakerOpenWait, maxConcurrentCalls, maxUserFailures,
+					userFailureWindow);
 		}
 	}
 

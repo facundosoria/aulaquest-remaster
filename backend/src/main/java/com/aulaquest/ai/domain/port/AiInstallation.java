@@ -31,6 +31,11 @@ public interface AiInstallation {
 	/** Cuántos pedidos pueden estar en curso a la vez en la instalación; el que sobra se rechaza enseguida. */
 	int maxConcurrentCalls();
 
+	/** Con cuántas fallas propias en {@link #userFailureWindow} se frena a una persona. */
+	int maxUserFailures();
+
+	Duration userFailureWindow();
+
 	/** Lo máximo que una organización puede fijar para cada tope. */
 	AiOrgSettings.Limits ceilings();
 }

@@ -154,7 +154,7 @@ class OpenAiCompatibleProviderTest {
 	}
 
 	@ParameterizedTest
-	@CsvSource({ "400,HTTP_4XX", "401,HTTP_4XX", "403,HTTP_4XX", "429,HTTP_429", "500,HTTP_5XX", "503,HTTP_5XX",
+	@CsvSource({ "400,HTTP_REJECTED", "401,HTTP_4XX", "403,HTTP_4XX", "429,HTTP_429", "500,HTTP_5XX", "503,HTTP_5XX",
 			"204,INVALID_REPLY" })
 	void un_error_lleva_solo_la_categoria_aunque_el_cuerpo_traiga_la_clave(int code, FailureKind kind,
 			CapturedOutput log) {
@@ -196,7 +196,7 @@ class OpenAiCompatibleProviderTest {
 		reply = "{\"choices\":[{\"message\":{\"content\":\"sí\"}}],\"usage\":{\"prompt_tokens\":-1,"
 				+ "\"completion_tokens\":99999999999}}";
 
-		assertThat(provider.complete(PROMPT, Duration.ofSeconds(5))).isEqualTo(new ModelAnswer("sí", null, null));
+		assertThat(provider.complete(PROMPT, Duration.ofSeconds(5))).isEqualTo(new ModelAnswer("sí", null, Integer.MAX_VALUE));
 	}
 
 	@Test
