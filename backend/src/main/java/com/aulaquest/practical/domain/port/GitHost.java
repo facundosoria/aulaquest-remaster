@@ -82,7 +82,8 @@ public interface GitHost {
 	/**
 	 * Crea el repositorio privado, sin colaboradores.
 	 *
-	 * @return {@code false} si ya había uno con ese nombre en la cuenta: no se toca
+	 * @return {@code false} si ya había uno privado con ese nombre en la cuenta: no se toca
+	 * @throws GitHostException {@code UNAVAILABLE} si el que ya había no es privado, o si GitHub lo crea sin serlo
 	 */
 	boolean createPrivateRepository(GitRepository repository);
 

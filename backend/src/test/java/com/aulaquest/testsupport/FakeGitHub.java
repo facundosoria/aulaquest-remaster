@@ -135,6 +135,8 @@ public final class FakeGitHub implements AutoCloseable {
 	private final Map<String, Fault> faults = new ConcurrentHashMap<>();
 	private final Map<String, Runnable> actions = new ConcurrentHashMap<>();
 	private volatile String downloadLocation;
+	private volatile Instant announcedExpiry;
+	private volatile boolean truncatedTrees;
 
 	/** @param clock con el que vencen los tokens que emite */
 	public FakeGitHub(Clock clock) {
@@ -279,11 +281,23 @@ public final class FakeGitHub implements AutoCloseable {
 		downloadLocation = location;
 	}
 
-	/** Saca las fallas, las acciones y la redirección. */
+	/** Los tokens siguientes dicen que vencen a esa hora, sirvan hasta cuando sirvan. {@code null} vuelve a lo normal. */
+	public void announcingExpiry(Instant expiresAt) {
+		announcedExpiry = expiresAt;
+	}
+
+	/** Los árboles siguientes vienen incompletos, como los de un repositorio demasiado grande: {@code truncated}. */
+	public void truncatingTrees() {
+		truncatedTrees = true;
+	}
+
+	/** Saca las fallas, las acciones, la redirección y lo anterior. */
 	public void heal() {
 		faults.clear();
 		actions.clear();
 		downloadLocation = null;
+		announcedExpiry = null;
+		truncatedTrees = false;
 	}
 
 	/** Los tokens emitidos dejan de servir, aunque no hayan vencido. */
@@ -439,7 +453,8 @@ public final class FakeGitHub implements AutoCloseable {
 		String token = secret("ghs_" + random());
 		Instant expiresAt = clock.instant().plus(TOKEN_LIFETIME);
 		tokens.put(token, new Issued(id, names, permissions, expiresAt));
-		json(exchange, 201, Map.of("token", token, "expires_at", expiresAt.toString(), "permissions", permissions));
+		Instant announced = announcedExpiry == null ? expiresAt : announcedExpiry;
+		json(exchange, 201, Map.of("token", token, "expires_at", announced.toString(), "permissions", permissions));
 	}
 
 	private void createRepository(HttpExchange exchange, String owner, JsonNode request) throws IOException {
@@ -505,7 +520,8 @@ public final class FakeGitHub implements AutoCloseable {
 						"sha", gitSha("tree", folder.getBytes(StandardCharsets.UTF_8)))));
 		tree.forEach((path, entry) -> entries.add(Map.of("path", path, "mode", entry.mode(), "type", "blob",
 				"sha", entry.sha(), "size", repository.blobs.get(entry.sha()).length)));
-		json(exchange, 200, Map.of("sha", sha, "tree", entries, "truncated", false));
+		// Incompleto es que faltan entradas: acá, todas.
+		json(exchange, 200, Map.of("sha", sha, "tree", truncatedTrees ? List.of() : entries, "truncated", truncatedTrees));
 	}
 
 	private void redirect(HttpExchange exchange, String owner, String name, String sha) throws IOException {
@@ -537,6 +553,11 @@ public final class FakeGitHub implements AutoCloseable {
 					}
 				}
 				if (request.path("tree").isEmpty()) {
+					throw new Refused(422);
+				}
+				// Una ruta no es a la vez archivo y carpeta.
+				if (tree.keySet().stream().anyMatch(path -> tree.keySet().stream()
+						.anyMatch(other -> other.startsWith(path + "/")))) {
 					throw new Refused(422);
 				}
 				json(exchange, 201, Map.of("sha", storeTree(repository, tree)));

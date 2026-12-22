@@ -236,8 +236,15 @@ final class GitHubGitHost implements GitHost {
 		// auto_init: GitHub no acepta archivos en un repositorio sin ningún commit. Lo pisa initialCommit.
 		Reply reply = checkingToken(token, http.api(operation, "POST", "/orgs/" + repository.owner() + "/repos", token,
 				Map.of("name", repository.name(), "private", true, "auto_init", true)));
-		if (reply.status() == 422 && repository(repository).isPresent()) {
-			return false;
+		if (reply.status() == 422) {
+			Optional<RepositoryInfo> existing = repository(repository);
+			if (existing.isPresent()) {
+				// Puede ser uno que se creó sin ser privado y falló: en ese no se escribe.
+				if (!existing.get().isPrivate()) {
+					throw GitHubHttp.unavailable(operation, "el que ya estaba no es privado", reply.status());
+				}
+				return false;
+			}
 		}
 		if (reply.status() != 201) {
 			throw GitHubHttp.unavailable(operation, "no lo creó", reply.status());

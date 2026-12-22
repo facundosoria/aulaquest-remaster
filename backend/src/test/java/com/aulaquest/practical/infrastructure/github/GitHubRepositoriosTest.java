@@ -61,6 +61,40 @@ class GitHubRepositoriosTest {
 		return host.initialCommit(ALUMNO, List.of(archivo("a.txt", "a"), archivo("b.txt", "b")));
 	}
 
+	// --- Lo que no se escribe ---
+
+	/** Uno que se creó sin ser privado y falló, o que alguien hizo público: el reintento no lo da por bueno. */
+	@ParameterizedTest
+	@ValueSource(strings = {"public", "internal"})
+	void un_repositorio_que_ya_existe_y_no_es_privado_es_una_falla_y_no_se_escribe(String visibilidad) {
+		gitHub.repository(ALUMNO_EN_GITHUB, visibilidad, false);
+
+		falla(Reason.UNAVAILABLE, () -> host.createPrivateRepository(ALUMNO));
+
+		assertThat(gitHub.requestsTo("/git/")).isEmpty();
+	}
+
+	@Test
+	void un_arbol_con_una_ruta_que_es_carpeta_de_otra_no_se_guarda() {
+		String base = repositorioDeAlumno();
+
+		falla(Reason.UNAVAILABLE,
+				() -> host.commit(ALUMNO, base, List.of(archivo("c", "1"), archivo("c/d", "2")), List.of()));
+
+		assertThat(gitHub.head(ALUMNO_EN_GITHUB, "main").sha()).isEqualTo(base);
+	}
+
+	/** Con la lista incompleta no se sabe qué hay: borrar a ciegas dejaría el archivo sin avisar. */
+	@Test
+	void borrar_con_el_arbol_incompleto_falla_y_no_mueve_main() {
+		String base = repositorioDeAlumno();
+		gitHub.truncatingTrees();
+
+		falla(Reason.UNAVAILABLE, () -> host.commit(ALUMNO, base, List.of(), List.of("a.txt")));
+
+		assertThat(gitHub.head(ALUMNO_EN_GITHUB, "main").sha()).isEqualTo(base);
+	}
+
 	// --- La conexión ---
 
 	@Test

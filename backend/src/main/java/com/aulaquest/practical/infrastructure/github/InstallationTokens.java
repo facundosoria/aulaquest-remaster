@@ -47,7 +47,8 @@ final class InstallationTokens {
 	private record Issued(GitToken token, Instant expiresAt) {
 
 		private boolean isUsableAt(Instant now) {
-			return now.isBefore(expiresAt.minus(SAFETY_MARGIN));
+			// El margen se le suma a la hora y no se le resta al vencimiento, que lo pone GitHub y puede ser el mínimo de Instant.
+			return now.plus(SAFETY_MARGIN).isBefore(expiresAt);
 		}
 	}
 
@@ -87,9 +88,10 @@ final class InstallationTokens {
 		if (current != mine) {
 			return await(current);
 		}
-		// Lo vencido de otros repositorios se va acá: la memoria no crece con cada intento que se abre.
-		tokens.values().removeIf(known -> known != mine && isUnusable(known, now));
 		try {
+			// Lo vencido de otros repositorios se va acá: la memoria no crece con cada intento que se abre. Adentro del
+			// try: si algo falla, el pedido anotado no queda sin nadie que lo complete.
+			tokens.values().removeIf(known -> known != mine && isUnusable(known, now));
 			Issued issued = request(key);
 			mine.complete(issued);
 			return issued.token();

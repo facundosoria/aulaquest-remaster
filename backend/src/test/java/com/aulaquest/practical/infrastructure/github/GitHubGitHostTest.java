@@ -3,8 +3,12 @@ package com.aulaquest.practical.infrastructure.github;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -417,6 +421,54 @@ class GitHubGitHostTest {
 					pedido.getResponseBody().flush();
 					throw new IOException("cortado a propósito");
 				}), leer));
+	}
+
+	/** Si la operación que venció el margen quedara anotada sin completarse, todo pedido de token siguiente fallaría. */
+	@Test
+	void un_vencimiento_absurdo_no_traba_la_cache() {
+		gitHub.repository("escuela/aq-1", "private", false);
+		gitHub.announcingExpiry(Instant.MIN);
+		assertThat(host.repository(PLANTILLA)).isPresent();
+		gitHub.announcingExpiry(null);
+
+		assertThat(host.repository(ALUMNO)).isPresent();
+		assertThat(host.repository(PLANTILLA)).isPresent();
+		// El que ya nació vencido no se reusa: el de la plantilla se pide de nuevo.
+		assertThat(gitHub.tokenRequests()).hasSize(3);
+	}
+
+	/** El error del cliente HTTP cita lo que no entendió de la respuesta: al log va solo su clase. */
+	@Test
+	void el_log_no_muestra_el_mensaje_de_la_causa() throws Exception {
+		String secreto = "ghs_en_el_mensaje_de_la_causa";
+		try (ServerSocket roto = new ServerSocket(0, 0, InetAddress.getLoopbackAddress());
+				ExecutorService hilo = Executors.newSingleThreadExecutor()) {
+			hilo.submit(() -> {
+				try (Socket pedido = roto.accept()) {
+					pedido.getInputStream().read(new byte[8192]);
+					pedido.getOutputStream().write((secreto + " no es una respuesta\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+					pedido.getOutputStream().flush();
+				}
+				return null;
+			});
+			prueba.close();
+			prueba = new GitHubDePrueba(Map.of("api-url", "http://localhost:" + roto.getLocalPort()));
+			Logger logger = (Logger) LoggerFactory.getLogger("com.aulaquest.practical.infrastructure.github");
+			ListAppender<ILoggingEvent> log = new ListAppender<>();
+			log.start();
+			logger.addAppender(log);
+			try {
+				falla(Reason.UNAVAILABLE, () -> prueba.host.repository(PLANTILLA));
+			} finally {
+				logger.detachAppender(log);
+			}
+
+			assertThat(log.list).singleElement().satisfies(linea -> {
+				assertThat(linea.getFormattedMessage()).contains("no se pudo hacer el pedido")
+						.doesNotContain(secreto.substring(0, 12));
+				assertThat(linea.getThrowableProxy()).isNull();
+			});
+		}
 	}
 
 	@ParameterizedTest
