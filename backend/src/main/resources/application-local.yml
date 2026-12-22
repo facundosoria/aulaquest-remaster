@@ -41,6 +41,10 @@ aulaquest:
     cookies:
       # En local no hay HTTPS, y el navegador descarta una cookie Secure que llega por HTTP.
       secure: false
+  ai:
+    # Sin la variable, sin proveedor. Ejemplo: AULAQUEST_AI_PROVIDER=openai-compatible y, además,
+    # AULAQUEST_AI_BASE_URL, AULAQUEST_AI_MODEL, AULAQUEST_AI_USD_PER_1K_TOKENS y AULAQUEST_AI_API_KEY.
+    provider: ${AULAQUEST_AI_PROVIDER:none}
   practical:
     github:
       # Para apuntar api-url y web-url a un GitHub de mentira en http://localhost.
