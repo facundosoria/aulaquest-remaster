@@ -118,13 +118,13 @@ Las entities no salen del módulo ni llegan a `api`: `application` devuelve reco
 
 ## Errores
 
-Hay un solo manejador (`platform.api.error.GlobalExceptionHandler`) y un solo catálogo de tipos (`platform.spi.error.ProblemType`). Para rechazar una operación, desde cualquier capa de cualquier módulo:
+Hay un solo manejador (`platform.api.error.GlobalExceptionHandler`) y los tipos de error salen de `platform.spi.error.ProblemType` (los transversales) o de un enum del `spi` del módulo que implementa `ProblemKind`. Para rechazar una operación, desde cualquier capa de cualquier módulo:
 
 ```java
 throw new ProblemException(ProblemType.CONFLICT, "No alcanzan las monedas.", Map.of("faltan", 3));
 ```
 
-Un tipo nuevo se agrega al enum, en la sección de su módulo. Ningún módulo declara `@ControllerAdvice`, `@ExceptionHandler` ni arma un `ProblemDetail`.
+Un tipo nuevo de un módulo va en su enum (`practical.spi.PracticalProblem`), no en `ProblemType`; `ProblemCatalogTest` falla si dos módulos repiten un código. Los tipos de los módulos anteriores a `ProblemKind` siguen en `ProblemType`. Ningún módulo declara `@ControllerAdvice`, `@ExceptionHandler` ni arma un `ProblemDetail`.
 
 ## Correo
 
@@ -146,7 +146,7 @@ mail.send(new Mail(account.email(), "Asunto", "Texto"));
 - No se limpian datos: cada test crea su propia organización, con un usuario por rol: `organizations.create()` (`TestOrganizations`). `escuela.as(Role.ADMIN)` es un cliente HTTP con la sesión de ese usuario.
 - Los correos que manda la aplicación quedan en memoria (`SentMails`): `mails.lastCodeTo(email)` da el código del último, `mails.lastTokenTo(email)` el token de su enlace. Como las organizaciones de prueba repiten los emails, para afirmar que no se mandó nada se compara `countTo(email)` antes y después.
 - El paso del tiempo (un código que vence, un bloqueo que termina) se simula corriendo la fecha de la fila con `JdbcTemplate`; la regla del tiempo se prueba aparte, en un unitario que recibe la hora como dato.
-- Un bean que haga falta en los tests se declara en `PostgresTestConfiguration`, que es la única configuración de test.
+- Un bean que haga falta en los tests de un módulo se declara en su carpeta de tests, en una `@TestConfiguration` (`challenges.ChallengesTestBeans`). `ModuleTestBeans` las junta en el único contexto; `PostgresTestConfiguration` queda para lo que usan todos.
 - `SpringContextBudgetTest` falla si aparece una segunda configuración de contexto o un `@DirtiesContext`. Cada configuración distinta es un arranque más de Spring.
 - Un controller de sonda va anidado en su clase de test; suelto, entraría al contexto de todos.
 

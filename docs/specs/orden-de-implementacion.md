@@ -130,13 +130,13 @@ hacer dos de estas a la vez. Si se pasa a worktrees, estas no van en paralelo:
 | `challenges` (`spi`, `application`, `db/migration/challenges`) | `challenges/T1`–`T5`, `practical/T1`, `roadmap/T4`, `roadmap/T7` | En ese orden (§4). Cada una suma una migración: con dos a la vez chocan los números de versión |
 | `economy` (`spi`, `application`, `db/migration/economy`) | `roadmap/T6` y la revisión de `economy` que está haciendo otro agente | `roadmap/T6` después de esa revisión |
 | `courses.spi.CohortMemberships` | `notifications/T1` (ya sumó `confirmOpen` la corrección de `community/T6`) | Sola; antes de `chat/T3` y `notifications/T6` |
-| `platform.spi.error.ProblemType` | `challenges/T3`, `market/T3`, `community/T3`, `chat/T3`, `grading/T4`, `roadmap/T3`, `roadmap/T4`, `practical/T5`, `ai/T4` | Cada una suma su sección; de a una |
-| `testsupport/PostgresTestConfiguration.java` | `challenges/T3`, `T4`; `market/T4`; `community/T4`; `notifications/T2`, `T5`; `grading/T4`, `T5`; `practical/T1`, `T4`; `roadmap/T5`; `ai/T3` | Cada una suma un `@Bean` sin tocar los demás; de a una |
+| `platform.spi.error.ProblemType` | `challenges/T3`, `market/T3`, `community/T3`, `chat/T3`, `grading/T4`, `roadmap/T3`, `roadmap/T4`, `practical/T5`, `ai/T4` | Ya no choca: `practical` y `ai` declaran los suyos en su `spi` (`PLAN.md` §11 n.º 186) |
+| `testsupport/PostgresTestConfiguration.java` | `challenges/T3`, `T4`; `market/T4`; `community/T4`; `notifications/T2`, `T5`; `grading/T4`, `T5`; `practical/T1`, `T4`; `roadmap/T5`; `ai/T3` | Ya no choca: cada módulo tiene sus `TestBeans` (`PLAN.md` §11 n.º 186) |
 | `platform/infrastructure/mail` y `db/migration/platform` | `notifications/T2` | Sola, con el gate completo (toca a `identity`) |
 | `application*.yml` | `notifications/T2`, `grading/T5`, `practical/T4`, `ai/T3` | Claves distintas; de a una |
 | `architecture/CodingConventionsTest.java` y `architecture/probes` | `grading/T1`, `practical/T9` | `grading/T1` primero |
 | `backend/pom.xml` | `community/T1` | Sola |
-| `docs/mapa-funcionalidades/README.md` | la tarea de cierre de cada spec | De a una |
+| `docs/mapa-funcionalidades/README.md` | la tarea de cierre de cada spec | Ya no choca: cada módulo agrega filas en su sección (`PLAN.md` §11 n.º 186) |
 
 ## 4. Orden propuesto
 

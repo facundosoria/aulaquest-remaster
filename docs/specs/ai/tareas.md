@@ -54,8 +54,8 @@ se inventan.
 - **Depende de:** T1
 - **Puede tocar:** `backend/**/ai/infrastructure/provider`, la configuración de `ai`
   (`ai/infrastructure/config`), `backend/src/main/resources/application*.yml` (solo `aulaquest.ai.*`,
-  con `provider: none`; en `local`, el proveedor de variables), en
-  `testsupport/PostgresTestConfiguration.java` solo `ScriptedModelProvider` (nuevo en `testsupport`) y
+  con `provider: none`; en `local`, el proveedor de variables), `AiTestBeans`
+  (nuevo, en los tests de `ai`) con `ScriptedModelProvider` (nuevo en `testsupport`) y
   `aulaquest.ai.provider=scripted`, tests unitarios del adaptador y de la configuración
 - **No puede tocar:** el resto de `ai`, otros módulos
 - **Qué hacer:** `NoProvider`; `OpenAiCompatibleProvider` (plan, "Proveedor"); la validación de la
@@ -73,7 +73,7 @@ se inventan.
 
 - **Depende de:** T2, T3
 - **Puede tocar:** `backend/**/ai/**` (menos `infrastructure/provider` salvo arreglos que T3 apruebe en
-  este archivo), `platform/spi/error/ProblemType.java` (solo una sección ai nueva), tests de `ai`
+  este archivo), `ai/spi/AiProblem.java` (nuevo, implementa `ProblemKind`), tests de `ai`
 - **No puede tocar:** otros módulos
 - **Qué hacer:** `ai.spi` completo con su `package-info` (que `complete` corre sin transacción, qué
   lanza, que el actor no sale); `Gateway`: sin transacción (`IllegalTransactionStateException`),
@@ -105,7 +105,7 @@ se inventan.
 
 - **Depende de:** T5 y `practical/T1`
 - **Puede tocar:** `backend/**/ai/**` (menos `spi` e `infrastructure/provider`), tests de `ai`
-- **No puede tocar:** otros módulos (el contenido de prueba de `challenges` en `PostgresTestConfiguration`
+- **No puede tocar:** otros módulos (el contenido de prueba de `challenges` en `ChallengesTestBeans`
   se usa tal como lo dejó `practical/T1`)
 - **Qué hacer:** `POST` y `GET /tutor/attempts/{attemptId}/messages`: intento del alumno, abierto, no en
   corrección, de un desafío `PRACTICAL`, alumno validado (`courses.spi`), IA y tutor prendidos; los datos
