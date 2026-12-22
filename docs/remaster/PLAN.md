@@ -187,6 +187,7 @@ Se corren desde `backend/`; el detalle está en `backend/README.md`.
 | nombres reales | Un dato de la lista privada `.git/agent-kit/privado/datos-reales.txt`. Sin la lista, a mano se saltea con aviso; en un push y en Actions queda rojo |
 | agents-corto | Que `AGENTS.md` pase de 116 líneas, su largo al pasar al kit 0.6.0 |
 | backend | `./mvnw verify` de los módulos tocados, o completo |
+| grader | `./mvnw verify` de `grader/`, el worker que corre el código de los alumnos; se saltea si no cambió. Las pruebas que necesitan Docker no entran acá |
 
 Qué módulo se tocó sale de git, no lo declara el agente (`scripts/gate-alcance`):
 
