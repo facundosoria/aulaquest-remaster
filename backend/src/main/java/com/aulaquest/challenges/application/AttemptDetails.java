@@ -9,16 +9,18 @@ import com.aulaquest.challenges.spi.AttemptKind;
 import com.aulaquest.challenges.spi.AttemptStatus;
 import com.aulaquest.challenges.spi.ClosedBy;
 
-/** Un intento, sin preguntas ni respuestas (son del contenido). */
+/**
+ * Un intento, sin preguntas ni respuestas (son del contenido). {@code gradingPending}: abierto y en corrección.
+ */
 public record AttemptDetails(UUID id, UUID challengeId, UUID studentId, int number, AttemptStatus status,
 		boolean lifeAtStake, Instant openedAt, Instant expiresAt, Instant closedAt, ClosedBy closedBy, BigDecimal score,
 		Boolean passed, Integer coinsAwarded, Integer xpAwarded, Boolean lifeLost, AttemptKind attemptKind,
-		Boolean lifeRecovered) {
+		Boolean lifeRecovered, boolean gradingPending) {
 
 	static AttemptDetails of(Attempt attempt) {
 		return new AttemptDetails(attempt.id(), attempt.challengeId(), attempt.studentId(), attempt.number(),
 				attempt.status(), attempt.lifeAtStake(), attempt.openedAt(), attempt.expiresAt(), attempt.closedAt(),
 				attempt.closedBy(), attempt.score(), attempt.passed(), attempt.coinsAwarded(), attempt.xpAwarded(),
-				attempt.lifeLost(), attempt.kind(), attempt.lifeRecovered());
+				attempt.lifeLost(), attempt.kind(), attempt.lifeRecovered(), attempt.isGradingPending());
 	}
 }

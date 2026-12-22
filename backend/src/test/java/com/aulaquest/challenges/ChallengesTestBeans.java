@@ -21,6 +21,16 @@ public class ChallengesTestBeans {
 		return new DesafiosIT.Contenido(todos);
 	}
 
+	/**
+	 * El contenido de prueba de tipo práctico: {@code @Primary} (le gana al de {@code practical} cuando exista),
+	 * programable por desafío como el teórico; lo que nadie programó va al contenido real.
+	 */
+	@Bean
+	@Primary
+	ContenidoPractico contenidoPracticoDePrueba(ObjectProvider<ChallengeContent> todos) {
+		return new ContenidoPractico(todos);
+	}
+
 	/** Registra los eventos de {@code challenges} que llegan después del commit. */
 	@Bean
 	DesafiosIT.Oyente oyenteDeDesafios() {
