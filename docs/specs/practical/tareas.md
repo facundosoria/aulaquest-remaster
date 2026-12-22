@@ -57,6 +57,41 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   una suite repetida invalida. Rotura a propósito: aceptar `.github` en mayúsculas mezcladas
   (`.GitHub/…`) y ver que falla `WorkspacePathTest` (la comparación es sin distinguir mayúsculas).
 
+- **Entregado** (sonnet-5.6-medio, 2026-12-21): en `practical/domain/rules`, `WorkspacePath`, `SaveLimits`,
+  `ContentRules` (con `PlanSuite`), `RunPlan`, `Score`, `SourceRef` (con `RequestKey`), `RepoName`, `SaveWindow`,
+  `GitNames` (la forma de cuenta, repositorio y commit, para quien arme una URL) y `Texts`.
+  - Tests y bordes: `WorkspacePathTest` → `con_255_bytes_entra_y_con_256_no`, `con_32_niveles_entra_y_con_33_no`,
+    `lo_que_no_esta_en_la_lista_no_entra` (`/a`, `a\b`, `a/./b`, `a/../b`, control, no ASCII),
+    `las_carpetas_de_git_y_de_github_no_se_tocan_con_cualquier_mayuscula`; `SaveLimitsTest` →
+    `un_archivo_de_1_MiB_justo_en_caracteres_de_mas_de_un_byte_entra_y_con_un_byte_mas_no`,
+    `entre_todos_4_MiB_justos_entran_y_con_un_byte_mas_no`, `con_100_rutas_entre_archivos_y_borrados_entra_y_con_101_no`;
+    `ContentRulesTest` → `con_50_suites_entra_y_con_0_o_51_no`, `el_id_de_una_suite_llega_a_64_caracteres_no_termina_en_punto_y_no_se_repite`,
+    `una_suite_lleva_de_1_a_100_selectores_sin_repetir`, `un_selector_llega_a_300_caracteres_contados_como_puntos_de_codigo`,
+    `los_puntos_de_una_suite_van_de_1_a_1000`, `el_tiempo_y_la_memoria_van_entre_el_minimo_y_el_maximo_del_perfil`,
+    `las_suites_llegan_a_256_KiB_como_las_mide_la_base_y_no_a_un_byte_mas`; `ScoreTest` →
+    `con_1_de_2_en_30_puntos_y_7_de_7_en_70_la_nota_es_85`, `una_suite_repetida_invalida_el_resultado_aunque_no_sea_del_plan`,
+    `una_corrida_cortada_o_rechazada_da_0_aunque_traiga_puntos`, `se_redondea_una_sola_vez_al_final`; `SourceRefTest`;
+    `SaveWindowTest` → `el_guardado_60_entra_y_el_61_no`; `RunPlanTest`, `GitNamesTest`.
+  - Roturas (cada una hizo fallar su test y se deshizo): `.github` comparado distinguiendo mayúsculas (2 casos de
+    `WorkspacePathTest`); `>=` en el tope por archivo (3 de `SaveLimitsTest`); no medir las suites como `jsonb`
+    (`las_suites_llegan_a_256_KiB…`); ignorar la suite repetida (`ScoreTest`); no revisar los hexadecimales del UUID
+    (`SourceRefTest`); 61 guardados por ventana (4 de `SaveWindowTest`).
+  - Contra `grading.spi`: `GradingRequest`, `SuiteResult`, `Outcome` y `GradingProfile` coinciden con el plan. Dos
+    diferencias: `grading` rechaza con `IllegalArgumentException` un tiempo o una memoria **por debajo del mínimo**
+    del perfil (la spec solo nombra el máximo), así que `ContentRules` también es 400 ahí; y `GradingQueue.submit`
+    puede tirar `grading-busy` o `grading-queue-full` también al reencolar desde el oyente (para T8, que no lanza).
+  - Decisiones: (1) las 256 KiB se miden también como el texto de `jsonb`, que es más largo que el JSON compacto
+    (un espacio tras cada `:` y `,`): medido el compacto, un contenido en el borde chocaba con el `CHECK` de la
+    columna. Comprobado contra PostgreSQL 18 (202 = 202 bytes). (2) `.git` se rechaza en cualquier nivel, no solo
+    al principio: Git no acepta esa parte en un árbol. (3) Un selector no se repite en su suite (como el viejo,
+    `services/sandbox/runner/.../suites/SuiteSpec.java:105-107`) y no lleva caracteres de control ni invisibles.
+    (4) El cupo de guardados es una ventana fija de una hora (las dos columnas del plan, como
+    `identity.domain.AttemptCounter`): entre dos ventanas pueden entrar hasta 120 en una hora corrida; el criterio
+    15 leído como ventana corrida pediría guardar la hora de cada guardado.
+  - **No se puede cumplir:** la evidencia pide "ruta de 255 bytes con caracteres de más de un byte sí". La spec solo
+    admite `[A-Za-z0-9._-]`, que es ASCII: una ruta con caracteres de más de un byte nunca entra
+    (`una_ruta_de_255_bytes_en_caracteres_de_mas_de_un_byte_no_entra_por_sus_caracteres`).
+
 ## T3 — Datos y entities
 
 - **Depende de:** ninguna
