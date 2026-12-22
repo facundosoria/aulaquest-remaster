@@ -351,12 +351,24 @@ Entró entera en un pull request (unas 320 líneas de producción, solo `ai`): n
 | 20: de 1 a 2.000, también hangul y emojis | `TutorIT.el_mensaje_va_de_1_a_2000...` | Aceptar 2.001 |
 | 21: del más viejo al más nuevo, de a 100 como mucho | `TutorIT.la_conversacion_va_del_mas_viejo...` | Ordenar al revés |
 
+Corrección de la revisión (2026-12-22):
+
+| Hallazgo | Test | Rotura a propósito que lo atrapa |
+|---|---|---|
+| 1: el tope es por alumno y desafío | `TutorIT.el_tope_del_desafio_cuenta_por_alumno_en_todos_sus_intentos` | Contar por intento; contar a todos los alumnos |
+| 2: con la IA apagada se lee | `TutorIT.con_la_ia_o_el_tutor_apagados_se_lee_pero_no_se_escribe` | Mirar los ajustes al leer |
+| 3: un mensaje sin nada visible es 400 | `TutorIT.el_mensaje_va_de_1_a_2000...` | Volver a `isBlank` |
+| 4: `toString` sin texto | `TextoOcultoTest` | Que muestren el texto |
+| 5: el contexto en un renglón | `PromptAssemblerTest.un_texto_de_contexto_queda_en_un_solo_renglon...` | No juntarlo |
+| 6: valor de `Retry-After` del desafío | `TutorConcurrenteIT.el_tope_del_desafio_dice_cuanto_falta_para_manana` | Devolver 1 |
+| Intento cerrado mientras responde (n.º 293) | `TutorConcurrenteIT.si_el_intento_se_cierra_mientras_responde_se_guarda_igual` | Volver a comprobarlo después de llamar |
+
 Qué fila bloquea cada paso de `TutorService`, cada uno en su transacción corta y sin anidar: el intento
 (`lockOpen`, se suelta enseguida), el contador del usuario antes de llamar y el mismo contador al guardar.
 `TutorIT` le habla al endpoint por HTTP con el proveedor de prueba; el camino completo no se probó a mano contra la
 app, porque publicar un desafío práctico fuera de los tests pide GitHub.
 
-Las decisiones están en `PLAN.md` §11 n.º 290 a 294. `docs/mapa-funcionalidades/ia.md` ya tiene ajustes, consumo y
+Las decisiones están en `PLAN.md` §11 n.º 290 a 295. `docs/mapa-funcionalidades/ia.md` ya tiene ajustes, consumo y
 tutor: a T7 le queda revisarlo. T7 sigue valiendo.
 
 ## T7 — Secretos, aislamiento, mapa y cierre

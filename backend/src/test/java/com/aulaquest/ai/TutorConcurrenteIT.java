@@ -1,6 +1,7 @@
 package com.aulaquest.ai;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -26,6 +27,7 @@ import com.aulaquest.ai.domain.port.QuotaCounters;
 import com.aulaquest.ai.domain.port.TutorMessages;
 import com.aulaquest.ai.domain.port.UsageRecords;
 import com.aulaquest.challenges.ContenidoPractico;
+import com.aulaquest.challenges.Desafios;
 import com.aulaquest.challenges.spi.AttemptDirectory;
 import com.aulaquest.challenges.spi.AttemptLocks;
 import com.aulaquest.challenges.spi.ChallengeDirectory;
@@ -150,6 +152,40 @@ class TutorConcurrenteIT {
 		assertThat(send(service(new ScriptedModelProvider()), aula)).isEqualTo("ai-quota-exceeded");
 	}
 
+	/** El cierre del intento no espera a la respuesta, y la respuesta ya pagada se guarda y se entrega. */
+	@Test
+	void si_el_intento_se_cierra_mientras_responde_se_guarda_igual() {
+		Aula aula = Aula.armar(organizations, accounts, http, settings, practico);
+		ModelProvider closing = new ScriptedModelProvider() {
+			@Override
+			public ModelAnswer complete(ModelPrompt prompt, Duration timeout) throws ProviderFailure {
+				Desafios.entregar(aula.alumna(), aula.intento()).expectStatus().isOk();
+				return super.complete(prompt, timeout);
+			}
+		};
+
+		assertThat(send(service(closing), aula)).isEqualTo("ok");
+
+		assertThat(jdbc.queryForObject("SELECT status FROM challenges_attempt WHERE id = ?", String.class,
+				aula.intento())).isNotEqualTo("OPEN");
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM ai_tutor_message WHERE attempt_id = ?", Integer.class,
+				aula.intento())).isEqualTo(2);
+	}
+
+	/** El {@code Retry-After} del tope del desafío es lo que falta hasta el próximo día UTC. */
+	@Test
+	void el_tope_del_desafio_dice_cuanto_falta_para_manana() {
+		Aula aula = aulaConTopeDeUno();
+		Puerta.Reloj evening = new Puerta.Reloj("2026-12-22T22:30:00Z");
+		saveStudentMessage(aula, evening.instant().minusSeconds(60));
+		TutorService service = service(new ScriptedModelProvider(), evening);
+
+		assertThatThrownBy(() -> TenantScope.call(aula.escuela().id(),
+				() -> service.send(aula.alumnaId(), aula.intento(), "¿Hola?")))
+				.isInstanceOfSatisfying(ProblemException.class,
+						e -> assertThat(e.properties()).containsEntry("retryAfterSeconds", 5_400L));
+	}
+
 	private Aula aulaConTopeDeUno() {
 		Aula aula = Aula.armar(organizations, accounts, http, settings, practico);
 		jdbc.update("UPDATE ai_org_settings SET tutor_messages_per_challenge = 1 WHERE organization_id = ?",
@@ -158,6 +194,10 @@ class TutorConcurrenteIT {
 	}
 
 	private TutorService service(ModelProvider provider) {
+		return service(provider, clock);
+	}
+
+	private TutorService service(ModelProvider provider, Puerta.Reloj clock) {
 		return new TutorService(attempts, locks, challenges, roster, directory, settingsService,
 				new Puerta(settings, counters, usage, transactions).con(provider, clock), messages, counters,
 				transactions, clock);

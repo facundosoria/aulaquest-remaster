@@ -16,6 +16,7 @@ import com.aulaquest.ai.domain.QuotaCounter;
 import com.aulaquest.ai.domain.TutorMessage;
 import com.aulaquest.ai.domain.port.QuotaCounters;
 import com.aulaquest.ai.domain.port.TutorMessages;
+import com.aulaquest.ai.domain.rules.ReplyCleaner;
 import com.aulaquest.ai.spi.AiActor;
 import com.aulaquest.ai.spi.AiFunction;
 import com.aulaquest.ai.spi.AiGateway;
@@ -67,6 +68,11 @@ public class TutorService {
 
 		static Line of(TutorMessage message) {
 			return new Line(message.id(), message.role().name(), message.text(), message.createdAt());
+		}
+
+		@Override
+		public String toString() {
+			return "Line[" + role + ", texto oculto]";
 		}
 	}
 
@@ -147,7 +153,8 @@ public class TutorService {
 	}
 
 	private static void requireValid(String message) {
-		if (message == null || message.isBlank() || message.codePointCount(0, message.length()) > MAX_MESSAGE
+		if (message == null || !ReplyCleaner.hasSomethingToRead(message)
+				|| message.codePointCount(0, message.length()) > MAX_MESSAGE
 				|| message.codePoints().anyMatch(code -> code == 0 || (code >= 0xD800 && code <= 0xDFFF))) {
 			throw new ProblemException(ProblemType.VALIDATION_ERROR, "El mensaje no es válido.",
 					Map.of("errors", Map.of("message", "De 1 a " + MAX_MESSAGE + " caracteres de texto.")));

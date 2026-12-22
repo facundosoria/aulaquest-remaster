@@ -261,7 +261,8 @@ class TutorIT {
 	void el_mensaje_va_de_1_a_2000_caracteres_de_texto() {
 		Aula aula = aula();
 
-		for (String message : List.of("", "   \n", "가".repeat(2_001))) {
+		for (String message : List.of("", "   \n", "가".repeat(2_001), "\u00A0\u00A0", "\u2007\u202F", "\u200B",
+				"\u0001\u3164\u0301")) {
 			problema(escribir(aula.alumna(), aula.intento(), message), 400, "validation-error");
 		}
 		// Un sustituto suelto y un cuerpo sin mensaje.
@@ -270,11 +271,16 @@ class TutorIT {
 					.body(json).exchange(), 400, "validation-error");
 		}
 		assertThat(provider.prompts()).isEmpty();
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM ai_quota_counter WHERE organization_id = ?",
+				Integer.class, aula.escuela().id())).isZero();
 
+		for (String message : List.of("😀", "я", "漢", "?", "\u00A0a\u200B")) {
+			escribir(aula.alumna(), aula.intento(), message).expectStatus().isOk();
+		}
 		escribir(aula.alumna(), aula.intento(), "가".repeat(2_000)).expectStatus().isOk();
 		escribir(aula.alumna(), aula.intento(), "😀".repeat(2_000)).expectStatus().isOk();
 		assertThat(jdbc.queryForList("SELECT char_length(text) FROM ai_tutor_message WHERE attempt_id = ?"
-				+ " AND role = 'STUDENT'", Integer.class, aula.intento())).containsExactly(2_000, 2_000);
+				+ " AND role = 'STUDENT'", Integer.class, aula.intento())).contains(2_000, 2_000);
 	}
 
 	@Test
@@ -299,6 +305,40 @@ class TutorIT {
 				"TUTOR Respuesta de prueba.", "STUDENT tres", "TUTOR Respuesta de prueba.");
 		get(aula.alumna(), Aula.URL + "?size=100", aula.intento()).expectStatus().isOk();
 		problema(get(aula.alumna(), Aula.URL + "?size=101", aula.intento()), 400, "validation-error");
+	}
+
+	@Test
+	void el_tope_del_desafio_cuenta_por_alumno_en_todos_sus_intentos() {
+		Aula aula = aula();
+		jdbc.update("UPDATE ai_org_settings SET tutor_messages_per_challenge = 2 WHERE organization_id = ?",
+				aula.escuela().id());
+		TenantScope.run(aula.escuela().id(), () -> {
+			// Otro alumno del mismo desafío no le gasta el tope; otro intento propio, sí.
+			UUID other = UUID.randomUUID();
+			for (int sent = 0; sent < 2; sent++) {
+				messages.save(new TutorMessage(UUID.randomUUID(), aula.desafio(), other, TutorMessage.Role.STUDENT,
+						"de otro", Instant.now()));
+			}
+			messages.save(new TutorMessage(UUID.randomUUID(), aula.desafio(), aula.alumnaId(),
+					TutorMessage.Role.STUDENT, "de otro intento", Instant.now()));
+		});
+
+		assertThat(body(escribir(aula.alumna(), aula.intento(), "el segundo").expectStatus().isOk()))
+				.containsEntry("remainingInChallenge", 0);
+		problema(escribir(aula.alumna(), aula.intento(), "el tercero"), 429, "ai-quota-exceeded");
+	}
+
+	@Test
+	void con_la_ia_o_el_tutor_apagados_se_lee_pero_no_se_escribe() {
+		for (String column : List.of("enabled", "tutor_enabled")) {
+			Aula aula = aula();
+			escribir(aula.alumna(), aula.intento(), "antes").expectStatus().isOk();
+			jdbc.update("UPDATE ai_org_settings SET " + column + " = false WHERE organization_id = ?",
+					aula.escuela().id());
+
+			problema(escribir(aula.alumna(), aula.intento(), "después"), 403, "ai-disabled");
+			assertThat(items(get(aula.alumna(), Aula.URL, aula.intento()).expectStatus().isOk())).hasSize(2);
+		}
 	}
 
 	private int turns(Aula aula) {

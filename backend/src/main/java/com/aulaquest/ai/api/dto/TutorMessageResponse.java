@@ -11,4 +11,9 @@ public record TutorMessageResponse(UUID id, String role, String text, Instant cr
 	public static TutorMessageResponse of(TutorService.Line line) {
 		return new TutorMessageResponse(line.id(), line.role(), line.text(), line.createdAt());
 	}
+
+	@Override
+	public String toString() {
+		return "TutorMessageResponse[" + role + ", texto oculto]";
+	}
 }
