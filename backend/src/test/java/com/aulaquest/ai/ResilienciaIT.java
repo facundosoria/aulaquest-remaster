@@ -160,6 +160,18 @@ class ResilienciaIT {
 				.containsEntry("input_tokens", 100).containsEntry("output_tokens", 20));
 	}
 
+	/** Si el modelo se niega a contestar no hay texto: es una respuesta vacía, no una que no se entiende. */
+	@Test
+	void una_respuesta_sin_texto_cuenta_como_vacia() {
+		Gateway gateway = puerta.con(provider, reloj);
+		provider.answer(new ModelAnswer(null, 100, 20));
+
+		rechaza(gateway, AiProblem.AI_UNAVAILABLE);
+
+		assertThat(contador("ORG")).containsEntry("tokens", 120L);
+		assertThat(consumo()).singleElement().satisfies(row -> assertThat(row).containsEntry("failure", "EMPTY_REPLY"));
+	}
+
 	/** Como si la aplicación se cayera en medio de la llamada: la reserva queda y cuenta contra el tope. */
 	@Test
 	void si_no_se_llega_a_ajustar_la_reserva_queda_hasta_el_dia_siguiente() {

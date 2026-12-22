@@ -176,13 +176,26 @@ public class OpenAiCompatibleProvider implements ModelProvider {
 			// Sin la causa: su mensaje copia parte del cuerpo.
 			throw new ProviderFailure(FailureKind.INVALID_REPLY);
 		}
-		JsonNode content = root.path("choices").path(0).path("message").path("content");
-		if (!content.isString() || repeatsKey(content.asString())) {
+		JsonNode choice = root.path("choices").path(0);
+		JsonNode content = choice.path("message").path("content");
+		boolean refused = isMissing(content) && isRefusal(choice);
+		if (!refused && (!content.isString() || repeatsKey(content.asString()))) {
 			throw new ProviderFailure(FailureKind.INVALID_REPLY);
 		}
 		JsonNode usage = root.path("usage");
-		return new ModelAnswer(content.asString(), tokens(usage.path("prompt_tokens")),
+		return new ModelAnswer(refused ? null : content.asString(), tokens(usage.path("prompt_tokens")),
 				tokens(usage.path("completion_tokens")));
+	}
+
+	private static boolean isMissing(JsonNode node) {
+		return node.isMissingNode() || node.isNull();
+	}
+
+	/** El modelo se negó a contestar: lo provoca el pedido, no es una respuesta rota. */
+	private static boolean isRefusal(JsonNode choice) {
+		JsonNode reason = choice.path("finish_reason");
+		return choice.path("message").path("refusal").isString()
+				|| reason.isString() && reason.asString().equals("content_filter");
 	}
 
 	/** Ni entera ni cortada por caracteres que después se limpian. */

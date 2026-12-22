@@ -191,6 +191,20 @@ class OpenAiCompatibleProviderTest {
 		assertThat(everything(failure)).doesNotContain(CANARIO);
 	}
 
+	/** No es una falla del proveedor: la puerta la toma como respuesta vacía y no le corta la IA a los demás. */
+	@ParameterizedTest
+	@ValueSource(strings = {
+			"{\"content\":null,\"refusal\":\"No puedo ayudar con eso\"}",
+			"{\"refusal\":\"No puedo ayudar con eso\"}",
+			"{\"content\":null},\"finish_reason\":\"content_filter\"",
+	})
+	void si_el_modelo_se_niega_a_contestar_vuelve_sin_texto_y_con_sus_tokens(String message) throws Exception {
+		reply = "{\"choices\":[{\"message\":" + message
+				+ "}],\"usage\":{\"prompt_tokens\":30,\"completion_tokens\":4}}";
+
+		assertThat(provider.complete(PROMPT, Duration.ofSeconds(5))).isEqualTo(new ModelAnswer(null, 30, 4));
+	}
+
 	@Test
 	void sin_cuenta_de_tokens_quedan_en_nulo() throws Exception {
 		reply = "{\"choices\":[{\"message\":{\"content\":\"sí\"}}],\"usage\":{\"prompt_tokens\":-1,"
