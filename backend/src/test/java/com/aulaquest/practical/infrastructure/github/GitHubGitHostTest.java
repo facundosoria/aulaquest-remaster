@@ -463,7 +463,9 @@ class GitHubGitHostTest {
 				logger.detachAppender(log);
 			}
 
-			assertThat(log.list).singleElement().satisfies(linea -> {
+			// Solo las de este hilo: otros tests corren a la vez y escriben en el mismo logger.
+			String esteHilo = Thread.currentThread().getName();
+			assertThat(log.list).filteredOn(linea -> linea.getThreadName().equals(esteHilo)).singleElement().satisfies(linea -> {
 				assertThat(linea.getFormattedMessage()).contains("no se pudo hacer el pedido")
 						.doesNotContain(secreto.substring(0, 12));
 				assertThat(linea.getThrowableProxy()).isNull();
