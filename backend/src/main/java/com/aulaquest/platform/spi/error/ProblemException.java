@@ -12,21 +12,21 @@ import java.util.Objects;
  */
 public class ProblemException extends RuntimeException {
 
-	private final ProblemType type;
+	private final ProblemKind type;
 	private final Map<String, Object> properties;
 
-	public ProblemException(ProblemType type, String detail) {
+	public ProblemException(ProblemKind type, String detail) {
 		this(type, detail, Map.of());
 	}
 
 	/** @param properties datos extra que el front necesita para reaccionar; salen en la respuesta */
-	public ProblemException(ProblemType type, String detail, Map<String, Object> properties) {
+	public ProblemException(ProblemKind type, String detail, Map<String, Object> properties) {
 		super(detail);
 		this.type = Objects.requireNonNull(type);
 		this.properties = Map.copyOf(properties);
 	}
 
-	public ProblemType type() {
+	public ProblemKind type() {
 		return type;
 	}
 

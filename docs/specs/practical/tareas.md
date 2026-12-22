@@ -22,7 +22,7 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   `backend/**/challenges/application` (`AttemptCloser`, `AttemptLocks`, la tarea de vencimiento, la
   implementación de `AttemptCompletion`), `challenges/api` (solo `gradingPending` en
   `AttemptResponse`), `db/migration/challenges` (una migración nueva), el contenido de prueba de
-  `testsupport/PostgresTestConfiguration.java`, tests de `challenges`
+  `ChallengesTestBeans` (tests de `challenges`), tests de `challenges`
 - **No puede tocar:** `practical`, `theoretical`, `grading`, el resto de `challenges`
 - **Qué hacer:** "Cambios en `challenges`" del plan, con su `package-info` (en qué transacción corre
   `startGrading`, que `complete` abre la suya, el orden de bloqueos). `PRACTICAL` se acepta al crear un
@@ -79,8 +79,8 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
 - **Depende de:** ninguna
 - **Puede tocar:** `backend/**/practical/infrastructure/github`, `backend/src/main/resources/application*.yml`
   (solo las propiedades `aulaquest.practical.github.*`: sin valores en `application.yml`; en `local`,
-  de variables), `testsupport/FakeGitHub.java` (nuevo), en `testsupport/PostgresTestConfiguration.java`
-  solo el arranque de `FakeGitHub` y la configuración de la App de los tests (clave RSA generada al
+  de variables), `testsupport/FakeGitHub.java` (nuevo), `PracticalTestBeans` (nuevo, en los tests de
+  `practical`) con el arranque de `FakeGitHub` y la configuración de la App de los tests (clave RSA generada al
   arrancar), tests unitarios del adaptador
 - **No puede tocar:** el resto de `practical`, otros módulos
 - **Qué hacer:** `GitHubGitHost` (implementa `GitHost`; si T3 no terminó, la interfaz se acuerda con
@@ -102,7 +102,7 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
 
 - **Depende de:** T3, T4
 - **Puede tocar:** `backend/**/practical/**` (menos `infrastructure/github` salvo arreglos que T4
-  apruebe en este archivo), `platform/spi/error/ProblemType.java` (solo una sección practical nueva),
+  apruebe en este archivo), `practical/spi/PracticalProblem.java` (nuevo, implementa `ProblemKind`),
   tests de `practical`
 - **No puede tocar:** otros módulos
 - **Qué hacer:** `PracticalAccess` (una sola clase) y los seis permisos con su `PermissionGrants`; el

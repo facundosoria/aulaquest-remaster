@@ -89,7 +89,7 @@ nota. Rutas abreviadas como en `spec.md` (`pc/`, `bo/`, `bo-mig/`, `bo-props`, `
   suitePoints?: [{suiteId, points, earnedPoints}], createdAt, gradedAt}`. `status`: `QUEUED`, `GRADED`,
   `FAILED`; `requestedBy`: `STUDENT`, `EXPIRY`. `suitePoints` al alumno solo con la corrección visible.
 
-### Errores (`ProblemType`, sección practical)
+### Errores (`practical.spi.PracticalProblem`)
 
 | Tipo | Status | Cuándo |
 |---|---|---|
@@ -151,7 +151,7 @@ public interface AttemptCompletion {                             // REQUIRES_NEW
   `gradingPending`. El archivo de la cohorte sigue frenado por un intento abierto, en corrección o no.
 - Migración: dos columnas nulas en `challenges_attempt` y un `CHECK` (las dos juntas, y solo con
   `OPEN`).
-- El contenido de prueba de `PostgresTestConfiguration` suma `PENDING` programable, y un segundo
+- El contenido de prueba de `ChallengesTestBeans` suma `PENDING` programable, y un segundo
   contenido de prueba de tipo `PRACTICAL`, igual al de `THEORETICAL` (programable por desafío, preferido
   sobre el real y delega en él para lo que no se programó). Lo usan los tests de `challenges` y
   `ai/T6` (tutor) sin GitHub.
@@ -263,10 +263,10 @@ con selectores de más de un byte).
 |---|---|
 | `practical` (las cinco capas) | Todo lo de esta spec |
 | `challenges` (`spi`, `application`, una migración) | Los cambios de "Cambios en `challenges`" (solo T1) |
-| `platform.spi.error.ProblemType` | Sección practical (ocho tipos) |
+| `practical.spi.PracticalProblem` | Los ocho tipos de error, en un enum que implementa `ProblemKind` |
 | `db/migration/practical` | Una migración con las cinco tablas |
 | `architecture/CodingConventionsTest.java` y `architecture/probes` | La regla del token y de JGit, con su test por forma |
-| `testsupport/PostgresTestConfiguration.java` y `testsupport/FakeGitHub.java` | El GitHub de prueba y la configuración de la App de los tests (una clave RSA generada al arrancar) |
+| `PracticalTestBeans` (tests de `practical`) y `testsupport/FakeGitHub.java` | El GitHub de prueba y la configuración de la App de los tests (una clave RSA generada al arrancar) |
 | `application*.yml` | Las propiedades de la App, sin valores en `application.yml` |
 | `docs/mapa-funcionalidades` | Desafíos prácticos (conexión, contenido, espacio, entrega) |
 

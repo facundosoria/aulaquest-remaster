@@ -61,7 +61,7 @@ el registro de consumo, la resiliencia y el tutor. Rutas abreviadas como en `spe
 - Toda respuesta de `/api/v1/ai/**` lleva `Content-Type: application/json` y
   `X-Content-Type-Options: nosniff` (si `platform` no lo pone ya, lo pone `ai` para su prefijo).
 
-### Errores (`ProblemType`, sección ai)
+### Errores (`ai.spi.AiProblem`)
 
 | Tipo | Status | Cuándo |
 |---|---|---|
@@ -167,9 +167,9 @@ de más de un byte.
 | Parte | Cambio |
 |---|---|
 | `ai` (las cinco capas) | Todo lo de esta spec |
-| `platform.spi.error.ProblemType` | Sección ai (cuatro tipos) |
+| `ai.spi.AiProblem` | Los cuatro tipos de error, en un enum que implementa `ProblemKind` |
 | `db/migration/ai` | Una migración con las cuatro tablas |
-| `testsupport/PostgresTestConfiguration.java` | `ScriptedModelProvider` (`@Primary`, programable: respuesta, tokens, demora, falla, y registro de cada `ModelPrompt` recibido) y `aulaquest.ai.provider=scripted` en la configuración única de tests |
+| `AiTestBeans` (tests de `ai`) | `ScriptedModelProvider` (`@Primary`, programable: respuesta, tokens, demora, falla, y registro de cada `ModelPrompt` recibido) y `aulaquest.ai.provider=scripted` en la configuración única de tests |
 | `application*.yml` | Las propiedades `aulaquest.ai.*` con `provider: none`; en `local`, el proveedor de una variable |
 | `docs/mapa-funcionalidades` | IA: ajustes, consumo y tutor |
 

@@ -1,15 +1,14 @@
 package com.aulaquest.platform.spi.error;
 
-import java.net.URI;
-
 /**
- * Catálogo único de los {@code type} de error que emite la API (Problem Details, RFC 9457).
+ * Los {@code type} de error transversales de la API (Problem Details, RFC 9457) y los de los módulos que
+ * ya estaban cuando se agregó {@link ProblemKind}.
  *
  * <p>El {@code type} es lo único de un error pensado para que lo lea el front, así que es contrato:
- * un tipo nuevo se agrega acá, en la sección de su módulo, y nunca se le cambia el significado a uno
- * publicado. Cada tipo tiene un solo status.
+ * nunca se le cambia el significado a uno publicado. Cada tipo tiene un solo status. Un tipo nuevo de un
+ * módulo no va acá: va en un enum de su {@code spi} que implementa {@link ProblemKind}.
  */
-public enum ProblemType {
+public enum ProblemType implements ProblemKind {
 
 	// --- Transversales ---
 	VALIDATION_ERROR("validation-error", 400, "Solicitud inválida"),
@@ -134,8 +133,6 @@ public enum ProblemType {
 	/** Quien encoló no pudo dar el código o las pruebas del trabajo. El trabajo sigue: el worker puede reintentar. */
 	GRADING_SOURCE_UNAVAILABLE("grading-source-unavailable", 502, "Archivos del trabajo no disponibles");
 
-	private static final String PREFIX = "urn:aulaquest:problem:";
-
 	private final String code;
 	private final int status;
 	private final String title;
@@ -146,19 +143,18 @@ public enum ProblemType {
 		this.title = title;
 	}
 
+	@Override
 	public String code() {
 		return code;
 	}
 
+	@Override
 	public int status() {
 		return status;
 	}
 
+	@Override
 	public String title() {
 		return title;
-	}
-
-	public URI uri() {
-		return URI.create(PREFIX + code);
 	}
 }
