@@ -179,6 +179,9 @@ Lo que frena el gate no se anota acá: el gate ya lleva su propio registro.
 | 2026-12-22 | grading/T7a | `entrada-sin-limite` | Un puerto fuera de 1 a 65535 pasaba el arranque y después parecía un corte de red (hallazgo 5) | revision | corregido: no arranca (`GraderConfigTest.cualquier_otra_url...`). Se repite |
 | 2026-12-22 | grading/T7a | `documento-mal-armado` | T7l decía cerrar T7 dependiendo solo de T7i, sin T7j ni T7k (hallazgo 6) | revision | corregido en `tareas.md`. Segunda vez de la clase: toca convertirla en regla; lo decide el dueño |
 | 2026-12-22 | grading/T7a | `fuera-de-alcance` | Se tocó `plan.md`, que no estaba en el "Puede tocar" de T7 ni de "Común a todas" (hallazgo 7) | revision | corregido: la coordinación lo autorizó y quedó anotado en `tareas.md`. Se repite |
+| 2026-12-22 | reporting/T7 | `criterio-sin-test` | Sin `touched` en `StudentActivity.results`, abrir otro desafío dejaba de mover la última actividad y todo quedaba verde (n.º 272) | revision | corregido: `ActividadPorEventosIT.abrir_un_segundo_desafio_mueve_la_ultima_actividad`. Se repite (regla n.º 10) |
+| 2026-12-22 | reporting/T7 | `criterio-sin-test` | Saltear en el oyente los intentos de recuperación no rompía ningún test (n.º 272) | revision | corregido: `un_intento_de_recuperacion_tambien_cuenta_como_intento`. El cierre por vencimiento queda sin test: el dueño tiene que decidir si es última actividad |
+| 2026-12-22 | reporting/T7 | `comentario-que-miente` | La spec y la n.º 273 decían que lo anterior no se cargaba, y los aprobados y fallados sí aparecen enteros con el primer cambio de resultado | revision | corregido: spec y n.º 273. Se repite y sigue sin regla |
 
 **Después de la revisión de `community` y de la segunda corrección** (2026-12-21):
 
