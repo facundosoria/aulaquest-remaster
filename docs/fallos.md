@@ -191,6 +191,7 @@ Lo que frena el gate no se anota acá: el gate ya lleva su propio registro.
 | 2026-12-22 | identity-altas/T1 | `regla-con-huecos` | El correo se revisaba buscando espacios con `isWhitespace`: pasaban U+00A0, invisibles, controles y formas como `a@dominio(x)` | revision | corregido: lista de lo permitido en `Account.normalizeEmail` (n.º 285) |
 | 2026-12-22 | identity-altas/T1 | `entrada-sin-limite` | Nombres y apellidos solo tenían tope de largo: un salto de línea y un enlace llegaban al cuerpo del correo de invitación | revision | corregido: lista de lo permitido en `Account.requireName` (n.º 286) |
 | 2026-12-22 | platform | `secreto-en-el-log` | `GlobalExceptionHandler` registraba en INFO el mensaje de Jackson de un cuerpo ilegible: un JSON mal armado a `/auth/login` dejaba la clave, entera o en parte | revision | corregido: solo la clase del error (`PLAN.md` §11 n.º 261) |
+| 2026-12-22 | platform | `test-intermitente` | El test de esa fuga capturaba la consola (`OutputCaptureExtension`), que los unitarios en paralelo comparten: dio verde en un gate y rojo en el siguiente, con el mismo commit | gate | corregido: escucha el logger con `ListAppender`. `GatewayTest` y `OpenAiCompatibleProviderTest` de `ai` siguen con la consola |
 
 **Después de la revisión de `community` y de la segunda corrección** (2026-12-21):
 

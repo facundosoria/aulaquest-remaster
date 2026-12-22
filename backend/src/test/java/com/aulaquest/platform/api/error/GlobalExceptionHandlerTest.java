@@ -2,16 +2,17 @@ package com.aulaquest.platform.api.error;
 
 import java.util.Map;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -66,13 +67,25 @@ class GlobalExceptionHandlerTest {
 	/** Los cuerpos con los que Jackson copia en su mensaje lo que llegó: un texto suelto, un valor sin comillas, lo que sobra. */
 	@ParameterizedTest
 	@ValueSource(strings = { "\"MARCA frase clave\"", "{\"nombre\":MARCA123}", "{\"nombre\":\"a\"} MARCA", "MARCA" })
-	@ExtendWith(OutputCaptureExtension.class)
-	void un_cuerpo_ilegible_no_deja_en_el_log_lo_que_traia(String cuerpo, CapturedOutput output) throws Exception {
-		mvc.perform(post("/probe/alta").contentType(MediaType.APPLICATION_JSON).content(cuerpo))
-				.andExpect(status().isBadRequest())
-				.andExpect(content().string(not(containsString("MARCA"))));
+	void un_cuerpo_ilegible_no_deja_en_el_log_lo_que_traia(String cuerpo) throws Exception {
+		// Sobre el logger y no sobre la consola: la consola es de todos los tests que corren en paralelo.
+		Logger logger = (Logger) LoggerFactory.getLogger(GlobalExceptionHandler.class);
+		ListAppender<ILoggingEvent> log = new ListAppender<>();
+		log.start();
+		logger.addAppender(log);
+		try {
+			mvc.perform(post("/probe/alta").contentType(MediaType.APPLICATION_JSON).content(cuerpo))
+					.andExpect(status().isBadRequest())
+					.andExpect(content().string(not(containsString("MARCA"))));
+		} finally {
+			logger.detachAppender(log);
+		}
 
-		assertThat(output.getAll()).contains("Cuerpo ilegible").doesNotContain("MARCA");
+		assertThat(log.list).anySatisfy(line -> assertThat(line.getFormattedMessage()).startsWith("Cuerpo ilegible"))
+				.allSatisfy(line -> {
+					assertThat(line.getFormattedMessage()).doesNotContain("MARCA");
+					assertThat(line.getThrowableProxy()).isNull();
+				});
 	}
 
 	@Test
