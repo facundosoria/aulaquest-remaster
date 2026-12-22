@@ -7,29 +7,45 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Saca de un texto libre el nombre, el apellido, el correo y el legajo de quien escribe, y cualquier correo, UUID
- * o número de 8 a 12 dígitos, y pone una marca fija en su lugar. Es una capa de más (spec de {@code ai}, "Qué
- * sale hacia el proveedor"): no es la garantía, que es que el pedido no tiene dónde poner un dato de una persona,
- * y hay formas de escribir un dato que no reconoce (con palabras, con letras de otro alfabeto, partido entre dos
- * mensajes).
+ * o número con forma de dato personal, y pone una marca fija en su lugar. Es una capa de más (spec de {@code ai},
+ * "Qué sale hacia el proveedor"): no es la garantía, que es que el pedido no tiene dónde poner un dato de una
+ * persona.
  *
  * <p>Se busca sobre una copia "plegada" del texto, en la que cada carácter recuerda de qué parte del original
  * salió: sin mayúsculas, sin tildes ni otras marcas (compuestas o sueltas), sin caracteres invisibles, con las
- * formas de compatibilidad (ancho completo, ligaduras, letras matemáticas) llevadas a la común, y con todos los
- * espacios como {@code ' '} y los guiones como {@code '-'}. Lo que no coincide queda como estaba.
+ * formas de compatibilidad (ancho completo, ligaduras, letras matemáticas) llevadas a la común, con los espacios y
+ * tabulaciones como {@code ' '}, los saltos de línea como {@code '\n'} y los guiones como {@code '-'}. Lo que no
+ * coincide queda como estaba.
  *
  * <ul>
- * <li>Un nombre o apellido se busca entero y por cada palabra. Los de cinco letras o más se reemplazan también
- * pegados a otra cosa; los más cortos, solo si no están dentro de otra palabra. Se reconocen deletreados
- * ({@code A l v a r e z}) y, los largos, cortados ({@code Alva-rez}). Las partículas ({@code de}, {@code la}…) no
- * se buscan sueltas cuando el nombre tiene más palabras, ni las letras sueltas.</li>
+ * <li>Un nombre o apellido se busca entero y por cada palabra, y se reemplaza si es una palabra entera o la parte
+ * de un identificador separada por una mayúscula, un guion, un guion bajo o un dígito ({@code claraPerez},
+ * {@code clara_perez}); un pedazo de otra palabra queda ({@code declarar}). Se reconocen deletreados
+ * ({@code A l v a r e z}) y, los de cinco letras o más, cortados ({@code Alva-rez}). Las partículas ({@code de},
+ * {@code la}…) no se buscan sueltas cuando el nombre tiene más palabras, ni las letras sueltas. En las escrituras
+ * que no separan las palabras no se pide borde.</li>
  * <li>El legajo, desde tres caracteres, con hasta dos separadores entre ellos.</li>
- * <li>Un número: de 8 a 12 dígitos seguidos, o escritos en grupos separados por espacio, punto o guion en los que
- * cada grupo después del primero tiene tres dígitos o más ({@code 12.345.678}; una fecha {@code 2026-12-21} no
- * entra), más el dígito verificador de un CUIL.</li>
+ * <li>Un número, solo en estas formas y dentro de una misma línea: de 8 a 12 dígitos seguidos; un documento con
+ * puntos de miles ({@code 12.345.678}); un CUIL ({@code 20-12345678-9}); un teléfono de 10 a 13 dígitos que empieza
+ * con {@code +} (y el código de país, de hasta tres) o con {@code 0} y el código de área ({@code 011},
+ * {@code 02xx}, {@code 03xx}), con un espacio o un guion entre grupos. Lo que sigue a un teléfono y todavía entra en
+ * los 13 dígitos se toma como parte de él.</li>
+ * <li>Un correo: parte local con al menos una letra o un dígito, {@code @} y un dominio; si tiene punto, el último
+ * tramo empieza con una letra.</li>
  * </ul>
+ *
+ * <p>No se reconoce: un dato escrito con palabras, con letras parecidas de otro alfabeto o partido entre dos
+ * mensajes; un nombre pegado a otra palabra sin mayúscula ni separador ({@code miclara}, {@code Claras}); un número
+ * de 7 dígitos o menos, o de 13 o más; un número agrupado de otra forma ({@code 12 345 678}, {@code 1.234.567},
+ * {@code 351 555-1234} sin el {@code 0} ni el {@code +}, {@code (0351) 555-1234}, con comas,
+ * barras o puntos en un teléfono, o partido en dos líneas), salvo que un tramo tenga solo 8 a 12 dígitos; un correo con un salto de línea antes del {@code @} (es
+ * como se escribe un decorador o una anotación), con {@code {}} en la parte local, o con un espacio solo antes del
+ * {@code @} y un dominio terminado en una palabra con mayúscula o seguido de {@code (}.
  */
 public final class Redactor {
 
@@ -52,7 +68,28 @@ public final class Redactor {
 			Character.UnicodeScript.THAI, Character.UnicodeScript.LAO, Character.UnicodeScript.KHMER,
 			Character.UnicodeScript.MYANMAR);
 
-	private static final String LOCAL_PART_SIGNS = ".!#$%&'*+-/=?^_`{|}~";
+	private static final String LOCAL_PART_SIGNS = ".!#$%&'*+-/=?^_`|~";
+
+	/** {@code mail=alguien@…}: el nombre de la variable no es parte del correo. */
+	private static final Pattern ASSIGNMENT = Pattern.compile("^(?:.*=[\"']|[\\p{L}\\p{N}_]+=)");
+
+	/** Los formatos de número que tienen largo y forma fijos. Los dígitos ya llegan plegados a 0-9. */
+	private static final List<Pattern> NUMBER_FORMATS = List.of(
+			Pattern.compile("(?<![0-9])[0-9]{8,12}(?![0-9])"),
+			// Documento con puntos de miles. No dentro de algo con más grupos, como una IP.
+			Pattern.compile("(?<![0-9]|[0-9]\\.)[0-9]{2}\\.[0-9]{3}\\.[0-9]{3}(?![0-9]|\\.[0-9])"),
+			// CUIL.
+			Pattern.compile("(?<![0-9]|[0-9]-)[0-9]{2}-[0-9]{8}-[0-9](?![0-9]|-[0-9])"));
+
+	/** Dónde puede empezar un teléfono: un {@code +} o un {@code 0} con código de área. */
+	private static final Pattern PHONE_START = Pattern.compile(
+			"(?<![\\p{L}\\p{N}+])\\+(?=[0-9])|(?<![0-9]|[0-9]\\.)(?=(?:011|0[23][0-9]{1,3})[ -][0-9])");
+
+	/** Los grupos de un teléfono: un solo separador entre uno y otro. */
+	private static final Pattern PHONE_GROUP = Pattern.compile("[ -]?([0-9]+)");
+
+	private static final int MIN_PHONE_DIGITS = 10;
+	private static final int MAX_PHONE_DIGITS = 13;
 
 	private final List<Term> terms;
 
@@ -64,7 +101,7 @@ public final class Redactor {
 		Objects.requireNonNull(text, "Falta el texto");
 		Folded folded = Folded.of(text);
 		List<Match> matches = new ArrayList<>();
-		findEmails(folded, matches);
+		findEmails(text, folded, matches);
 		findIds(folded, matches);
 		findNumbers(folded, matches);
 		terms.forEach(term -> findTerm(folded, term, matches));
@@ -103,26 +140,28 @@ public final class Redactor {
 		return out.append(text, to, text.length()).toString();
 	}
 
-	private static void findEmails(Folded text, List<Match> matches) {
+	private static void findEmails(String original, Folded text, List<Match> matches) {
 		int[] c = text.chars;
 		for (int at = 0; at < text.size; at++) {
 			if (c[at] != '@') {
 				continue;
 			}
+			// Antes del @ solo espacios: con un salto de línea, es un decorador o una anotación.
 			int left = at;
 			while (left > 0 && at - left < 2 && c[left - 1] == ' ') {
 				left--;
 			}
-			boolean spaced = left < at;
+			boolean spacedBefore = left < at;
 			int localEnd = left;
 			while (left > 0 && isLocalPart(c[left - 1])) {
 				left--;
 			}
+			left = localStart(c, left, localEnd);
 			int right = at + 1;
-			while (right < text.size && right - at <= 2 && c[right] == ' ') {
+			while (right < text.size && right - at <= 2 && (c[right] == ' ' || c[right] == '\n')) {
 				right++;
 			}
-			spaced |= right > at + 1;
+			boolean spacedAfter = right > at + 1;
 			int domain = right;
 			while (right < text.size && (Character.isLetterOrDigit(c[right]) || c[right] == '.' || c[right] == '-'
 					|| c[right] == '_')) {
@@ -134,8 +173,22 @@ public final class Redactor {
 			if (left == localEnd || right == domain || !Character.isLetterOrDigit(c[domain])) {
 				continue;
 			}
+			int lastLabel = right;
+			while (lastLabel > domain && c[lastLabel - 1] != '.') {
+				lastLabel--;
+			}
+			boolean dotted = lastLabel > domain;
+			// "react@18" y "lodash@4.17.21" son versiones.
+			if (dotted ? !Character.isLetter(c[lastLabel]) : Arrays.stream(c, domain, right).noneMatch(Character::isLetter)) {
+				continue;
+			}
 			// "a @ b" con espacios es código o prosa: ahí se pide un dominio con punto.
-			if (spaced && !hasDotAndLetter(c, domain, right)) {
+			if ((spacedBefore || spacedAfter) && !dotted) {
+				continue;
+			}
+			// "public @org.ejemplo.Anotacion" y "x @app.route(…)".
+			if (spacedBefore && !spacedAfter
+					&& ((right < text.size && c[right] == '(') || isCapitalized(original, text.start[lastLabel]))) {
 				continue;
 			}
 			matches.add(new Match(left, right, EMAIL));
@@ -146,13 +199,21 @@ public final class Redactor {
 		return Character.isLetterOrDigit(c) || LOCAL_PART_SIGNS.indexOf(c) >= 0;
 	}
 
-	private static boolean hasDotAndLetter(int[] c, int from, int to) {
-		for (int i = from + 1; i < to - 1; i++) {
-			if (c[i] == '.' && Character.isLetter(c[i + 1])) {
-				return true;
-			}
+	/** Sin la asignación ni los signos que quedan adelante; {@code to} si no hay ninguna letra ni dígito. */
+	private static int localStart(int[] c, int from, int to) {
+		String local = new String(c, from, to - from);
+		Matcher assignment = ASSIGNMENT.matcher(local);
+		int start = assignment.find() ? from + local.codePointCount(0, assignment.end()) : from;
+		while (start < to && !Character.isLetterOrDigit(c[start])) {
+			start++;
 		}
-		return false;
+		return start;
+	}
+
+	private static boolean isCapitalized(String text, int at) {
+		int first = text.codePointAt(at);
+		int next = at + Character.charCount(first);
+		return Character.isUpperCase(first) && next < text.length() && Character.isLowerCase(text.codePointAt(next));
 	}
 
 	/** UUID con guiones (8-4-4-4-12), o sus 32 dígitos hexadecimales seguidos. */
@@ -190,56 +251,54 @@ public final class Redactor {
 	}
 
 	private static void findNumbers(Folded text, List<Match> matches) {
-		List<int[]> runs = new ArrayList<>();
+		// Un carácter por posición, para que los índices sean los del texto plegado.
+		char[] view = new char[text.size];
 		for (int i = 0; i < text.size; i++) {
-			if (isDigit(text.chars[i])) {
-				int from = i;
-				while (i + 1 < text.size && isDigit(text.chars[i + 1])) {
-					i++;
-				}
-				runs.add(new int[] { from, i + 1 });
+			int c = text.chars[i];
+			view[i] = c <= Character.MAX_VALUE ? (char) c : Character.isLetter(c) ? 'a' : '_';
+		}
+		String line = new String(view);
+		for (Pattern format : NUMBER_FORMATS) {
+			Matcher found = format.matcher(line);
+			while (found.find()) {
+				matches.add(new Match(found.start(), found.end(), NUMBER));
 			}
 		}
-		for (int first = 0; first < runs.size(); first++) {
+		findPhones(line, matches);
+	}
+
+	/** Los grupos que siguen a un comienzo, hasta el último con el que el total queda entre 10 y 13 dígitos. */
+	private static void findPhones(String line, List<Match> matches) {
+		Matcher start = PHONE_START.matcher(line);
+		Matcher group = PHONE_GROUP.matcher(line);
+		while (start.find()) {
+			boolean international = start.end() > start.start();
+			int at = start.end();
 			int digits = 0;
+			int groups = 0;
+			int firstLength = 0;
 			int to = -1;
-			for (int next = first; next < runs.size(); next++) {
-				int[] run = runs.get(next);
-				int length = run[1] - run[0];
-				if (next > first && !continues(text.chars, runs.get(next - 1), run)) {
+			while (group.region(at, line.length()).lookingAt()) {
+				int length = group.group(1).length();
+				if (groups == 0) {
+					firstLength = length;
+				} else if (international ? firstLength > 3 : length < 2) {
 					break;
 				}
 				digits += length;
-				if (digits > 12) {
+				groups++;
+				at = group.end();
+				if (digits > MAX_PHONE_DIGITS) {
 					break;
 				}
-				if (digits >= 8) {
-					to = run[1];
+				if (digits >= MIN_PHONE_DIGITS) {
+					to = at;
 				}
 			}
 			if (to >= 0) {
-				matches.add(new Match(runs.get(first)[0], to, NUMBER));
+				matches.add(new Match(start.start(), to, NUMBER));
 			}
 		}
-	}
-
-	/** Si {@code run} es parte del mismo número que el grupo anterior. */
-	private static boolean continues(int[] c, int[] previous, int[] run) {
-		int from = previous[1];
-		int to = run[0];
-		// El dígito verificador de un CUIL: 20-12345678-9.
-		if (run[1] - run[0] == 1) {
-			return previous[1] - previous[0] >= 7 && to - from == 1 && c[from] == '-';
-		}
-		if (run[1] - run[0] < 3 || to - from > 3) {
-			return false;
-		}
-		for (int i = from; i < to; i++) {
-			if (c[i] != ' ' && c[i] != '.' && c[i] != '-') {
-				return false;
-			}
-		}
-		return true;
 	}
 
 	private static boolean isDigit(int c) {
@@ -314,9 +373,8 @@ public final class Redactor {
 			wordStart[at] = true;
 			at += word.length;
 		}
-		boolean unspaced = isUnspaced(chars);
 		boolean longEnough = chars.length >= 5;
-		terms.add(new Term(chars, wordStart, mark, longEnough ? 3 : 0, !longEnough && !unspaced, false));
+		terms.add(new Term(chars, wordStart, mark, longEnough ? 3 : 0, !isUnspaced(chars), false));
 	}
 
 	private static void addStudentNumber(List<Term> terms, List<int[]> words) {
@@ -432,7 +490,7 @@ public final class Redactor {
 		private int[] chars;
 		private int[] start;
 		private int[] end;
-		/** {@code JuanPerez}: una mayúscula después de una minúscula es un borde de palabra. */
+		/** {@code JuanPerez}, {@code PEREZJuan}: ahí una mayúscula es un borde de palabra. */
 		private boolean[] camel;
 		private int size;
 
@@ -440,6 +498,7 @@ public final class Redactor {
 			Folded folded = new Folded();
 			folded.grow(text.length() + 16);
 			boolean lowerBefore = false;
+			boolean upperBefore = false;
 			int length;
 			for (int at = 0; at < text.length(); at += length) {
 				int original = text.codePointAt(at);
@@ -448,8 +507,10 @@ public final class Redactor {
 					folded.extend(at + length);
 					continue;
 				}
-				boolean startsCamel = lowerBefore && Character.isUpperCase(original);
+				boolean startsCamel = Character.isUpperCase(original) && (lowerBefore || (upperBefore
+						&& at + length < text.length() && Character.isLowerCase(text.codePointAt(at + length))));
 				lowerBefore = Character.isLowerCase(original);
+				upperBefore = Character.isUpperCase(original);
 				String decomposed = Normalizer.normalize(Character.toString(original), Normalizer.Form.NFKD);
 				for (int code : decomposed.codePoints().toArray()) {
 					if (isIgnored(code)) {
@@ -473,12 +534,20 @@ public final class Redactor {
 			return switch (Character.getType(code)) {
 				case Character.NON_SPACING_MARK, Character.COMBINING_SPACING_MARK, Character.ENCLOSING_MARK,
 						Character.FORMAT -> true;
-				case Character.CONTROL -> code != '\n' && code != '\r' && code != '\t';
+				case Character.CONTROL -> !isLineBreak(code) && code != '\t';
 				default -> code == 0x115F || code == 0x1160 || code == 0x3164 || code == 0xFFA0;
 			};
 		}
 
+		private static boolean isLineBreak(int code) {
+			return code == '\n' || code == '\r' || code == 0x0B || code == 0x0C || code == 0x85 || code == 0x2028
+					|| code == 0x2029;
+		}
+
 		private static int fold(int code) {
+			if (isLineBreak(code)) {
+				return '\n';
+			}
 			if (Character.isWhitespace(code) || Character.isSpaceChar(code)) {
 				return ' ';
 			}

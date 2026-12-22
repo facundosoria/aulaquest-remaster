@@ -57,14 +57,26 @@ class RedactorTest {
 			"id 3f2b8c1e-9a4d-4e7b-8f10-2b3c4d5e6f70 | id [identificador]",
 			"X3F2B8C1E-9A4D-4E7B-8F10-2B3C4D5E6F70X | X[identificador]X",
 			"3f2b8c1e9a4d4e7b8f102b3c4d5e6f70 | [identificador]",
-			// Números de 8 a 12 dígitos, seguidos o agrupados.
+			// De 8 a 12 dígitos seguidos.
 			"dni 12345678 | dni [número]",
 			"dni12345678x | dni[número]x",
 			"123456789012 | [número]",
-			"12.345.678 | [número]",
-			"12 345 678 | [número]",
+			// Documento con puntos de miles y CUIL.
+			"dni 12.345.678. | dni [número].",
+			"(12.345.678-9) | ([número]-9)",
 			"20-12345678-9 | [número]",
-			"351 123-4567 | [número]",
+			// En otra forma sale solo el tramo de 8 dígitos seguidos.
+			"20 12345678 9 | 20 [número] 9",
+			// Teléfonos: con + o con 0 y código de área, de 10 a 13 dígitos.
+			"+54 9 351 555-1234 | [número]",
+			"tel:+54-11-4555-1234, | tel:[número],",
+			"+5493515551234 | [número]",
+			"+1 555 123 4567 | [número]",
+			"0351 555-1234 | [número]",
+			"011 4555 1234 | [número]",
+			"0351-15-555-1234 | [número]",
+			"02966 42-1234 | [número]",
+			"0351 555-1234 100 | [número] 100",
 	})
 	void reemplaza_cada_dato_por_su_marca(String written, String expected) {
 		assertThat(REDACTOR.redact(written)).isEqualTo(expected);
@@ -81,6 +93,44 @@ class RedactorTest {
 			"la la land, de Delaware",
 			"una zoología y el marinero",
 			"int[] v = {10, 20, 30, 40, 50};",
+			// Números que están juntos pero no son uno.
+			"dio 1234567 100",
+			"la salida es\n100\n200\n300",
+			"for x in range(1000 - 2000)",
+			"128 256 512",
+			"[1000 2000]\n[3000 4000]",
+			"error en 404 500 503",
+			"de 2020-2024",
+			"192.168.100.200 y 10.100.200.300",
+			"versión 4.17.21 y 10.000.000.000",
+			// Formas que la lista no tiene.
+			"12 345 678",
+			"351 123-4567",
+			"(0351) 555-1234",
+			"+54.351.555.1234",
+			"x = +3.14159",
+			"+54 351 5555",
+			"+54 351  555-1234",
+			"+1000 2000 3000",
+			"+54 9 351\n555-1234",
+			"+54\u2028351 555 1234",
+			"0351  555-1234",
+			"0100 1000 0110",
+			"010 100 200 300",
+			// Nombres dentro de otra palabra.
+			"Alvarezes y Marinazoe",
+			// Código que se parece a un correo.
+			"return x\n\n@app.route('/b')",
+			"    int x\n    @org.junit.jupiter.api.Test",
+			"}\r\n@jakarta.persistence.Id",
+			"x\u2028@app.route",
+			"public @org.jspecify.annotations.Nullable String nombre;",
+			"x = y @app.route('/b')",
+			"/** {@code null} y {@link java.util.List} */",
+			"class A {@Override",
+			"`@pytest.fixture`",
+			"npm i react@18 lodash@4.17.21 @angular/core@17.0.0",
+			"pkg@4.0.0-rc.1",
 	})
 	void lo_que_no_es_un_dato_queda_como_estaba(String written) {
 		assertThat(REDACTOR.redact(written)).isEqualTo(written);
@@ -131,8 +181,49 @@ class RedactorTest {
 	}
 
 	@Test
-	void un_dni_seguido_de_mas_grupos_no_se_escapa() {
-		assertThat(REDACTOR.redact("12.345.678 1234567")).doesNotContain("345").doesNotContain("678");
+	void un_dni_seguido_de_otro_numero_sale_solo() {
+		assertThat(REDACTOR.redact("12.345.678 1234567")).isEqualTo("[número] 1234567");
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', quoteCharacter = '"', value = {
+			"mail='otro@correo.test' | mail='[correo]'",
+			"MAIL=otro@correo.test | MAIL=[correo]",
+			"?x=1&email=\"beto@correo.test\" | ?x=1&email=\"[correo]\"",
+			"'beto@correo.test' | '[correo]'",
+			"{beto@correo.test} | {[correo]}",
+			"mail{beto@correo.test} | mail{[correo]}",
+			"o'brien@correo.test | [correo]",
+			"beto @correo.test | [correo]",
+			"beto@Correo.Test | [correo]",
+			"beto@163.com | [correo]",
+	})
+	void un_correo_sale_sin_llevarse_lo_que_lo_rodea(String written, String expected) {
+		assertThat(REDACTOR.redact(written)).isEqualTo(expected);
+	}
+
+	@Test
+	void un_correo_cortado_despues_del_arroba_tambien_sale() {
+		assertThat(REDACTOR.redact("beto@\ncorreo.test")).isEqualTo("[correo]");
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', quoteCharacter = '"', value = {
+			// Nombre y apellido juntos salen como una sola marca.
+			"claraPerez | [nombre]",
+			"clara_perez | [nombre]",
+			"CLARA-PEREZ | [nombre]",
+			"PEREZClara | [nombre]",
+			"miClara | mi[nombre]",
+			"PEREZTutor | [apellido]Tutor",
+			"id_perez_2 | id_[apellido]_2",
+			"clara2 | [nombre]2",
+			"Clara declaró | [nombre] declaró",
+			"declarar, aclarado, Claras, superperez | declarar, aclarado, Claras, superperez",
+			"de-cla-rar | de-cla-rar",
+	})
+	void un_nombre_sale_como_palabra_o_parte_de_un_identificador(String written, String expected) {
+		assertThat(new Redactor(new PersonData("Clara", "Perez", null, null)).redact(written)).isEqualTo(expected);
 	}
 
 	@ParameterizedTest
