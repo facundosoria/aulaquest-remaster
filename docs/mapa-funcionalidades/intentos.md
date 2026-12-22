@@ -1,7 +1,8 @@
 # Intentos de un desafío
 
 El alumno abre un intento de un desafío publicado, lo responde en el módulo del tipo y lo entrega;
-`challenges` lo corrige, paga monedas y XP y pone o devuelve la vida en juego.
+`challenges` lo corrige (en el momento o, si el contenido todavía no tiene la nota, cuando avisa),
+paga monedas y XP y pone o devuelve la vida en juego.
 
 ## Partes
 
@@ -11,11 +12,17 @@ El alumno abre un intento de un desafío publicado, lo responde en el módulo de
 - Vida en juego: desde el intento `2 + retries`, si todavía no aprobó (`economy.spi.ChallengeStakes`).
   Sin vidas, 409 `no-lives-left`.
 - Entregar: `POST /api/v1/challenges/attempts/{id}/submit` → 200 con `score`, `passed`,
-  `coinsAwarded`, `xpAwarded`, `lifeLost`. Entregar otra vez devuelve lo mismo.
+  `coinsAwarded`, `xpAwarded`, `lifeLost`. Entregar otra vez un intento cerrado devuelve lo mismo.
+- En corrección: si el contenido contesta `PENDING` (`ChallengeContent.startGrading`), entregar o
+  vencer deja el intento `OPEN` con `gradingPending: true`, sin nota ni liquidación. No se puede
+  escribir en él (409 `attempt-closed`), no vence, abrir devuelve ese mismo y frena el archivo del
+  desafío y de la cohorte. Se cierra cuando el contenido avisa (`AttemptCompletion.complete`) o si
+  otra entrega encuentra la nota lista. Hoy ningún módulo contesta `PENDING`: llega con `practical`.
 - Ver: `GET /api/v1/challenges/attempts/{id}` (el dueño o el personal con papel) y
   `GET .../challenges/{id}/attempts/me`.
 - Vencimiento: con tiempo o fecha límite, `expiresAt`. La tarea `AttemptExpiryJob` (cada minuto)
-  los cierra corregidos (`closedBy: EXPIRY`); el primer acceso a uno vencido también.
+  los cierra corregidos (`closedBy: EXPIRY`) o los deja en corrección; el primer acceso a uno vencido
+  también.
 - Un alumno que ya no cursa: el intento se cancela (`CANCELLED`) y la vida vuelve.
 - Recompensa: aprobar paga monedas (`CHALLENGE_CREDIT`) y XP `round(máx × nota / 100)`, con tope
   `máx − 1` si la nota no es 100; solo la primera aprobación. Desaprobar con vida en juego la pierde
@@ -29,7 +36,7 @@ Solo backend. Abrir, entregar y lo propio: alumno validado de la cohorte
 (`challenges.results.read`); el resto, 404.
 
 Código: `backend/.../challenges` (`AttemptController`, `AttemptService`, `AttemptCloser` — el único
-que cierra —, `AttemptExpirySweep`, `infrastructure/AttemptExpiryJob`; reglas en `domain/rules`:
+que cierra —, `AttemptCompletionService`, `AttemptExpirySweep`, `infrastructure/AttemptExpiryJob`; reglas en `domain/rules`:
 `AttemptBudget`, `AttemptExpiry`, `Verdict`, `Rewards`). Orden de los bloqueos: desafío → resultado →
 intento → cohorte → contenido → cuenta de `economy`.
 
@@ -45,7 +52,7 @@ curl -b alumno.jar http://localhost:8080/api/v1/economy/cohorts/<cohorte>/accoun
 ```
 
 Tests: `IntentosIT`, `IntentosConcurrentesIT` (dos aperturas y dos entregas a la vez),
-`VencimientoIT`, `RecompensasIT` (con `EconomyInvariants`), `AttemptTest`, `AttemptBudgetTest`,
+`VencimientoIT`, `EnCorreccionIT` y `EnCorreccionConcurrenteIT` (la corrección pendiente), `RecompensasIT` (con `EconomyInvariants`), `AttemptTest`, `AttemptBudgetTest`,
 `RewardsTest`.
 
 ## Qué prueba que funciona

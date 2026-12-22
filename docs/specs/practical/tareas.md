@@ -44,6 +44,12 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   `grading_requested_at` y `grading_requested_by` en el intento, la única entity de `challenges_attempt` vive en
   `challenges/domain`, y T1 decía "No puede tocar: el resto de `challenges`". La tarea frenó sin escribir código,
   pidió los dos archivos y empezó con la autorización. Nada más fuera de "Puede tocar".
+- **Confirmado por la coordinación (2026-12-22):** también estaban autorizadas la consulta en
+  `challenges/domain/port/Attempts.java` y la clase anidada `DesafiosIT.Contenido`.
+- **Ampliación para corregir la revisión (2026-12-22, coordinación):** `challenges/application/AttemptService.java`
+  (solo que abrir no falle con el intento vencido en corrección), `docs/mapa-funcionalidades/intentos.md` y
+  `desafios.md`, `docs/specs/challenges/plan.md` (solo para que digan lo que el código hace), y las filas de
+  `docs/remaster/PLAN.md` §11 y `docs/fallos.md`.
 
 ### T1: lo que se hizo (2026-12-21)
 
@@ -77,7 +83,8 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
 
 | Método | Bloquea, en orden | Hora y decisión |
 |---|---|---|
-| `AttemptService.submit` → `AttemptCloser.close` (sin cambios en `AttemptService`) | resultado, intento (releídos), lo del contenido en `startGrading` y `grade`, cuenta de `economy` | Después de los dos bloqueos; en corrección o no, y con qué `closedBy`, se decide con el intento releído |
+| `AttemptService.submit` → `AttemptCloser.close` | resultado, intento (releídos), lo del contenido en `startGrading` y `grade`, cuenta de `economy` | Después de los dos bloqueos; en corrección o no, y con qué `closedBy`, se decide con el intento releído |
+| `AttemptService.open` (vencido en la apertura) → `AttemptCloser.close` | desafío para compartir, resultado, intento (releído), lo del contenido, cuenta | Después de los bloqueos; si queda en corrección devuelve ese mismo y no crea otro |
 | `AttemptCompletionService.complete` → `AttemptCloser.complete` | resultado, intento (releídos), lo del contenido en `grade`, cuenta de `economy`; transacción propia | Después de los dos bloqueos; un intento ya cerrado no se toca |
 | `AttemptExpirySweep.closeOne` → `AttemptCloser.close` | resultado, intento (releídos), contenido, cuenta | La más tardía entre la pasada y la de después de los bloqueos; en corrección no lo toma |
 | `AttemptsSpiService.lockOpen` | intento (releído) | Con el intento releído: cerrado, en corrección o vencido es `attempt-closed` |
@@ -104,6 +111,11 @@ deshicieron; salidas en `rotura-A.log` a `rotura-D.log` de la carpeta temporal d
 | Un intento `RECOVERY` en corrección devuelve la vida al llegar la nota, una vez | `EnCorreccionIT.un_intento_de_recuperacion_en_correccion_devuelve_la_vida_al_llegar_la_nota` | La de `complete` pasando por `close` | comprobado |
 | Un intento en corrección frena el archivo del desafío y de la cohorte | `EnCorreccionIT.un_intento_en_correccion_frena_el_archivo_del_desafio_y_de_la_cohorte` | — (no hay código nuevo: sigue `OPEN`) | comprobado |
 | Un aviso sin corrección pedida, de un intento que no existe o de otra organización es `IllegalStateException` y no toca nada | `EnCorreccionIT.un_aviso_sin_correccion_pedida_o_de_otra_organizacion_es_un_error_y_no_toca_nada` | — | comprobado |
+| Abrir con el intento vencido mientras esperaba el bloqueo y la nota pendiente: 200 con el mismo, en corrección (corrección de la revisión) | `EnCorreccionConcurrenteIT.abrir_mientras_vence_con_la_nota_pendiente_devuelve_el_mismo_en_correccion` | `AttemptService` como estaba en `a3291760`: 409 `conflict` y falla | comprobado |
+| `complete` abre su propia transacción | `IntentosIT.complete_dos_veces_deja_un_solo_asiento` (el primer aviso va en una transacción que se deshace) | `REQUIRED` en vez de `REQUIRES_NEW`: falla | comprobado |
+| El `CHECK` de las dos columnas | `EnCorreccionIT.la_base_rechaza_una_correccion_a_medias_desconocida_o_en_un_cerrado` | El `CHECK` anulado (`CHECK (true)`): falla | comprobado |
+| La tarea no cuenta como cerrado al que quedó en corrección | `VencimientoIT.un_vencido_sin_la_nota_…` (pasada puesta en el año 2000, para que el conteo sea solo suyo) | `closeOne` devolviendo verdadero: falla | comprobado |
+| Retiro en medio de `complete`: `account-closed`, sigue en corrección y el reintento lo cancela | `EnCorreccionIT.el_retiro_en_medio_del_aviso_lo_deshace_y_el_reintento_cancela` | `complete` sin mirar si cursa: el reintento vuelve a dar `account-closed` y falla | comprobado |
 | La app arranca sobre la base vacía y lo que ya existía sigue igual por HTTP | Con `curl` contra la app en `local` (puerto 8084, PostgreSQL propio en 5444): abrir 201 y otra vez 200, responder, entregar (`GRADED`, 50, `gradingPending: false`), entregar otra vez igual, responder cerrado 409 `attempt-closed`, saldo 50.00; crear `PRACTICAL` 201 y publicarlo 409 `content-not-ready` (`NO_CONTENT_MODULE`: todavía no hay módulo) | — | comprobado |
 | Gate en verde con el backend completo | `git gate --agente=fable-5.2-alto --tarea=practical/T1`, y `./mvnw clean verify` del backend entero | — | no pude comprobar al commitear: en cuatro corridas todos los pasos dieron `ok` (los tests de `challenges`, `theoretical`, `roadmap`, `notifications` y los de arquitectura, en verde) y el gate quedó rojo solo por el límite de tiempo: el paso `backend challenges` tardó 129, 145, 164 y 113 s (el gate entero, 138, 154, 171 y 121 s) y el límite es 120 s, con otros Maven corriendo en la máquina. En `develop` (`bb24b469`) el mismo `clean verify -Dmodulo=challenges` tardó 112 s solo de Maven, medido igual; los 16 tests de integración nuevos suman unos 6 s. El backend entero, a mano: 1150 unitarios y de arquitectura y 669 de integración (uno salteado, el de medición de `grading`), `BUILD SUCCESS`. El resultado del gate sobre el commit final, y el recibo si lo hay, van en el informe y en el pull request. |
 
@@ -118,12 +130,14 @@ deshicieron; salidas en `rotura-A.log` a `rotura-D.log` de la carpeta temporal d
    segundo encuentra el intento cerrado. Quien llama no puede tener bloqueada ninguna de esas filas.
 5. Un alumno retirado en corrección queda cancelado con la vida liberada, con el `closedBy` anotado.
 6. La tarea de vencimiento excluye los intentos en corrección en la consulta y otra vez con el intento bloqueado.
-7. Un intento en corrección no está vencido (`Attempt.isExpiredAt` da falso): con eso `AttemptService` no cambió.
-   Abrir devuelve ese mismo intento (200) y el primer acceso no lo cierra.
+7. Un intento en corrección no está vencido (`Attempt.isExpiredAt` da falso): abrir devuelve ese mismo intento
+   (200) y el primer acceso no lo cierra. También cuando vence mientras la apertura espera sus bloqueos:
+   `AttemptService.openLocked` no sigue a crear otro si el que cerró quedó en corrección.
 8. `complete` de un intento que no existe en la organización del hilo, o abierto sin corrección pedida, es
    `IllegalStateException`. Si `economy` responde `account-closed` (retiro justo en el medio), `complete` se
    deshace y el intento sigue en corrección: quien llama reintenta y la vez siguiente lo cancela. Es el riesgo que
-   `challenges/plan.md` ya aceptaba para la entrega; no tiene test (no se puede forzar sin tocar `courses`).
+   `challenges/plan.md` ya aceptaba para la entrega; lo prueba
+   `EnCorreccionIT.el_retiro_en_medio_del_aviso_…`, retirando desde `grade` del contenido de prueba.
 9. Uno en corrección se cierra solo con el `closedBy` anotado: `Attempt.grade` y `cancel` rechazan otro.
 
 **Diferencias con el plan y con `develop`**
@@ -139,9 +153,8 @@ deshicieron; salidas en `rotura-A.log` a `rotura-D.log` de la carpeta temporal d
   la inyección por tipo de los tests que ya existen.
 - La rotura de la evidencia "`complete` no mira si ya cerró (dos asientos en `EconomyInvariants`)" no da dos
   asientos: da `IllegalStateException` (ver la tabla).
-- No se tocaron `docs/specs/challenges/plan.md` (su contrato de `AttemptResponse`, `ChallengeKind` y `AttemptLocks`
-  quedó viejo) ni `docs/mapa-funcionalidades` (`gradingPending` y el tipo `PRACTICAL`): no están en "Puede tocar".
-  Queda para quien lleva `challenges` o para T9.
+- En la corrección de la revisión se actualizaron `docs/specs/challenges/plan.md` y el mapa (`intentos.md`,
+  `desafios.md`), con autorización.
 
 **Las tareas que quedan** siguen valiendo. Para T6 a T8: `startGrading` se vuelve a llamar en cada entrega de un
 intento en corrección y tiene que contestar lo mismo sin encolar de nuevo mientras haya una entrega en cola; `complete`
@@ -264,7 +277,10 @@ el primer acceso. Para `ai/T6`: `ContenidoPractico` y `Correccion.practicoPublic
 - **Qué hacer:** `startGrading` y `grade` (tabla de "Entre módulos"); encolar con el plan de corrida;
   `GradingSources` (referencias, token de lectura, `tarball` descomprimido); el oyente de
   `GradingFinished` y `PracticalGradingSweep`; la nota con `Score`; el reencolado por
-  `INFRA_FAILED`; `GET` de entregas, archivos y salida con la visibilidad de `spec.md`.
+  `INFRA_FAILED`; `GET` de entregas, archivos y salida con la visibilidad de `spec.md`. Mirar que un `GET`
+  de los intentos no devuelva el error de una cola llena (`grading-queue-full`) si `startGrading` falla al
+  vencer (hoy el primer acceso deja pasar lo que lance), y contar con que `AttemptCompletion.complete` puede
+  lanzar y se reintenta.
 - **Listo cuando:** criterios 17 a 25 + gate en verde.
 - **Evidencia:** resultado de `EntregaIT`, `ReconstruccionIT`, `VencimientoPracticoIT` y
   `GradingSourcesIT`; la salida de la carrera del criterio 18; el asiento de monedas único del 22 en
