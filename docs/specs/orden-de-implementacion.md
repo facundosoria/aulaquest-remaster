@@ -189,8 +189,8 @@ de `practical/T9`).
 Si el dueño no acepta `practical/T1` a tiempo, `roadmap/T4` pasa antes (paso 19 ↔ 21) y quedan
 frenados `practical/T6`–`T9`, `ai/T6` y `grading/T8`.
 
-**`identity-altas`** (escrita después de este orden; sin ella no hay producción). Espera la aprobación
-del dueño y va `T1` → `T2` → `T3` → `T4`, sola en `identity`. Suma `identity → administration`, sin ciclo.
+**`identity-altas`** (escrita después de este orden; sin ella no hay producción). Aprobada por el dueño el
+2026-12-22 y va `T1` → `T2` → `T3` → `T4`, sola en `identity`. Suma `identity → administration`, sin ciclo.
 La spec `courses-padron-e-invitaciones` va después: pide las invitaciones por un `identity.spi` nuevo.
 
 ## 5. Lo que queda por decidir

@@ -1,7 +1,7 @@
 # Altas: primer administrador, invitación y activación
 
 Spec de `identity`, posterior a `identity-entrar` e `identity-segundo-factor`. **Riesgo alto**
-(login y permisos): la aprueba el dueño antes de implementar.
+(login y permisos). **Aprobada por el dueño el 2026-12-22.**
 
 Rutas abreviadas del sistema viejo: `us/` =
 `services/users/src/main/java/ar/edu/utn/frc/tup/p4/usersservice/`, `us-res/` =
@@ -175,21 +175,16 @@ El propósito `ACTIVATION` entra en `purpose` varchar(20). No hay tablas ni migr
 | 20 | Dos altas a la vez de la misma organización nueva: una organización, un administrador no desactivado y un enlace vivo | `PrimerAdministradorIT` (hilos) |
 | 21 | El comando real imprime el enlace, no lo escribe en el log y termina el proceso; sin sus parámetros la aplicación arranca como siempre | A mano en `local` (evidencia de T4) |
 
-## Para decidir por el dueño
+## Decidido por el dueño (2026-12-22)
 
-1. **¿El comando imprime el enlace o solo lo manda por correo?** Recomiendo imprimirlo: sirve
-   aunque el correo todavía no ande, y quien corre el comando ya tiene la base en la mano. A cambio,
-   no prueba que la casilla sea de esa persona.
-2. **¿El gestor invita alumnos? ¿El docente?** Recomiendo gestor sí, docente no (el docente entra
-   con el padrón, por su cohorte).
-3. **¿Alcanza para producción invitar alumnos de a uno** (se puede automatizar contra la API)?
-   Recomiendo que sí para el primer uso chico, y hacer `courses-padron-e-invitaciones` antes de
-   abrir a una cohorte grande.
-4. **¿Términos legales antes de producción?** El viejo no dejaba crear cuentas sin aceptarlos.
-   Recomiendo decidirlo ahora y, si hacen falta, especificarlos aparte antes de abrir.
-5. **¿7 días para todas las invitaciones?** Recomiendo que sí (el viejo daba 24 h al alumno que se
-   registraba solo, que acá no existe).
-
-## Dudas abiertas
-
-Las de arriba. Ninguna cambia las tareas T1 a T4 salvo la 2 (una fila de la tabla).
+1. **El comando imprime el enlace** y además lo manda por correo: sirve aunque el correo todavía no
+   ande, y quien corre el comando ya tiene la base en la mano. A cambio, no prueba que la casilla
+   sea de esa persona.
+2. **El gestor invita alumnos; el docente no** (entra con el padrón, por su cohorte).
+3. **Alcanza con invitar alumnos de a uno** para el primer uso chico.
+   `courses-padron-e-invitaciones` va antes de abrir a una cohorte grande.
+4. **Términos legales:** no frenan esta spec. Si hacen falta, van en una spec aparte antes de abrir
+   al público (el viejo no dejaba crear cuentas sin aceptarlos).
+5. **7 días para todas las invitaciones.**
+6. T1 suma `identity.accounts.invite` a la lista exacta de permisos de `SessionIssuerTest` y
+   `SesionIT`, que ya existían. Nada más de esos tests cambia.
