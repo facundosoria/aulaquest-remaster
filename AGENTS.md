@@ -50,7 +50,7 @@ necesita Docker encendido cuando hay cambios en `backend/`.
 | Tests: unitarios puros para reglas de negocio y pocos de integración. Sin mocks de servicios y sin probar lo mismo dos veces (`PLAN.md` §6) | solo este archivo y la revisión | 2026-12-19, `PLAN.md` §6 |
 | Cada agente trabaja en su worktree y solo toca lo que dice su tarea | solo este archivo y la revisión | 2026-12-19, `PLAN.md` §7; `fuera-de-alcance` |
 | Se commitea y se pushea solo la rama de la propia tarea (punto 15); nada más sin que el dueño lo pida. Sin atribución a Claude ni a Anthropic | solo este archivo | dueño |
-| A `main` y a `remaster` no se pushea: se llega por pull request y el merge lo decide el dueño | `solo_por_merge` en `scripts/gate.pasos`, hook `pre-push` | kit |
+| A `main` y a `develop` no se pushea: se llega por pull request y el merge lo decide el dueño | `solo_por_merge` en `scripts/gate.pasos`, hook `pre-push` | kit |
 | No se saltea ni se fuerza un push, no se mergea, no se tocan los hooks ni la protección de la rama | guardia del kit (hook de Claude Code) | kit |
 | No se toca `notas/`. Nada de desarrollo va al disco `C:` (`PLAN.md` §2) | solo este archivo | 2026-12-19, `PLAN.md` §2 |
 
@@ -109,8 +109,8 @@ Un cambio que toca una de estas zonas es de riesgo alto: la persona lo lee enter
 13. No modifiques ni borres tests que ya existían, ni los criterios de "Listo cuando", para llegar
    al verde. Si están mal, avisá.
 14. Al cerrar una tarea, decí si las tareas que quedan siguen valiendo.
-15. **Activo desde el 2026-12-21** (`PLAN.md` §11 n.º 15). Cada tarea va en su rama, salida de
-   `remaster` al día: el agente hace commit por rutas, push de esa rama al remoto `remaster` y pull
-   request contra `main` de `aulaquest-remaster`; el dueño decide el merge. El pull request enlaza la
-   spec y lleva la evidencia y el recibo (`git gate --recibo`, con todo commiteado). Tope: 4 pull
-   requests abiertos esperando decisión; con el tope lleno no se empieza otra tarea.
+15. **Activo desde el 2026-12-21** (`PLAN.md` §11 n.º 15 y 184). Cada tarea va en su rama, salida de
+   `develop` al día: commit por rutas, push de esa rama al remoto `remaster` (nunca a `origin`) y pull
+   request contra `develop`; `main` es producción y el pull request de `develop` a `main` lo pide y lo
+   mergea el dueño. El pull request enlaza la spec y lleva la evidencia y el recibo (`git gate --recibo`,
+   con todo commiteado). Tope: 4 pull requests abiertos; con el tope lleno no se empieza otra tarea.
