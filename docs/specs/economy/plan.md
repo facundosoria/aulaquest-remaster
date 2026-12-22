@@ -288,16 +288,15 @@ el valor.
   lanza nunca: `CoursesEvents` atrapa, registra el evento con sus ids y sigue
   (`CuentasEconomiaIT.si_el_oyente_de_economy_falla_lo_registra_y_no_lanza`; `PLAN.md` §11 n.º 120).
 - **Asegurar abre una segunda conexión.** La transacción propia de `AccountOpener` toma otra
-  conexión del pool mientras la de quien llama sigue tomada. Con un pool chico y muchos primeros usos
-  a la vez, se agota. Pasa una vez por alumno y cohorte (después la cuenta existe); se mide en T7 con
-  el pool de `local`.
-  **Medido en T7** con la app en `local` y el pool en 2 conexiones
-  (`spring.datasource.hikari.maximum-pool-size=2`): el primer uso por `GET /accounts/me` (y por el
-  `spi`, dentro de la transacción de quien llama) toma **2** conexiones y pasa (200 en 0,08 s); el alta
-  por el oyente de `StudentEnrolled` toma **3** (la del pedido que aprobó sigue tomada después del
-  commit, más la de `AccountLifecycle` y la de `AccountOpener`): con 2, el oyente espera el
-  `connection-timeout` y falla, la aprobación responde 200 igual y la cuenta la abre el primer uso.
-  Con el pool por defecto (10) no se nota; con muchos alumnos aprobados a la vez puede pesar.
+  conexión del pool mientras la de quien llama sigue tomada. Pasa una vez por alumno y cohorte
+  (después la cuenta existe).
+  **Medido en T7** con la app en `local` y el pool en 2 conexiones: el primer uso toma 2 y el alta por
+  el oyente de `StudentEnrolled` tomaba 3 (la del pedido, la de `AccountLifecycle` y la de
+  `AccountOpener`).
+  **Corregido en `recorridos-e2e`** (`PLAN.md` §11 n.º 220): con el pool por defecto (10), cinco
+  aprobaciones a la vez trababan toda la aplicación 30 segundos. El alta por el oyente ahora hace todo
+  en una sola transacción propia (toma 2, como el primer uso) y el pool y los hilos del servidor están
+  fijados en `application.yml` de modo que el bloqueo mutuo no puede pasar.
 - **Asegurar bloquea la cohorte para compartir** (desde la revisión, `PLAN.md` §11 n.º 124). Cuando
   la cuenta falta o está cerrada por retiro, `AccountOpener` pregunta a `courses` con
   `CohortMemberships.confirmStudying`, que deja la fila de la cohorte en `FOR SHARE` hasta el final de

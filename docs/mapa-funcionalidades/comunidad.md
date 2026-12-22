@@ -83,7 +83,7 @@ curl -b docente.jar -H 'Content-Type: application/json' -d '{"status":"RESOLVED"
   http://localhost:8080/api/v1/community/reports/<reporte>/resolve
 ```
 
-Con el perfil `local` hay un solo alumno, así que "otro alumno no la ve" se prueba con los tests; la
+"Otro alumno no la ve" se prueba con `alumno2@demo.test` (`e2e/tests/comunidad.spec.ts`); la
 evidencia de la corrida está en `docs/specs/community/tareas.md`. Los tests que lo recorren, desde `backend/`:
 `./mvnw verify -Dmodulo=community` (unos 75 s): `ComunidadIT`, `PublicacionesIT`, `VotosIT`, `ModeracionIT`,
 `ReportesIT`, `SoloLecturaIT`, `AislamientoComunidadIT`, `HoraDespuesDelBloqueoComunidadIT`, más los unitarios
