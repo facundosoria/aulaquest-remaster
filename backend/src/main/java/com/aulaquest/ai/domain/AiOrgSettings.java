@@ -32,7 +32,23 @@ public class AiOrgSettings {
 				throw new IllegalArgumentException("Un tope no es negativo");
 			}
 		}
+
+		/** El menor de cada tope: lo que se aplica si la instalación bajó un techo después de guardado. */
+		public Limits cappedAt(Limits ceilings) {
+			return new Limits(Math.min(orgDailyCalls, ceilings.orgDailyCalls),
+					Math.min(orgDailyTokens, ceilings.orgDailyTokens),
+					orgDailyCostUsd.min(ceilings.orgDailyCostUsd),
+					Math.min(userDailyCalls, ceilings.userDailyCalls),
+					Math.min(userDailyTokens, ceilings.userDailyTokens),
+					Math.min(tutorMessagesPerChallenge, ceilings.tutorMessagesPerChallenge));
+		}
 	}
+
+	/**
+	 * Los de fábrica ({@code ai/spec.md}, "Topes"): los de una organización sin fila. Los tokens por usuario y día
+	 * son una propuesta: 15 mensajes por 3.000 tokens estimados, redondeado.
+	 */
+	public static final Limits FACTORY = new Limits(2_000, 2_000_000, new BigDecimal("5"), 60, 50_000, 15);
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.UUID)

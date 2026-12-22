@@ -188,6 +188,35 @@ el cortacircuitos (`domain.rules.Breaker`, `RetryPolicy`) y el plazo total son d
   del 12 (plazo más margen). Roturas a propósito: reintentar también los 400 (falla el 13) y llamar al
   proveedor con el *breaker* abierto (falla el 14).
 
+### Evidencia de T4 (2026-12-22)
+
+| Criterio | Test | Rotura a propósito que lo atrapa |
+|---|---|---|
+| 1: sin proveedor, 503 y sin conexión | `GatewayTest.sin_proveedor_es_503_sin_gastar_ni_dejar_filas` (`NoProvider` no tiene cliente HTTP) | — (el "no abre conexión" es del tipo, T3) |
+| 12: plazo, falla anotada, cupo del alumno sin bajar. Medido: 6.030 ms con plazo de 6.000 | `ResilienciaIT.un_proveedor_mas_lento_que_el_plazo...` | Dar a cada intento un plazo de 40 s; que el alumno pague la falla; que la organización no pague lo cobrable. "No se guarda la conversación" es de T6 |
+| 13: 500 y después 200, 2 intentos; un 400 no se reintenta | `ResilienciaIT.un_500_se_reintenta_y_un_400_no` | Reintentar los 400 |
+| 14: 3 fallas en 5 abren; a los 30 s pasa una | `ResilienciaIT.con_tres_fallas_en_cinco_se_abre...` | Llamar con el cortacircuitos abierto |
+| 15: con transacción, `IllegalTransactionStateException`; sin conexión tomada al llamar | `GatewayTransaccionIT` | No mirar la transacción; llamar dentro de una |
+| 26: función o instrucción que no existen | `GatewayTest.sin_funcion_o_sin_instruccion_no_se_llama` | La clave desconocida usada como instrucción |
+| Tope de llamadas a la vez | `GatewayTest.con_el_tope_de_llamadas_a_la_vez...` | Sin tope; no soltar el permiso |
+| Ni pedido, ni respuesta, ni error del adaptador en el log | `GatewayTest.ni_el_pedido_ni_la_respuesta...` | Loguear el mensaje de la excepción |
+| Tokens informados acotados | `ResilienciaIT.los_tokens_que_informa_el_proveedor_se_acotan` | Creer la entrada; creer la salida |
+| Respuesta vacía: la paga la organización, no el alumno | `ResilienciaIT.una_respuesta_vacia...` | Las dos de "paga" de arriba |
+| Caída entre reserva y ajuste: la reserva queda | `ResilienciaIT.si_no_se_llega_a_ajustar...` | — |
+
+Qué fila bloquea cada paso de `Gateway` que escribe: la reserva y el ajuste, cada uno en su transacción corta (sin
+anidar), bloquean el contador de la organización y después el del usuario (`QuotaCounters`), releídos. La hora de la
+reserva se toma después del segundo bloqueo y, si cruzó la medianoche UTC, se bloquean los del día nuevo. El ajuste
+usa el día de la reserva. Las carreras las prueba T5 (`TopesConcurrentesIT`), que es donde hay topes que fijar.
+
+**Si la aplicación se cae** (o falla la base) entre la reserva y el ajuste: la reserva queda en los contadores de ese
+día y cuenta contra los topes hasta que cambia el día UTC (se frena de más, nunca de menos); el pedido no queda en
+`ai_usage`. No hay tarea que la libere.
+
+Las decisiones de T4 están en `PLAN.md` §11 n.º 240 a 247, como quedaron después de la revisión.
+
+T4 aplicaba los valores de fábrica a todos; los ajustes de cada organización y `ai-disabled` llegaron con T5.
+
 ## T5 — Ajustes de la organización y consumo
 
 - **Depende de:** T4
@@ -207,6 +236,84 @@ el cortacircuitos (`domain.rules.Breaker`, `RetryPolicy`) y el plazo total son d
   de la carrera del 10; la tabla "Quién puede qué" con los permisos reales de cada rol
   (`AiAccessTest`). Roturas a propósito: reservar sin bloquear el contador (la carrera pasa el tope) y
   aceptar un tope por encima del techo (falla el 11).
+
+### Evidencia de T5 (2026-12-22)
+
+| Criterio | Test | Rotura a propósito que lo atrapa |
+|---|---|---|
+| 9: tope de llamadas, de tokens y de costo de la organización, y del usuario; 429 con `Retry-After`, sin llamar; el costo sale de la tarifa | `TopesIT` | Sin tope de costo; sin tope de tokens; sin tope del usuario |
+| 10: un mensaje libre y dos a la vez, pasa uno | `TopesConcurrentesIT.con_un_mensaje_libre...` (cada pedido por una puerta distinta, para que llegue a la base) | Reservar sin bloquear el contador (fallan las tres carreras) |
+| 10: los dos primeros pedidos del día a la vez | `TopesConcurrentesIT.los_dos_primeros_pedidos...` | Sin reintento al chocar la creación |
+| Medianoche mientras se espera el bloqueo | `TopesConcurrentesIT.quien_espera_el_bloqueo...` | Tomar el día antes del bloqueo |
+| 11: de 0 a los techos; uno más, negativo, faltante, 3 decimales o entero con decimales, 400 | `AjustesIaIT.los_topes_van_de_cero_a_los_techos` | Aceptar techo + 1 |
+| 22: ajustes, solo el administrador, sin clave ni dirección ni tarifa, `nosniff`; cada organización los suyos | `AjustesIaIT` | Dar los ajustes al gestor |
+| Dos cambios de ajustes a la vez | `AjustesIaIT.dos_cambios_a_la_vez...` | Cambiar sin bloquear la fila |
+| 23: consumo por día y función, sin textos ni personas; 92 días sí, 93 no; el de la propia organización | `ConsumoIT` | Aceptar 93 días; dar el consumo al docente |
+| `ai-disabled`: sin fila, apagada o tutor apagado, sin llamar ni crear contadores | `TopesIT.sin_fila_o_apagada...` | No mirar `enabled`; no mirar `tutorEnabled` |
+| Gasto real mayor que lo reservado: se entrega, se anota y corta los siguientes (§11 n.º 208) | `TopesIT.si_el_gasto_real_pasa_el_tope...` | Al usuario no se le anota el exceso |
+| Guardado por encima del techo: vale el techo | `TopesIT.lo_guardado_por_encima_del_techo...` | Aplicar lo guardado tal cual |
+| Aislamiento: una organización gasta su tope y la otra sigue | `TopesIT.el_tope_de_llamadas_de_la_organizacion...`, `ConsumoIT`, `AjustesIaIT` | — |
+
+Quién puede qué (permisos reales, `AiAccess`; `AiAccessTest`):
+
+| Rol | `ai.settings.manage` | `ai.usage.read` | `ai.tutor.use` |
+|---|---|---|---|
+| Administrador | sí | sí | no |
+| Gestor | no | no | no |
+| Docente | no | no | no |
+| Alumno | no | no | sí |
+
+Carrera del criterio 10: con la fila de la organización tomada por el test, los dos pedidos quedan esperando en
+PostgreSQL (`pg_stat_activity`); al soltarla salen `ok` y `ai-quota-exceeded`, con `calls` 2 y `reserved_calls` 0.
+
+Contra la app (perfil `local`, puerto 8091, `provider: none`): `GET /settings` 200 apagada con los valores de fábrica
+y `nosniff`; `PUT` sobre el techo 400; `PUT` válido 200; `GET /usage` 200 y 400 con 93 días; el docente, 403.
+
+Filas que se bloquean: `SettingsService.update` bloquea la fila de ajustes de la organización (si no hay, inserta; dos
+primeras a la vez chocan contra el único y la que pierde reintenta). `Gateway` lee los ajustes con los dos contadores
+ya bloqueados.
+
+Las decisiones de T5 están en `PLAN.md` §11 n.º 248 y 249. `AiProperties.Ceilings` suma `userDailyTokens` (600.000),
+con un constructor de cinco campos para no cambiar los tests de T3.
+
+`nosniff` ya lo pone `platform` (cabeceras de Spring Security): `ai` no agregó nada.
+
+Quedan para después: el tope por desafío (guardado y editable, lo aplica T6) y el criterio 1 "los ajustes dicen
+`provider: none`" (comprobado a mano contra la app; en los tests el proveedor es `scripted`). El mapa de
+funcionalidades es de T7.
+
+### Corrección de la revisión de T4 y T5 (2026-12-22)
+
+| Hallazgo | Test | Rotura a propósito que lo atrapa |
+|---|---|---|
+| 1: 400, 413, 422 y 200 vacío no cuentan para el cortacircuitos; resultado neutro | `ResilienciaIT.un_pedido_rechazado...`, `.una_prueba_que_termina_en_neutro...`, `FallasDelProveedorTest` | Que un 400 cuente; que una vacía cuente; 413 y 422 como del proveedor; la prueba neutra no libera; la prueba neutra cierra |
+| 2 y 5: una en curso por persona y freno tras 5 fallas propias; lo rechazado sin llamar no deja fila | `GatewayTest.una_persona_tiene...`, `.con_cinco_fallas_propias...`, `.las_fallas_del_proveedor...`, `PersonBrakeTest` | Sin una en curso; sin freno; que frenen las del proveedor; la ventana no vence; memoria sin cota; dejar fila sin llamar |
+| 3: un 200 cortado se cobra y no se reintenta | `ResilienciaIT.un_200_con_el_cuerpo_cortado...` | Tratarlo como falla de conexión |
+| 4: reserva por bytes no ASCII | `TopesIT.un_texto_de_emojis...`, `ReservaDeEntradaTest` | Reservar solo por caracteres |
+| 6: tokens que no entran en `int`, la cota | `FallasDelProveedorTest.una_cuenta_con_decimales...`, `OpenAiCompatibleProviderTest.sin_cuenta_de_tokens...` | Tratarlos como ausentes |
+| 7: ajuste y consumo en el día de la reserva | `ResilienciaIT.el_ajuste_y_el_consumo...` | Ajustar en el día actual; anotar con la hora del ajuste |
+| 7: un solo plazo para todos los intentos | `ResilienciaIT.el_plazo_es_uno_solo...` | El plazo entero a cada intento |
+| 7: `INVALID_REPLY` cuenta y se cobra | `ResilienciaIT.una_respuesta_inservible...` | No contarlo; no cobrarlo |
+| 7: los ajustes se leen con los contadores bloqueados | `TopesConcurrentesIT.apagar_la_ia_mientras...` | Leerlos antes |
+
+De `OpenAiCompatibleProviderTest` (T3) cambiaron dos expectativas, las que la revisión pide cambiar: un 400 es
+`HTTP_REJECTED` (era `HTTP_4XX`) y 99999999999 tokens es el mayor `int` (era `null`).
+
+### Lo que T6 tiene que saber
+
+- `AiGateway.complete` corre sin transacción y sin alcance transaccional: ni el controller ni el servicio que la
+  llama pueden ser `@Transactional`.
+- El tope por desafío no se puede revisar con la fila del usuario bloqueada mientras se llama: va en una transacción
+  propia antes, y otra vez al guardar. Una persona tiene una sola llamada en curso (en esta instancia).
+- 429 `ai-quota-exceeded` sale por tres motivos (tope del día, consulta en curso, fallas seguidas), todos con
+  `Retry-After`; un doble clic da 429. No reintentar solo.
+- Lo rechazado sin llamar no deja fila en `ai_usage`: el criterio 12 y el 13 cuentan filas solo de lo que llegó al
+  proveedor.
+- Un pedido rechazado por el proveedor (400, 413, 422) o una respuesta vacía son 503 para el alumno y cuentan para su
+  freno: un test que programe varias fallas tiene que usar alumnos distintos o su propia puerta (`Puerta`).
+- El cortacircuitos y los frenos del bean del contexto son compartidos por todos los tests: las fallas se programan
+  contra una puerta propia.
+- Las tareas T6 y T7 siguen valiendo.
 
 ## T6 — Tutor del intento práctico
 

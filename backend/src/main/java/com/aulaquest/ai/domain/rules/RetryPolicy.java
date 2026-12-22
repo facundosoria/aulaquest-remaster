@@ -20,7 +20,7 @@ public record RetryPolicy(int maxAttempts, Duration backoff) {
 	public boolean retries(FailureKind failure, int attempts, Duration remaining) {
 		boolean transitory = switch (failure) {
 			case CONNECTION, HTTP_429, HTTP_5XX -> true;
-			case NOT_CONFIGURED, TIMEOUT, HTTP_4XX, INVALID_REPLY -> false;
+			case NOT_CONFIGURED, TIMEOUT, HTTP_4XX, HTTP_REJECTED, INVALID_REPLY, EMPTY_REPLY -> false;
 		};
 		return transitory && attempts < maxAttempts && remaining.compareTo(backoff) > 0;
 	}

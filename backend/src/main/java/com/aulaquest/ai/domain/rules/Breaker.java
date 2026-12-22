@@ -15,6 +15,9 @@ import java.util.Optional;
  * después deja pasar una sola de prueba: si anda se cierra, si falla vuelve a abrirse. Una prueba que nunca
  * informa su resultado se da por perdida a los {@code openWait} y deja pasar otra.
  *
+ * <p>Una llamada puede terminar además en <b>neutro</b> (la falla fue del pedido y no del proveedor): no cuenta, y
+ * si era la de prueba no cierra ni vuelve a abrir; deja el lugar libre para otra.
+ *
  * <p>Quien pasa recibe un {@link Permit} y con él informa cómo le fue. Lo que informa una llamada que empezó
  * antes del último cambio de estado no cuenta.
  */
@@ -63,6 +66,10 @@ public final class Breaker {
 		public void failure() {
 			record(issued, true);
 		}
+
+		public void neutral() {
+			release(issued);
+		}
 	}
 
 	/** @return vacío si está abierto: se responde "no disponible" sin intentar */
@@ -77,6 +84,15 @@ public final class Breaker {
 			generation++;
 		}
 		return Optional.of(new Permit(generation));
+	}
+
+	private synchronized void release(long issued) {
+		if (issued == generation && state == State.HALF_OPEN) {
+			state = State.OPEN;
+			// Ya cumplió la espera: el próximo que pida es la prueba.
+			since = clock.instant().minus(openWait);
+			generation++;
+		}
 	}
 
 	private synchronized void record(long issued, boolean failed) {
