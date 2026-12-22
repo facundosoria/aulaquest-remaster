@@ -150,6 +150,7 @@ Lo que frena el gate no se anota acá: el gate ya lleva su propio registro.
 | 2026-12-22 | recorridos-e2e | `criterio-sin-test` | Los `catch` acotados de `economy`, `administration`, `chat`, `courses` y `AccountOpener` no tienen un test que dispare otra violación | revision | sin corregir: por la API no se puede provocar. Regla existente (n.º 10); se repite |
 | 2026-12-22 | recorridos-e2e | `catch-demasiado-ancho` | `AccountOpener` tragaba cualquier violación de integridad como "la cuenta ya existe", sin registrarla | revision | corregido: solo su único; lo demás se registra y sigue. Clase nueva |
 | 2026-12-22 | recorridos-e2e | `documento-mal-armado` | Dos filas de este archivo quedaron después de la lista final, fuera de la tabla | revision | corregido. Clase nueva |
+| 2026-12-22 | community | `test-intermitente` | `HoraDespuesDelBloqueoComunidadIT` comparaba dos horas seguidas y recortaba solo la segunda a microsegundos: con la máquina cargada coincidían y daba rojo sin nada roto | revision | corregido: espera a que el reloj avance antes de soltar, como `CarreraChatIT`. Las comprobaciones no cambiaron |
 
 **Después de la revisión de `community` y de la segunda corrección** (2026-12-21):
 
