@@ -154,7 +154,7 @@ class OpenAiCompatibleProviderTest {
 	}
 
 	@ParameterizedTest
-	@CsvSource({ "400,HTTP_4XX", "401,HTTP_4XX", "403,HTTP_4XX", "429,HTTP_429", "500,HTTP_5XX", "503,HTTP_5XX",
+	@CsvSource({ "400,HTTP_REJECTED", "401,HTTP_4XX", "403,HTTP_4XX", "429,HTTP_429", "500,HTTP_5XX", "503,HTTP_5XX",
 			"204,INVALID_REPLY" })
 	void un_error_lleva_solo_la_categoria_aunque_el_cuerpo_traiga_la_clave(int code, FailureKind kind,
 			CapturedOutput log) {
@@ -191,12 +191,26 @@ class OpenAiCompatibleProviderTest {
 		assertThat(everything(failure)).doesNotContain(CANARIO);
 	}
 
+	/** No es una falla del proveedor: la puerta la toma como respuesta vacía y no le corta la IA a los demás. */
+	@ParameterizedTest
+	@ValueSource(strings = {
+			"{\"content\":null,\"refusal\":\"No puedo ayudar con eso\"}",
+			"{\"refusal\":\"No puedo ayudar con eso\"}",
+			"{\"content\":null},\"finish_reason\":\"content_filter\"",
+	})
+	void si_el_modelo_se_niega_a_contestar_vuelve_sin_texto_y_con_sus_tokens(String message) throws Exception {
+		reply = "{\"choices\":[{\"message\":" + message
+				+ "}],\"usage\":{\"prompt_tokens\":30,\"completion_tokens\":4}}";
+
+		assertThat(provider.complete(PROMPT, Duration.ofSeconds(5))).isEqualTo(new ModelAnswer(null, 30, 4));
+	}
+
 	@Test
 	void sin_cuenta_de_tokens_quedan_en_nulo() throws Exception {
 		reply = "{\"choices\":[{\"message\":{\"content\":\"sí\"}}],\"usage\":{\"prompt_tokens\":-1,"
 				+ "\"completion_tokens\":99999999999}}";
 
-		assertThat(provider.complete(PROMPT, Duration.ofSeconds(5))).isEqualTo(new ModelAnswer("sí", null, null));
+		assertThat(provider.complete(PROMPT, Duration.ofSeconds(5))).isEqualTo(new ModelAnswer("sí", null, Integer.MAX_VALUE));
 	}
 
 	@Test

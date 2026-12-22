@@ -80,4 +80,23 @@ public final class Quota {
 		}
 		return (chars + CHARS_PER_TOKEN - 1) / CHARS_PER_TOKEN;
 	}
+
+	/**
+	 * Lo que se reserva para la entrada: la estimación más un token por cada byte UTF-8 de los caracteres que no son
+	 * ASCII. Un tokenizador por bytes (los de los proveedores OpenAI-compatibles) no saca más de un token por byte,
+	 * así que lo que no es ASCII (emojis, otros alfabetos) no queda corto. El ASCII sigue a 3 caracteres por token,
+	 * que es una estimación y no una cota: el texto corriente da unos 4, pero símbolos sueltos pueden dar 1.
+	 */
+	public static long reservedInputTokens(PromptAssembler.Prompt prompt) {
+		long nonAscii = nonAsciiBytes(prompt.instruction());
+		for (PromptMessage message : prompt.messages()) {
+			nonAscii += nonAsciiBytes(message.text());
+		}
+		return estimateInputTokens(prompt) + nonAscii;
+	}
+
+	private static long nonAsciiBytes(String text) {
+		return text.codePoints().filter(code -> code >= 0x80)
+				.map(code -> code < 0x800 ? 2 : code < 0x10000 ? 3 : 4).asLongStream().sum();
+	}
 }

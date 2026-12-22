@@ -6,6 +6,7 @@ import java.net.URISyntaxException;
 import java.time.Duration;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
@@ -58,14 +59,27 @@ public record AiProperties(
 
 	/**
 	 * Lo máximo que un administrador puede fijar para su organización. {@code userDailyCalls} es el de los mensajes
-	 * al tutor por alumno y día. El de tokens por usuario no está: la spec no le da valor.
+	 * al tutor por alumno y día. El de tokens por usuario y día (600.000) es una propuesta: 200 mensajes por 3.000
+	 * tokens estimados.
 	 */
 	public record Ceilings(@DefaultValue("20000") int orgDailyCalls, @DefaultValue("20000000") long orgDailyTokens,
 			@DefaultValue("50") BigDecimal orgDailyCostUsd, @DefaultValue("200") int userDailyCalls,
-			@DefaultValue("100") int tutorMessagesPerChallenge) {
+			@DefaultValue("600000") long userDailyTokens, @DefaultValue("100") int tutorMessagesPerChallenge) {
+
+		/** Más que esto no entra en las columnas de los contadores con margen. */
+		private static final BigDecimal MAX_COST = new BigDecimal("100000");
+
+		@ConstructorBinding
 		public Ceilings {
 			require(orgDailyCalls >= 0 && orgDailyTokens >= 0 && orgDailyCostUsd.signum() >= 0 && userDailyCalls >= 0
-					&& tutorMessagesPerChallenge >= 0, "ceilings: ningún techo es negativo");
+					&& userDailyTokens >= 0 && tutorMessagesPerChallenge >= 0, "ceilings: ningún techo es negativo");
+			require(orgDailyCostUsd.compareTo(MAX_COST) <= 0, "ceilings: org-daily-cost-usd hasta 100000");
+		}
+
+		/** Con el techo de tokens por usuario de fábrica. */
+		public Ceilings(int orgDailyCalls, long orgDailyTokens, BigDecimal orgDailyCostUsd, int userDailyCalls,
+				int tutorMessagesPerChallenge) {
+			this(orgDailyCalls, orgDailyTokens, orgDailyCostUsd, userDailyCalls, 600_000, tutorMessagesPerChallenge);
 		}
 	}
 
