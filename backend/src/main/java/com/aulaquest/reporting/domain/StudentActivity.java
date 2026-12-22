@@ -15,7 +15,8 @@ import org.hibernate.annotations.TenantId;
 
 /**
  * Lo que hizo un alumno en una cohorte: intentos, desafíos resueltos, vidas agotadas y la última
- * actividad. La última actividad nunca retrocede: un evento que llega tarde no la mueve para atrás.
+ * actividad. La última actividad nunca retrocede: un evento que llega tarde no la mueve para atrás. Lo que
+ * solo cuenta ({@code count...}) no la mueve: no es algo que el alumno haya hecho en ese momento.
  */
 @Entity
 @Table(name = "reporting_student_activity")
@@ -82,15 +83,32 @@ public class StudentActivity {
 
 	/**
 	 * Los desafíos resueltos, como están ahora: reemplaza en vez de sumar, porque un desaprobado puede pasar a
-	 * aprobado con una vida.
+	 * aprobado con una vida. No mueve la última actividad.
 	 */
-	public void results(int passed, int failed, Instant at, Instant now) {
+	public void results(int passed, int failed, Instant now) {
 		if (passed < 0 || failed < 0) {
 			throw new IllegalArgumentException("Los contadores de actividad no pueden ser negativos");
 		}
 		challengesPassed = passed;
 		challengesFailed = failed;
+		updatedAt = Instants.micros(now);
+	}
+
+	/** El alumno hizo algo en ese momento. */
+	public void active(Instant at, Instant now) {
 		touched(at, now);
+	}
+
+	/** Un intento que se suma sin que el alumno haya hecho nada: el que cerró el vencimiento. */
+	public void countAttempt(Instant now) {
+		attempts = Math.addExact(attempts, 1);
+		updatedAt = Instants.micros(now);
+	}
+
+	/** Unas vidas agotadas que se suman sin mover la última actividad. */
+	public void countLivesExhausted(Instant now) {
+		livesExhausted = Math.addExact(livesExhausted, 1);
+		updatedAt = Instants.micros(now);
 	}
 
 	/** Agotó las vidas. */

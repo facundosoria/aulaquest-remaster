@@ -99,7 +99,9 @@ Expone en `reporting.application` (no en `spi`: lo llama su propio oyente):
 
   Desde T7, los oyentes llaman a `attempted(cohortId, accountId, attemptId, at)`,
   `.livesExhausted(cohortId, accountId, entryId, at)` (cuentan una vez por referencia) y
-  `.resultsChanged(cohortId, accountId, at)` (reemplaza aprobados y fallados).
+  `.resultsChanged(cohortId, accountId, at)` (reemplaza aprobados y fallados). Mueven la última
+  actividad `attempted` y `.challengeOpened(cohortId, accountId, at)`; `.expired(cohortId,
+  accountId, attemptId, at)`, `resultsChanged` y `livesExhausted` por referencia no.
 
 `reporting.spi` no expone nada todavía.
 

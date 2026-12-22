@@ -138,6 +138,12 @@ ola B (`challenges`, `economy`) necesita saber dónde avisar lo que pasa.
 
 - Un intento corregido (`challenges.spi.event.AttemptGraded`) suma un intento, también el de
   recuperación y el que cerró el vencimiento.
+- **El que cerró el vencimiento no mueve la última actividad** (decidido por el dueño el
+  2026-12-22): cuenta como intento, pero la inactividad se sigue midiendo desde lo último que hizo
+  el alumno. Tampoco la mueven las vidas que se agoten con él. Abrir el primer intento de un desafío
+  sí la mueve; abrir un reintento no publica evento y no la mueve. Excepción conocida: un alumno sin
+  fila de actividad (el intento se abrió antes de T7 o el aviso de la apertura falló) queda con la
+  hora del cierre, porque la columna no admite vacío.
 - Un cambio de resultado (`ChallengeResultChanged`) vuelve a preguntar a
   `challenges.spi.ChallengeResults` los resultados del alumno en la cohorte: aprobados y fallados son
   los de ahora, no una suma. Un desaprobado que aprueba con una vida pasa de fallado a aprobado.
@@ -148,7 +154,7 @@ ola B (`challenges`, `economy`) necesita saber dónde avisar lo que pasa.
 **Si un oyente falla** (queda en el log con los ids; no hay reintento y quien causó el hecho recibe
 su respuesta igual)
 
-- `AttemptGraded`: ese intento no se cuenta y **no se reconstruye** (`challenges.spi` no dice cuántos
+- `AttemptGraded`: ese intento no se cuenta, no mueve la última actividad y **no se reconstruye** (`challenges.spi` no dice cuántos
   intentos hay).
 - `ChallengeResultChanged`: aprobados y fallados quedan atrasados hasta el siguiente cambio de
   resultado del alumno en la cohorte, que los pregunta de nuevo enteros.
@@ -223,6 +229,8 @@ su respuesta igual)
     no suman de nuevo.
 24. Dado un hecho que no se puede guardar, entonces el oyente no lanza y la actividad queda como
     estaba.
+25. Dado un alumno que abre un intento y lo deja vencer, entonces el intento cuenta y la última
+    actividad queda en la hora de la apertura; si con él pierde la última vida, tampoco se mueve.
 
 ## Dudas abiertas
 

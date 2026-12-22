@@ -323,11 +323,11 @@ apagado, `durationMinutes: 30` y su cohorte; un `PUT` con `45.5`, 400; con otra 
   `e2e/tests/panel-alertas.spec.ts`; y `docs/fallos.md` para las filas de la revisión.
 - **Qué hacer:** oyentes posteriores al commit de `AttemptGraded`, `ChallengeResultChanged` y
   `LivesExhausted` que carguen la actividad, idempotentes y sin lanzar.
-- **Listo cuando:** criterios 20 a 24 + gate en verde.
+- **Listo cuando:** criterios 20 a 25 + gate en verde.
 - **Evidencia:** resultado de `ActividadPorEventosIT` y las roturas a propósito.
 - **Entregado:** `ActivityEvents`; `ActivityRecorder` con las variantes por referencia y
   `resultsChanged`; `CountedFact` y la migración `V202612221000__reporting_hechos_contados.sql`
-  (una tabla nueva, no cambia datos). `ActividadPorEventosIT` (7) pasa, junto con
+  (una tabla nueva, no cambia datos). `ActividadPorEventosIT` (9) pasa, junto con
   `ActivityRecorderIT`, `PanelIT` y `AlertasIT`:
 
   | Criterio | Test |
@@ -337,6 +337,7 @@ apagado, `durationMinutes: 30` y su cohorte; un `PUT` con `45.5`, 400; con otra 
   | 23, a la vez | `el_mismo_intento_entregado_cinco_veces_a_la_vez_suma_uno` |
   | Abrir otro desafío mueve la última actividad | `abrir_un_segundo_desafio_mueve_la_ultima_actividad` |
   | La recuperación cuenta como intento | `un_intento_de_recuperacion_tambien_cuenta_como_intento` |
+  | 25 | `un_intento_vencido_cuenta_pero_la_ultima_actividad_queda_en_la_apertura` y `quedarse_sin_vidas_por_vencimiento_no_mueve_la_ultima_actividad` |
   | 24 | `un_hecho_que_no_se_puede_guardar_no_le_lanza_a_quien_publico` |
   | Regla 10 (leer con el bloqueo) | `los_resultados_se_leen_despues_de_esperar_la_fila` |
 
@@ -347,6 +348,10 @@ apagado, `durationMinutes: 30` y su cohorte; un `PUT` con `45.5`, 400; con otra 
 - **Después de la revisión** (sin bloqueantes): los dos tests nuevos, comprobados rompiendo el código:
   sin `touched` en `StudentActivity.results` falla el de la última actividad; con un filtro que saltea
   los intentos de recuperación falla el de recuperación.
+- **El vencimiento no es actividad** (decisión del dueño del 2026-12-22, n.º 272). Roturas, de a
+  una: `AttemptGraded` vencido que mueve la fecha (fallan los 2 tests del criterio 25); el cambio de
+  resultado al corregir que la mueve (1); las vidas agotadas que la mueven (1); un intento entregado
+  que no la mueve (1). La app levantada no se volvió a probar después de este cambio.
 - **Contra la app levantada** (2026-12-22, `local` con una base descartable; lo corrió la
   coordinación): 55 de 55 recorridos de `e2e` en verde, incluido "el panel muestra los intentos del
   alumno".

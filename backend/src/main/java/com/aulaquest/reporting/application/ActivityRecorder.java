@@ -69,7 +69,7 @@ public class ActivityRecorder {
 	}
 
 	/**
-	 * Un intento corregido, contado una sola vez.
+	 * Un intento que entregó el alumno, corregido: cuenta una sola vez y es actividad.
 	 *
 	 * @throws ProblemException 409 si ese intento ya se contó para otro alumno u otra cohorte
 	 */
@@ -79,16 +79,29 @@ public class ActivityRecorder {
 	}
 
 	/**
+	 * Un intento que cerró el vencimiento: cuenta igual, una sola vez, pero no mueve la última actividad. Si el
+	 * alumno todavía no tiene fila, la que nace toma {@code at}: la columna no admite vacío.
+	 */
+	public void expired(UUID cohortId, UUID accountId, UUID attemptId, Instant at) {
+		recordOnce(CountedFact.Kind.ATTEMPT_GRADED, attemptId, cohortId, accountId, at,
+				activity -> activity.countAttempt(clock.instant()));
+	}
+
+	/** Abrió el primer intento de un desafío: es actividad, y de paso se vuelven a preguntar sus resultados. */
+	public void challengeOpened(UUID cohortId, UUID accountId, Instant at) {
+		record(cohortId, accountId, at, activity -> {
+			copyResults(activity);
+			activity.active(at, clock.instant());
+		});
+	}
+
+	/**
 	 * Cambió el resultado de algún desafío: los aprobados y fallados pasan a ser los que dice {@code challenges}
-	 * ahora. Repetirlo da lo mismo, y recupera lo que un aviso anterior no haya guardado.
+	 * ahora. Repetirlo da lo mismo, y recupera lo que un aviso anterior no haya guardado. No mueve la última
+	 * actividad: el aviso no dice quién cerró el intento.
 	 */
 	public void resultsChanged(UUID cohortId, UUID accountId, Instant at) {
-		record(cohortId, accountId, at, activity -> {
-			var now = results.ofStudent(cohortId, accountId).stream().map(StudentChallengeResult::status).toList();
-			activity.results((int) now.stream().filter(status -> status == ChallengeResultStatus.PASSED).count(),
-					(int) now.stream().filter(status -> status == ChallengeResultStatus.FAILED).count(), at,
-					clock.instant());
-		});
+		record(cohortId, accountId, at, this::copyResults);
 	}
 
 	/** Resolvió un desafío: lo aprobó, o lo falló y no le quedan intentos. */
@@ -102,13 +115,21 @@ public class ActivityRecorder {
 	}
 
 	/**
-	 * El asiento que dejó al alumno sin vidas, contado una sola vez.
+	 * El asiento que dejó al alumno sin vidas, contado una sola vez. No mueve la última actividad: sale de corregir
+	 * un intento, que ya la mueve si lo entregó el alumno.
 	 *
 	 * @throws ProblemException 409 si ese asiento ya se contó para otro alumno u otra cohorte
 	 */
 	public void livesExhausted(UUID cohortId, UUID accountId, UUID entryId, Instant at) {
 		recordOnce(CountedFact.Kind.LIVES_EXHAUSTED, entryId, cohortId, accountId, at,
-				activity -> activity.livesExhausted(at, clock.instant()));
+				activity -> activity.countLivesExhausted(clock.instant()));
+	}
+
+	private void copyResults(StudentActivity activity) {
+		var now = results.ofStudent(activity.cohortId(), activity.accountId()).stream()
+				.map(StudentChallengeResult::status).toList();
+		activity.results((int) now.stream().filter(status -> status == ChallengeResultStatus.PASSED).count(),
+				(int) now.stream().filter(status -> status == ChallengeResultStatus.FAILED).count(), clock.instant());
 	}
 
 	private void record(UUID cohortId, UUID accountId, Instant at, Consumer<StudentActivity> change) {

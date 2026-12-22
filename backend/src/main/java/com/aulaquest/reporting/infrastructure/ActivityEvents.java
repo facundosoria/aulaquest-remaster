@@ -2,6 +2,7 @@ package com.aulaquest.reporting.infrastructure;
 
 import java.util.UUID;
 
+import com.aulaquest.challenges.spi.ClosedBy;
 import com.aulaquest.challenges.spi.event.AttemptGraded;
 import com.aulaquest.challenges.spi.event.ChallengeResultChanged;
 import com.aulaquest.economy.spi.event.LivesExhausted;
@@ -32,15 +33,27 @@ class ActivityEvents {
 
 	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
 	public void on(AttemptGraded event) {
-		safely(event.organizationId(), "AttemptGraded attempt=" + event.attemptId(), () -> recorder
-				.attempted(event.cohortId(), event.studentId(), event.attemptId(), event.occurredAt()));
+		safely(event.organizationId(), "AttemptGraded attempt=" + event.attemptId(), () -> {
+			// El vencimiento no es algo que haya hecho el alumno: cuenta, pero no es actividad.
+			if (event.closedBy() == ClosedBy.EXPIRY) {
+				recorder.expired(event.cohortId(), event.studentId(), event.attemptId(), event.occurredAt());
+			} else {
+				recorder.attempted(event.cohortId(), event.studentId(), event.attemptId(), event.occurredAt());
+			}
+		});
 	}
 
 	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
 	public void on(ChallengeResultChanged event) {
 		safely(event.organizationId(),
-				"ChallengeResultChanged challenge=" + event.challengeId() + " student=" + event.studentId(),
-				() -> recorder.resultsChanged(event.cohortId(), event.studentId(), event.occurredAt()));
+				"ChallengeResultChanged challenge=" + event.challengeId() + " student=" + event.studentId(), () -> {
+					// Sin estado anterior es la apertura del primer intento; los demás salen de corregir uno.
+					if (event.previousStatus() == null) {
+						recorder.challengeOpened(event.cohortId(), event.studentId(), event.occurredAt());
+					} else {
+						recorder.resultsChanged(event.cohortId(), event.studentId(), event.occurredAt());
+					}
+				});
 	}
 
 	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)

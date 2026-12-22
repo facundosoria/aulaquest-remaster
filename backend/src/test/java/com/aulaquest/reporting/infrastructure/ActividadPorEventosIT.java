@@ -33,6 +33,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static com.aulaquest.challenges.Desafios.abrir;
+import static com.aulaquest.challenges.Desafios.entregar;
+import static com.aulaquest.challenges.Desafios.id;
 import static com.aulaquest.challenges.Desafios.intentar;
 import static com.aulaquest.challenges.Desafios.publicado;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -106,6 +108,41 @@ class ActividadPorEventosIT {
 		assertThat(jdbc.queryForObject("""
 				SELECT last_activity_at > now() - interval '1 day' FROM reporting_student_activity
 				WHERE cohort_id = ?""", Boolean.class, curso.cohorte().id())).isTrue();
+	}
+
+	/** Criterio 25: cuenta el intento y el desaprobado, y la última actividad queda en la apertura. */
+	@Test
+	void un_intento_vencido_cuenta_pero_la_ultima_actividad_queda_en_la_apertura() {
+		Desafios.Curso curso = Desafios.curso(organizations.create());
+		UUID desafio = publicado(curso, contenido, Map.of("timeLimitMinutes", 1), 10);
+		UUID intento = id(abrir(curso.alumno(), desafio).expectStatus().isCreated());
+		Object apertura = actividad(curso).get("last_activity_at");
+
+		vencer(curso, intento);
+
+		assertThat(actividad(curso)).containsEntry("attempts", 1).containsEntry("challenges_failed", 1)
+				.containsEntry("last_activity_at", apertura);
+	}
+
+	/** Criterio 25, con la última vida: agotarlas por vencimiento tampoco es actividad; entregar, sí. */
+	@Test
+	void quedarse_sin_vidas_por_vencimiento_no_mueve_la_ultima_actividad() {
+		Desafios.Curso curso = Desafios.curso(organizations.create());
+		UUID desafio = publicado(curso, contenido, Map.of("timeLimitMinutes", 1), 10, 10, 10, 10);
+		intentar(curso.alumno(), desafio);
+		intentar(curso.alumno(), desafio);
+		jdbc.update("UPDATE reporting_student_activity SET last_activity_at = now() - interval '20 days' WHERE cohort_id = ?",
+				curso.cohorte().id());
+		intentar(curso.alumno(), desafio);
+		Object entrega = actividad(curso).get("last_activity_at");
+		assertThat(jdbc.queryForObject("""
+				SELECT last_activity_at > now() - interval '1 day' FROM reporting_student_activity
+				WHERE cohort_id = ?""", Boolean.class, curso.cohorte().id())).as("entregar es actividad").isTrue();
+
+		vencer(curso, id(abrir(curso.alumno(), desafio).expectStatus().isCreated()));
+
+		assertThat(actividad(curso)).containsEntry("attempts", 4).containsEntry("lives_exhausted", 1)
+				.containsEntry("last_activity_at", entrega);
 	}
 
 	@Test
@@ -210,6 +247,15 @@ class ActividadPorEventosIT {
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM reporting_student_activity WHERE cohort_id = ?",
 				Integer.class, curso.cohorte().id())).isEqualTo(1);
 		assertThat(actividad(curso)).containsEntry("attempts", 1);
+	}
+
+	/** El intento ya venció: entregarlo lo cierra el vencimiento, no el alumno. */
+	private void vencer(Desafios.Curso curso, UUID intento) {
+		jdbc.update("""
+				UPDATE challenges_attempt SET opened_at = now() - interval '2 minutes',
+				expires_at = now() - interval '1 minute' WHERE id = ?""", intento);
+		assertThat(Desafios.body(entregar(curso.alumno(), intento).expectStatus().isOk()))
+				.containsEntry("closedBy", "EXPIRY");
 	}
 
 	private Map<String, Object> actividad(Desafios.Curso curso) {
