@@ -125,7 +125,7 @@ solo lectura al recibir `COURSE_COHORT_DEACTIVATED` (`cht/course/listener/Course
   `RESOLVE_REPORT`, `DISMISS_REPORT`), reason `varchar(500)`, actor_id, created_at.
 - *Sumada en T4:* `chat_block_owner` (account_id, organization_id, created_at), la fila de quien bloquea.
   *Sumada en la corrección de la revisión:* `chat_sender` (account_id, organization_id, created_at), la fila de
-  quien manda, para el tope de envío exacto (`V202612192720__chat_envio.sql`; ver "Corrección de la revisión").
+  quien manda, para el tope de envío exacto (`V202612212220__chat_envio.sql`; ver "Corrección de la revisión").
 
 Topes contra lo que entra (`AGENTS.md` n.º 8): el texto se cuenta en caracteres (`codePointCount`)
 después de NFC, igual que `char_length` de PostgreSQL, y es lo que se guarda. *Corregido en T1:* este
@@ -284,7 +284,7 @@ Lo que la spec no decía y se resolvió al escribir el código. Cada una tiene s
 - **`ReadState` es `Persistable`**: tiene la clave puesta por quien la crea y, sin eso, Spring Data guarda con `merge`:
   la primera marca de dos pedidos a la vez no chocaría contra la clave sino que la segunda pisaría la primera (la misma
   clase de fallo que `economy/CoinGrant`, `idempotencia-con-huecos`).
-- Versión de la migración `V202612192700`: sigue a `community` (`…2600`). Otras ramas en paralelo eligen las suyas.
+- Versión de las migraciones: `V202612212200`, `…2210` y `…2220`. Al principio eran `V202612192700` (seguía a `community`, `…2600`), pero `grading` eligió la misma versión en paralelo y, con una sola carpeta de Flyway, la app no arranca con las dos. Se pasaron después de las de `notifications` (`…211400`, `…211410`) y `roadmap` (`…211900` a `…212100`), así una base local que ya tenga esas no las ve fuera de orden.
 
 ### T3 — Sala de la cohorte, mensajes y no leídos
 
@@ -344,7 +344,7 @@ Lo que la spec no decía y se resolvió al escribir el código. Cada una tiene s
 - **Un directo con una cuenta que ya no existe** sigue en la lista, sin nombre (`title` nulo, `peer` sin nombres; sin test propio): la
   conversación es de las dos.
 - **El tope de 500 bloqueos se ordena con una fila por cuenta** (`chat_block_owner`, migración
-  `V202612192710__chat_directos.sql`) que el plan no tenía: sin ninguna fila que tomar la primera vez (cero
+  `V202612212210__chat_directos.sql`) que el plan no tenía: sin ninguna fila que tomar la primera vez (cero
   bloqueos), no hay cómo ordenar dos altas a la vez, y contar y guardar sin bloqueo deja pasar el 501. Mismo patrón que
   la marca de lectura (se crea en `REQUIRES_NEW`; quien pierde contra la clave usa la del otro). Se descartó
   `SERIALIZABLE` con reintento (depende de cómo se traduce el fallo al confirmar) y un número de lugar por bloqueo con

@@ -133,7 +133,7 @@ falsa de la spec ("NFC nunca alarga": `U+0958` pasa a dos caracteres).
 
 ### T2 — Datos y entities (hecha)
 
-Migración `db/migration/chat/V202612192700__chat_nucleo.sql` con las seis tablas del plan (más `report_id` en
+Migración `db/migration/chat/V202612212200__chat_nucleo.sql` con las seis tablas del plan (más `report_id` en
 `chat_moderation_action`, ver `plan.md`, "Decisiones al implementar"). Entities `Room`, `Message`, `ReadState`,
 `Block`, `Report` y `ModerationAction`, con `@TenantId`; puertos en `domain/port` (`Rooms`, `Messages`,
 `ReadStates`, `Blocks`, `Reports`, `ModerationActions`, `RowLocks`) y sus repositorios en `infrastructure`. La
@@ -217,7 +217,7 @@ servicios, cinco suites de integración y la ayuda de tests) y se corrió antes 
 
 Entregó: `POST /directs` (201 el nuevo, 200 el que ya estaba), los directos en `GET /rooms` y `GET /unread`,
 `GET`, `PUT` y `DELETE /blocks`, `DirectService`, `BlockService`, la rama de directos de `ChatAccess` (lectura y
-escritura), la migración `V202612192710__chat_directos.sql` (tabla `chat_block_owner` y un índice por bloqueado) y las
+escritura), la migración `V202612212210__chat_directos.sql` (tabla `chat_block_owner` y un índice por bloqueado) y las
 entities `BlockOwner`. No se tocó `ProblemType`: el tope de 500 bloqueos es `CONFLICT` (409) y abrir sin cohorte en
 común o con un bloqueo es `FORBIDDEN` (403).
 
@@ -374,7 +374,7 @@ código, primero un test que lo reproduce y falla con el código de `4a653a82`, 
 |---|---|---|---|
 | 1 (bloqueante): con la cohorte cambiando en el medio, el mensaje daba 409 `concurrent-modification` | corregido: `resolveForWrite` llama primero a `confirmOpen` y después lee estado, papel e inscripción; en un directo, cada cohorte en común se toma antes de leerla | `CarreraChatIT.un_cambio_de_la_cohorte_sin_confirmar_no_rechaza_el_mensaje_que_la_espera` (alumno y docente), `un_cambio_de_la_cohorte_en_comun_sin_confirmar_no_rechaza_el_mensaje_del_directo`, y `una_cohorte_que_se_archiva_sin_confirmar_hace_esperar_al_mensaje_y_es_409` y `una_cohorte_en_comun_que_se_archiva_sin_confirmar_hace_esperar_al_mensaje_del_directo`, que ahora archivan subiendo `version` como lo hace `courses` al guardar | sí, los cuatro: `concurrent-modification` en vez de 201 o `chat-read-only` |
 | 2: ningún test atrapaba contar el tope antes de bloquear la sala | test nuevo | `CarreraChatIT.dos_envios_de_la_misma_cuenta_que_esperan_la_sala_cuentan_despues_de_esperar` (9 mensajes en la ventana, dos envíos de la misma cuenta esperan la sala: un 201 y un 429) | con el código de antes pasaba (era correcto); con la rotura del revisor (`checkRate` antes de `lockRoom`), falla: `[201, 201]`. También con la rotura sobre el código nuevo |
-| 3: el tope se pasaba con envíos a la vez en salas distintas | corregido: fila por cuenta `chat_sender` (`V202612192720__chat_envio.sql`), creada la primera vez en su transacción y tomada `FOR UPDATE` después de la sala y la cohorte; la hora, después | `CarreraChatIT.la_misma_cuenta_en_seis_salas_a_la_vez_no_pasa_el_tope` (9 en la ventana, seis salas soltadas juntas: un 201 y cinco 429) | sí: `[201, 201, 201, 201, 201, 201]`. Sin `lockSender` sobre el código nuevo, falla igual |
+| 3: el tope se pasaba con envíos a la vez en salas distintas | corregido: fila por cuenta `chat_sender` (`V202612212220__chat_envio.sql`), creada la primera vez en su transacción y tomada `FOR UPDATE` después de la sala y la cohorte; la hora, después | `CarreraChatIT.la_misma_cuenta_en_seis_salas_a_la_vez_no_pasa_el_tope` (9 en la ventana, seis salas soltadas juntas: un 201 y cinco 429) | sí: `[201, 201, 201, 201, 201, 201]`. Sin `lockSender` sobre el código nuevo, falla igual |
 | 4: comentarios que mentían | corregido: `SendLimit`, `ChatAccess`, `MessageService`, `plan.md` ("Riesgos" y T3), y `CarreraChatIT.trabar` ya no duerme 300 ms: espera que el reloj avance; los sondeos de `pg_stat_activity` esperan una condición con tope de 5 s | — (texto) | — |
 | 5: los 60 s | medido de nuevo (abajo); no se cumple | — | — |
 | 6: comentario, motivo y notas por un filtro de lo prohibido | corregido: `ChatLimits` usa `MessageText.otherText`, la misma lista y la misma normalización que el mensaje, más el recorte de las puntas | `ChatLimitsTest.lo_que_no_esta_en_la_lista_no_entra_en_el_motivo_el_comentario_ni_las_notas` (`U+202E`, `U+200B`, `U+2066`, `U+E000`, sustitutos sueltos alto y bajo, `U+00A0`, `U+2028`, `U+200D` suelto o al final, tabulador) y `el_motivo_el_comentario_y_las_notas_aceptan_lo_mismo_que_el_mensaje_y_se_normalizan` | sí: 10 de los 11 casos (el tabulador ya era 400) y el de normalizar |
