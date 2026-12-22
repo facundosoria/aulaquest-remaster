@@ -9,7 +9,7 @@ Ver las cuentas de la organización propia y crear otro administrador.
 - Crear un administrador con una clave inicial: `POST /api/v1/accounts` con
   `{email, firstNames, lastNames, password}`.
 
-Las cuentas de los demás roles nacen por invitación, que todavía no está migrada.
+Las cuentas de los demás roles nacen por invitación (ver [`invitaciones.md`](invitaciones.md)).
 
 ## Cómo se llega
 

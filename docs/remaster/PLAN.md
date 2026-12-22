@@ -561,6 +561,7 @@ Tomadas por el agente durante el piloto, sin consultar, por la opción más cons
 | 281 | `identity-altas`. La cuenta nace **al invitar**, en `PENDING_EMAIL`; el enlace es un `identity_one_time_token` de 7 días. Sin tabla de invitaciones ni código por correo al activar | El listado muestra quién falta y el índice único evita invitaciones repetidas | Invitación aparte y cuenta al verificar un código, como el viejo |
 | 282 | `identity-altas`. Sin padrón, los **alumnos se invitan** de a uno (administrador y gestor); no hay registro propio con el código de cohorte | El viejo exigía estar en el padrón; sin él, cualquiera con el código crearía cuentas | Registro propio abierto; traer el padrón a esta spec |
 | 283 | `identity-altas`. `identity` usa `administration.spi.Parameters` para los dominios permitidos (`PAR-26`), al invitar y al activar | Es la regla del viejo; `administration` usa solo `platform`, no hay ciclo | No aplicar dominios; duplicar el dato en `identity` |
+| 284 | `identity-altas` T1. Hasta que exista el reenvío (T3), "olvidé mi clave" de una cuenta `PENDING_EMAIL` responde 204 sin mandar nada, y un enlace de clave no le sirve | Antes le mandaba el enlace y le dejaba elegir clave sin activarse: después entrar daba `account-pending-activation` y no `invalid-credentials` | Dejarlo como estaba hasta T3 |
 
 En las decisiones 86 a 129 (spec `economy`, ola B; de la 121 en adelante, de su revisión), `acc/`, `acc-mig/`, `acc-props` y `reg` son las
 rutas abreviadas del sistema viejo que define `docs/specs/economy/spec.md`.
