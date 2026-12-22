@@ -58,6 +58,28 @@ Las reglas no son documentación: son los tests de `src/test/java/com/aulaquest/
 - Controllers en `api`, entities en `domain`, repositorios en `infrastructure`, `@Service` en `application`.
 - Nada vive fuera de una de las cinco capas.
 
+## Tope de pedidos por IP
+
+`/api/v1/auth/**` acepta 600 pedidos por minuto de una misma IP (en IPv6, de un mismo /64); pasado eso responde 429 (`too-many-attempts`) con `Retry-After`. Es un balde continuo: empieza con 600 fichas y repone 10 por segundo, así que en el primer minuto de una ráfaga pueden pasar casi 1.200; sostenido, 600 por minuto. La cuenta está en memoria: vale para una sola instancia y arranca de cero al reiniciar. Recuerda como mucho 20.000 IP; al pasarse olvida la que hace más que no se usa.
+
+| Propiedad (`aulaquest.security.rate-limit.`) | De fábrica | Qué es |
+|---|---|---|
+| `requests`, `window` | 600, `1m` | Cuántos pedidos y en cuánto tiempo se reponen. 600 por minuto no se baja: una escuela entera puede salir por una sola IP. |
+| `max-addresses` | 20000 | IP que se recuerdan a la vez. |
+| `trusted-proxies` (`AULAQUEST_TRUSTED_PROXIES`) | vacío | IP o rangos CIDR de los proxies, separados por coma. |
+
+**Detrás de un proxy hay que configurar `AULAQUEST_TRUSTED_PROXIES`**; si no, todos los usuarios cuentan como una sola IP. La IP es la de la conexión: `X-Forwarded-For` se lee solo si la conexión viene de uno de esos proxies, de derecha a izquierda, hasta la primera dirección que no lo sea. El proxy tiene que escribir direcciones sin puerto. `server.forward-headers-strategy` está en `none` a propósito: con `native` o `framework`, el contenedor cambia la dirección de la conexión antes de que llegue acá.
+
+## Tope de tamaño del cuerpo
+
+Un pedido con un cuerpo de más de 2 MiB responde 413 (`payload-too-large`): por `Content-Length` sin leer nada, y si no viene o miente, al pasar el tope mientras se lee. Se cambia con `aulaquest.security.max-body-size`. La única ruta con un tope propio es `PUT /api/v1/practical/attempts/{id}/workspace` (5 MiB); otra se agrega en la lista de `platform/infrastructure/security/BodyLimitFilter`. El resultado del worker de corrección tiene además su propio tope de 1 MiB en `grading`.
+
+De dónde salen los 2 MiB, con cada carácter escapado como `\uXXXX` (6 bytes), que es el peor caso: la pregunta más grande son 262.144 caracteres de payload y clave más 10.000 de enunciado, 1,6 MB; la imagen de un ajuste, 0,7 MB; la publicación, el desafío, el nodo del camino y la composición no llegan a 0,2 MB.
+
+Un formulario (`application/x-www-form-urlencoded`) responde 415 sin leerlo: ningún endpoint los usa y Tomcat los lee por fuera del tope. Por eso `spring.mvc.formcontent.filter.enabled` está en `false`; el cuerpo se manda como JSON (ojo con `curl -d` sin `Content-Type`).
+
+Con este tope, un endpoint que reciba archivos como `multipart` necesitaría además su propio límite: hoy `multipart` está apagado.
+
 ## Quién puede llamar a un endpoint
 
 Todo endpoint lleva exactamente una de estas anotaciones (de `platform.spi.security`). Sin ninguna, el build falla.
@@ -132,6 +154,8 @@ El pool (50) y los hilos del servidor (40) van atados en `application.yml` (`PLA
 arranca si, con los valores efectivos, el pool no alcanza. Con carga, **dos instancias suman 100 conexiones, el
 `max_connections` por defecto de PostgreSQL**, sin margen para administrar ni respaldar: antes de correr dos, hay que
 subir ese máximo o achicar el pool y los hilos.
+
+Cuando la base no responde (no hay conexión, se cortó, se agotó el pool o venció el tiempo), la respuesta es 503 (`service-unavailable`); un error de SQL o de programación es 500. Qué cuenta como lo primero lo dice un solo lugar, `platform.spi.error.DatabaseOutage`.
 
 ## Correo
 

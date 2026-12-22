@@ -16,6 +16,13 @@ spring:
 aulaquest:
   security:
     allowed-origins: https://app.aulaquest.test
+    rate-limit:
+      # Toda la suite sale de 127.0.0.1. La ventana es enorme para que un balde vaciado por un test
+      # no se reponga mientras el test mira la respuesta (RateLimitIT).
+      requests: 100000
+      window: 1000d
+      # RateLimitIT usa X-Forwarded-For para tener una IP propia.
+      trusted-proxies: 127.0.0.1,::1
   mail:
     from: no-responder@aulaquest.test
   identity:
