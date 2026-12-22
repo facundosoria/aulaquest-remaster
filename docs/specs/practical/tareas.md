@@ -165,6 +165,51 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   redirección fuera de la lista rechazada; 502 sin detalle). Roturas a propósito: seguir redirecciones
   con el cliente HTTP (falla el 29) y pedir el token de lectura sin `repositories` (falla el 27).
 
+- **Entregado** (opus-5.6-alto, 2026-12-22): en `practical/infrastructure/github`, `GitHubGitHost`, `GitHubHttp` (el
+  único que habla por la red), `InstallationTokens` (la caché), `GitHubApp` (el JWT), `GitSecret` y `GitToken`,
+  `GitHubAppProperties` y `GitHubSettings` (la configuración y su revisión), `AppPrivateKey`, `DownloadHosts` y
+  `PracticalGitHubConfig`; `testsupport/FakeGitHub.java`; `PracticalTestBeans`. El puerto `GitHost` no se cambió.
+  - **27** (`comprobado`): `GitHubGitHostTest.cada_lectura_pide_un_token_de_lectura_de_ese_repositorio`,
+    `crear_pide_administrar_sin_repositorios_y_guardar_pide_escribir_en_ese`. Roturas: token de lectura sin
+    `repositories`; leer con permiso de escritura.
+  - **28** (`comprobado`): `dos_operaciones_usan_un_solo_token_hasta_60_segundos_antes_de_vencer`,
+    `un_token_no_sirve_para_otro_repositorio_ni_otro_permiso_ni_otra_instalacion`,
+    `muchos_hilos_a_la_vez_piden_un_solo_token` (200 vueltas de 8 hilos), `si_el_pedido_falla_les_falla_a_todos_...`,
+    `el_que_espera_un_token_no_frena_al_que_usa_otro_repositorio`, `un_token_que_github_deja_de_aceptar_...`. Roturas:
+    margen de 59 s; leer y guardar en la caché en dos pasos (con una sola vuelta de hilos no se veía); no olvidar el
+    token rechazado.
+  - **29** (`comprobado`): `la_descarga_se_sigue_a_un_host_de_la_lista_sin_authorization`,
+    `a_un_host_fuera_de_la_lista_no_se_sigue`, `la_segunda_redireccion_no_se_sigue_ni_dentro_de_la_lista`,
+    `ningun_otro_pedido_sigue_una_redireccion`, `DownloadHostsTest` (30 direcciones que no pasan). Roturas: el cliente
+    HTTP sigue redirecciones; `Authorization` en la descarga; no mirar la lista.
+  - **30** (`comprobado` en el adaptador; el 502 `git-unavailable` de la API es de T5 y T7): caído, 403, 429, 5xx, sin
+    respuesta, cuerpo que no termina y respuesta sin fin dan `GitHostException` `UNAVAILABLE`, sin causa ni detalle.
+    Roturas: que el tiempo cuente solo hasta los encabezados; un tope de cuerpo mayor.
+  - **Configuración** (`comprobado`): `GitHubAppPropertiesTest`. Roturas: dejar arrancar a medias; aceptar `http`.
+    También con la app en `local`: vacía y completa arrancan; a medias, con un `timeout` que no se entiende o con la
+    clave pegada en `…_KEY_FILE` no arranca, y ni la clave ni el client secret salen en el log.
+  - **Ningún secreto afuera** (`comprobado`): `GitTokenTest` (texto, record, mapa, JSON que lee campos privados,
+    serialización) y `GitHubGitHostTest.ningun_secreto_sale_en_el_error_ni_en_el_log`, con 17 formas: token en el cuerpo
+    de un 401 y un 500, en un JSON roto o cortado, en otro campo, con un salto de línea, en el vencimiento, en la
+    dirección de una redirección, y más. Roturas: `toString()` con el valor; sin `@JsonValue`; token sin revisar; la
+    causa en el error; el cuerpo o la redirección en el log.
+  - `GitHubRepositoriosTest`: lo que lee y escribe. Roturas: forzar `main` al guardar; contar `internal` como privado;
+    todo 422 como conflicto; commit sin el autor neutro.
+  - Qué se bloquea: nada en la base. Al guardar, quien decide es GitHub: `main` se mueve sin forzar.
+  - Decisiones: (1) la configuración se revisa fuera de la clase que lee Spring, porque su error muestra el valor de
+    la última propiedad leída (`la_aplicacion_no_arranca_a_medias_y_el_error_no_muestra_nada`). (2) Propiedades que el
+    plan no nombra: `private-key-file`, `client-secret-file` (valor y archivo a la vez no arranca) y
+    `allow-insecure-localhost`, prendida solo en `local` y en los tests. (3) Un repositorio `internal` no es privado: lo
+    ve toda la empresa (`solo_private_es_privado`). (4) La descarga se baja entera a memoria, con su tiempo, hasta 10 MiB
+    y 64 KiB; si es más grande, el flujo falla después de eso, y antes `grading` ya contó más de 10 MiB y la rechaza
+    (`una_descarga_que_pasa_del_tope_da_lo_que_entro_y_despues_falla`). (5) Un token que GitHub rechaza con 401 sale de
+    la caché. (6) Autor y committer: `AulaQuest <commits@aulaquest.invalid>`. (7) Una sola redirección por descarga.
+  - Para las tareas que siguen: un guardado son 5 pedidos y uno más por archivo (y otro si borra), no "unos cinco":
+    T7 lo mide. Si se corta justo al mover `main`, el commit pudo quedar en GitHub: T7 tiene que releer `main` antes de
+    contestar conflicto. La App no tiene el permiso `workflows`: es probable que GitHub rechace copiar una plantilla con
+    `.github/workflows` en `main`, así que conviene que T6 la rechace al verificar. Vaciar un repositorio (borrar
+    todos sus archivos) no está probado contra GitHub: va en la corrida manual de T9.
+
 ## T5 — Conexión de la organización
 
 - **Depende de:** T3, T4
