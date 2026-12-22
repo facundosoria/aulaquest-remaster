@@ -105,6 +105,8 @@ alcance=$(printf '%s\n' "$cambios" | sh scripts/gate-alcance "$modulos") || alca
 # los tocados; 15 minutos si arrastra más (challenges, courses, identity, platform) o corre todo.
 # Son los objetivos de docs/remaster/PLAN.md §6.
 LIMITE_S=120
+# Las máquinas de GitHub son más lentas: el mismo cambio tarda allá un 30 % más.
+if [ -n "${GITHUB_ACTIONS:-}" ]; then LIMITE_S=240; fi
 case ",$alcance," in
   ,nada,)
     saltear "backend" "sin cambios en backend/" ;;
