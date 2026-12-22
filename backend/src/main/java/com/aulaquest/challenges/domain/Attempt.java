@@ -25,6 +25,10 @@ import org.hibernate.annotations.TenantId;
  * corregido o cancelado ({@code PLAN.md} §11 n.º 137): se cierra una sola vez. Las monedas y la XP que
  * puede ganar se congelan al abrirlo, y también su tipo: uno de recuperación ({@code roadmap/T7}) no pone vida,
  * no paga ni da XP, y aprobado devuelve una vida.
+ *
+ * <p>Abierto puede estar <b>en corrección</b> ({@code practical/T1}): se entregó o venció y el contenido todavía no
+ * tiene la nota. Sigue {@code OPEN}, con la hora del pedido y quién lo iba a cerrar anotados; ya no se escribe en
+ * él ni vence, y se cierra con ese {@code closedBy}. Al cerrarse, las dos anotaciones quedan vacías.
  */
 @Entity(name = "ChallengeAttempt")
 @Table(name = "challenges_attempt")
@@ -103,6 +107,13 @@ public class Attempt {
 	@Column(name = "life_recovered")
 	private Boolean lifeRecovered;
 
+	@Column(name = "grading_requested_at")
+	private Instant gradingRequestedAt;
+
+	@Enumerated(EnumType.STRING)
+	@Column(name = "grading_requested_by", length = 20)
+	private ClosedBy gradingRequestedBy;
+
 	protected Attempt() {
 	}
 
@@ -162,6 +173,7 @@ public class Attempt {
 	public void grade(BigDecimal score, boolean passed, int coins, int xp, boolean lifeLost, boolean lifeRecovered,
 			ClosedBy by, Instant now) {
 		requireOpen();
+		requireRequestedBy(by);
 		if (lifeRecovered && (kind != AttemptKind.RECOVERY || !passed)) {
 			throw new IllegalArgumentException("Solo devuelve una vida un intento de recuperación aprobado");
 		}
@@ -187,29 +199,68 @@ public class Attempt {
 		this.lifeRecovered = lifeRecovered;
 		this.closedBy = Objects.requireNonNull(by);
 		this.closedAt = Objects.requireNonNull(now);
+		clearGradingRequest();
 	}
 
 	/** Lo cierra sin nota (el alumno ya no cursa), una sola vez. */
 	public void cancel(ClosedBy by, Instant now) {
 		requireOpen();
+		requireRequestedBy(by);
 		this.status = AttemptStatus.CANCELLED;
 		this.closedBy = Objects.requireNonNull(by);
 		this.closedAt = Objects.requireNonNull(now);
+		clearGradingRequest();
+	}
+
+	/**
+	 * Lo deja en corrección, una sola vez: sigue abierto hasta que el contenido tenga la nota.
+	 *
+	 * @param by quién lo iba a cerrar; con ese {@code closedBy} se cierra después
+	 */
+	public void requestGrading(ClosedBy by, Instant now) {
+		requireOpen();
+		if (gradingRequestedAt != null) {
+			throw new IllegalStateException("El intento ya está en corrección");
+		}
+		this.gradingRequestedBy = Objects.requireNonNull(by);
+		this.gradingRequestedAt = Objects.requireNonNull(now);
 	}
 
 	public boolean isOpen() {
 		return status == AttemptStatus.OPEN;
 	}
 
-	/** Abierto y con su hora ya pasada, aunque nadie lo haya cerrado todavía. */
+	/** Abierto y en corrección: se entregó o venció y el contenido todavía no tiene la nota. */
+	public boolean isGradingPending() {
+		return isOpen() && gradingRequestedAt != null;
+	}
+
+	/**
+	 * Abierto, <b>sin corrección pedida</b> y con su hora ya pasada, aunque nadie lo haya cerrado todavía: lo que
+	 * le toca cerrar al vencimiento. Uno en corrección nunca está vencido, tampoco después de su hora: ya se
+	 * entregó (o ya lo tomó el vencimiento) y lo cierra la nota. Quien necesite saber si todavía se puede escribir
+	 * en él mira además {@link #isGradingPending()}.
+	 */
 	public boolean isExpiredAt(Instant now) {
-		return isOpen() && AttemptExpiry.expired(expiresAt, now);
+		return isOpen() && !isGradingPending() && AttemptExpiry.expired(expiresAt, now);
 	}
 
 	private void requireOpen() {
 		if (!isOpen()) {
 			throw new IllegalStateException("El intento ya se cerró (" + status + ")");
 		}
+	}
+
+	/** Uno en corrección se cierra con el {@code closedBy} que quedó anotado al pedirla. */
+	private void requireRequestedBy(ClosedBy by) {
+		if (gradingRequestedBy != null && by != gradingRequestedBy) {
+			throw new IllegalArgumentException("El intento en corrección lo cierra " + gradingRequestedBy + ", no " + by);
+		}
+	}
+
+	private void clearGradingRequest() {
+		this.gradingRequestedAt = null;
+		this.gradingRequestedBy = null;
 	}
 
 	public UUID id() {
@@ -302,5 +353,10 @@ public class Attempt {
 
 	public Boolean lifeLost() {
 		return lifeLost;
+	}
+
+	/** Quién lo iba a cerrar cuando se pidió la corrección; {@code null} si no está en corrección. */
+	public ClosedBy gradingRequestedBy() {
+		return gradingRequestedBy;
 	}
 }

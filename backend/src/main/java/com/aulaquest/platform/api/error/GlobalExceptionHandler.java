@@ -3,10 +3,12 @@ package com.aulaquest.platform.api.error;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import com.aulaquest.platform.spi.error.DatabaseOutage;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemKind;
 import com.aulaquest.platform.spi.error.ProblemType;
 import org.slf4j.Logger;
+import org.hibernate.JDBCException;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -94,14 +96,23 @@ public class GlobalExceptionHandler {
 				"Otra operación modificó este registro. Vuelva a cargarlo e intente de nuevo.");
 	}
 
+	/**
+	 * Choque con lo que ya hay (409), salvo que la base diga que el dato en sí no sirve (SQLSTATE 22: texto que no
+	 * puede guardar, fecha o número fuera de rango): eso es 400. Lo segundo no debería llegar acá, se rechaza antes;
+	 * es la red para lo que se escape.
+	 */
 	@ExceptionHandler(DataIntegrityViolationException.class)
 	public ProblemDetail handleDataIntegrity(DataIntegrityViolationException exception) {
+		if (isInvalidData(exception)) {
+			log.warn("La base rechazó un dato de la solicitud", exception);
+			return problem(ProblemType.VALIDATION_ERROR, "Un dato de la solicitud no se puede guardar.");
+		}
 		log.warn("Violación de integridad al persistir", exception);
 		return problem(ProblemType.CONFLICT, "La operación choca con un dato ya existente.");
 	}
 
 	@ExceptionHandler({CannotCreateTransactionException.class, DataAccessResourceFailureException.class})
-	public ProblemDetail handleUnavailable(RuntimeException exception) {
+	public ProblemDetail handleUnavailable(Exception exception) {
 		log.error("La base no respondió", exception);
 		return problem(ProblemType.SERVICE_UNAVAILABLE,
 				"El servicio no pudo atender el pedido. Intente de nuevo en unos segundos.");
@@ -113,6 +124,10 @@ public class GlobalExceptionHandler {
 	 */
 	@ExceptionHandler(Exception.class)
 	public ResponseEntity<ProblemDetail> handleOther(Exception exception) {
+		// Una conexión cortada a mitad de una consulta llega como JpaSystemException o parecidas.
+		if (DatabaseOutage.causedBy(exception)) {
+			return ResponseEntity.status(ProblemType.SERVICE_UNAVAILABLE.status()).body(handleUnavailable(exception));
+		}
 		if (exception instanceof ErrorResponse response) {
 			ProblemType type = typeForStatus(response.getStatusCode().value());
 			return ResponseEntity.status(type.status())
@@ -122,6 +137,16 @@ public class GlobalExceptionHandler {
 		log.error("Excepción no controlada", exception);
 		return ResponseEntity.status(ProblemType.INTERNAL_ERROR.status())
 				.body(problem(ProblemType.INTERNAL_ERROR, "Ocurrió un error inesperado."));
+	}
+
+	private static boolean isInvalidData(Throwable exception) {
+		for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+			if (cause instanceof JDBCException database) {
+				String state = database.getSQLState();
+				return state != null && state.startsWith("22");
+			}
+		}
+		return false;
 	}
 
 	private static ProblemType typeForStatus(int status) {

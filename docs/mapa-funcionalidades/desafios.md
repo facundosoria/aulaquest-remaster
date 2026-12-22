@@ -10,13 +10,13 @@ listo) y lo archiva; el alumno ve los publicados de las cohortes que cursa.
 - Crear: `POST /api/v1/challenges/cohorts/{cohortId}/challenges` con `{kind, title, description,
   difficulty, mandatory, retries, approvalThreshold, timeLimitMinutes, dueAt, coins, xp,
   countedAttempt, correctionRelease}` (201, en borrador). Por omisión: optativo, 0 reintentos, umbral
-  60, `BEST`, `ON_PASS`; monedas de `PAR-03` y XP de `PAR-01` al abrir cada intento.
+  60, `BEST`, `ON_PASS`; `kind` es `THEORETICAL` o `PRACTICAL`, con la misma configuración; monedas de `PAR-03` y XP de `PAR-01` al abrir cada intento.
 - Ver: `GET /api/v1/challenges/challenges/{id}`. Editar: `PATCH` (solo en borrador; un campo ausente
   queda como estaba; `kind` no cambia).
 - Publicar: `POST .../challenges/{id}/publish`. Pide el contenido listo al módulo del tipo
   (`ChallengeContent.notReadyReason`), lo congela (`freeze`) y congela la versión 1 de la
-  configuración. Sin módulo para el tipo, 409 `content-not-ready` con `reason: NO_CONTENT_MODULE`; un
-  teórico sin composición, `NO_COMPOSITION`.
+  configuración. Sin módulo para el tipo, 409 `content-not-ready` con `reason: NO_CONTENT_MODULE` (hoy,
+  cualquier práctico); un teórico sin composición, `NO_COMPOSITION`.
 - Archivar: `POST .../challenges/{id}/archive` (desde borrador o publicado; con intentos abiertos,
   409 con `reason: OPEN_ATTEMPTS`).
 - Eventos después del commit: `ChallengePublished`, `ChallengeArchived`.

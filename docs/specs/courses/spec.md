@@ -155,7 +155,8 @@ Los paquetes por rol están en `platform/registry/services.yml:655-661` y `:843-
    en borrador, sin código, y él queda asignado como docente. Si la crea un gestor, queda como
    gestor.
 5. Dado un inicio en el pasado, un inicio posterior al fin, un cierre de inscripción después del
-   fin, un docente de otra organización o un docente repetido, entonces recibe 400.
+   fin, un docente de otra organización o un docente repetido, entonces recibe 400. Una fecha
+   fuera de los años 1900 a 9999 también es 400, como en toda la aplicación (`PLAN.md` §11 n.º 222).
 6. Dada una cohorte en borrador, cuando un docente asignado la activa, entonces pasa a activa y
    tiene un código de 10 caracteres del alfabeto. Activarla de nuevo responde 409.
 7. Dado un docente sin papel en la cohorte, cuando intenta activarla o editarla, entonces recibe

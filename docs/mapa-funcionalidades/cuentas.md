@@ -37,7 +37,7 @@ Los tests que la recorren son `CuentasIT` y `AislamientoIT`: desde `backend/`,
 ## Qué prueba que funciona
 
 - El listado devuelve `{items, page, size, totalItems}` y solo cuentas de la organización de quien
-  pregunta. En `demo`, recién creada, `totalItems` es 4.
+  pregunta. En `demo`, recién creada, `totalItems` es 6.
 - Crear responde 201 con la cuenta: rol `ADMIN`, estado `ACTIVE` y `mustChangePassword: true`. Con
   ese email y esa clave se puede entrar.
 - Un alumno o un docente reciben 403 al listar; un gestor, 403 al crear.
