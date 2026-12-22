@@ -44,7 +44,7 @@ public class Account {
 	 * una letra ({@code J.R.R.}, {@code J.-P.}): así no se puede escribir una dirección que el correo vuelva enlace.
 	 */
 	private static final Pattern NAME_WORD = Pattern.compile(
-			"[[\\p{L}\\p{M}0-9'’ʼ‐·・׳-]&&[^" + INVISIBLE + "]]+\\.?"
+			"[[\\p{L}\\p{M}0-9'’‘´ʼ‐·・׳-]&&[^" + INVISIBLE + "]]+\\.?"
 					+ "|" + INITIAL + "(?:\\.-?" + INITIAL + ")*\\.?");
 
 	@Id

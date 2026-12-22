@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.aulaquest.identity.domain.Account;
 import com.aulaquest.identity.domain.AttemptCounter;
 import com.aulaquest.identity.domain.AttemptLimit;
 import com.aulaquest.identity.domain.LoginChallenge;
@@ -21,11 +22,16 @@ import com.aulaquest.identity.domain.Session;
  *
  * <p>Orden de los bloqueos al renovar: la sesión y después su token de renovación, el mismo orden en que la
  * purga borra la sesión y, en cascada, sus tokens.
+ *
+ * <p>Orden al activar una cuenta: la cuenta y después su enlace.
  */
 public interface RowLocks {
 
 	/** Dos intentos a la vez se cuentan los dos. */
 	Optional<AttemptCounter> lockCounter(UUID organizationId, AttemptLimit bucket, String keyHash);
+
+	/** La cuenta, de la organización del hilo: activar, reenviar y anular a la vez se deciden de a uno. */
+	Optional<Account> lockAccount(UUID id);
 
 	/** El mismo enlace abierto dos veces a la vez se usa una sola. */
 	Optional<OneTimeToken> lockOneTimeToken(String tokenHash);

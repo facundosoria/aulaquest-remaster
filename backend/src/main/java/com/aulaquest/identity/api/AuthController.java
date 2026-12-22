@@ -2,6 +2,7 @@ package com.aulaquest.identity.api;
 
 import java.time.Instant;
 
+import com.aulaquest.identity.api.dto.ActivationRequest;
 import com.aulaquest.identity.api.dto.ChallengeResponse;
 import com.aulaquest.identity.api.dto.LoginRequest;
 import com.aulaquest.identity.api.dto.PasswordChangeRequest;
@@ -11,6 +12,7 @@ import com.aulaquest.identity.api.dto.RefreshResponse;
 import com.aulaquest.identity.api.dto.ResendCodeRequest;
 import com.aulaquest.identity.api.dto.SessionResponse;
 import com.aulaquest.identity.api.dto.VerifyCodeRequest;
+import com.aulaquest.identity.application.InvitationService;
 import com.aulaquest.identity.application.IssuedSession;
 import com.aulaquest.identity.application.LoginResult;
 import com.aulaquest.identity.application.PasswordService;
@@ -37,13 +39,15 @@ public class AuthController {
 	private final SessionService sessions;
 	private final SecondFactorService secondFactor;
 	private final PasswordService passwords;
+	private final InvitationService invitations;
 	private final SessionCookies cookies;
 
 	public AuthController(SessionService sessions, SecondFactorService secondFactor, PasswordService passwords,
-			SessionCookies cookies) {
+			InvitationService invitations, SessionCookies cookies) {
 		this.sessions = sessions;
 		this.secondFactor = secondFactor;
 		this.passwords = passwords;
+		this.invitations = invitations;
 		this.cookies = cookies;
 	}
 
@@ -82,6 +86,14 @@ public class AuthController {
 	@PostMapping("/password/reset/confirm")
 	public ResponseEntity<Void> confirmPasswordReset(@Valid @RequestBody PasswordResetConfirmRequest request) {
 		passwords.confirmReset(request.token(), request.newPassword());
+		return ResponseEntity.noContent().build();
+	}
+
+	/** El enlace de una invitación: la persona elige su clave. No deja la sesión abierta. */
+	@PublicEndpoint
+	@PostMapping("/activation")
+	public ResponseEntity<Void> activate(@Valid @RequestBody ActivationRequest request) {
+		invitations.activate(request.token(), request.password());
 		return ResponseEntity.noContent().build();
 	}
 

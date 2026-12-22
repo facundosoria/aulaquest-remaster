@@ -61,9 +61,15 @@ class ContentRulesTest {
 		assertRechazado(new ContentInput(CUENTA + "/tp1", perfil, null, null, UNA));
 	}
 
+	@ParameterizedTest
+	@EnumSource(mode = EnumSource.Mode.EXCLUDE, names = "JAVA21_JUNIT")
+	void un_perfil_que_no_se_ofrece_se_rechaza(GradingProfile perfil) {
+		assertRechazado(contenido(perfil, null, null));
+	}
+
 	/** El máximo es el de la spec; el mínimo es el que {@code grading} exige al encolar. */
 	@ParameterizedTest
-	@EnumSource(GradingProfile.class)
+	@EnumSource(names = "JAVA21_JUNIT")
 	void el_tiempo_y_la_memoria_van_entre_el_minimo_y_el_maximo_del_perfil(GradingProfile perfil) {
 		assertThat(ContentRules.check(contenido(perfil, perfil.maxTimeoutSeconds(), perfil.maxMemoryMb()), CUENTA)
 				.memoryMb()).isEqualTo(perfil.maxMemoryMb());

@@ -131,7 +131,7 @@ Desaparecen: el endpoint que entrega tokens a otros servicios
   (como el viejo, `GitHubProviderAdapter.java:1349-1350`). El código inicial está en `main` y las
   pruebas ocultas en la rama `tests` (como las plantillas compuestas del viejo,
   `pc/workspace/provisioning/CompositePrivateTests.java:15`).
-- Perfil: uno de `grading.spi.GradingProfile`; tiempo y memoria opcionales, nunca por encima del
+- Perfil: uno de los que ofrece `grading.spi.GradingProfile` (por ahora, solo `java21-junit`); tiempo y memoria opcionales, nunca por encima del
   máximo del perfil.
 - Suites: de 1 a 50 (el tope de suites de un resultado en `grading`). Cada una: id
   `[A-Za-z0-9][A-Za-z0-9._-]{0,63}` sin punto final, de 1 a 100 selectores de hasta 300 caracteres,
@@ -261,7 +261,7 @@ En el viejo, la integración Git de la organización era del administrador (`bac
 7. Dado un docente con papel de escritura y un desafío `PRACTICAL` en borrador, cuando guarda el
    contenido, entonces recibe 200. Con un dueño distinto de la cuenta conectada, un nombre de 101
    caracteres, 0 o 51 suites, un id de suite de 65 caracteres o terminado en punto, 101 selectores, un
-   selector de 301 caracteres, 0 o 1.001 puntos, o un tiempo o una memoria por encima del máximo del
+   selector de 301 caracteres, 0 o 1.001 puntos, un perfil que no se ofrece, o un tiempo o una memoria por encima del máximo del
    perfil, recibe 400; con 100, 50, 64, 100, 300, 1.000 y el máximo, pasa.
 8. Dado un contenido guardado, cuando el docente verifica, entonces quedan anotados los commits de
    `main` y `tests`. Con el repositorio público, sin marcar como plantilla, sin rama `tests`, con
