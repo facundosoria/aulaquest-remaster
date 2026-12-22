@@ -58,7 +58,7 @@ class SesionIT {
 				.jsonPath("$.organization.slug").isEqualTo(escuela.slug())
 				// Los demás módulos también le dan permisos: acá se miran solo los de identity.
 				.jsonPath("$.permissions[?(@ =~ /identity\\..*/)]")
-				.isEqualTo(java.util.List.of("identity.accounts.create", "identity.accounts.read"))
+				.isEqualTo(java.util.List.of("identity.accounts.create", "identity.accounts.invite", "identity.accounts.read"))
 				.jsonPath("$.accessExpiresAt").isNotEmpty()
 				.returnResult());
 
@@ -69,7 +69,7 @@ class SesionIT {
 				.jsonPath("$.account.id").isEqualTo(admin.id().toString())
 				.jsonPath("$.organization.id").isEqualTo(escuela.id().toString())
 				.jsonPath("$.permissions[?(@ =~ /identity\\..*/)]")
-				.isEqualTo(java.util.List.of("identity.accounts.create", "identity.accounts.read"));
+				.isEqualTo(java.util.List.of("identity.accounts.create", "identity.accounts.invite", "identity.accounts.read"));
 	}
 
 	@Test

@@ -23,12 +23,18 @@ import jakarta.persistence.Table;
 public class OneTimeToken {
 
 	public enum Purpose {
-		PASSWORD_RESET(Duration.ofMinutes(15));
+		PASSWORD_RESET(Duration.ofMinutes(15)),
+		/** El enlace de una invitación: la persona elige su clave. */
+		ACTIVATION(Duration.ofDays(7));
 
 		private final Duration ttl;
 
 		Purpose(Duration ttl) {
 			this.ttl = ttl;
+		}
+
+		public Duration ttl() {
+			return ttl;
 		}
 	}
 

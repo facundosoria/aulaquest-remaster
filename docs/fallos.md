@@ -181,6 +181,8 @@ Lo que frena el gate no se anota acá: el gate ya lleva su propio registro.
 | 2026-12-22 | ai/T6 | `regla-con-huecos` | Los records nuevos del tutor mostraban el texto en `toString`, que Spring escribe con el log en DEBUG; los de `ai.spi` lo ocultaban (hallazgo 4) | revision | corregido: `TextoOcultoTest`. Se repite |
 | 2026-12-22 | ai/T6 | `regla-con-huecos` | El título del desafío entraba en la instrucción con sus saltos de línea y podía armar líneas propias (hallazgo 5) | revision | corregido: un renglón por texto de contexto en `PromptAssembler`; `PromptAssemblerTest.un_texto_de_contexto_queda_en_un_solo_renglon_sin_controles`. Se repite |
 | 2026-12-22 | ai/T6 | `criterio-sin-test` | El `Retry-After` del tope por desafío solo se comprobaba que existiera (hallazgo 6) | revision | corregido: `TutorConcurrenteIT.el_tope_del_desafio_dice_cuanto_falta_para_manana`. Se repite |
+| 2026-12-22 | identity-altas/T1 | `regla-con-huecos` | El correo se revisaba buscando espacios con `isWhitespace`: pasaban U+00A0, invisibles, controles y formas como `a@dominio(x)` | revision | corregido: lista de lo permitido en `Account.normalizeEmail` (n.º 285) |
+| 2026-12-22 | identity-altas/T1 | `entrada-sin-limite` | Nombres y apellidos solo tenían tope de largo: un salto de línea y un enlace llegaban al cuerpo del correo de invitación | revision | corregido: lista de lo permitido en `Account.requireName` (n.º 286) |
 
 **Después de la revisión de `community` y de la segunda corrección** (2026-12-21):
 
