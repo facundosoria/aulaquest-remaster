@@ -229,7 +229,7 @@ su respuesta igual)
     no suman de nuevo.
 24. Dado un hecho que no se puede guardar, entonces el oyente no lanza y la actividad queda como
     estaba.
-25. Dado un alumno que abre un intento y lo deja vencer, entonces el intento cuenta y la última
+25. Dado un alumno que abre el primer intento de un desafío y lo deja vencer, entonces el intento cuenta y la última
     actividad queda en la hora de la apertura; si con él pierde la última vida, tampoco se mueve.
 
 ## Dudas abiertas
