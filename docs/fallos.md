@@ -190,6 +190,7 @@ Lo que frena el gate no se anota acá: el gate ya lleva su propio registro.
 | 2026-12-22 | ai/T6 | `criterio-sin-test` | El `Retry-After` del tope por desafío solo se comprobaba que existiera (hallazgo 6) | revision | corregido: `TutorConcurrenteIT.el_tope_del_desafio_dice_cuanto_falta_para_manana`. Se repite |
 | 2026-12-22 | identity-altas/T1 | `regla-con-huecos` | El correo se revisaba buscando espacios con `isWhitespace`: pasaban U+00A0, invisibles, controles y formas como `a@dominio(x)` | revision | corregido: lista de lo permitido en `Account.normalizeEmail` (n.º 285) |
 | 2026-12-22 | identity-altas/T1 | `entrada-sin-limite` | Nombres y apellidos solo tenían tope de largo: un salto de línea y un enlace llegaban al cuerpo del correo de invitación | revision | corregido: lista de lo permitido en `Account.requireName` (n.º 286) |
+| 2026-12-22 | platform | `secreto-en-el-log` | `GlobalExceptionHandler` registraba en INFO el mensaje de Jackson de un cuerpo ilegible: un JSON mal armado a `/auth/login` dejaba la clave, entera o en parte | revision | corregido: solo la clase del error (`PLAN.md` §11 n.º 261) |
 
 **Después de la revisión de `community` y de la segunda corrección** (2026-12-21):
 
