@@ -83,8 +83,10 @@ paso "agents-corto" largo_maximo AGENTS.md 116
 
 # Qué cambió, para decidir qué parte del backend probar.
 rama=$(git symbolic-ref --short -q HEAD || true)
+# La copia más cercana de la base, local o de cualquier remoto: una atrasada prueba módulos de más.
+copias=$(git for-each-ref --format='%(objectname)' "refs/heads/$RAMA_BASE" "refs/remotes/*/$RAMA_BASE")
 if [ "${GATE_ORIGEN:-manual}" = manual ] && [ -n "$rama" ] && [ "$rama" != "$RAMA_BASE" ] \
-    && base=$(git merge-base HEAD "$RAMA_BASE" 2>/dev/null); then
+    && [ -n "$copias" ] && base=$(git merge-base HEAD $copias 2>/dev/null); then
   cambios=$( { git diff --name-only "$base" --; git ls-files --others --exclude-standard; } )
 else
   cambios=$(archivos_en_trabajo)
