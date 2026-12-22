@@ -1,6 +1,8 @@
 package com.aulaquest.economy.application;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -10,7 +12,9 @@ import com.aulaquest.economy.domain.CoinEntry;
 import com.aulaquest.economy.domain.CoinEntryType;
 import com.aulaquest.economy.domain.LedgerSource;
 import com.aulaquest.economy.domain.LifeEntryType;
+import com.aulaquest.economy.domain.LifeRecoveryRecord;
 import com.aulaquest.economy.domain.port.Accounts;
+import com.aulaquest.economy.domain.port.LifeRecoveryRecords;
 import com.aulaquest.economy.domain.rules.Coins;
 import com.aulaquest.economy.spi.AccountView;
 import com.aulaquest.economy.spi.ChallengeSettlement;
@@ -21,9 +25,11 @@ import com.aulaquest.economy.spi.EconomyAccounts;
 import com.aulaquest.economy.spi.EconomyLedger;
 import com.aulaquest.economy.spi.ItemDelivery;
 import com.aulaquest.economy.spi.ItemReceipt;
+import com.aulaquest.economy.spi.LifeRecovery;
 import com.aulaquest.economy.spi.LifeStake;
 import com.aulaquest.economy.spi.LivesPurchase;
 import com.aulaquest.economy.spi.LivesReceipt;
+import com.aulaquest.economy.spi.RecoveryReceipt;
 import com.aulaquest.economy.spi.ReleaseReceipt;
 import com.aulaquest.economy.spi.SettlementReceipt;
 import com.aulaquest.economy.spi.StakeReceipt;
@@ -46,12 +52,17 @@ public class EconomySpiService implements EconomyAccounts, EconomyLedger, Challe
 	private final AccountOpener opener;
 	private final Ledger ledger;
 	private final LivesParameters parameters;
+	private final LifeRecoveryRecords recoveries;
+	private final Clock clock;
 
-	public EconomySpiService(Accounts accounts, AccountOpener opener, Ledger ledger, LivesParameters parameters) {
+	public EconomySpiService(Accounts accounts, AccountOpener opener, Ledger ledger, LivesParameters parameters,
+			LifeRecoveryRecords recoveries, Clock clock) {
 		this.accounts = accounts;
 		this.opener = opener;
 		this.ledger = ledger;
 		this.parameters = parameters;
+		this.recoveries = recoveries;
+		this.clock = clock;
 	}
 
 	@Override
@@ -157,6 +168,33 @@ public class EconomySpiService implements EconomyAccounts, EconomyLedger, Challe
 		Optional<UUID> accountId = accounts.findIdByCohortIdAndStudentId(required(cohortId, "la cohorte"),
 				required(studentId, "el alumno"));
 		return new ReleaseReceipt(accountId.map(id -> ledger.release(id, attemptId)).orElse(false));
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public RecoveryReceipt recoverLife(LifeRecovery recovery) {
+		requireOrganization();
+		Objects.requireNonNull(recovery, "Falta la recuperación");
+		required(recovery.attemptId(), "el intento");
+		UUID accountId = ensured(recovery.cohortId(), recovery.studentId());
+		// La constancia se lee y se escribe con la cuenta bloqueada (releída): dos llamadas del mismo intento en la
+		// misma cuenta esperan una a la otra, y la segunda ve la constancia de la primera.
+		ledger.lock(accountId);
+		Optional<LifeRecoveryRecord> before = recoveries.findByAttemptId(recovery.attemptId());
+		if (before.isPresent()) {
+			if (!before.get().accountId().equals(accountId)) {
+				throw new ProblemException(ProblemType.CONFLICT, "El intento " + recovery.attemptId()
+						+ " ya recuperó en otra cuenta.");
+			}
+			UUID entryId = before.get().lifeEntryId();
+			return new RecoveryReceipt(entryId, before.get().livesAfter(), entryId != null, true);
+		}
+		Ledger.LifePosted posted = ledger.creditLives(LedgerSource.RECOVERY, accountId, LifeEntryType.RECOVERY_CREDIT, 1,
+				recovery.attemptId(), false, parameters.current().max());
+		UUID entryId = posted.entry() == null ? null : posted.entry().id();
+		recoveries.saveAndFlush(new LifeRecoveryRecord(accountId, recovery.attemptId(), entryId, posted.lives(),
+				clock.instant().truncatedTo(ChronoUnit.MICROS)));
+		return new RecoveryReceipt(entryId, posted.lives(), entryId != null, posted.repeated());
 	}
 
 	/** La cuenta asegurada: si no existe y el alumno no cursa, 404. Solo el id: el {@code Ledger} la bloquea. */

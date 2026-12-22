@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.aulaquest.challenges.domain.Attempt;
+import com.aulaquest.challenges.spi.AttemptKind;
 import com.aulaquest.challenges.spi.AttemptStatus;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
@@ -32,7 +33,29 @@ public interface Attempts {
 
 	boolean existsByChallengeIdAndStatus(UUID challengeId, AttemptStatus status);
 
+	/** Los intentos de ese tipo del alumno en el desafío: los de recuperación no cuentan para los gratis. */
+	int countByChallengeIdAndStudentIdAndKind(UUID challengeId, UUID studentId, AttemptKind kind);
+
+	/** Si aprobó un intento de ese tipo: aprobar uno de recuperación no cuenta como "ya aprobó". */
+	boolean existsByChallengeIdAndStudentIdAndKindAndPassedTrue(UUID challengeId, UUID studentId, AttemptKind kind);
+
 	long countByCohortIdAndStatus(UUID cohortId, AttemptStatus status);
+
+	/**
+	 * La XP que le dieron al alumno sus intentos en cada desafío de la cohorte; un desafío sin intentos no aparece.
+	 * Para {@code ChallengeResults.ofStudent}.
+	 */
+	@Query("select a.challengeId as challengeId, coalesce(sum(a.xpAwarded), 0) as xp from ChallengeAttempt a"
+			+ " where a.cohortId = :cohortId and a.studentId = :studentId group by a.challengeId")
+	List<XpByChallenge> xpByChallenge(UUID cohortId, UUID studentId);
+
+	/** Una fila de {@link #xpByChallenge}. */
+	interface XpByChallenge {
+
+		UUID getChallengeId();
+
+		long getXp();
+	}
 
 	/** Los de ese estado con la hora pasada, el que venció antes primero. La tarea pide los abiertos. */
 	@Query("select a.id from ChallengeAttempt a where a.status = :status and a.expiresAt <= :now"

@@ -190,6 +190,15 @@ public class PostgresTestConfiguration {
 	}
 
 	/**
+	 * La condición de apertura de prueba de {@code challenges}: deja abrir todo lo que nadie programó. Va acá por lo
+	 * mismo que la sonda de permisos.
+	 */
+	@Bean
+	com.aulaquest.challenges.CondicionAperturaIT.Condicion condicionDeApertura(JdbcTemplate jdbc) {
+		return new com.aulaquest.challenges.CondicionAperturaIT.Condicion(jdbc);
+	}
+
+	/**
 	 * Quien corre el envío inmediato de la bandeja de salida del correo: en los tests, en el mismo hilo, para que el
 	 * correo ya esté en {@link SentMails} cuando vuelve el pedido que lo causó.
 	 */

@@ -292,5 +292,12 @@ public class AvisosIT {
 			return todos.stream().filter(directorio -> directorio != this).findFirst().orElseThrow()
 					.find(challengeId);
 		}
+
+		/** Los desafíos de una cohorte: este doble no programa nada acá, se lo pregunta al real. */
+		@Override
+		public List<ChallengeSummary> inCohort(UUID cohortId) {
+			return todos.stream().filter(directorio -> directorio != this).findFirst().orElseThrow()
+					.inCohort(cohortId);
+		}
 	}
 }

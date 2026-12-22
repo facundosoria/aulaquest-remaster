@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -21,11 +22,15 @@ import com.aulaquest.challenges.domain.rules.AttemptBudget;
 import com.aulaquest.challenges.domain.rules.AttemptExpiry;
 import com.aulaquest.challenges.domain.rules.ChallengeSettings;
 import com.aulaquest.challenges.domain.rules.Rewards;
+import com.aulaquest.challenges.spi.AttemptKind;
+import com.aulaquest.challenges.spi.AttemptOpeningCondition;
 import com.aulaquest.challenges.spi.AttemptStatus;
 import com.aulaquest.challenges.spi.ChallengeContent;
 import com.aulaquest.challenges.spi.ChallengeResultStatus;
 import com.aulaquest.challenges.spi.ChallengeStatus;
 import com.aulaquest.challenges.spi.ClosedBy;
+import com.aulaquest.challenges.spi.OpeningDecision;
+import com.aulaquest.challenges.spi.OpeningRequest;
 import com.aulaquest.challenges.spi.event.ChallengeResultChanged;
 import com.aulaquest.courses.spi.CohortDirectory;
 import com.aulaquest.courses.spi.CohortMemberships;
@@ -37,6 +42,7 @@ import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
 import com.aulaquest.platform.spi.security.AuthenticatedUser;
 import com.aulaquest.platform.spi.tenant.TenantScope;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -46,7 +52,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Abrir, retomar, entregar y ver intentos. Todo lo que hace un alumno en un desafío pasa con la fila de
  * su resultado bloqueada ({@code challenges_result}); después el intento, la cohorte para compartir, lo
- * que bloquee el contenido y al final la cuenta de {@code economy} ({@link RowLocks}).
+ * que bloquee el contenido y al final la cuenta de {@code economy} ({@link RowLocks}). Las condiciones de apertura
+ * de otros módulos ({@link AttemptOpeningCondition}) se preguntan antes de crear el intento y no bloquean nada.
  *
  * <p>Un intento abierto con la hora pasada se cierra en el primer acceso del alumno, en su propia
  * transacción, antes de lo que haya pedido: si después abrir falla (el desafío venció, no le quedan
@@ -67,6 +74,7 @@ public class AttemptService {
 	private final RewardParameters parameters;
 	private final ChallengeStakes stakes;
 	private final AttemptCloser closer;
+	private final ObjectProvider<AttemptOpeningCondition> conditions;
 	private final ApplicationEventPublisher events;
 	private final TransactionTemplate transaction;
 	private final TransactionTemplate readOnly;
@@ -75,7 +83,8 @@ public class AttemptService {
 	public AttemptService(Challenges challenges, ChallengeVersions versions, Attempts attempts, Results results,
 			RowLocks locks, ChallengesGuard guard, CohortDirectory cohorts, CohortMemberships memberships,
 			ChallengeContents contents, RewardParameters parameters, ChallengeStakes stakes, AttemptCloser closer,
-			ApplicationEventPublisher events, PlatformTransactionManager transactions, Clock clock) {
+			ObjectProvider<AttemptOpeningCondition> conditions, ApplicationEventPublisher events,
+			PlatformTransactionManager transactions, Clock clock) {
 		this.challenges = challenges;
 		this.versions = versions;
 		this.attempts = attempts;
@@ -88,6 +97,7 @@ public class AttemptService {
 		this.parameters = parameters;
 		this.stakes = stakes;
 		this.closer = closer;
+		this.conditions = conditions;
 		this.events = events;
 		this.transaction = new TransactionTemplate(transactions);
 		this.readOnly = new TransactionTemplate(transactions);
@@ -178,17 +188,25 @@ public class AttemptService {
 		// de después, y si el desafío venció mientras tanto, no se abre.
 		Instant openedAt = now();
 		requireBeforeDue(challenge, openedAt);
+		// Con el resultado bloqueado y antes de crear el intento y de reservar la vida: si una niega, no queda nada.
+		// Retomar el abierto volvió arriba y no pregunta.
+		AttemptKind kind = requireConditions(new OpeningRequest(challengeId, challenge.cohortId(), studentId, openedAt));
+		boolean recovery = kind == AttemptKind.RECOVERY;
 
 		ChallengeVersion version = versions.findFirstByChallengeIdOrderByNumberDesc(challengeId).orElseThrow();
 		ChallengeSettings settings = version.settings();
 		int number = attempts.maxNumber(challengeId, studentId) + 1;
-		boolean alreadyPassed = result.hasPassed();
-		boolean lifeAtStake = AttemptBudget.lifeAtStake(number, settings.retries(), alreadyPassed);
-		int coins = Rewards.coins(settings.coins(), settings.mandatory(), parameters.challengeCoins());
-		int xpMax = Rewards.xpMax(settings.xp(), settings.difficulty(), parameters.difficultyXp());
+		// Uno de recuperación no pone vida, no paga ni da XP; los de recuperación no cuentan para los gratis ni como
+		// "ya aprobó" de los demás (spec de roadmap, "Recuperación").
+		int normalNumber = attempts.countByChallengeIdAndStudentIdAndKind(challengeId, studentId, AttemptKind.NORMAL) + 1;
+		boolean alreadyPassed = !recovery && attempts.existsByChallengeIdAndStudentIdAndKindAndPassedTrue(challengeId,
+				studentId, AttemptKind.NORMAL);
+		boolean lifeAtStake = !recovery && AttemptBudget.lifeAtStake(normalNumber, settings.retries(), alreadyPassed);
+		int coins = recovery ? 0 : Rewards.coins(settings.coins(), settings.mandatory(), parameters.challengeCoins());
+		int xpMax = recovery ? 0 : Rewards.xpMax(settings.xp(), settings.difficulty(), parameters.difficultyXp());
 		Instant expiresAt = AttemptExpiry.expiresAt(openedAt, settings.timeLimitMinutes(), settings.dueAt());
 		Attempt attempt = attempts.saveAndFlush(new Attempt(challengeId, version.id(), challenge.cohortId(), studentId,
-				number, lifeAtStake, openedAt, expiresAt, coins, xpMax, alreadyPassed));
+				number, kind, lifeAtStake, openedAt, expiresAt, coins, xpMax, alreadyPassed));
 
 		ChallengeContent content = contents.forKind(challenge.kind()).orElseThrow(
 				() -> new IllegalStateException("Sin contenido para un desafío publicado de tipo " + challenge.kind()));
@@ -202,6 +220,26 @@ public class AttemptService {
 					challengeId, studentId, null, ChallengeResultStatus.IN_PROGRESS, null, openedAt));
 		}
 		return new OpenedAttempt(AttemptDetails.of(attempt), true);
+	}
+
+	/**
+	 * Pregunta a las condiciones de apertura, en el orden de Spring; la primera que niega corta con 409
+	 * {@code challenge-locked} y su motivo. Si alguna dice {@code RECOVERY}, el intento es de recuperación.
+	 */
+	private AttemptKind requireConditions(OpeningRequest request) {
+		AttemptKind kind = AttemptKind.NORMAL;
+		for (AttemptOpeningCondition condition : conditions.orderedStream().toList()) {
+			OpeningDecision decision = condition.check(request);
+			if (!decision.allowed()) {
+				throw new ProblemException(ProblemType.CHALLENGE_LOCKED,
+						"El desafío todavía no se puede intentar: " + decision.reason() + ".",
+						Map.of("reason", decision.reason()));
+			}
+			if (decision.kind() == AttemptKind.RECOVERY) {
+				kind = AttemptKind.RECOVERY;
+			}
+		}
+		return kind;
 	}
 
 	/**

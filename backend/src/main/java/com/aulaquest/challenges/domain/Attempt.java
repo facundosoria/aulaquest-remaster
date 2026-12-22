@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 import com.aulaquest.challenges.domain.rules.AttemptExpiry;
+import com.aulaquest.challenges.spi.AttemptKind;
 import com.aulaquest.challenges.spi.AttemptStatus;
 import com.aulaquest.challenges.spi.ClosedBy;
 import jakarta.persistence.Column;
@@ -22,7 +23,8 @@ import org.hibernate.annotations.TenantId;
 /**
  * Un intento de un alumno en un desafío, fijado a la versión que estaba publicada al abrirlo. Abierto,
  * corregido o cancelado ({@code PLAN.md} §11 n.º 137): se cierra una sola vez. Las monedas y la XP que
- * puede ganar se congelan al abrirlo.
+ * puede ganar se congelan al abrirlo, y también su tipo: uno de recuperación ({@code roadmap/T7}) no pone vida,
+ * no paga ni da XP, y aprobado devuelve una vida.
  */
 @Entity(name = "ChallengeAttempt")
 @Table(name = "challenges_attempt")
@@ -94,20 +96,40 @@ public class Attempt {
 	@Column(name = "life_lost")
 	private Boolean lifeLost;
 
+	@Enumerated(EnumType.STRING)
+	@Column(nullable = false, updatable = false, length = 10)
+	private AttemptKind kind;
+
+	@Column(name = "life_recovered")
+	private Boolean lifeRecovered;
+
 	protected Attempt() {
 	}
 
-	/**
-	 * @param rewardsSuppressed el alumno ya había aprobado: no paga ni pone vida
-	 */
+	/** Un intento {@link AttemptKind#NORMAL}. */
 	public Attempt(UUID challengeId, UUID versionId, UUID cohortId, UUID studentId, int number, boolean lifeAtStake,
 			Instant openedAt, Instant expiresAt, int rewardCoins, int rewardXpMax, boolean rewardsSuppressed) {
+		this(challengeId, versionId, cohortId, studentId, number, AttemptKind.NORMAL, lifeAtStake, openedAt, expiresAt,
+				rewardCoins, rewardXpMax, rewardsSuppressed);
+	}
+
+	/**
+	 * @param kind lo que dijeron las condiciones de apertura; uno de recuperación no pone vida, no paga ni da XP
+	 * @param rewardsSuppressed el alumno ya había aprobado: no paga ni pone vida
+	 */
+	public Attempt(UUID challengeId, UUID versionId, UUID cohortId, UUID studentId, int number, AttemptKind kind,
+			boolean lifeAtStake, Instant openedAt, Instant expiresAt, int rewardCoins, int rewardXpMax,
+			boolean rewardsSuppressed) {
 		if (number < 1) {
 			throw new IllegalArgumentException("Los intentos se numeran desde 1: " + number);
 		}
 		if (lifeAtStake && rewardsSuppressed) {
 			throw new IllegalArgumentException("Quien ya aprobó no pone una vida en juego");
 		}
+		if (kind == AttemptKind.RECOVERY && (lifeAtStake || rewardCoins != 0 || rewardXpMax != 0)) {
+			throw new IllegalArgumentException("Un intento de recuperación no pone vida, no paga ni da XP");
+		}
+		this.kind = Objects.requireNonNull(kind);
 		this.challengeId = Objects.requireNonNull(challengeId);
 		this.versionId = Objects.requireNonNull(versionId);
 		this.cohortId = Objects.requireNonNull(cohortId);
@@ -128,7 +150,24 @@ public class Attempt {
 	 * @param score de 0 a 100 con hasta dos decimales
 	 */
 	public void grade(BigDecimal score, boolean passed, int coins, int xp, boolean lifeLost, ClosedBy by, Instant now) {
+		grade(score, passed, coins, xp, lifeLost, false, by, now);
+	}
+
+	/**
+	 * Lo cierra corregido, una sola vez.
+	 *
+	 * @param score de 0 a 100 con hasta dos decimales
+	 * @param lifeRecovered si devolvió una vida: solo uno de recuperación aprobado
+	 */
+	public void grade(BigDecimal score, boolean passed, int coins, int xp, boolean lifeLost, boolean lifeRecovered,
+			ClosedBy by, Instant now) {
 		requireOpen();
+		if (lifeRecovered && (kind != AttemptKind.RECOVERY || !passed)) {
+			throw new IllegalArgumentException("Solo devuelve una vida un intento de recuperación aprobado");
+		}
+		if (kind == AttemptKind.RECOVERY && (coins != 0 || xp != 0)) {
+			throw new IllegalArgumentException("Un intento de recuperación no paga monedas ni da XP");
+		}
 		Objects.requireNonNull(score);
 		if (score.signum() < 0 || score.compareTo(BigDecimal.valueOf(100)) > 0 || score.stripTrailingZeros().scale() > 2) {
 			throw new IllegalArgumentException("Una nota va de 0 a 100 con dos decimales: " + score);
@@ -145,6 +184,7 @@ public class Attempt {
 		this.coinsAwarded = coins;
 		this.xpAwarded = xp;
 		this.lifeLost = lifeLost;
+		this.lifeRecovered = lifeRecovered;
 		this.closedBy = Objects.requireNonNull(by);
 		this.closedAt = Objects.requireNonNull(now);
 	}
@@ -246,6 +286,18 @@ public class Attempt {
 
 	public Integer xpAwarded() {
 		return xpAwarded;
+	}
+
+	public AttemptKind kind() {
+		return kind;
+	}
+
+	public boolean isRecovery() {
+		return kind == AttemptKind.RECOVERY;
+	}
+
+	public Boolean lifeRecovered() {
+		return lifeRecovered;
 	}
 
 	public Boolean lifeLost() {

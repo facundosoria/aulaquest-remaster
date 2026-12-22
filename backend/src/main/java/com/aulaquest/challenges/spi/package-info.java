@@ -13,6 +13,12 @@
  *       él (una respuesta). Lanza {@code not-found} y {@code attempt-closed}; {@code MANDATORY}.</li>
  *   <li>{@link com.aulaquest.challenges.spi.ChallengeContent}: al revés que los demás, lo implementa el
  *       módulo del contenido; {@code challenges} lo llama al publicar, al abrir y al cerrar.</li>
+ *   <li>{@link com.aulaquest.challenges.spi.ChallengeResults}: los resultados de un alumno en la cohorte, con
+ *       la XP de sus intentos ({@link com.aulaquest.challenges.spi.StudentChallengeResult}).</li>
+ *   <li>{@link com.aulaquest.challenges.spi.AttemptOpeningCondition}: al revés que los demás, lo implementa
+ *       quien pone condiciones para abrir un intento nuevo ({@code roadmap}); {@code challenges} lo llama
+ *       con el resultado bloqueado y antes de reservar la vida, y un rechazo es 409
+ *       {@code challenge-locked}. No escribe ni bloquea.</li>
  * </ul>
  *
  * <p><b>Orden de los bloqueos.</b> Abrir, entregar y vencer bloquean, en este orden, el resultado del

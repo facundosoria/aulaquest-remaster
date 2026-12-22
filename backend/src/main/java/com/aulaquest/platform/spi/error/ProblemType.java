@@ -74,6 +74,11 @@ public enum ProblemType {
 	CONTENT_NOT_READY("content-not-ready", 409, "El contenido del desafío no está listo"),
 	/** Guardar una respuesta en un intento cerrado o con la hora ya pasada. Nada cambió. */
 	ATTEMPT_CLOSED("attempt-closed", 409, "El intento está cerrado"),
+	/**
+	 * Abrir un intento que una condición de apertura ({@code challenges.spi.AttemptOpeningCondition}) niega. Lleva
+	 * {@code reason}: el motivo corto que da la condición. Nada cambió.
+	 */
+	CHALLENGE_LOCKED("challenge-locked", 409, "El desafío todavía no se puede intentar"),
 
 	// --- market ---
 	/**
@@ -93,6 +98,22 @@ public enum ProblemType {
 	/** El foro 51 de una cohorte o el comentario 101 de una publicación o respuesta. Lleva {@code limit}. */
 	COMMUNITY_LIMIT("community-limit", 409, "Se llegó al tope"),
 
+	// --- roadmap ---
+	/**
+	 * Guardar una regla, mover un nodo o cambiar una sección cierra un ciclo de requisitos. Lleva {@code cycle}: los
+	 * pasos del ciclo. Nada cambió.
+	 */
+	RULE_CYCLE("rule-cycle", 409, "La regla cierra un ciclo"),
+	/** Borrar un nodo o una sección (o pasar a recuperación un nodo) que nombra una regla. Lleva {@code referencedBy}. */
+	REFERENCED_BY_RULE("referenced-by-rule", 409, "Lo nombra una regla"),
+	/** Borrar una sección que tiene nodos. Nada cambió. */
+	SECTION_NOT_EMPTY("section-not-empty", 409, "La sección tiene nodos"),
+	/** Agregar al camino un desafío que ya está en otro nodo. Lleva {@code nodeId}. Nada cambió. */
+	CHALLENGE_ALREADY_IN_ROADMAP("challenge-already-in-roadmap", 409, "El desafío ya está en el camino"),
+	/** Acreditar XP con una referencia ya usada con otra XP, otro alumno u otra cohorte. Nada cambió. */
+	XP_CREDIT_MISMATCH("xp-credit-mismatch", 409, "La referencia ya se usó con otros datos"),
+	/** Acreditar XP a un alumno que no cursa la cohorte. Nada cambió. */
+	STUDENT_NOT_ENROLLED("student-not-enrolled", 409, "El alumno no cursa la cohorte"),
 	// --- grading ---
 	/** La misma clave de pedido de corrección con otros datos. Nada cambió. */
 	GRADING_REQUEST_MISMATCH("grading-request-mismatch", 409, "La clave del pedido ya se usó con otros datos"),
