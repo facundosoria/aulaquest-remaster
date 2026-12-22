@@ -157,6 +157,7 @@ Lo que frena el gate no se anota acá: el gate ya lleva su propio registro.
 | 2026-12-22 | platform-seguridad | `regla-con-huecos` | El 413 por `Content-Length` salía sin los encabezados de seguridad de los demás errores | revision | corregido: el filtro va en la cadena de seguridad (`BodyLimitIT.el_413_lleva_los_encabezados_de_seguridad`) |
 | 2026-12-22 | platform-seguridad | `comentario-que-miente` | `RateLimitFilter` decía que un pedido rechazado no lee el cuerpo y un formulario PUT ya estaba leído | revision | corregido: el filtro de formularios está apagado y el comentario lo dice como es |
 | 2026-12-22 | platform-seguridad | `afirmacion-sin-medir` | La documentación decía 600 por minuto sin avisar que el balde continuo deja pasar casi el doble en el primer minuto | revision | corregido en `backend/README.md` |
+| 2026-12-22 | community | `test-intermitente` | `HoraDespuesDelBloqueoComunidadIT` comparaba dos horas seguidas y recortaba solo la segunda a microsegundos: con la máquina cargada coincidían y daba rojo sin nada roto | revision | corregido: espera a que el reloj avance antes de soltar, como `CarreraChatIT`. Las comprobaciones no cambiaron |
 
 **Después de la revisión de `community` y de la segunda corrección** (2026-12-21):
 
