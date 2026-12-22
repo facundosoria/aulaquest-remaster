@@ -3,6 +3,7 @@ package com.aulaquest.challenges.application;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 import com.aulaquest.challenges.domain.Attempt;
@@ -20,6 +21,7 @@ import com.aulaquest.challenges.spi.AttemptStatus;
 import com.aulaquest.challenges.spi.ChallengeContent;
 import com.aulaquest.challenges.spi.ChallengeResultStatus;
 import com.aulaquest.challenges.spi.ClosedBy;
+import com.aulaquest.challenges.spi.GradingStart;
 import com.aulaquest.challenges.spi.event.AttemptGraded;
 import com.aulaquest.challenges.spi.event.ChallengeResultChanged;
 import com.aulaquest.courses.spi.CohortMemberships;
@@ -34,11 +36,15 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * El único que cierra un intento: la entrega, la tarea de vencimiento y el primer acceso a un intento
- * vencido pasan por acá. Recibe el resultado y el intento ya bloqueados (en ese orden) y decide: si el
- * alumno ya no cursa, cancelado y la vida liberada; si no, la nota del contenido, el veredicto, el premio,
- * la liquidación con {@code economy} (lo último que se bloquea), la vida que devuelve uno de recuperación
- * aprobado y el resultado del alumno.
+ * El único que cierra un intento: la entrega, la tarea de vencimiento, el primer acceso a un intento
+ * vencido y el aviso del contenido de que la nota está ({@code AttemptCompletion}) pasan por acá. Recibe el
+ * resultado y el intento ya bloqueados (en ese orden) y decide: si el alumno ya no cursa, cancelado y la vida
+ * liberada; si no, la nota del contenido, el veredicto, el premio, la liquidación con {@code economy} (lo último
+ * que se bloquea), la vida que devuelve uno de recuperación aprobado y el resultado del alumno.
+ *
+ * <p>Antes de pedir la nota le pregunta al contenido si ya la tiene ({@code startGrading}). Si contesta
+ * {@code PENDING}, el intento no se cierra: queda abierto, en corrección, con la hora y quién lo iba a cerrar
+ * anotados, y nada se liquida hasta que el contenido avise.
  */
 @Component
 class AttemptCloser {
@@ -62,24 +68,81 @@ class AttemptCloser {
 		this.events = events;
 	}
 
-	/** Con el intento abierto: un cerrado se devuelve como estaba, sin tocar nada. */
+	/**
+	 * La entrega o el vencimiento, con el intento abierto: un cerrado se devuelve como estaba, sin tocar nada.
+	 *
+	 * <p>Uno que ya está en corrección (el alumno entrega otra vez) vuelve a preguntar al contenido, siempre con el
+	 * {@code closedBy} anotado y no con {@code by}: si sigue {@code PENDING} no cambia nada, y si la nota ya está
+	 * se cierra acá.
+	 */
 	@Transactional(propagation = Propagation.MANDATORY)
 	void close(Result result, Attempt attempt, ClosedBy by, Instant now) {
 		if (!attempt.isOpen()) {
 			return;
 		}
-		if (!memberships.isValidatedStudent(attempt.cohortId(), attempt.studentId())) {
-			attempt.cancel(by, now);
-			if (attempt.lifeAtStake()) {
-				stakes.releaseLife(attempt.cohortId(), attempt.studentId(), attempt.id());
-			}
-			attempts.saveAndFlush(attempt);
+		ClosedBy closing = attempt.isGradingPending() ? attempt.gradingRequestedBy() : by;
+		if (cancelIfNotStudying(attempt, closing, now)) {
 			return;
 		}
 		Challenge challenge = challenges.findById(attempt.challengeId()).orElseThrow();
-		ChallengeSettings settings = versions.findById(attempt.versionId()).orElseThrow().settings();
-		ChallengeContent content = contents.forKind(challenge.kind()).orElseThrow(
+		ChallengeContent content = content(challenge);
+		GradingStart start = Objects.requireNonNull(content.startGrading(attempt.id(), closing),
+				"startGrading no contestó para un desafío " + challenge.kind());
+		if (start == GradingStart.PENDING) {
+			if (!attempt.isGradingPending()) {
+				attempt.requestGrading(closing, now);
+				attempts.saveAndFlush(attempt);
+			}
+			return;
+		}
+		grade(result, attempt, challenge, content, closing, now);
+	}
+
+	/**
+	 * El aviso del contenido de que la nota está: cierra un intento en corrección con el {@code closedBy} anotado,
+	 * sin volver a llamar a {@code startGrading}. Un cerrado (corregido o cancelado) se deja como estaba: el
+	 * segundo aviso, o el que llega después de una entrega que ya lo cerró, no liquida otra vez.
+	 *
+	 * @throws IllegalStateException si está abierto y nadie pidió su corrección
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	void complete(Result result, Attempt attempt, Instant now) {
+		if (!attempt.isOpen()) {
+			return;
+		}
+		if (!attempt.isGradingPending()) {
+			throw new IllegalStateException("El intento " + attempt.id() + " no está en corrección");
+		}
+		ClosedBy closing = attempt.gradingRequestedBy();
+		if (cancelIfNotStudying(attempt, closing, now)) {
+			return;
+		}
+		Challenge challenge = challenges.findById(attempt.challengeId()).orElseThrow();
+		grade(result, attempt, challenge, content(challenge), closing, now);
+	}
+
+	/** El alumno ya no cursa: cancelado, sin nota y con la vida liberada, esté o no en corrección. */
+	private boolean cancelIfNotStudying(Attempt attempt, ClosedBy by, Instant now) {
+		if (memberships.isValidatedStudent(attempt.cohortId(), attempt.studentId())) {
+			return false;
+		}
+		attempt.cancel(by, now);
+		if (attempt.lifeAtStake()) {
+			stakes.releaseLife(attempt.cohortId(), attempt.studentId(), attempt.id());
+		}
+		attempts.saveAndFlush(attempt);
+		return true;
+	}
+
+	private ChallengeContent content(Challenge challenge) {
+		return contents.forKind(challenge.kind()).orElseThrow(
 				() -> new IllegalStateException("Sin contenido para corregir un desafío " + challenge.kind()));
+	}
+
+	/** La nota del contenido, el veredicto, el premio, la liquidación y el resultado. */
+	private void grade(Result result, Attempt attempt, Challenge challenge, ChallengeContent content, ClosedBy by,
+			Instant now) {
+		ChallengeSettings settings = versions.findById(attempt.versionId()).orElseThrow().settings();
 		BigDecimal score = content.grade(attempt.id());
 		boolean passed = Verdict.passed(score, settings.approvalThreshold());
 		Rewards.Award award = Rewards.award(passed, attempt.rewardsSuppressed(), attempt.rewardCoins(),
