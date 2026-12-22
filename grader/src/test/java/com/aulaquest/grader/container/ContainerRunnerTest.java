@@ -177,8 +177,9 @@ class ContainerRunnerTest {
 		assertThat(docker.steps()).endsWith("remove");
 	}
 
+	/** La corrida va en otro hilo: sin plazo, el pedido no vuelve ni con interrupciones y el test tiene que fallar. */
 	@Test
-	void un_pedido_que_docker_no_contesta_vence_y_borra() {
+	void un_pedido_que_docker_no_contesta_vence_y_borra() throws Exception {
 		CountDownLatch never = new CountDownLatch(1);
 		docker.before("start", () -> {
 			try {
@@ -189,10 +190,22 @@ class ContainerRunnerTest {
 		});
 		ContainerRunner runner = new ContainerRunner(new DockerApi(docker, Duration.ofMillis(200)),
 				Duration.ZERO, new PrintStream(warnings, true));
-
-		assertThatExceptionOfType(ContainerException.class).isThrownBy(() -> runner.run(spec()))
-				.withMessageContaining("no contestó a tiempo: start");
-		assertThat(docker.steps()).endsWith("remove");
-		never.countDown();
+		AtomicReference<Exception> thrown = new AtomicReference<>();
+		Thread worker = new Thread(() -> {
+			try {
+				runner.run(spec());
+			} catch (ContainerException e) {
+				thrown.set(e);
+			}
+		});
+		worker.setDaemon(true);
+		worker.start();
+		try {
+			assertThat(worker.join(Duration.ofSeconds(5))).as("el pedido venció").isTrue();
+			assertThat(thrown.get()).hasMessageContaining("no contestó a tiempo: start");
+			assertThat(docker.steps()).endsWith("remove");
+		} finally {
+			never.countDown();
+		}
 	}
 }

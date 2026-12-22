@@ -200,6 +200,7 @@ Lo que frena el gate no se anota acá: el gate ya lleva su propio registro.
 | 2026-12-22 | grading/T7b | `regla-con-huecos` | Entraban nombres que empiezan con `-` y las notas para T7e no decían qué del alumno queda por anular: `module-info.java`, paquetes de JUnit, carpetas de datos (hallazgo 3) | revision | corregido: `-` inicial rechazado y notas «Para T7e» en `tareas.md`. Ya tiene regla (n.º 7) y se repite |
 | 2026-12-22 | grading/T7b | `documentos-que-no-coinciden` | `spec.md` decía que del 20 al 29 se cumplen solo para Java y `tareas.md`, que el 29 vale para cualquier perfil (hallazgo 4) | revision | corregido en `spec.md` |
 | 2026-12-22 | grading/T7b | `entrada-sin-validar` | Un solo bloque de ceros contaba como final del tar (hallazgo 5) | revision | corregido: se exigen los dos; `TarReaderTest.el_final_son_dos_bloques_de_ceros` |
+| 2026-12-22 | grading/T7c | `criterio-sin-test` | Al sacar el plazo de los pedidos a Docker, su test se colgaba en vez de fallar: la espera ignora la interrupción y el `@Timeout` de la clase no la cortaba (rotura 26 del propio agente, antes de entregar) | revision | corregido: la corrida va en otro hilo y el test afirma que termina (`ContainerRunnerTest.un_pedido_que_docker_no_contesta_vence_y_borra`). Se repite (regla n.º 10) |
 
 **Después de la revisión de `community` y de la segunda corrección** (2026-12-21):
 

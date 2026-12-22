@@ -12,9 +12,9 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Un contenedor a correr, y el pedido de creación que sale de él. Los límites son los del sistema viejo, copiados de
- * {@code services/sandbox/grader-agent/src/main/java/ar/edu/utn/frc/tup/p4/agent/run/RunnerSpec.java:86-150} y
- * {@code :186-198}. No hay forma de pedir uno sin alguno: para Docker un 0 es "sin límite", así que se rechaza acá
- * ({@code RunnerLimits.java:29-44}).
+ * {@code services/sandbox/grader-agent/src/main/java/ar/edu/utn/frc/tup/p4/agent/run/RunnerSpec.java:76-139} y
+ * {@code :165-182}. No hay forma de pedir uno sin alguno: para Docker un 0 es "sin límite", así que se rechaza acá
+ * ({@code RunnerLimits.java:22-35}).
  *
  * @param image   solo por digest
  * @param command lo que va después del {@code ENTRYPOINT} de la imagen

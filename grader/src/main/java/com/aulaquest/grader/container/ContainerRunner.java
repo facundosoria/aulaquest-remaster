@@ -12,7 +12,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Corre un contenedor nuevo y siempre lo borra: crear, arrancar, esperar hasta el plazo, matar si hace falta, leer la
  * salida y borrar ({@code services/sandbox/grader-agent/src/main/java/ar/edu/utn/frc/tup/p4/agent/run/RunnerContainer.java},
- * {@code :231-270}). Sirve a varios hilos a la vez.
+ * {@code :145-163} y {@code :246-260}). Sirve a varios hilos a la vez.
  */
 public final class ContainerRunner {
 
@@ -82,7 +82,7 @@ public final class ContainerRunner {
 			throw new ContainerException("Docker no dijo cómo terminó el contenedor.");
 		}
 		int exitCode = state.path("ExitCode").asInt();
-		// La salida 0 gana: el corredor sobrevive a que una suite se quede sin memoria y deja sus resultados (:267-270).
+		// La salida 0 gana: el corredor sobrevive a que una suite se quede sin memoria y deja sus resultados (:253-255).
 		boolean outOfMemory = exitCode != 0 && state.path("OOMKilled").asBoolean(false);
 		return collect(name, outOfMemory ? Ending.OOM_KILLED : Ending.EXITED, exitCode);
 	}
