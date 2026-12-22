@@ -254,7 +254,7 @@ class GatewayTest {
 		ScriptedModelProvider provider = new ScriptedModelProvider();
 		Gateway gateway = gateway(provider, 20);
 		UUID student = UUID.randomUUID();
-		FailureKind[] own = {FailureKind.HTTP_REJECTED, FailureKind.INVALID_REPLY, FailureKind.HTTP_REJECTED};
+		FailureKind[] own = {FailureKind.HTTP_REJECTED, FailureKind.HTTP_REJECTED, FailureKind.HTTP_REJECTED};
 		for (FailureKind kind : own) {
 			provider.fail(kind);
 			noDisponible(gateway, student);
@@ -293,6 +293,21 @@ class GatewayTest {
 			noDisponible(gateway, student);
 		}
 		assertThat(records).hasSize(5);
+	}
+
+	/** Es del proveedor: abre el cortacircuitos (503 para todos), pero a la persona no la frena (sería un 429). */
+	@Test
+	void una_respuesta_que_no_se_entiende_no_frena_a_la_persona() {
+		ScriptedModelProvider provider = new ScriptedModelProvider();
+		Gateway gateway = gateway(provider, 20);
+		UUID student = UUID.randomUUID();
+		for (int i = 0; i < 5; i++) {
+			provider.fail(FailureKind.INVALID_REPLY);
+			noDisponible(gateway, student);
+		}
+
+		noDisponible(gateway, student);
+		assertThat(provider.prompts()).hasSize(5);
 	}
 
 	/** El pedido, la respuesta y el mensaje de una excepción del adaptador pueden traer la clave o datos. */

@@ -75,8 +75,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p><b>Frenos en memoria</b> (una sola instancia), antes de tocar la base: una llamada en curso por persona; con
  * varias fallas propias seguidas, la persona espera ({@link PersonBrake}); y un tope de pedidos en curso en toda la
- * instalación. Cuentan para la persona las fallas que dependen de lo que mandó (rechazo del pedido, respuesta vacía
- * o inservible), no las del proveedor caído.
+ * instalación. Cuentan para la persona las fallas que dependen de lo que mandó (rechazo del pedido o respuesta
+ * vacía), no las del proveedor: caído, lento o con una respuesta que no se entiende.
  *
  * <p><b>Consumo.</b> Deja fila el pedido que llegó al proveedor. El que se rechaza sin llamarlo (tope, apagada,
  * frenos, cortacircuitos abierto o sin proveedor) no deja ninguna.
@@ -187,10 +187,12 @@ public class Gateway implements AiGateway {
 		}
 	}
 
-	/** Las fallas que puede provocar quien escribe; el proveedor caído, lento o mal configurado no es culpa suya. */
+	/**
+	 * Las fallas que puede provocar quien escribe: frenan a esa persona y no le cortan la IA a las demás. El proveedor
+	 * caído, lento, mal configurado o que responde algo que no se entiende es al revés.
+	 */
 	private static boolean dependsOnTheRequest(FailureKind failure) {
-		return failure == FailureKind.HTTP_REJECTED || failure == FailureKind.EMPTY_REPLY
-				|| failure == FailureKind.INVALID_REPLY;
+		return failure == FailureKind.HTTP_REJECTED || failure == FailureKind.EMPTY_REPLY;
 	}
 
 	private ModelPrompt assemble(AiRequest request) {
@@ -319,8 +321,7 @@ public class Gateway implements AiGateway {
 				log.warn("El adaptador del proveedor lanzó {}", bug.getClass().getName());
 				failure = FailureKind.INVALID_REPLY;
 			}
-			// Lo que fue culpa del pedido no le corta la IA a las demás.
-			if (failure == FailureKind.HTTP_REJECTED || failure == FailureKind.EMPTY_REPLY) {
+			if (dependsOnTheRequest(failure)) {
 				permit.get().neutral();
 			} else {
 				permit.get().failure();
