@@ -1,0 +1,3 @@
+# Los scripts de shell se rompen con finales de línea de Windows.
+mvnw text eol=lf
+mvnw.cmd text eol=crlf

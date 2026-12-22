@@ -295,7 +295,6 @@ administrador, y la cola cruda solo el administrador (el docente ve la nota en `
 
 ## Dudas abiertas
 
-- **Dónde vive el código del worker en este repo** y cómo entra al gate: lo decide el dueño (ver
-  `plan.md`, huecos n.º 1). Hasta entonces la tarea del worker (T7) no empieza; el resto sí.
+- **Cómo entra el worker al gate**: el paso "grader" todavía no está pedido (`plan.md`, huecos n.º 1).
 - Lo demás está tomado por la opción más conservadora; está en `plan.md`, "Decisiones para
   `PLAN.md` §11".
