@@ -447,7 +447,9 @@ código de producción estimadas contando el código viejo (`services/sandbox`: 
 comentarios, `supervisor.sh` 633); una parte que pase de unas 500 se vuelve a partir.
 
 **Común a todas.** Puede tocar: `grader/**`, este archivo y `docs/remaster/PLAN.md` §11 y §12. No puede
-tocar: `backend/`, `services/` (se lee y se copia anonimizado; no se modifica), `scripts/`, hooks. El
+tocar: `backend/`, `services/` (se lee y se copia anonimizado; no se modifica), `scripts/`, hooks. Para
+T7a, la coordinación autorizó además `plan.md` (solo el hueco n.º 1), `spec.md` (solo sacar de "Dudas
+abiertas" la ubicación del worker, que el dueño decidió el 2026-12-22) y las filas de `docs/fallos.md`. El
 código de un alumno solo se ejecuta dentro de un contenedor con todos sus límites: no hay corredor sin
 aislamiento, tampoco para tests. Los tests que usan Docker corren aparte de los unitarios (perfil de
 Maven `docker`, desde T7c).
@@ -465,7 +467,7 @@ Maven `docker`, desde T7c).
 | T7i | Modo supervisado (`supervisor.sh`, tope de 55 s) | 500 | T7h | La parte supervisada de 20 a 28 | `TrabajosHostilesIT` |
 | T7j | Perfil `node22-vitest`: imagen y lectura de resultados | 450 | T7i | 20 a 28 con Node | `TrabajosHostilesIT` |
 | T7k | Perfil `java21-spring` | 400 | T7i | 20 a 28 con Spring | `TrabajosHostilesIT` |
-| T7l | Perfil `dotnet10-mstest` | 500 | T7i | 20 a 28 con .NET; cierra T7: todo su "Listo cuando" y el gate en verde | `TrabajosHostilesIT` completa |
+| T7l | Perfil `dotnet10-mstest` | 500 | T7i, T7j, T7k | 20 a 28 con .NET; cierra T7: todo su "Listo cuando" y el gate en verde | `TrabajosHostilesIT` completa |
 
 T8 espera a T7h para el perfil Java y a T7j para el de Node.
 
@@ -479,7 +481,7 @@ T8 espera a T7h para el perfil Java y a T7j para el de Node.
     (`CeilingTest.fuera_del_techo_o_sin_limite_se_rechaza`). Que el trabajo se devuelva `REJECTED` sin correrlo,
     `no hecho`: lo une el ciclo (T7d).
   - Criterios 20 a 28, `no hecho`.
-  - Unitarios sin Docker: `comprobado`, 76 (`cd grader && ./mvnw verify`). El gate no los corre.
+  - Unitarios sin Docker: `comprobado`, 96 (`cd grader && ./mvnw verify`). El gate no los corre.
   - Cliente contra el monolito levantado: `no pude comprobar` (se probó contra un servidor de mentira del JDK,
     con los campos leídos de `WorkerController`); va en la evidencia de T7d.
   - Roturas, cada una atrapada: imagen sin digest aceptada (`GraderConfigTest`, `GraderMainTest`); sin techo
@@ -487,6 +489,24 @@ T8 espera a T7h para el perfil Java y a T7j para el de Node.
     (`GraderConfigTest`); la credencial en `toString` (`GraderConfigTest`, `GraderMainTest`); seguir
     redirecciones, sin tope de cuerpo, dejar la bajada a medias, repetir el pedido de trabajo, plazo que no
     cubre el cuerpo y reintentos sin tope (`MonolithClientTest`).
+- **Corrección de la revisión de T7a** (sonnet-medio, 2026-12-22; informe en
+  `D:\dev-cache\tmp\grader-t7a\revision.md`, siete hallazgos, ninguno bloqueante, todos aceptados).
+  - La bajada vencida ya no deja archivo: `client.FileBody` crea, escribe y descarta bajo el mismo candado
+    (`FileBodyTest`, con los momentos puestos a mano).
+  - Un límite desconocido es `LIMIT_NOT_SUPPORTED`; un campo nuevo en el resto del trabajo se ignora
+    (`PLAN.md` §11 n.º 306).
+  - Plan de corrida profundo: antes, con 500 niveles (el máximo del monolito) el pedido daba `PROTOCOL` y el
+    worker no tenía con qué contestar: el trabajo vencía dos veces y quedaba `INFRA_FAILED`. Ahora se lee
+    (`lee_un_plan_con_toda_la_profundidad_que_el_monolito_acepta`). Más hondo no puede llegar, así que el
+    monolito no necesita otro tope.
+  - Con test: `worker.id`, el tope de los archivos de configuración y de credencial, algo después del objeto y
+    el destino que ya existe. Un puerto fuera de 1 a 65535 no arranca.
+  - Roturas, de a una y cada una atrapada: esas cuatro, el puerto, descartar sin sellar o sin borrar, el
+    cliente sin descartar, el límite desconocido ignorado y el tope de anidamiento de 500.
+- **Para T7d** (de la revisión de T7a): un plan de corrida que se lee pero no se entiende se devuelve
+  `REJECTED` con su motivo, no se deja vencer; puede tener hasta 500 niveles. Un archivo de más de 10 MiB lo
+  corta el monolito: el cliente lo ve como `UNAVAILABLE`, reintenta y recibe `NOT_FOUND`, y el ciclo descarta
+  el trabajo sin tratarlo como falla. Para `http` a la propia máquina, evaluar fijar `NO_PROXY` en el cliente.
 
 ## T8 — Circuito completo y cierre
 

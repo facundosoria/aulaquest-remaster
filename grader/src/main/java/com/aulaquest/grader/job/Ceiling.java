@@ -22,6 +22,9 @@ public final class Ceiling {
 			return Optional.of("PROFILE_NOT_CONFIGURED");
 		}
 		Job.Limits limits = job.limits();
+		if (limits.unknown()) {
+			return Optional.of("LIMIT_NOT_SUPPORTED");
+		}
 		if (!(limits.cpus() > 0 && limits.cpus() <= settings.maxCpus())) {
 			return Optional.of("CPU_OUT_OF_RANGE");
 		}

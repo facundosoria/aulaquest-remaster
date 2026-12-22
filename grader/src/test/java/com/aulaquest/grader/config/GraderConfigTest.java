@@ -51,7 +51,7 @@ class GraderConfigTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = { "http://localhost:8080", "http://127.0.0.1:8080/", "http://[::1]:8080",
-			"https://aulaquest.example:8443" })
+			"https://aulaquest.example:8443", "http://localhost:1", "https://aulaquest.example:65535" })
 	void https_o_la_propia_maquina(String url) throws Exception {
 		Map<String, String> values = Configs.valid();
 		values.put("monolith.url", url);
@@ -62,7 +62,9 @@ class GraderConfigTest {
 	@ParameterizedTest
 	@ValueSource(strings = { "http://aulaquest.example", "http://localhost.example", "http://127.0.0.1.example",
 			"http://usuario@localhost", "ftp://localhost", "localhost:8080", "https://usuario:clave@aulaquest.example",
-			"https://aulaquest.example/otra", "https://aulaquest.example?a=1", "https://aulaquest.example#a" })
+			"https://aulaquest.example/otra", "https://aulaquest.example?a=1", "https://aulaquest.example#a",
+			"http://localhost:0", "http://localhost:65536", "https://aulaquest.example:99999",
+			"https://aulaquest.example:99999999999", "https://aulaquest.example:", "http://[::1]:" })
 	void cualquier_otra_url_frena_el_arranque_sin_repetirla(String url) {
 		Map<String, String> values = Configs.valid();
 		values.put("monolith.url", url);
@@ -118,6 +120,31 @@ class GraderConfigTest {
 		GraderConfig config = GraderConfig.load(Configs.write(dir, values), name -> null);
 
 		assertThat(config.token().authorization()).isEqualTo("Bearer " + Configs.TOKEN);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "", "con espacio", "ñandú", "a/b" })
+	void un_worker_id_que_el_monolito_no_acepta_frena_el_arranque(String id) {
+		Map<String, String> values = Configs.valid();
+		values.put("worker.id", id);
+
+		rejected(values, "worker.id");
+		values.put("worker.id", "g".repeat(101));
+		rejected(values, "worker.id");
+	}
+
+	@Test
+	void un_archivo_de_mas_de_su_tope_no_se_lee() throws Exception {
+		Path file = Configs.write(dir, Configs.valid());
+		Files.writeString(file, Files.readString(file) + "\n#" + "x".repeat(64 * 1024));
+		assertThatThrownBy(() -> GraderConfig.load(file, name -> Configs.TOKEN)).hasMessageContaining("pasa de");
+
+		// Sin tope valdría: lo que sobra son saltos de línea, que se sacan.
+		Path secret = Files.writeString(dir.resolve("token"), Configs.TOKEN + "\n".repeat(600));
+		Map<String, String> values = Configs.valid();
+		values.put("worker.token-file", secret.toString().replace('\\', '/'));
+		assertThatThrownBy(() -> GraderConfig.load(Configs.write(dir, values), name -> null))
+				.hasMessageContaining("worker.token-file").hasMessageContaining("pasa de");
 	}
 
 	@Test

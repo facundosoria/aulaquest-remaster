@@ -16,6 +16,7 @@ import com.aulaquest.grader.client.MonolithClient.Policy;
 import com.aulaquest.grader.client.MonolithClient.Receipt;
 import com.aulaquest.grader.client.MonolithException.Kind;
 import com.aulaquest.grader.config.Configs;
+import com.aulaquest.grader.job.Ceiling;
 import com.aulaquest.grader.job.Job;
 import com.aulaquest.grader.job.Lease;
 import com.aulaquest.grader.job.Result;
@@ -121,6 +122,44 @@ class MonolithClientTest {
 		monolith.reply(200, changed);
 
 		fails(client::claim, Kind.PROTOCOL);
+	}
+
+	@Test
+	void un_limite_que_no_conoce_se_rechaza_y_un_campo_nuevo_del_trabajo_se_ignora() throws Exception {
+		monolith.reply(200, CLAIM.replace("\"pids\":512", "\"pids\":512,\"gpus\":8"));
+		monolith.reply(200, CLAIM.replace("\"runPlan\"", "\"priority\":{\"gpus\":8},\"runPlan\""));
+		var config = Configs.against(dir, monolith.url());
+
+		assertThat(Ceiling.rejection(client.claim().orElseThrow(), config)).contains("LIMIT_NOT_SUPPORTED");
+		assertThat(Ceiling.rejection(client.claim().orElseThrow(), config)).isEmpty();
+	}
+
+	@Test
+	void lee_un_plan_con_toda_la_profundidad_que_el_monolito_acepta() throws Exception {
+		// 500 niveles contando el objeto del plan.
+		String deepest = "{\"a\":" + "[".repeat(499) + "]".repeat(499) + "}";
+		monolith.reply(200, CLAIM.replace("{\"suites\":[]}", deepest));
+		monolith.reply(200, CLAIM.replace("{\"suites\":[]}", "{\"a\":[" + deepest + "]}"));
+
+		assertThat(client.claim().orElseThrow().toString()).contains("runPlan={\"a\":[[[");
+		fails(client::claim, Kind.PROTOCOL);
+	}
+
+	@Test
+	void una_respuesta_con_algo_despues_del_objeto_no_es_un_trabajo() {
+		monolith.reply(200, CLAIM + "{}");
+
+		fails(client::claim, Kind.PROTOCOL);
+	}
+
+	@Test
+	void no_baja_sobre_un_archivo_que_ya_esta() throws Exception {
+		Path target = Files.writeString(dir.resolve("source.tar"), "ajeno");
+
+		assertThatThrownBy(() -> client.download(job(), FileKind.SOURCE, target))
+				.isInstanceOf(IllegalArgumentException.class);
+		assertThat(target).hasContent("ajeno");
+		assertThat(monolith.received).isEmpty();
 	}
 
 	@Test

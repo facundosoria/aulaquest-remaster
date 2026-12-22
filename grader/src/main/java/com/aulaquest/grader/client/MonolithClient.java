@@ -1,6 +1,7 @@
 package com.aulaquest.grader.client;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -8,13 +9,13 @@ import java.net.http.HttpResponse.BodySubscriber;
 import java.net.http.HttpResponse.BodySubscribers;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -28,7 +29,9 @@ import com.aulaquest.grader.job.Job;
 import com.aulaquest.grader.job.Lease;
 import com.aulaquest.grader.job.Result;
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.StreamReadConstraints;
 import tools.jackson.core.StreamReadFeature;
+import tools.jackson.core.json.JsonFactory;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -48,6 +51,13 @@ public final class MonolithClient implements AutoCloseable {
 	/** El plan de corrida llega hasta 256 KiB; el resto de la respuesta es chico. */
 	static final long MAX_CLAIM_BYTES = 512 * 1024;
 	private static final long MAX_RECEIPT_BYTES = 4 * 1024;
+	/**
+	 * El monolito acepta un plan de corrida de hasta 500 niveles (el tope de Jackson, {@code RequestLimits.runPlan}) y
+	 * acá llega un nivel más adentro. Con menos, ese trabajo no se podría leer ni rechazar.
+	 */
+	private static final int MAX_NESTING = 501;
+	/** Los de {@code ClaimResponse.limits}; con otro, el trabajo se rechaza ({@code Ceiling}). */
+	private static final Set<String> LIMITS = Set.of("cpus", "pids", "timeoutSeconds", "memoryMb");
 	private static final String PREFIX = "/api/v1/grading/worker";
 
 	public enum FileKind {
@@ -80,7 +90,9 @@ public final class MonolithClient implements AutoCloseable {
 	private final GraderConfig config;
 	private final Policy policy;
 	private final HttpClient http;
-	private final JsonMapper json = JsonMapper.builder()
+	private final JsonMapper json = JsonMapper.builder(JsonFactory.builder()
+					.streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(MAX_NESTING).build())
+					.build())
 			.enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
 			.enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
 			.build();
@@ -126,16 +138,16 @@ public final class MonolithClient implements AutoCloseable {
 				.GET()
 				.build();
 		retrying(() -> {
+			FileBody file = new FileBody(target);
 			boolean complete = false;
 			try {
-				HttpResponse<Path> response = send(operation, request, policy.downloadTimeout(), MAX_FILE_BYTES,
-						BodySubscribers.ofFile(target, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE));
+				HttpResponse<Path> response = send(operation, request, policy.downloadTimeout(), MAX_FILE_BYTES, file);
 				expectOk(operation, response.statusCode());
 				complete = true;
 				return target;
 			} finally {
 				if (!complete) {
-					delete(target);
+					discard(file);
 				}
 			}
 		});
@@ -239,7 +251,7 @@ public final class MonolithClient implements AutoCloseable {
 			return new Job(UUID.fromString(text(node, "jobId")), new Lease(text(node, "lease")),
 					Instant.parse(text(node, "leaseExpiresAt")), text(node, "profile"),
 					new Job.Limits(cpus.doubleValue(), integer(limits, "pids"), integer(limits, "timeoutSeconds"),
-							integer(limits, "memoryMb")),
+							integer(limits, "memoryMb"), !LIMITS.containsAll(limits.propertyNames())),
 					runPlan);
 		} catch (IllegalArgumentException | DateTimeParseException e) {
 			// Sin la causa: su mensaje puede citar el lease.
@@ -275,11 +287,11 @@ public final class MonolithClient implements AutoCloseable {
 		return new MonolithException(Kind.PROTOCOL, "La respuesta del monolito no es la del contrato.");
 	}
 
-	private static void delete(Path file) {
+	private static void discard(FileBody file) {
 		try {
-			Files.deleteIfExists(file);
+			file.discard();
 		} catch (IOException e) {
-			throw new java.io.UncheckedIOException("No se pudo borrar una bajada incompleta: " + file, e);
+			throw new UncheckedIOException("No se pudo borrar una bajada incompleta.", e);
 		}
 	}
 }

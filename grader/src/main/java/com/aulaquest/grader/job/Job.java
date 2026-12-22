@@ -12,6 +12,11 @@ import tools.jackson.databind.JsonNode;
  */
 public record Job(UUID jobId, Lease lease, Instant leaseExpiresAt, String profile, Limits limits, JsonNode runPlan) {
 
-	public record Limits(double cpus, int pids, int timeoutSeconds, int memoryMb) {
+	/** @param unknown vino además un límite que este worker no conoce, y por eso no puede cumplir */
+	public record Limits(double cpus, int pids, int timeoutSeconds, int memoryMb, boolean unknown) {
+
+		public Limits(double cpus, int pids, int timeoutSeconds, int memoryMb) {
+			this(cpus, pids, timeoutSeconds, memoryMb, false);
+		}
 	}
 }

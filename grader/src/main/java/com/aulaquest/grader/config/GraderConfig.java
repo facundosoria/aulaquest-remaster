@@ -149,6 +149,10 @@ public record GraderConfig(URI monolithUrl, String workerId, WorkerToken token,
 		if (host == null || !secure) {
 			throw new ConfigException(URL + " tiene que ser https (http solo a localhost).");
 		}
+		// URI acepta cualquier número como puerto, y "host:" sin ninguno.
+		if (url.getPort() == 0 || url.getPort() > 65_535 || url.getRawAuthority().endsWith(":")) {
+			throw new ConfigException(URL + ": el puerto va de 1 a 65535.");
+		}
 		boolean bare = url.getRawUserInfo() == null && url.getRawQuery() == null && url.getRawFragment() == null
 				&& (url.getRawPath().isEmpty() || "/".equals(url.getRawPath()));
 		if (!bare) {
