@@ -89,3 +89,11 @@ aulaquest:
     # Credencial del worker de corrección: de 32 caracteres o más. Sin la variable, el API del worker
     # responde 401 a todo. Cambiarla en los dos lados la rota.
     worker-token: ${AULAQUEST_GRADING_WORKER_TOKEN:}
+  ai:
+    # IA. Con none no sale nada y la IA responde "no disponible". Con openai-compatible hacen falta la dirección,
+    # el modelo, la tarifa y la clave; la clave es un secreto de la instalación y solo llega por variable.
+    provider: none
+    base-url: ${AULAQUEST_AI_BASE_URL:}
+    model: ${AULAQUEST_AI_MODEL:}
+    usd-per-1k-tokens: ${AULAQUEST_AI_USD_PER_1K_TOKENS:}
+    api-key: ${AULAQUEST_AI_API_KEY:}

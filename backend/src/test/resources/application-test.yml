@@ -30,3 +30,10 @@ aulaquest:
     bcrypt-strength: 4
   grading:
     worker-token: credencial-del-worker-de-los-tests-no-es-un-secreto
+  ai:
+    # El proveedor de prueba (ScriptedModelProvider): ningún test llama a uno real, y acá no van ni
+    # dirección ni clave.
+    provider: scripted
+    base-url: ""
+    model: ""
+    api-key: ""

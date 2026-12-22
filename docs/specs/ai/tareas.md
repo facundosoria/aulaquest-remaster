@@ -128,6 +128,35 @@ Para T4 a T6:
   Roturas a propósito: armar el mensaje del error con el cuerpo de la respuesta (falla el 4) y dejar que
   el cliente siga redirecciones (falla el 3).
 
+### Evidencia de T3 (2026-12-22)
+
+| Criterio | Test | Rotura a propósito que lo atrapa |
+|---|---|---|
+| 2: sin clave, modelo, tarifa, dirección o `https`, no arranca | `AiPropertiesTest` | Aceptar `http` a `localhost` sin el perfil; proveedor por defecto distinto de `none` |
+| 3: modelo, `max_tokens`, `store: false`, sin `user`, clave solo en `Authorization`, sin redirecciones | `OpenAiCompatibleProviderTest.manda_el_modelo...` y `.no_sigue_una_redireccion` | Seguir redirecciones |
+| 4 (adaptador): la clave no sale en errores ni en el log | `OpenAiCompatibleProviderTest.un_error_lleva_solo_la_categoria...`, `.una_respuesta_que_no_se_entiende_o_repite_la_clave...`, `AiPropertiesTest` (`toString` y errores de arranque) | Armar el error con el cuerpo; no mirar si la respuesta repite la clave; escribir la clave en la salida al armar el cliente |
+| 25: el proveedor de los tests es el de prueba, sin clave ni dirección | `ProveedorDePruebaIT` (se llama `IT` y no `Test` porque levanta el contexto) | Poner una clave en `application-test.yml` |
+| El plazo cubre también el cuerpo | `OpenAiCompatibleProviderTest.un_cuerpo_que_no_termina...` | Esperar sin el plazo de la llamada |
+
+Comprobado con la app (perfil `local`): con `none` arranca y `/actuator/health` responde `UP`; con
+`openai-compatible` sin clave, y con una clave inventada con un espacio, no arranca, y la clave no está en el log.
+
+Decisiones tomadas en T3:
+
+- `http` a `localhost` solo con el perfil `local` o `test` (spec, "salvo `localhost` en `local` y en tests"; el
+  criterio 2 dice solo "fuera de `localhost`": se tomó lo más estricto).
+- Respuesta del proveedor de hasta 1 MiB, y descartada si repite la clave.
+- `max-output-tokens` de 1 a 512; la tarifa, mayor que cero.
+- `provider: scripted` fuera de los tests se comporta como `none`.
+
+**Sin hacer, falta un dato:** el techo (y el valor de fábrica) de **tokens por usuario y día**. La spec pide el
+tope (`userDailyTokens` en `SettingsRequest`) y la tabla de "Topes" no le da número. La columna existe; no se
+inventó un valor. Lo necesita T5.
+
+Para T4: `application` no puede ver `AiProperties` (está en `infrastructure.config`, como pide la tarea): T4 le
+pone una interfaz en `domain.port` o mueve ahí lo que necesite. El adaptador hace una sola llamada: los reintentos,
+el cortacircuitos (`domain.rules.Breaker`, `RetryPolicy`) y el plazo total son de `Gateway`.
+
 ## T4 — La puerta (`AiGateway`)
 
 - **Depende de:** T2, T3
