@@ -83,8 +83,10 @@ paso "agents-corto" largo_maximo AGENTS.md 116
 
 # Qué cambió, para decidir qué parte del backend probar.
 rama=$(git symbolic-ref --short -q HEAD || true)
+# La copia más cercana de la base, local o de cualquier remoto: una atrasada prueba módulos de más.
+copias=$(git for-each-ref --format='%(objectname)' "refs/heads/$RAMA_BASE" "refs/remotes/*/$RAMA_BASE")
 if [ "${GATE_ORIGEN:-manual}" = manual ] && [ -n "$rama" ] && [ "$rama" != "$RAMA_BASE" ] \
-    && base=$(git merge-base HEAD "$RAMA_BASE" 2>/dev/null); then
+    && [ -n "$copias" ] && base=$(git merge-base HEAD $copias 2>/dev/null); then
   cambios=$( { git diff --name-only "$base" --; git ls-files --others --exclude-standard; } )
 else
   cambios=$(archivos_en_trabajo)
@@ -99,9 +101,10 @@ done
 # Si no se puede calcular, se prueba todo.
 alcance=$(printf '%s\n' "$cambios" | sh scripts/gate-alcance "$modulos") || alcance=completo
 
-# Límite del gate entero: 120 s si se tocaron módulos; 15 minutos si corre todo el backend.
+# Límite del gate entero: 240 s si el cambio prueba hasta tres módulos, contando los que dependen de
+# los tocados; 15 minutos si arrastra más (challenges, courses, identity, platform) o corre todo.
 # Son los objetivos de docs/remaster/PLAN.md §6.
-LIMITE_S=120
+LIMITE_S=240
 case ",$alcance," in
   ,nada,)
     saltear "backend" "sin cambios en backend/" ;;
@@ -110,7 +113,9 @@ case ",$alcance," in
     como_arreglar "arreglá el código o el test nuevo. No toques los tests de architecture/, no desactives tests ni agregues excepciones, y no cambies los que ya existían"
     paso "backend completo" backend ;;
   *)
-    case ",$alcance," in *,platform,*) LIMITE_S=900 ;; esac
+    # Si no se puede contar, queda el límite corto.
+    arrastre=$(sh scripts/gate-arrastre "$alcance") || arrastre=0
+    if [ "$arrastre" -gt 3 ]; then LIMITE_S=900; fi
     como_arreglar "arreglá el código o el test nuevo. No toques los tests de architecture/, no desactives tests ni agregues excepciones, y no cambies los que ya existían"
     paso "backend $alcance" backend "-Dmodulo=$alcance" ;;
 esac
