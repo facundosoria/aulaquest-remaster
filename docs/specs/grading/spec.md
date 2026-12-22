@@ -293,6 +293,12 @@ administrador, y la cola cruda solo el administrador (el docente ve la nota en `
     worker no arranca; dado un trabajo con más memoria que el techo local del perfil, el worker lo
     devuelve `REJECTED` sin correrlo.
 
+## Cambio de alcance del worker (dueño, 2026-12-22)
+
+El corredor del sistema viejo no se porta: se escribe uno mínimo y solo para `java21-junit`. Node, Spring, .NET
+y el modo supervisado quedan para después, cuando un curso los necesite. Los criterios 20 a 29 no cambian:
+mientras tanto se cumplen solo para Java (`tareas.md`, "Partes de T7").
+
 ## Dudas abiertas
 
 - **Cómo entra el worker al gate**: el paso "grader" todavía no está pedido (`plan.md`, huecos n.º 1).

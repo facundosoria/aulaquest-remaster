@@ -457,19 +457,46 @@ Maven `docker`, desde T7c).
 | Parte | Qué | Líneas | Depende de | "Listo cuando" (criterios) | Evidencia |
 |---|---|---|---|---|---|
 | T7a | Proyecto Maven, configuración, techo propio, cliente HTTP del contrato | 550 (hecho) | T5 | 29; unitarios sin Docker | Salida de `./mvnw verify`; roturas |
-| T7b | El archivo del alumno y el de pruebas: revisar y extraer con topes, con la lista de lo permitido (tipos de entrada, nombres), sin salirse de la carpeta y sin enlaces que salgan | 300 | T7a | 27 (cada archivo hostil da `REJECTED` con su motivo; que no corre nada se prueba en T7d); unitarios sin Docker | Un tar por caso; rotura: aceptar `..` |
+| T7b | El archivo del alumno y el de pruebas: revisar y extraer con topes, con la lista de lo permitido (tipos de entrada, nombres), sin salirse de la carpeta y sin enlaces que salgan | 425 (hecho) | T7a | 27 (cada archivo hostil da `REJECTED` con su motivo; que no corre nada se prueba en T7d); unitarios sin Docker | Un tar por caso; rotura: aceptar `..` |
 | T7c | El contenedor y sus límites (lanzar, esperar, matar, borrar, salida acotada), imagen por digest, socket local. `TrabajosHostilesIT` con una imagen base de sondeo | 450 | T7a | La parte del contenedor de 20 a 26 y 28 (red, `MemorySwap`, plazo, `PidsLimit`, solo lectura, usuario y capacidades, registro de 8 MiB, entorno) | `TrabajosHostilesIT` en Linux o Docker Desktop; `docker ps -a --filter label=…` vacío; `id`, `CapEff` y `NoNewPrivs`; roturas: sacar `NetworkMode("none")`, sacar `PidsLimit`, raíz con escritura |
 | T7d | El ciclo: pedir, revisar el techo, bajar, revisar el archivo, correr, mandar; N lugares (2); salidas a 64 KiB; barrido de huérfanos; apagado; cómo se empaqueta y arranca | 350 | T7b, T7c | 29 (se rechaza sin bajar ni crear contenedor), 27 (no se crea contenedor), 28 (la credencial no entra) | Contra la app en `local` (`localhost`, credencial de una variable): sin trabajo, 204; unitarios sin Docker |
-| T7e | Corredor dentro del contenedor, 1: extraer, copiar el proyecto, compilar Java | 450 | T7b | Unitarios sin Docker que no ejecutan código de alumnos | `./mvnw verify` |
-| T7f | Corredor, 2: suites en sus grupos de procesos, plazo por suite, límites del cgroup | 500 | T7e, T7c | 22 (no quedan procesos), 23 dentro del contenedor | Tests en contenedor |
-| T7g | Corredor, 3: resultados por suite y su lectura en el worker (puntos, parciales, `TIMEOUT`, `MEMORY_LIMIT`) | 450 | T7f | Formato del resultado del contrato; un resultado falso escrito por el alumno (`plan.md`, "Riesgos") queda anotado | Unitarios sin Docker |
-| T7h | Imagen `java21-junit` reconstruida desde las fuentes, y los trabajos hostiles de punta a punta | 250 | T7d, T7g | 20 a 28 con `java21-junit` | `TrabajosHostilesIT` con cada criterio y su resultado (`COMPLETED` desaprobado, `MEMORY_LIMIT`, `TIMEOUT` con el tiempo medido) y las roturas de T7 |
-| T7i | Modo supervisado (`supervisor.sh`, tope de 55 s) | 500 | T7h | La parte supervisada de 20 a 28 | `TrabajosHostilesIT` |
-| T7j | Perfil `node22-vitest`: imagen y lectura de resultados | 450 | T7i | 20 a 28 con Node | `TrabajosHostilesIT` |
-| T7k | Perfil `java21-spring` | 400 | T7i | 20 a 28 con Spring | `TrabajosHostilesIT` |
-| T7l | Perfil `dotnet10-mstest` | 500 | T7i, T7j, T7k | 20 a 28 con .NET; cierra T7: todo su "Listo cuando" y el gate en verde | `TrabajosHostilesIT` completa |
+| T7e | Corredor mínimo dentro del contenedor: compilar con `javac` todo el `.java` del proyecto y correr JUnit 5 (consola), una JVM por suite con el tiempo de la suite, informes XML a la carpeta de salida. Lee `stripComponents: 1` y las suites del plan de corrida; solo corre clases que vinieron en el archivo de pruebas | 300 | T7b, T7c | 22 (la suite se corta a su tiempo) y 23, para Java | Unitarios sin Docker que no ejecutan código de alumnos; en contenedor, un proyecto que aprueba y uno que no compila |
+| T7f | Resultados: leer los XML en el worker, con topes y sin entidades externas, y armar el resultado del contrato (puntos, parciales, `TIMEOUT`, `MEMORY_LIMIT`, `REJECTED`) | 300 | T7d, T7e | Formato del contrato; un XML hostil no lee archivos ni tumba al worker | Unitarios sin Docker; roturas |
+| T7g | Imagen `java21-junit` reconstruida desde las fuentes (JDK 21 y la consola de JUnit, con su SHA-256) y los trabajos hostiles de punta a punta | 250 | T7f | 20 a 28 con `java21-junit`; cierra T7 para Java, con el gate en verde | `TrabajosHostilesIT` con cada criterio y su resultado (`COMPLETED` desaprobado, `MEMORY_LIMIT`, `TIMEOUT` con el tiempo medido) y las roturas de T7 |
 
-T8 espera a T7h para el perfil Java y a T7j para el de Node.
+**Corredor mínimo, solo Java** (dueño, 2026-12-22; `PLAN.md` §11 n.º 310). El corredor del viejo no se porta: se
+escribe uno mínimo para `java21-junit`. `grading/T8` necesita **T7g**.
+
+Quedan **para después, a pedido del dueño**, cuando un curso los necesite. Sus criterios no se borran:
+
+| Después | Qué le toca cuando se haga | Líneas | Criterios |
+|---|---|---|---|
+| Modo supervisado (`supervisor.sh`, tope de 55 s) | Lo usan los perfiles que no son `java21-junit` | 500 | La parte supervisada de 20 a 28 |
+| `node22-vitest` | Imagen y lectura de resultados | 450 | 20 a 28 con Node; la medición con Node de T8 |
+| `java21-spring` | Imagen y corredor de Spring | 400 | 20 a 28 con Spring |
+| `dotnet10-mstest` | Imagen y lectura de `.trx` | 500 | 20 a 28 con .NET |
+
+Cómo quedan los criterios de T7 con lo de arriba: 29, para cualquier perfil; 20 a 28, **solo para Java** al
+cerrar T7g (20, 21, 24 a 26 y 28 son del contenedor, que los demás perfiles van a compartir, pero hay que
+probarlos con cada imagen).
+
+En qué se simplifica respecto del viejo, y **qué se pierde**:
+
+- Sin Maven ni `pom.xml`: se compila con `javac` contra lo que trae la imagen (el JDK y JUnit 5). El alumno y
+  el docente no pueden sumar dependencias, procesadores de anotaciones ni plugins. La imagen vieja traía además
+  ArchUnit, H2 y SLF4J (`services/sandbox/images/java21-junit/Dockerfile:38-67`): no van hasta que se pidan.
+- Sin supervisor ni grupo de procesos por suite: un proceso que una suite deje andando vive hasta que se borra el
+  contenedor y puede molestar a las suites siguientes.
+- Sin separar al corredor de las pruebas más que por la JVM: el código del alumno corre en la misma JVM que las
+  pruebas y puede falsear el resultado, como ya dice `plan.md`, "Riesgos".
+- Sin análisis estático (PMD, Checkstyle) ni composición de varios componentes.
+- El archivo es más estricto que el viejo: solo nombres ASCII `[A-Za-z0-9._-]` (ni espacios ni acentos), un
+  enlace en cualquier parte del repositorio rechaza todo y no se acepta gzip.
+- **Node, Spring y .NET no corren.** El monolito sigue ofreciendo los cuatro perfiles (`GradingProfile`) y
+  `practical` acepta cualquiera (`ContentRules`). Un trabajo de un perfil que ningún worker corre queda `QUEUED`
+  para siempre: no vence (el vencimiento es del lease), ocupa uno de los 3 lugares del alumno y uno de los 100 de
+  la instalación, y 100 trabajos así frenan también los de Java. Pendiente de decidir con el dueño (`backend/` no
+  se toca en T7).
 
 - **T7a entregado** (sonnet-medio, 2026-12-22): `grader/` (Java 21, una dependencia: Jackson).
   `config.GraderConfig` (archivo `.properties`; la credencial en `AULAQUEST_GRADING_WORKER_TOKEN` o en
@@ -503,6 +530,28 @@ T8 espera a T7h para el perfil Java y a T7j para el de Node.
     el destino que ya existe. Un puerto fuera de 1 a 65535 no arranca.
   - Roturas, de a una y cada una atrapada: esas cuatro, el puerto, descartar sin sellar o sin borrar, el
     cliente sin descartar, el límite desconocido ignorado y el tope de anidamiento de 500.
+- **T7b entregado** (sonnet-medio, 2026-12-22): `grader/`, paquete `archive`, sin dependencias nuevas.
+  `ProjectAssembler.assemble(código, pruebas, carpeta)` lee y revisa los dos archivos en memoria y recién después
+  escribe la carpeta del proyecto; `TarReader` acepta solo un tar POSIX sin comprimir como el de GitHub. Los
+  motivos son `SOURCE_` o `TESTS_` más `UNREADABLE`, `ENTRY_TYPE`, `ENTRY_NAME`, `NAME_COLLISION`, `LAYOUT`,
+  `TOO_MANY_ENTRIES`, `FILE_TOO_LARGE`, `TOTAL_TOO_LARGE`, `TOO_DEEP` o `PATH_TOO_LONG`, y `TESTS_EMPTY`.
+  - Criterio 27, `comprobado` el rechazo y su motivo (`TarReaderTest`: `un_nombre_fuera_de_lo_permitido_no_entra`,
+    `un_enlace_un_dispositivo_o_un_tipo_raro_no_entra`, `hasta_5000_entradas`,
+    `un_archivo_hasta_10_mib_aunque_el_encabezado_prometa_mas_sin_traerlo`,
+    `hasta_32_niveles_y_256_bytes_sin_contar_la_carpeta_de_github`); que el worker no corra nada y mande
+    `REJECTED`, `no hecho` (T7d).
+  - Las pruebas no se pisan y si algo falla no queda nada: `comprobado` (`ProjectAssemblerTest`).
+  - Sin permisos heredados: `no pude comprobar` en esta máquina (`no_hereda_los_permisos_del_archivo` pide un
+    disco POSIX y en Windows se saltea).
+  - Con un repositorio real de GitHub: `no pude comprobar` (los tar de los tests se arman a mano).
+- **Para T7d** (de T7b): revisar contra el techo y `stripComponents: 1` antes de armar; una carpeta nueva por
+  trabajo, que se borra al terminar; `ArchiveRejected` se manda con `Result.rejected(reason())`; un
+  `IOException` no manda resultado. El worker no tiene que arrancar con un perfil que no sea `java21-junit`.
+  El plan de corrida va fuera de la carpeta del proyecto. El proyecto puede traer
+  `junit-platform.properties` o `META-INF/services` del alumno: T7e no los tiene que dejar actuar.
+- **Para `practical`** (de T7b): la rama `tests` tiene que traer las pruebas bajo `tests/`, o el trabajo da
+  `TESTS_EMPTY`; conviene que la verificación del contenido lo exija, y que rechace nombres y enlaces que el
+  worker no acepta.
 - **Para T7d** (de la revisión de T7a): un plan de corrida que se lee pero no se entiende se devuelve
   `REJECTED` con su motivo, no se deja vencer; puede tener hasta 500 niveles. Un archivo de más de 10 MiB lo
   corta el monolito: el cliente lo ve como `UNAVAILABLE`, reintenta y recibe `NOT_FOUND`, y el ciclo descarta
@@ -518,6 +567,8 @@ T8 espera a T7h para el perfil Java y a T7j para el de Node.
   `localhost` (credencial de una variable, nunca la de producción): un alumno de `demo` entrega un
   desafío práctico, `practical` encola, el worker corre y `practical` recibe la nota. Medir de punta a
   punta (encolar → resultado) con un perfil Java y uno Node.
+- **Nota** (dueño, 2026-12-22): el corredor de ahora es solo de Java; T8 espera a T7g, y la medición con Node
+  queda para cuando exista ese perfil.
 - **Listo cuando:** el circuito anda con un intento que aprueba, uno que desaprueba y uno con bucle
   infinito (`TIMEOUT`) + gate en verde con el backend completo.
 - **Evidencia:** los tres trabajos en `GET /api/v1/grading/jobs` del administrador con su resultado;
