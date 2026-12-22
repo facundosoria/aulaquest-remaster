@@ -55,7 +55,7 @@ CREATE TABLE practical_content (
     frozen_at           timestamptz,
     updated_by          uuid          NOT NULL,
     updated_at          timestamptz   NOT NULL,
-    CONSTRAINT practical_content_challenge_key UNIQUE (challenge_id),
+    CONSTRAINT practical_content_challenge_key UNIQUE (organization_id, challenge_id),
     CONSTRAINT practical_content_suites_check CHECK (octet_length(suites::text) <= 262144),
     CONSTRAINT practical_content_verified_check CHECK (
         (verified_at IS NULL) = (verified_main_sha IS NULL) AND (verified_at IS NULL) = (verified_tests_sha IS NULL)),
@@ -79,7 +79,7 @@ CREATE TABLE practical_workspace (
     save_count               integer       NOT NULL,
     created_at               timestamptz   NOT NULL,
     updated_at               timestamptz   NOT NULL,
-    CONSTRAINT practical_workspace_attempt_key UNIQUE (attempt_id),
+    CONSTRAINT practical_workspace_attempt_key UNIQUE (organization_id, attempt_id),
     CONSTRAINT practical_workspace_status_check CHECK (status IN ('PENDING', 'PROVISIONING', 'READY')),
     CONSTRAINT practical_workspace_provisioning_check
         CHECK (status <> 'PROVISIONING' OR provisioning_started_at IS NOT NULL),
@@ -106,7 +106,7 @@ CREATE TABLE practical_submission (
     created_at       timestamptz   NOT NULL,
     updated_at       timestamptz   NOT NULL,
     graded_at        timestamptz,
-    CONSTRAINT practical_submission_number_key UNIQUE (attempt_id, number),
+    CONSTRAINT practical_submission_number_key UNIQUE (organization_id, attempt_id, number),
     CONSTRAINT practical_submission_request_key UNIQUE (organization_id, request_key),
     CONSTRAINT practical_submission_number_check CHECK (number BETWEEN 1 AND 5),
     CONSTRAINT practical_submission_job_count_check CHECK (job_count BETWEEN 0 AND 3),
@@ -129,6 +129,6 @@ CREATE TABLE practical_submission (
 
 -- Una sola entrega en cola por intento.
 CREATE UNIQUE INDEX practical_submission_queued_key
-    ON practical_submission (attempt_id) WHERE status = 'QUEUED';
+    ON practical_submission (organization_id, attempt_id) WHERE status = 'QUEUED';
 -- La tarea de reconstrucción: las que están en cola hace rato y las que tienen nota.
 CREATE INDEX practical_submission_status_idx ON practical_submission (status, updated_at);
