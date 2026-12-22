@@ -197,6 +197,11 @@ class RedactorTest {
 			"beto @correo.test | [correo]",
 			"beto@Correo.Test | [correo]",
 			"beto@163.com | [correo]",
+			// Lo que sigue al correo no lo deja salir.
+			"beto@correo.test.2 | [correo].2",
+			"beto@correo.com.2024 | [correo].2024",
+			"(ver beto@correo.com.1) | (ver [correo].1)",
+			"beto@correo.com.2024-01.7 | [correo].2024-01.7",
 	})
 	void un_correo_sale_sin_llevarse_lo_que_lo_rodea(String written, String expected) {
 		assertThat(REDACTOR.redact(written)).isEqualTo(expected);

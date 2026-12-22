@@ -45,7 +45,11 @@ awk -v registro="$REGISTRO" -v guardia="$GUARDIA" -v fallos="$FALLOS" '
       if (n < 13) continue
       if (c[5] == "verde" && c[11] != "") { verdes_arbol++; if (c[11] == "con-cambios") verdes_sucios++ }
       if (c[13] == "si" || c[13] == "no") { con_controles++; if (c[13] == "si") tocan++ }
-      if (c[5] == "verde" && c[10] != "-" && c[12] ~ /^[0-9]+$/) lineas_tarea[c[10]] = c[12] + 0
+      # Vale la última corrida verde de cada tarea; si esa no se pudo medir, la tarea no tiene dato.
+      if (c[5] == "verde" && c[10] != "-") {
+        if (c[12] ~ /^[0-9]+$/) { lineas_tarea[c[10]] = c[12] + 0; delete sin_medir[c[10]] }
+        else { delete lineas_tarea[c[10]]; sin_medir[c[10]] = 1 }
+      }
     }
     # --- docs/fallos.md, desde la sección Registro ---
     en_registro = 0
@@ -90,6 +94,9 @@ awk -v registro="$REGISTRO" -v guardia="$GUARDIA" -v fallos="$FALLOS" '
       for (t in lineas_tarea) { tam[++nl] = lineas_tarea[t]; if (lineas_tarea[t] > maxl) maxl = lineas_tarea[t] }
       if (nl) printf "  Tamaño del cambio (última corrida verde de cada tarea): mediana %s líneas, máximo %d (%d tareas)\n", mediana(tam, nl), maxl, nl
       else print "  Tamaño del cambio: sin datos"
+      nsm = 0
+      for (t in sin_medir) nsm++
+      if (nsm) printf "  Tareas sin tamaño medido (sin rama base, o el gate no la encontró): %d\n", nsm
     }
 
     print ""

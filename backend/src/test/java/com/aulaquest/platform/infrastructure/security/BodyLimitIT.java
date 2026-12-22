@@ -1,7 +1,11 @@
 package com.aulaquest.platform.infrastructure.security;
 
+import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -99,6 +103,29 @@ class BodyLimitIT {
 		assertThat(response.headers().firstValue("X-Content-Type-Options")).hasValue("nosniff");
 		assertThat(response.headers().firstValue("X-Frame-Options")).hasValue("DENY");
 		assertThat(response.headers().firstValue("Cache-Control")).isPresent();
+	}
+
+	/**
+	 * Tomcat descarta lo que no se leyó de un pedido rechazado. Si en vez de eso cortara la conexión, el cliente que
+	 * todavía está mandando el cuerpo podría perder el 413 ({@code server.tomcat.max-swallow-size}).
+	 */
+	@Test
+	void un_rechazo_sin_leer_el_cuerpo_le_llega_a_quien_todavia_lo_manda() throws Exception {
+		int size = 5 * 1024 * 1024 + 1;
+		String headers = "POST /api/v1/auth/login HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n"
+				+ "Content-Length: " + size + "\r\n\r\n";
+		try (Socket socket = new Socket("localhost", port)) {
+			socket.setSoTimeout(20_000);
+			OutputStream out = socket.getOutputStream();
+			BufferedReader in = new BufferedReader(
+					new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+
+			out.write(headers.getBytes(StandardCharsets.UTF_8));
+			out.write(login(size));
+			out.flush();
+
+			assertThat(in.lines()).first().asString().startsWith("HTTP/1.1 413");
+		}
 	}
 
 	/** El {@code %zz} no se puede decodificar: si alguien leyera el formulario antes del rechazo, no sería 415. */
