@@ -4,11 +4,13 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 
 import com.aulaquest.administration.spi.ParameterKeys;
 import com.aulaquest.administration.spi.Parameters;
 import com.aulaquest.identity.domain.Account;
 import com.aulaquest.identity.domain.AccountStatus;
+import com.aulaquest.identity.domain.AttemptLimit;
 import com.aulaquest.identity.domain.InvitationPolicy;
 import com.aulaquest.identity.domain.OneTimeToken;
 import com.aulaquest.identity.domain.Organization;
@@ -33,7 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Invitar por correo y activar. La cuenta nace al invitar, pendiente de email y con una clave que nadie conoce: la
+ * Invitar por correo, reenviar, anular y activar. La cuenta nace al invitar, pendiente de email y con una clave que nadie conoce: la
  * invitación es la cuenta pendiente, y quien la recibe elige su clave con el enlace.
  */
 @Service
@@ -45,6 +47,7 @@ public class InvitationService {
 	private final Parameters parameters;
 	private final RowLocks locks;
 	private final PasswordHasher passwordHasher;
+	private final AttemptGuard attempts;
 	private final MailSender mail;
 	private final IdentitySettings settings;
 	private final Clock clock;
@@ -56,7 +59,7 @@ public class InvitationService {
 	private final String unusableHash;
 
 	public InvitationService(Organizations organizations, Accounts accounts, OneTimeTokens tokens,
-			Parameters parameters, RowLocks locks, PasswordHasher passwordHasher, MailSender mail,
+			Parameters parameters, RowLocks locks, PasswordHasher passwordHasher, AttemptGuard attempts, MailSender mail,
 			IdentitySettings settings, Clock clock, PlatformTransactionManager transactions) {
 		this.organizations = organizations;
 		this.accounts = accounts;
@@ -64,6 +67,7 @@ public class InvitationService {
 		this.parameters = parameters;
 		this.locks = locks;
 		this.passwordHasher = passwordHasher;
+		this.attempts = attempts;
 		this.mail = mail;
 		this.settings = settings;
 		this.clock = clock;
@@ -93,13 +97,71 @@ public class InvitationService {
 		});
 		save(account);
 
+		sendLink(organizations.findById(inviter.organizationId()).orElseThrow(), account, now);
+		return AccountView.of(account);
+	}
+
+	/**
+	 * Manda un enlace nuevo a una cuenta pendiente y anula el anterior. Tres cada 15 minutos por cuenta.
+	 *
+	 * <p>No es {@code @Transactional}: el intento se confirma aparte y queda contado aunque lo que sigue falle.
+	 */
+	public void resend(AuthenticatedUser inviter, UUID accountId) {
+		// Antes de contar: quien no ve la cuenta o no puede invitar ese rol no le gasta el cupo.
+		requireMayInvite(inviter, accounts.findById(accountId).orElseThrow(InvitationService::noSuchAccount));
+		attempts.attempt(inviter.organizationId(), AttemptLimit.INVITATION_RESEND, accountId.toString());
 		Organization organization = organizations.findById(inviter.organizationId()).orElseThrow();
+		write.executeWithoutResult(tx -> {
+			Account account = lockPending(inviter, accountId);
+			requireAllowedDomain(account.email());
+			replaceLink(organization, account);
+		});
+	}
+
+	/** Desactiva una cuenta pendiente, con lo que libera su correo, y borra sus enlaces. */
+	@Transactional
+	public void cancel(AuthenticatedUser inviter, UUID accountId) {
+		Account account = lockPending(inviter, accountId);
+		account.deactivate(clock.instant());
+		tokens.deleteByAccountIdAndPurpose(account.id(), OneTimeToken.Purpose.ACTIVATION);
+	}
+
+	/**
+	 * La invitación que pide la propia persona con "olvidé mi clave". No falla ni avisa nada: si la cuenta ya no está
+	 * pendiente o su dominio no está permitido, no manda. Se llama con la organización puesta en el hilo y después de
+	 * contar el pedido.
+	 */
+	public void resendToOwner(Organization organization, UUID accountId) {
+		write.executeWithoutResult(tx -> locks.lockAccount(accountId).ifPresentOrElse(account -> {
+			if (account.status() == AccountStatus.PENDING_EMAIL && isAllowedDomain(account.email())) {
+				replaceLink(organization, account);
+			}
+		}, // Si la borraron mientras se esperaba, la transacción ya no se puede confirmar: se descarta sin error.
+				tx::setRollbackOnly));
+	}
+
+	/** La cuenta tomada, que quien pide puede invitar y que sigue pendiente. */
+	private Account lockPending(AuthenticatedUser inviter, UUID accountId) {
+		Account account = locks.lockAccount(accountId).orElseThrow(InvitationService::noSuchAccount);
+		requireMayInvite(inviter, account);
+		if (account.status() != AccountStatus.PENDING_EMAIL) {
+			throw new ProblemException(ProblemType.CONFLICT, "La cuenta no está pendiente de activar.");
+		}
+		return account;
+	}
+
+	/** Con la cuenta tomada: un solo enlace vivo, y la hora es la de después del bloqueo. */
+	private void replaceLink(Organization organization, Account account) {
+		tokens.deleteByAccountIdAndPurpose(account.id(), OneTimeToken.Purpose.ACTIVATION);
+		sendLink(organization, account, clock.instant());
+	}
+
+	private void sendLink(Organization organization, Account account, Instant now) {
 		String token = SecretToken.newValue();
 		tokens.save(new OneTimeToken(organization.id(), account.id(), OneTimeToken.Purpose.ACTIVATION, token, now));
 		// El enlace abre el front, no la API: un antivirus que visita los enlaces del correo no lo gasta.
 		mail.send(IdentityMails.invitation(account, organization.name(),
 				settings.frontUrl() + "/o/" + organization.slug() + "/activate?token=" + token));
-		return AccountView.of(account);
 	}
 
 	/**
@@ -141,9 +203,17 @@ public class InvitationService {
 				&& organizations.findById(token.organizationId()).filter(Organization::isActive).isPresent();
 	}
 
-	/** La regla de dominios para invitar y para activar. */
+	private static void requireMayInvite(AuthenticatedUser inviter, Account invited) {
+		InvitationPolicy.requireMayInvite(Role.valueOf(inviter.role()), invited.role());
+	}
+
+	private boolean isAllowedDomain(String email) {
+		return InvitationPolicy.isAllowedDomain(parameters.effective(ParameterKeys.EMAIL_DOMAINS, List.class), email);
+	}
+
+	/** La regla de dominios para invitar, reenviar y activar. */
 	private void requireAllowedDomain(String email) {
-		if (!InvitationPolicy.isAllowedDomain(parameters.effective(ParameterKeys.EMAIL_DOMAINS, List.class), email)) {
+		if (!isAllowedDomain(email)) {
 			throw new ProblemException(ProblemType.VALIDATION_ERROR,
 					"El correo no es de un dominio permitido por la organización.");
 		}
@@ -165,6 +235,10 @@ public class InvitationService {
 	/** Una sola respuesta para usado, vencido, inventado, de otra cosa o de una organización suspendida. */
 	private static ProblemException invalidLink() {
 		return new ProblemException(ProblemType.INVALID_LINK, "El enlace ya se usó o venció. Pedí uno nuevo.");
+	}
+
+	private static ProblemException noSuchAccount() {
+		return new ProblemException(ProblemType.NOT_FOUND, "No existe esa cuenta.");
 	}
 
 	private static ProblemException alreadyExists(boolean pending) {
