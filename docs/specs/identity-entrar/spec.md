@@ -64,7 +64,8 @@ Cada uno se comprueba con un test o con un paso contra la API.
    clave correctos, entonces recibe 200 con sus datos, su organización y sus permisos, y dos
    cookies `HttpOnly`, `Secure` y `SameSite=Strict`: la de acceso y la de renovación.
 2. Dado un email que no existe o una clave equivocada, cuando intenta entrar, entonces recibe el
-   mismo 401 (`invalid-credentials`) en los dos casos y ninguna cookie.
+   mismo 401 (`invalid-credentials`) en los dos casos y ninguna cookie. Un cuerpo con un carácter
+   nulo (U+0000) es 400 antes de buscar la cuenta, exista o no (`PLAN.md` §11 n.º 221).
 3. Dada una organización que no existe o está suspendida, cuando alguien intenta entrar, entonces
    recibe el mismo 404 en los dos casos.
 4. Dada una cuenta suspendida o pendiente de email, cuando entra con la clave correcta, entonces

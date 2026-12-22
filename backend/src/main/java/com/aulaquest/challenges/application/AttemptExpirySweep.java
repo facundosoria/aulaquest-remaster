@@ -24,6 +24,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  * organización activa, hasta {@value #BATCH} por pasada, uno por transacción y con los mismos bloqueos
  * que la entrega (resultado, intento). Un error en uno se registra y no frena a los demás.
  *
+ * <p>No toma los intentos en corrección: ni la consulta los trae ni, si la corrección se pidió entre la consulta
+ * y el bloqueo, los cierra. Si el contenido de un vencido contesta que la nota todavía no está, el intento queda
+ * en corrección y no cuenta como cerrado.
+ *
  * <p>La hora de la pasada elige qué intentos mirar; cada uno se decide y se cierra con la hora de después de
  * sus bloqueos, que nunca es anterior a la de la pasada: si esperó la fila, el cierre no queda con una hora
  * anterior a lo que hizo quien la tenía.
@@ -52,7 +56,7 @@ public class AttemptExpirySweep {
 		this.clock = clock;
 	}
 
-	/** @return cuántos cerró en todas las organizaciones */
+	/** @return cuántos cerró en todas las organizaciones; los que quedaron en corrección no cuentan */
 	public int closeExpired(Instant at) {
 		// En microsegundos, como lo guarda PostgreSQL: el cierre dice lo mismo en la respuesta y en la base.
 		Instant now = at.truncatedTo(ChronoUnit.MICROS);
@@ -83,7 +87,7 @@ public class AttemptExpirySweep {
 		return closed;
 	}
 
-	/** Relee con los bloqueos: la entrega del alumno pudo cerrarlo mientras tanto. */
+	/** Relee con los bloqueos: la entrega del alumno pudo cerrarlo, o dejarlo en corrección, mientras tanto. */
 	private boolean closeOne(UUID attemptId, Instant pass) {
 		return attempts.findById(attemptId)
 				.flatMap(found -> locks.lockResult(found.challengeId(), found.studentId()))
@@ -94,7 +98,7 @@ public class AttemptExpirySweep {
 						return false;
 					}
 					closer.close(result, attempt, ClosedBy.EXPIRY, now);
-					return true;
+					return !attempt.isOpen();
 				}))
 				.orElse(false);
 	}

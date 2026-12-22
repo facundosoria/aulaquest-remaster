@@ -88,6 +88,10 @@ public class EnrollmentService {
 			return EnrollmentView.of(enrollments.saveAndFlush(
 					Enrollment.pending(cohort.id(), user.accountId(), number, time.now())));
 		} catch (DataIntegrityViolationException e) {
+			if (!UniqueKeys.violated(e, "courses_enrollment_account_key")
+					&& !UniqueKeys.violated(e, "courses_enrollment_student_number_key")) {
+				throw e;
+			}
 			throw new ProblemException(ProblemType.CONFLICT, "Ya tiene una inscripción en esta cohorte, o el legajo lo usa otro.");
 		}
 	}

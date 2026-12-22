@@ -77,6 +77,9 @@ public class SettingService implements OrganizationSettings {
 			try {
 				saved = values.saveAndFlush(new SettingValue(key, json, by, now));
 			} catch (DataIntegrityViolationException e) {
+				if (!UniqueKeys.violated(e, "administration_setting_value_key")) {
+					throw e;
+				}
 				throw new ProblemException(ProblemType.CONCURRENT_MODIFICATION,
 						"Otro cambio de este ajuste llegó primero. Volvé a cargarlo e intentá de nuevo.");
 			}

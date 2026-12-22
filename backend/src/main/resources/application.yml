@@ -14,6 +14,15 @@ spring:
     url: ${AULAQUEST_DB_URL}
     username: ${AULAQUEST_DB_USER}
     password: ${AULAQUEST_DB_PASSWORD}
+    hikari:
+      # Un oyente posterior al commit pide otra conexión sin soltar la del pedido: cada hilo llega a tener 2.
+      # Si todos tienen una y esperan la otra, nadie avanza. No pasa mientras
+      #   pool >= hilos del servidor * (2 - 1) + hilos de tareas programadas * 2 + reserva para el correo + 1
+      # o sea 40 + 2 + 5 + 1 = 48. PostgreSQL trae max_connections=100: queda la mitad para lo demás.
+      # Si cambia un número, cambian los dos; lo comprueba ConnectionPoolSizingTest (PLAN.md §11 n.º 220).
+      maximum-pool-size: 50
+      # Sin esto Hikari mantiene las 50 abiertas aunque no haya pedidos.
+      minimum-idle: 10
 
   jpa:
     # Flyway es la única autoridad sobre el esquema: si falta una tabla, falta una migración.
@@ -44,12 +53,30 @@ spring:
           enable: ${AULAQUEST_SMTP_STARTTLS:true}
           required: ${AULAQUEST_SMTP_STARTTLS:true}
 
+  servlet:
+    multipart:
+      # Ningún endpoint recibe archivos así, y Tomcat lee ese cuerpo por fuera del tope de tamaño.
+      enabled: false
+
+  mvc:
+    formcontent:
+      filter:
+        # Los formularios se rechazan (BodyLimitFilter). Este filtro los leería antes, en un PUT o PATCH.
+        enabled: false
+
   flyway:
     # Una carpeta por módulo dueño: db/migration/<modulo>/V<AAAAMMDDHHMM>__<descripcion>.sql
     locations: classpath:db/migration
 
 server:
   port: ${AULAQUEST_PORT:8080}
+  # La IP de un pedido es la de la conexión: el contenedor no la reemplaza por lo que diga un
+  # encabezado. Qué proxy se cree se dice en aulaquest.security.rate-limit.trusted-proxies.
+  forward-headers-strategy: none
+  tomcat:
+    threads:
+      # Los pedidos que se atienden a la vez; los demás esperan su turno. Atado al pool de arriba.
+      max: 40
   error:
     include-stacktrace: never
     include-message: never
@@ -74,6 +101,12 @@ aulaquest:
   security:
     # Orígenes del front, separados por coma. Un pedido que modifica desde otro origen se rechaza.
     allowed-origins: ${AULAQUEST_ALLOWED_ORIGINS}
+    # Tope del cuerpo de un pedido: 413 si se pasa. De fábrica, 2MB.
+    # max-body-size: 2MB
+    # Tope por IP sobre /api/v1/auth/**: de fábrica, 600 pedidos por minuto (requests y window).
+    rate-limit:
+      # IP o rangos CIDR de los proxies a los que se les cree X-Forwarded-For, separados por coma.
+      trusted-proxies: ${AULAQUEST_TRUSTED_PROXIES:}
   mail:
     # Remitente de todos los correos.
     from: ${AULAQUEST_MAIL_FROM}
@@ -85,6 +118,17 @@ aulaquest:
     jwt:
       # Clave de firma del token de acceso: 32 bytes o más. Cambiarla cierra todas las sesiones.
       secret: ${AULAQUEST_JWT_SECRET}
+  practical:
+    github:
+      # La GitHub App de la instalación. Todo vacío: Git queda apagado. A medias: la aplicación no arranca.
+      # La clave privada (PEM) y el client secret van por valor o por archivo (…_FILE), no los dos.
+      app-id: ${AULAQUEST_GITHUB_APP_ID:}
+      app-slug: ${AULAQUEST_GITHUB_APP_SLUG:}
+      client-id: ${AULAQUEST_GITHUB_APP_CLIENT_ID:}
+      private-key: ${AULAQUEST_GITHUB_APP_PRIVATE_KEY:}
+      private-key-file: ${AULAQUEST_GITHUB_APP_PRIVATE_KEY_FILE:}
+      client-secret: ${AULAQUEST_GITHUB_APP_CLIENT_SECRET:}
+      client-secret-file: ${AULAQUEST_GITHUB_APP_CLIENT_SECRET_FILE:}
   grading:
     # Credencial del worker de corrección: de 32 caracteres o más. Sin la variable, el API del worker
     # responde 401 a todo. Cambiarla en los dos lados la rota.

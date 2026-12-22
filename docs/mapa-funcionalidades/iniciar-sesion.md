@@ -63,5 +63,16 @@ El test que la recorre entera es `SesionIT`: desde `backend/`, `./mvnw verify -D
   `Origin`, así que pasa; un navegador desde otro puerto, no. En local el origen permitido es
   `http://localhost:4200`.
 - Fuera del perfil `local` las cookies son `Secure`: sin HTTPS el navegador las descarta.
+- Con la base caída, un pedido con sesión responde 503 (`service-unavailable`) y no toca las
+  cookies: el cliente reintenta, no da la sesión por terminada. El 401 queda para un token
+  inválido o vencido y una sesión cerrada, y un error de SQL o de programación es 500. Lo prueban
+  `SecurityProblemIT`, `DatabaseOutageTest` y `BaseCortadaIT`.
+- El cuerpo va en JSON y hasta 2 MiB: un formulario es 415 y uno más grande, 413.
+- Más de 600 pedidos por minuto de una misma IP a `/api/v1/auth/**` responden 429
+  (`too-many-attempts`) con `Retry-After`, antes de mirar el cuerpo o la base. Detrás de un proxy hay
+  que configurar `AULAQUEST_TRUSTED_PROXIES`: ver [`backend/README.md`](../../backend/README.md).
+  Lo prueban `RateLimitIT`, `RateLimiterTest` y `ClientKeyTest`.
 - El permiso no viaja en el token: suspender una cuenta o una organización corta sus sesiones en
   el pedido siguiente.
+- Un cuerpo o un parámetro con un carácter nulo (U+0000) es 400 en toda la API, y una fecha fuera de
+  los años 1900 a 9999 también (`PLAN.md` §11 n.º 221 y 222). Al entrar, da igual que la cuenta exista.

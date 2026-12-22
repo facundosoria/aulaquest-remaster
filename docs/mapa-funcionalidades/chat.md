@@ -64,8 +64,8 @@ Usa de `courses.spi` `CohortDirectory`, `CohortMemberships` y de `identity.spi` 
 
 Con la app en `local`, como `docente@demo.test`, `alumno@demo.test` y `gestor@demo.test` (cookies en `docente.jar`,
 `alumno.jar` y `gestor.jar`; ver [`README.md`](README.md)), en una cohorte activa del docente con el alumno validado
-(ver [`inscripcion.md`](inscripcion.md)). La demo tiene **un solo alumno**: para el par alumno-alumno hay que
-provisionar otra cuenta (los tests lo hacen) o usar alumno-docente.
+(ver [`inscripcion.md`](inscripcion.md)). Para el par alumno-alumno están `alumno@demo.test` y
+`alumno2@demo.test`.
 
 ```
 # el alumno abre la sala y manda un mensaje (vuelve igual, como texto)
