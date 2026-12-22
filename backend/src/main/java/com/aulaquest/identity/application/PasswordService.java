@@ -78,7 +78,9 @@ public class PasswordService {
 		TenantScope.run(organization.id(), () -> {
 			// La recibe también una cuenta suspendida: cambiar la clave no la habilita a entrar.
 			Optional<Account> found = accounts.findByEmailAndDeactivatedAtIsNull(lowercase(email));
-			if (found.isEmpty()) {
+			// A una cuenta pendiente no se le manda el enlace de clave: todavía no tiene una y solo se activa con su
+			// invitación.
+			if (found.isEmpty() || found.get().status() == AccountStatus.PENDING_EMAIL) {
 				return;
 			}
 			Account account = found.get();
@@ -117,7 +119,8 @@ public class PasswordService {
 						return Optional.<Account>empty();
 					}
 					return accounts.findById(usable.accountId())
-							.filter(account -> account.status() != AccountStatus.DEACTIVATED)
+							.filter(account -> account.status() != AccountStatus.DEACTIVATED
+									&& account.status() != AccountStatus.PENDING_EMAIL)
 							.map(account -> {
 								usable.use(now);
 								return change(account, newHash);

@@ -5,10 +5,13 @@ import java.util.UUID;
 
 import com.aulaquest.identity.api.dto.AccountResponse;
 import com.aulaquest.identity.api.dto.CreateAccountRequest;
+import com.aulaquest.identity.api.dto.InviteAccountRequest;
 import com.aulaquest.identity.application.AccountService;
 import com.aulaquest.identity.application.AccountView;
+import com.aulaquest.identity.application.InvitationService;
 import com.aulaquest.identity.domain.IdentityPermissions;
 import com.aulaquest.platform.spi.page.PageResponse;
+import com.aulaquest.platform.spi.security.CurrentUser;
 import com.aulaquest.platform.spi.security.RequirePermission;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -26,9 +29,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AccountController {
 
 	private final AccountService accounts;
+	private final InvitationService invitations;
 
-	public AccountController(AccountService accounts) {
+	public AccountController(AccountService accounts, InvitationService invitations) {
 		this.accounts = accounts;
+		this.invitations = invitations;
 	}
 
 	@RequirePermission(IdentityPermissions.ACCOUNTS_READ)
@@ -42,6 +47,14 @@ public class AccountController {
 	@GetMapping("/{id}")
 	public AccountResponse get(@PathVariable UUID id) {
 		return AccountResponse.of(accounts.get(id));
+	}
+
+	@RequirePermission(IdentityPermissions.ACCOUNTS_INVITE)
+	@PostMapping("/invitations")
+	public ResponseEntity<AccountResponse> invite(@Valid @RequestBody InviteAccountRequest request) {
+		AccountView invited = invitations.invite(CurrentUser.require(), request.email(), request.firstNames(),
+				request.lastNames(), request.role());
+		return ResponseEntity.created(URI.create("/api/v1/accounts/" + invited.id())).body(AccountResponse.of(invited));
 	}
 
 	@RequirePermission(IdentityPermissions.ACCOUNTS_CREATE)

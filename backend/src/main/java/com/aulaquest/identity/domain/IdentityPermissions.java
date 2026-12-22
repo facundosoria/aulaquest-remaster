@@ -7,6 +7,8 @@ public final class IdentityPermissions {
 
 	public static final String ACCOUNTS_READ = "identity.accounts.read";
 	public static final String ACCOUNTS_CREATE = "identity.accounts.create";
+	/** Invitar, reenviar y anular. Qué rol puede invitar a cuál lo decide {@link InvitationPolicy}. */
+	public static final String ACCOUNTS_INVITE = "identity.accounts.invite";
 
 	private IdentityPermissions() {
 	}
@@ -17,8 +19,8 @@ public final class IdentityPermissions {
 	 */
 	public static Set<String> of(Role role) {
 		return switch (role) {
-			case ADMIN -> Set.of(ACCOUNTS_READ, ACCOUNTS_CREATE);
-			case GESTOR -> Set.of(ACCOUNTS_READ);
+			case ADMIN -> Set.of(ACCOUNTS_READ, ACCOUNTS_CREATE, ACCOUNTS_INVITE);
+			case GESTOR -> Set.of(ACCOUNTS_READ, ACCOUNTS_INVITE);
 			case PROFESSOR, STUDENT -> Set.of();
 		};
 	}

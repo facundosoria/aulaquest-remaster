@@ -333,6 +333,44 @@ De `OpenAiCompatibleProviderTest` (T3) cambiaron dos expectativas, las que la re
   mensaje por `Redactor` (falla el 5), aceptar un intento teórico (falla el 19) y guardar el turno cuando
   el proveedor falla (falla el 12 en `TutorIT`).
 
+### Evidencia de T6 (2026-12-22)
+
+Entró entera en un pull request (unas 320 líneas de producción, solo `ai`): no se partió.
+
+| Criterio | Test | Rotura a propósito que lo atrapa |
+|---|---|---|
+| 5: al proveedor llegan las marcas y ninguna identidad | `TutorIT.al_proveedor_no_llega_ningun_dato_de_quien_escribe` | No pasarle a la puerta los datos de quien escribe |
+| 6: instrucción, título, 6 turnos y el mensaje | `TutorIT.van_la_instruccion_el_titulo_y_los_ultimos_seis_turnos` | Leer 4 turnos en vez de 6 |
+| 7: IA o tutor apagado, 403 sin llamar | `TopesIT.por_el_tutor_apagada_es_403_sin_llamar` | Que el tutor no mire los ajustes (deja creado el contador) |
+| 8: 60 en el día o 15 en el desafío, 429 con `Retry-After` | `TopesIT.por_el_tutor_los_topes_del_dia_y_del_desafio` | — |
+| 8: el tope, con la fila bloqueada y el día tomado después | `TutorConcurrenteIT` (tres) | Contar sin bloquear; no volver a mirar al guardar; tomar la hora antes del bloqueo |
+| 12: si el proveedor falla, ni turnos ni cupo | `TutorIT.si_el_proveedor_falla...` | Guardar el mensaje cuando falla |
+| 16 y 17: texto limpio en JSON, `nosniff`, cortada en 8.000, vacía 503 | `TutorIT.la_respuesta_es_texto_limpio_dentro_de_un_json` | No pasar `truncated` |
+| 18: respuesta, lo que queda, dos turnos y una fila de consumo | `TutorIT.responde_guarda_los_dos_turnos...` | Contar mal lo que queda en el desafío |
+| 19: teórico, cerrado, en corrección o vencido 409; ajeno 404; personal y retirado 403 | `TutorIT.un_intento_teorico...`, `.solo_el_alumno_dueno_que_cursa` | Aceptar un teórico; no usar `lockOpen`; no filtrar por dueño |
+| 20: de 1 a 2.000, también hangul y emojis | `TutorIT.el_mensaje_va_de_1_a_2000...` | Aceptar 2.001 |
+| 21: del más viejo al más nuevo, de a 100 como mucho | `TutorIT.la_conversacion_va_del_mas_viejo...` | Ordenar al revés |
+
+Corrección de la revisión (2026-12-22):
+
+| Hallazgo | Test | Rotura a propósito que lo atrapa |
+|---|---|---|
+| 1: el tope es por alumno y desafío | `TutorIT.el_tope_del_desafio_cuenta_por_alumno_en_todos_sus_intentos` | Contar por intento; contar a todos los alumnos |
+| 2: con la IA apagada se lee | `TutorIT.con_la_ia_o_el_tutor_apagados_se_lee_pero_no_se_escribe` | Mirar los ajustes al leer |
+| 3: un mensaje sin nada visible es 400 | `TutorIT.el_mensaje_va_de_1_a_2000...` | Volver a `isBlank` |
+| 4: `toString` sin texto | `TextoOcultoTest` | Que muestren el texto |
+| 5: el contexto en un renglón | `PromptAssemblerTest.un_texto_de_contexto_queda_en_un_solo_renglon...` | No juntarlo |
+| 6: valor de `Retry-After` del desafío | `TutorConcurrenteIT.el_tope_del_desafio_dice_cuanto_falta_para_manana` | Devolver 1 |
+| Intento cerrado mientras responde (n.º 293) | `TutorConcurrenteIT.si_el_intento_se_cierra_mientras_responde_se_guarda_igual` | Volver a comprobarlo después de llamar |
+
+Qué fila bloquea cada paso de `TutorService`, cada uno en su transacción corta y sin anidar: el intento
+(`lockOpen`, se suelta enseguida), el contador del usuario antes de llamar y el mismo contador al guardar.
+`TutorIT` le habla al endpoint por HTTP con el proveedor de prueba; el camino completo no se probó a mano contra la
+app, porque publicar un desafío práctico fuera de los tests pide GitHub.
+
+Las decisiones están en `PLAN.md` §11 n.º 290 a 295. `docs/mapa-funcionalidades/ia.md` ya tiene ajustes, consumo y
+tutor: a T7 le queda revisarlo. T7 sigue valiendo.
+
 ## T7 — Secretos, aislamiento, mapa y cierre
 
 - **Depende de:** T6

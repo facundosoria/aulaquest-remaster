@@ -2,6 +2,7 @@ package com.aulaquest.identity.application;
 
 import com.aulaquest.identity.domain.Account;
 import com.aulaquest.identity.domain.LoginChallenge;
+import com.aulaquest.identity.domain.OneTimeToken;
 import com.aulaquest.platform.spi.mail.Mail;
 
 /** El texto de los correos de identity. Texto plano: las plantillas con diseño llegan con notifications. */
@@ -32,6 +33,19 @@ final class IdentityMails {
 				Vale 15 minutos y sirve una sola vez. Si no lo pediste, no hace falta que hagas nada: \
 				tu contraseña sigue siendo la misma.
 				""".formatted(account.firstNames(), link));
+	}
+
+	static Mail invitation(Account account, String organizationName, String link) {
+		return new Mail(account.email(), "Activá tu cuenta de AulaQuest", """
+				Hola %s:
+
+				Te crearon una cuenta en %s. Para activarla y elegir tu contraseña entrá a este enlace:
+
+				%s
+
+				Vale %d días y sirve una sola vez. Si no esperabas este correo, no hace falta que hagas nada.
+				""".formatted(account.firstNames(), organizationName, link,
+				OneTimeToken.Purpose.ACTIVATION.ttl().toDays()));
 	}
 
 	static Mail passwordChanged(Account account) {

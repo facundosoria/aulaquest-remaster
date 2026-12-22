@@ -19,6 +19,13 @@ Una sección por módulo: cada uno agrega sus filas solo en la suya.
 | Segundo factor por correo (código al entrar, pedir otro) | Todos los roles | [`segundo-factor.md`](segundo-factor.md) | `backend/.../identity` (`AuthController`, `SecondFactorService`) |
 | Clave (recuperarla, cambiarla, clave inicial, bloqueo por intentos) | Todos los roles | [`clave.md`](clave.md) | `backend/.../identity` (`AuthController`, `PasswordService`, `AttemptGuard`) |
 | Cuentas (listar, ver, crear un administrador) | Administrador y gestor | [`cuentas.md`](cuentas.md) | `backend/.../identity` (`AccountController`, `AccountService`) |
+| Invitaciones (dar de alta por correo una cuenta de cualquier rol) | Administrador y gestor | [`invitaciones.md`](invitaciones.md) | `backend/.../identity` (`AccountController`, `InvitationService`, `InvitationPolicy`) |
+
+### `ai`
+
+| Funcionalidad | Quién la usa | Archivo | Código |
+|---|---|---|---|
+| IA: tutor del intento práctico, ajustes y consumo | Alumno (tutor); administrador (ajustes y consumo) | [`ia.md`](ia.md) | `backend/.../ai` (`TutorController`, `TutorService`, `SettingsController`, `UsageController`, `Gateway`) |
 
 ### `administration`
 
