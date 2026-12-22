@@ -216,6 +216,18 @@ class OpenAiCompatibleProviderTest {
 		assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(5));
 	}
 
+	/** El status alcanza: un cuerpo de error que no termina no se espera ni cambia la categoría. */
+	@ParameterizedTest
+	@CsvSource({ "401,HTTP_4XX", "429,HTTP_429", "500,HTTP_5XX", "302,INVALID_REPLY" })
+	void un_error_con_el_cuerpo_sin_terminar_se_informa_por_su_status(int code, FailureKind kind) {
+		status = code;
+		stall = true;
+		long started = System.nanoTime();
+
+		assertThat(failure(Duration.ofSeconds(10)).kind()).isEqualTo(kind);
+		assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(5));
+	}
+
 	@Test
 	void sin_nadie_escuchando_es_falla_de_conexion() throws IOException {
 		int port;

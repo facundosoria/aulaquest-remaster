@@ -121,7 +121,7 @@ public class OpenAiCompatibleProvider implements ModelProvider {
 
 	private HttpResponse<byte[]> send(HttpRequest request, Duration timeout) throws ProviderFailure {
 		CompletableFuture<HttpResponse<byte[]>> pending = client.sendAsync(request,
-				info -> info.statusCode() == 200 ? new LimitedBody() : HttpResponse.BodySubscribers.replacing(new byte[0]));
+				info -> info.statusCode() == 200 ? new LimitedBody() : new NoBody());
 		try {
 			// El plazo del pedido termina al llegar los encabezados; este cubre también el cuerpo.
 			return pending.get(timeout.toNanos(), TimeUnit.NANOSECONDS);
@@ -178,6 +178,32 @@ public class OpenAiCompatibleProvider implements ModelProvider {
 
 	private static Integer tokens(JsonNode node) {
 		return node.isIntegralNumber() && node.canConvertToInt() && node.asInt() >= 0 ? node.asInt() : null;
+	}
+
+	/** Da la respuesta por terminada con los encabezados y corta la conexión: el cuerpo de un error no se espera. */
+	private static final class NoBody implements HttpResponse.BodySubscriber<byte[]> {
+
+		@Override
+		public CompletionStage<byte[]> getBody() {
+			return CompletableFuture.completedFuture(new byte[0]);
+		}
+
+		@Override
+		public void onSubscribe(Flow.Subscription subscription) {
+			subscription.cancel();
+		}
+
+		@Override
+		public void onNext(List<ByteBuffer> buffers) {
+		}
+
+		@Override
+		public void onError(Throwable failure) {
+		}
+
+		@Override
+		public void onComplete() {
+		}
 	}
 
 	private static final class TooLong extends IOException {
