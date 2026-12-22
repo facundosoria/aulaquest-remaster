@@ -4,11 +4,11 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.time.Duration;
-import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 
@@ -26,48 +26,58 @@ import tools.jackson.databind.node.ObjectNode;
  * {@code services/sandbox/grader-agent/src/main/java/ar/edu/utn/frc/tup/p4/agent/run/DockerClients.java:28} y
  * {@code :72-74}. Un socket TCP daría el control de la máquina a quien llegue a él.
  */
-public final class DockerApi implements AutoCloseable {
+public final class DockerApi {
 
 	/** Pide Docker 25 o más. */
 	private static final String VERSION = "/v1.44";
 	/** El socket de esta máquina; una tubería de otra máquina ({@code npipe:////servidor/...}) no lo es. */
 	private static final Pattern LOCAL = Pattern.compile("unix:///[^?#]+|npipe:////\\./pipe/[A-Za-z0-9._-]+");
 	private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
-	private static final Duration CALL_TIMEOUT = Duration.ofSeconds(30);
+	static final Duration CALL_TIMEOUT = Duration.ofSeconds(30);
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
-	private final DockerHttpClient http;
-	private final Duration callTimeout;
+	/** Un cliente nuevo por pedido: cerrarlo es lo único que suelta un pedido que Docker no contesta. */
+	private final Supplier<DockerHttpClient> clients;
+	final Duration callTimeout;
 
-	DockerApi(DockerHttpClient http) {
-		this(http, CALL_TIMEOUT);
+	DockerApi(Supplier<DockerHttpClient> clients) {
+		this(clients, CALL_TIMEOUT);
 	}
 
 	/** Con otro plazo por pedido, para que un test no espere 30 s. */
-	DockerApi(DockerHttpClient http, Duration callTimeout) {
-		this.http = http;
+	DockerApi(Supplier<DockerHttpClient> clients, Duration callTimeout) {
+		this.clients = clients;
 		this.callTimeout = callTimeout;
 	}
 
 	/** El socket de {@code DOCKER_HOST}, o el de siempre del sistema. */
 	public static DockerApi connect(UnaryOperator<String> environment) throws ContainerException {
 		URI host = socket(environment.apply("DOCKER_HOST"), System.getProperty("os.name"));
-		return new DockerApi(new ZerodepDockerHttpClient.Builder()
+		return new DockerApi(() -> client(host));
+	}
+
+	static DockerHttpClient client(URI host) {
+		return new ZerodepDockerHttpClient.Builder()
 				.dockerHost(host)
-				.maxConnections(20)
+				.maxConnections(1)
 				.connectionTimeout(CONNECT_TIMEOUT)
 				.responseTimeout(CALL_TIMEOUT)
-				.build());
+				.build();
 	}
 
 	static URI socket(String configured, String os) throws ContainerException {
 		String host = configured == null || configured.isEmpty()
 				? os.startsWith("Windows") ? "npipe:////./pipe/docker_engine" : "unix:///var/run/docker.sock"
 				: configured;
+		String refused = "DOCKER_HOST tiene que ser un socket local (unix:// o npipe://), sin espacios.";
 		if (!LOCAL.matcher(host).matches()) {
-			throw new ContainerException("DOCKER_HOST tiene que ser un socket local (unix:// o npipe://).");
+			throw new ContainerException(refused);
 		}
-		return URI.create(host);
+		try {
+			return URI.create(host);
+		} catch (IllegalArgumentException e) {
+			throw new ContainerException(refused, e);
+		}
 	}
 
 	void create(String name, ObjectNode body) throws ContainerException {
@@ -110,7 +120,7 @@ public final class DockerApi implements AutoCloseable {
 	 */
 	long logs(String name, TailBuffer stdout, TailBuffer stderr) throws ContainerException {
 		Request request = request(Request.Method.GET, "/containers/" + name + "/logs?stdout=1&stderr=1", null);
-		return bounded("logs", () -> {
+		return bounded("logs", http -> {
 			try (DockerHttpClient.Response response = http.execute(request)) {
 				expect("logs", response.getStatusCode(), 200);
 				return tails(response.getBody(), stdout, stderr);
@@ -146,7 +156,7 @@ public final class DockerApi implements AutoCloseable {
 	private byte[] call(String step, Request.Method method, String path, byte[] body, int... accepted)
 			throws ContainerException {
 		Request request = request(method, path, body);
-		return bounded(step, () -> {
+		return bounded(step, http -> {
 			try (DockerHttpClient.Response response = http.execute(request)) {
 				expect(step, response.getStatusCode(), accepted);
 				return response.getBody().readAllBytes();
@@ -155,12 +165,14 @@ public final class DockerApi implements AutoCloseable {
 	}
 
 	/**
-	 * Cada pedido corre en un hilo propio, que nadie interrumpe, y con plazo. Sobre una tubería de Windows el
-	 * transporte no aplica ningún plazo, y si se interrumpe el hilo que pide se queda esperando para siempre. La
+	 * Cada pedido corre en un hilo propio, que nadie interrumpe, con su cliente y con plazo. El transporte no corta
+	 * solo ni por una tubería de Windows ni por un socket unix, y en Windows interrumpir al hilo que pide lo deja
+	 * esperando para siempre. Al terminar o vencer se cierra el cliente, y eso suelta la conexión y el hilo. La
 	 * interrupción de quien llama se le devuelve al terminar el pedido y la ve en su próxima espera.
 	 */
-	private <T> T bounded(String step, Callable<T> pending) throws ContainerException {
-		FutureTask<T> task = new FutureTask<>(pending);
+	private <T> T bounded(String step, Exchange<T> exchange) throws ContainerException {
+		DockerHttpClient client = clients.get();
+		FutureTask<T> task = new FutureTask<>(() -> exchange.over(client));
 		Thread.ofPlatform().daemon().name("docker-" + step).start(task);
 		long deadline = System.nanoTime() + callTimeout.toNanos();
 		boolean interrupted = false;
@@ -180,10 +192,23 @@ public final class DockerApi implements AutoCloseable {
 			}
 			throw new ContainerException("Falló el pedido a Docker: " + step + ".", e.getCause());
 		} finally {
+			close(client);
 			if (interrupted) {
 				Thread.currentThread().interrupt();
 			}
 		}
+	}
+
+	private static void close(DockerHttpClient client) throws ContainerException {
+		try {
+			client.close();
+		} catch (IOException e) {
+			throw new ContainerException("No se pudo cerrar la conexión con Docker.", e);
+		}
+	}
+
+	private interface Exchange<T> {
+		T over(DockerHttpClient client) throws IOException, ContainerException;
 	}
 
 	private static Request request(Request.Method method, String path, byte[] body) {
@@ -201,10 +226,5 @@ public final class DockerApi implements AutoCloseable {
 			}
 		}
 		throw new ContainerException("Docker rechazó el pedido: " + step + " (" + status + ").");
-	}
-
-	@Override
-	public void close() throws IOException {
-		http.close();
 	}
 }

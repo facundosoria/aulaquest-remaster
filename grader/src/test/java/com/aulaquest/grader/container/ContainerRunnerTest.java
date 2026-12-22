@@ -26,7 +26,7 @@ class ContainerRunnerTest {
 	private final ByteArrayOutputStream warnings = new ByteArrayOutputStream();
 
 	private ContainerRunner runner(Duration allowance) {
-		return new ContainerRunner(new DockerApi(docker), allowance, new PrintStream(warnings, true));
+		return new ContainerRunner(new DockerApi(() -> docker), allowance, new PrintStream(warnings, true));
 	}
 
 	private static ContainerSpec spec() {
@@ -54,6 +54,24 @@ class ContainerRunnerTest {
 		assertThat(docker.requests.get(0)).startsWith("POST /v1.44/containers/create?name=grader-");
 		assertThat(docker.requests.getLast()).startsWith("DELETE /v1.44/containers/grader-").endsWith("?force=1&v=1");
 		assertThat(docker.created).doesNotContain("Cmd");
+	}
+
+	@Test
+	void el_margen_es_de_30_s_y_el_plazo_de_cada_pedido_tambien() {
+		ContainerRunner runner = new ContainerRunner(new DockerApi(() -> docker), new PrintStream(warnings, true));
+
+		assertThat(runner.allowance).isEqualTo(Duration.ofSeconds(30));
+		assertThat(new DockerApi(() -> docker).callTimeout).isEqualTo(Duration.ofSeconds(30));
+	}
+
+	@Test
+	void de_cada_salida_quedan_64_kib() throws Exception {
+		docker.on("logs", new FakeDocker.Answer(200, FakeDocker.frame(1, "a".repeat(70_000))));
+
+		ContainerRun run = runner(Duration.ZERO).run(spec());
+
+		assertThat(run.stdout()).hasSize(65_536);
+		assertThat(run.truncated()).isTrue();
 	}
 
 	@Test
@@ -97,7 +115,7 @@ class ContainerRunnerTest {
 				broken.on("inspect", 200, FakeDocker.state(true, 0, false));
 			}
 			broken.on(step, 500, "{\"message\":\"algo interno del demonio\"}");
-			ContainerRunner runner = new ContainerRunner(new DockerApi(broken), Duration.ofSeconds(-1),
+			ContainerRunner runner = new ContainerRunner(new DockerApi(() -> broken), Duration.ofSeconds(-1),
 					new PrintStream(warnings, true));
 
 			assertThatExceptionOfType(ContainerException.class).as(step).isThrownBy(() -> runner.run(spec()))
@@ -188,7 +206,7 @@ class ContainerRunnerTest {
 				Thread.currentThread().interrupt();
 			}
 		});
-		ContainerRunner runner = new ContainerRunner(new DockerApi(docker, Duration.ofMillis(200)),
+		ContainerRunner runner = new ContainerRunner(new DockerApi(() -> docker, Duration.ofMillis(200)),
 				Duration.ZERO, new PrintStream(warnings, true));
 		AtomicReference<Exception> thrown = new AtomicReference<>();
 		Thread worker = new Thread(() -> {

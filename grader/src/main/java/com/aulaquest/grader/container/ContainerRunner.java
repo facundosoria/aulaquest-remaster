@@ -25,7 +25,7 @@ public final class ContainerRunner {
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	private final DockerApi docker;
-	private final Duration allowance;
+	final Duration allowance;
 	private final PrintStream warnings;
 
 	public ContainerRunner(DockerApi docker, PrintStream warnings) {

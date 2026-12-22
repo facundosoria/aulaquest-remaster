@@ -71,7 +71,6 @@ class TrabajosHostilesIT {
 
 	@AfterAll
 	static void disconnect() throws IOException {
-		docker.close();
 		raw.close();
 	}
 
