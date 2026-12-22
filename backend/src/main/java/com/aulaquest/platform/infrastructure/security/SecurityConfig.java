@@ -26,9 +26,15 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 public class SecurityConfig {
 
 	@Bean
+	RateLimiter authRateLimiter(SecuritySettings settings) {
+		SecuritySettings.RateLimit limit = settings.rateLimit();
+		return new RateLimiter(limit.requests(), limit.window(), limit.maxAddresses(), System::nanoTime);
+	}
+
+	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationEntryPoint entryPoint,
 			AccessDeniedHandler accessDeniedHandler, PublicEndpoints publicEndpoints, SecuritySettings settings,
-			ObjectProvider<RequestAuthenticator> authenticators,
+			ObjectProvider<RequestAuthenticator> authenticators, RateLimiter authRateLimiter,
 			@Qualifier("handlerExceptionResolver") HandlerExceptionResolver errors) throws Exception {
 		http
 				// La sesión viaja en cookies. La defensa contra pedidos armados por otro sitio no es el
@@ -41,6 +47,8 @@ public class SecurityConfig {
 				.addFilterBefore(new AuthenticationFilter(authenticators, errors), AnonymousAuthenticationFilter.class)
 				.addFilterBefore(new OriginCheckFilter(new OriginPolicy(settings.allowedOrigins()), accessDeniedHandler),
 						AuthenticationFilter.class)
+				.addFilterBefore(new RateLimitFilter(authRateLimiter,
+						new ClientKey(settings.rateLimit().trustedProxies()), errors), OriginCheckFilter.class)
 				.authorizeHttpRequests(auth -> auth
 						.requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
 						.requestMatchers(publicEndpoints).permitAll()

@@ -58,6 +58,18 @@ Las reglas no son documentación: son los tests de `src/test/java/com/aulaquest/
 - Controllers en `api`, entities en `domain`, repositorios en `infrastructure`, `@Service` en `application`.
 - Nada vive fuera de una de las cinco capas.
 
+## Tope de pedidos por IP
+
+`/api/v1/auth/**` acepta 600 pedidos por minuto de una misma IP (en IPv6, de un mismo /64); pasado eso responde 429 (`too-many-attempts`) con `Retry-After`. La cuenta está en memoria: vale para una sola instancia y arranca de cero al reiniciar. Recuerda como mucho 20.000 IP; al pasarse olvida la que hace más que no se usa.
+
+| Propiedad (`aulaquest.security.rate-limit.`) | De fábrica | Qué es |
+|---|---|---|
+| `requests`, `window` | 600, `1m` | Cuántos pedidos y en cuánto tiempo se reponen. 600 por minuto no se baja: una escuela entera puede salir por una sola IP. |
+| `max-addresses` | 20000 | IP que se recuerdan a la vez. |
+| `trusted-proxies` (`AULAQUEST_TRUSTED_PROXIES`) | vacío | IP o rangos CIDR de los proxies, separados por coma. |
+
+**Detrás de un proxy hay que configurar `AULAQUEST_TRUSTED_PROXIES`**; si no, todos los usuarios cuentan como una sola IP. La IP es la de la conexión: `X-Forwarded-For` se lee solo si la conexión viene de uno de esos proxies, de derecha a izquierda, hasta la primera dirección que no lo sea. El proxy tiene que escribir direcciones sin puerto. `server.forward-headers-strategy` está en `none` a propósito: con `native` o `framework`, el contenedor cambia la dirección de la conexión antes de que llegue acá.
+
 ## Quién puede llamar a un endpoint
 
 Todo endpoint lleva exactamente una de estas anotaciones (de `platform.spi.security`). Sin ninguna, el build falla.
