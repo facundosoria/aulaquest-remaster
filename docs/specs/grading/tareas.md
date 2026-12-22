@@ -457,7 +457,7 @@ Maven `docker`, desde T7c).
 | Parte | Qué | Líneas | Depende de | "Listo cuando" (criterios) | Evidencia |
 |---|---|---|---|---|---|
 | T7a | Proyecto Maven, configuración, techo propio, cliente HTTP del contrato | 550 (hecho) | T5 | 29; unitarios sin Docker | Salida de `./mvnw verify`; roturas |
-| T7b | El archivo del alumno y el de pruebas: revisar y extraer con topes, con la lista de lo permitido (tipos de entrada, nombres), sin salirse de la carpeta y sin enlaces que salgan | 425 (hecho) | T7a | 27 (cada archivo hostil da `REJECTED` con su motivo; que no corre nada se prueba en T7d); unitarios sin Docker | Un tar por caso; rotura: aceptar `..` |
+| T7b | El archivo del alumno y el de pruebas: revisar y extraer con topes, con la lista de lo permitido (tipos de entrada, nombres), sin salirse de la carpeta y sin enlaces que salgan | 438 (hecho) | T7a | 27 (cada archivo hostil da `REJECTED` con su motivo; que no corre nada se prueba en T7d); unitarios sin Docker | Un tar por caso; rotura: aceptar `..` |
 | T7c | El contenedor y sus límites (lanzar, esperar, matar, borrar, salida acotada), imagen por digest, socket local. `TrabajosHostilesIT` con una imagen base de sondeo | 450 | T7a | La parte del contenedor de 20 a 26 y 28 (red, `MemorySwap`, plazo, `PidsLimit`, solo lectura, usuario y capacidades, registro de 8 MiB, entorno) | `TrabajosHostilesIT` en Linux o Docker Desktop; `docker ps -a --filter label=…` vacío; `id`, `CapEff` y `NoNewPrivs`; roturas: sacar `NetworkMode("none")`, sacar `PidsLimit`, raíz con escritura |
 | T7d | El ciclo: pedir, revisar el techo, bajar, revisar el archivo, correr, mandar; N lugares (2); salidas a 64 KiB; barrido de huérfanos; apagado; cómo se empaqueta y arranca | 350 | T7b, T7c | 29 (se rechaza sin bajar ni crear contenedor), 27 (no se crea contenedor), 28 (la credencial no entra) | Contra la app en `local` (`localhost`, credencial de una variable): sin trabajo, 204; unitarios sin Docker |
 | T7e | Corredor mínimo dentro del contenedor: compilar con `javac` todo el `.java` del proyecto y correr JUnit 5 (consola), una JVM por suite con el tiempo de la suite, informes XML a la carpeta de salida. Lee `stripComponents: 1` y las suites del plan de corrida; solo corre clases que vinieron en el archivo de pruebas | 300 | T7b, T7c | 22 (la suite se corta a su tiempo) y 23, para Java | Unitarios sin Docker que no ejecutan código de alumnos; en contenedor, un proyecto que aprueba y uno que no compila |
@@ -490,7 +490,9 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
 - Sin separar al corredor de las pruebas más que por la JVM: el código del alumno corre en la misma JVM que las
   pruebas y puede falsear el resultado, como ya dice `plan.md`, "Riesgos".
 - Sin análisis estático (PMD, Checkstyle) ni composición de varios componentes.
-- El archivo es más estricto que el viejo: solo nombres ASCII `[A-Za-z0-9._-]` (ni espacios ni acentos), un
+- De las pruebas solo entran los `.java`: **los datos de prueba** (un `.txt` o `.json` junto a los tests) **no
+  llegan**, como en el camino `java21-junit` del viejo (`TestLanguage.java:16`).
+- El archivo es más estricto que el viejo: solo nombres ASCII `[A-Za-z0-9._-]` sin `-` inicial (ni espacios ni acentos), un
   enlace en cualquier parte del repositorio rechaza todo y no se acepta gzip.
 - **Node, Spring y .NET no corren.** El monolito sigue ofreciendo los cuatro perfiles (`GradingProfile`) y
   `practical` acepta cualquiera (`ContentRules`). Un trabajo de un perfil que ningún worker corre queda `QUEUED`
@@ -535,6 +537,11 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
   escribe la carpeta del proyecto; `TarReader` acepta solo un tar POSIX sin comprimir como el de GitHub. Los
   motivos son `SOURCE_` o `TESTS_` más `UNREADABLE`, `ENTRY_TYPE`, `ENTRY_NAME`, `NAME_COLLISION`, `LAYOUT`,
   `TOO_MANY_ENTRIES`, `FILE_TOO_LARGE`, `TOTAL_TOO_LARGE`, `TOO_DEEP` o `PATH_TOO_LONG`, y `TESTS_EMPTY`.
+  - Qué entra (corrección de la revisión de T7b): de las pruebas, los `.java` bajo `tests/` fuera de
+    `reference/`; del alumno, las extensiones de un proyecto Java sin `tests/`, `target/`, `build/`, `.git/`,
+    `.idea/`, `.mvn/` ni `node_modules/` (`PLAN.md` §11 n.º 314 y 315). Tests en `ProjectAssemblerTest`:
+    `de_las_pruebas_solo_entran_los_java_y_nunca_la_solucion_del_docente`,
+    `una_rama_de_pruebas_con_solo_la_solucion_y_la_configuracion_esta_vacia`, `del_alumno_solo_entra_lo_de_un_proyecto_java`.
   - Criterio 27, `comprobado` el rechazo y su motivo (`TarReaderTest`: `un_nombre_fuera_de_lo_permitido_no_entra`,
     `un_enlace_un_dispositivo_o_un_tipo_raro_no_entra`, `hasta_5000_entradas`,
     `un_archivo_hasta_10_mib_aunque_el_encabezado_prometa_mas_sin_traerlo`,
@@ -549,6 +556,17 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
   `IOException` no manda resultado. El worker no tiene que arrancar con un perfil que no sea `java21-junit`.
   El plan de corrida va fuera de la carpeta del proyecto. El proyecto puede traer
   `junit-platform.properties` o `META-INF/services` del alumno: T7e no los tiene que dejar actuar.
+- **Para T7e** (de la revisión de T7b). El proyecto armado puede traer cosas del alumno que el corredor tiene que
+  anular:
+  - `module-info.java` y las carpetas que empiezan con punto: no compilarlos, como el viejo
+    (`services/sandbox/runner/src/main/java/ar/edu/utn/frc/tup/p4/runner/compile/SourceFiles.java:46-47`, `:53`).
+  - Clases en los paquetes de JUnit (`org/junit`, `org/opentest4j`, `org/apiguardian`): el jar de JUnit va antes
+    que las clases compiladas en el classpath.
+  - Archivos del alumno donde las pruebas busquen datos: como los datos del docente no llegan, una prueba que lea
+    `datos/casos.txt` leería el del alumno. Correr las pruebas sin que puedan confiar en archivos del proyecto.
+  - Nombres que empiezan con `-`: acá se rechazan; igual pasar las fuentes a `javac` en un argfile y con ruta
+    absoluta, y con `-proc:none`.
+  - Borrar las fuentes de las pruebas después de compilar, como el viejo (`runner/.../RunnerMain.java:183`).
 - **Para `practical`** (de T7b): la rama `tests` tiene que traer las pruebas bajo `tests/`, o el trabajo da
   `TESTS_EMPTY`; conviene que la verificación del contenido lo exija, y que rechace nombres y enlaces que el
   worker no acepta.

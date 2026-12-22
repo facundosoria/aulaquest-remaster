@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.zip.GZIPOutputStream;
 
@@ -40,9 +41,10 @@ class TarReaderTest {
 				.file("src/Suma.java", "class Suma {}")
 				.file(".gitignore", "")
 				.pax('x', "path", ROOT + "src/" + longName)
-				.entry('0', "cortado", "x".getBytes(UTF_8)));
+				.entry('0', "cortado", "x".getBytes(UTF_8))
+				.file("despues.java", ""));
 
-		assertThat(files).containsOnlyKeys("src/Suma.java", ".gitignore", "src/" + longName);
+		assertThat(files).containsOnlyKeys("src/Suma.java", ".gitignore", "src/" + longName, "despues.java");
 		assertThat(files.get("src/Suma.java")).asString(UTF_8).isEqualTo("class Suma {}");
 	}
 
@@ -53,7 +55,7 @@ class TarReaderTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "../x", "a/../../x", "a/..", "./x", "a/./x", "a//x", "a\\..\\x", "C:/x", "C:x", "x:flujo",
+	@ValueSource(strings = { "../x", "a/../../x", "a/..", "./x", "a/./x", "a//x", "a\\..\\x", "-Jx.java", "-d/A.java", "a/-x", "C:/x", "C:x", "x:flujo",
 			"CON", "nul.txt", "a/Com1.java", "lpt9", "AUX/x", "punto.", "espacio ", "a b", "tab\tx", "salto\nx",
 			"campana\007", "borrar\177", "ñandú.java", "a*b", "a?b", "a|b", "a<b", "a\"b" })
 	void un_nombre_fuera_de_lo_permitido_no_entra(String name) {
@@ -91,6 +93,16 @@ class TarReaderTest {
 		assertThat(read(tar)).hasSize(5000);
 
 		rejects(tar.file("una-mas", "").end(), "TOO_MANY_ENTRIES");
+	}
+
+	@Test
+	void las_carpetas_tambien_cuentan_como_entradas() {
+		Tar tar = tar();
+		for (int i = 0; i <= TarReader.MAX_ENTRIES; i++) {
+			tar.entry('5', ROOT + "d" + i + "/", NOTHING);
+		}
+
+		rejects(tar.end(), "TOO_MANY_ENTRIES");
 	}
 
 	@Test
@@ -150,6 +162,25 @@ class TarReaderTest {
 		changed[ROOT.length()] = 'b';
 		rejects(changed, "UNREADABLE");
 		rejects(tar().entry('5', ROOT + "d/", new byte[1]).end(), "UNREADABLE");
+	}
+
+	@Test
+	void solo_el_formato_posix() {
+		byte[] archive = tar().file("a", "x").end();
+
+		rejects(Tar.withMagic(archive, "ustar  "), "UNREADABLE");
+		rejects(Tar.withMagic(archive, ""), "UNREADABLE");
+	}
+
+	@Test
+	void el_final_son_dos_bloques_de_ceros() {
+		byte[] body = tar().file("a", "x").unfinished();
+		byte[] one = Arrays.copyOf(body, body.length + 512);
+		byte[] garbage = Arrays.copyOf(body, body.length + 1024);
+		garbage[body.length + 512] = 'x';
+
+		rejects(one, "UNREADABLE");
+		rejects(garbage, "UNREADABLE");
 	}
 
 	@Test

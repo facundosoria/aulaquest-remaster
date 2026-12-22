@@ -47,6 +47,20 @@ final class Tar {
 		return this;
 	}
 
+	/** Pisa la marca de formato del primer encabezado y rehace su suma: un tar de GNU o anterior a POSIX. */
+	static byte[] withMagic(byte[] archive, String magic) {
+		byte[] changed = archive.clone();
+		System.arraycopy(new byte[8], 0, changed, 257, 8);
+		put(changed, 257, magic);
+		System.arraycopy("        ".getBytes(ISO_8859_1), 0, changed, 148, 8);
+		int sum = 0;
+		for (int i = 0; i < 512; i++) {
+			sum += changed[i] & 0xff;
+		}
+		put(changed, 148, String.format("%06o\000 ", sum));
+		return changed;
+	}
+
 	/** Un encabezado PAX ({@code x} o {@code g}) con un registro. */
 	Tar pax(char type, String key, String value) {
 		String rest = " " + key + "=" + value + "\n";

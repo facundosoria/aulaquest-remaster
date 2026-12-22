@@ -52,7 +52,7 @@ class ProjectAssemblerTest {
 
 	@Test
 	void las_pruebas_no_se_pisan_de_ninguna_forma() throws Exception {
-		Tar tests = tar().file("tests/src/SumaTest.java", "prueba").file("tests/datos/casos.txt", "casos");
+		Tar tests = tar().file("tests/src/SumaTest.java", "prueba").file("tests/datos/Casos.java", "casos");
 
 		ProjectAssembler.Project project = assemble(tar()
 				.file("src/SumaTest.java", "trampa")
@@ -63,7 +63,7 @@ class ProjectAssemblerTest {
 				.file("src/Suma.java", "resuelto"), tests);
 
 		assertThat(onDisk()).containsExactlyInAnyOrderEntriesOf(Map.of("src/SumaTest.java", "prueba",
-				"datos/casos.txt", "casos", "src/Suma.java", "resuelto"));
+				"datos/Casos.java", "casos", "src/Suma.java", "resuelto"));
 		assertThat(project.ignored()).isEqualTo(5);
 	}
 
@@ -73,6 +73,63 @@ class ProjectAssemblerTest {
 
 		assertThat(onDisk()).containsOnlyKeys("src/SumaTest.java");
 		assertThat(project.ignored()).isEqualTo(1);
+	}
+
+	@Test
+	void el_alumno_no_hace_una_carpeta_donde_va_una_prueba_ni_un_archivo_donde_va_una_carpeta() throws Exception {
+		Tar tests = tar().file("tests/src/SumaTest.java", "prueba").file("tests/casos.java/Uno.java", "uno");
+
+		ProjectAssembler.Project project = assemble(tar()
+				.file("src/SumaTest.java/x.java", "trampa")
+				.file("casos.java", "trampa"), tests);
+
+		assertThat(onDisk()).containsOnlyKeys("src/SumaTest.java", "casos.java/Uno.java");
+		assertThat(project.ignored()).isEqualTo(2);
+	}
+
+	@Test
+	void de_las_pruebas_solo_entran_los_java_y_nunca_la_solucion_del_docente() throws Exception {
+		Tar tests = tar().file("tests/src/SumaTest.java", "prueba")
+				.file("tests/reference/src/Suma.java", "solucion")
+				.file("tests/grading.yml", "puntos")
+				.file("tests/GRADING.YML.d/answer-key.yml", "respuestas")
+				.file("tests/datos/casos.txt", "casos")
+				.file("tests/src/reference/Ayuda.java", "un paquete que se llama asi");
+
+		ProjectAssembler.Project project = assemble(tar(), tests);
+
+		assertThat(onDisk()).containsOnlyKeys("src/SumaTest.java", "src/reference/Ayuda.java");
+		assertThat(project.testFiles()).containsExactly("src/SumaTest.java", "src/reference/Ayuda.java");
+	}
+
+	@Test
+	void una_rama_de_pruebas_con_solo_la_solucion_y_la_configuracion_esta_vacia() {
+		for (String folder : new String[] { "reference", "Reference", "REFERENCE" }) {
+			Tar tests = tar().file("tests/" + folder + "/Suma.java", "solucion").file("tests/grading.yml", "puntos");
+
+			assertThatThrownBy(() -> assemble(tar(), tests)).hasMessage("TESTS_EMPTY");
+		}
+		assertThat(work).isEmptyDirectory();
+	}
+
+	@Test
+	void del_alumno_solo_entra_lo_de_un_proyecto_java() throws Exception {
+		Tar source = tar();
+		for (String kept : new String[] { "src/A.java", "src/a.properties", "a.sql", "a.yml", "a.yaml", "a.json",
+				"pom.xml", "a.txt", "a.csv", "a.html", "src/rebuild/B.java", "build.txt" }) {
+			source.file(kept, "");
+		}
+		for (String left : new String[] { "target/generated/C.java", "sub/Target/C.java", ".git/config.txt",
+				".idea/a.xml", ".mvn/wrapper/MavenWrapperDownloader.java", "web/node_modules/a.json", "build/D.java",
+				"lib/junit.jar", "out/A.class", "mvnw", "META-INF/services/org.junit.jupiter.api.extension.Extension" }) {
+			source.file(left, "");
+		}
+
+		ProjectAssembler.Project project = assemble(source, TESTS);
+
+		assertThat(onDisk()).containsOnlyKeys("src/A.java", "src/a.properties", "a.sql", "a.yml", "a.yaml", "a.json",
+				"pom.xml", "a.txt", "a.csv", "a.html", "src/rebuild/B.java", "build.txt", "src/SumaTest.java");
+		assertThat(project.ignored()).isEqualTo(11);
 	}
 
 	@Test
@@ -113,9 +170,9 @@ class ProjectAssemblerTest {
 	void no_hereda_los_permisos_del_archivo() throws Exception {
 		assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
 
-		assemble(tar().file("correr.sh", "x"), TESTS);
+		assemble(tar().file("correr.txt", "x"), TESTS);
 
-		assertThat(Files.getPosixFilePermissions(work.resolve("p/correr.sh")))
+		assertThat(Files.getPosixFilePermissions(work.resolve("p/correr.txt")))
 				.isEqualTo(PosixFilePermissions.fromString("rw-r--r--"));
 	}
 }

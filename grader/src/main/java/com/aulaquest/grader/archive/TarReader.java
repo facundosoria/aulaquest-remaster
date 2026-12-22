@@ -71,7 +71,9 @@ final class TarReader {
 		for (boolean first = true;; first = false) {
 			byte[] header = exactly(BLOCK);
 			if (isZero(header)) {
-				if (extended) {
+				// El final son dos bloques de ceros: POSIX lo pide y git archive, que arma los tar de GitHub, siempre
+				// los escribe. Con uno solo, un archivo cortado justo ahí pasaría por entero.
+				if (extended || !isZero(exactly(BLOCK))) {
 					throw reject("UNREADABLE");
 				}
 				return;
@@ -142,12 +144,13 @@ final class TarReader {
 	/**
 	 * Cada parte de la ruta, por lo permitido. Sin barra invertida ni {@code :} no hay rutas de Windows ni unidades;
 	 * una parte vacía es una ruta absoluta o una barra doble; el punto al final cubre {@code .} y {@code ..}, además
-	 * de los nombres que Windows recorta.
+	 * de los nombres que Windows recorta. Un {@code -} adelante haría que una herramienta tome el nombre por una opción.
 	 */
 	private List<String> segments(String name) throws ArchiveRejected {
 		List<String> segments = List.of(name.split("/", -1));
 		for (String segment : segments) {
-			if (!SEGMENT.matcher(segment).matches() || segment.endsWith(".") || DEVICE.matcher(segment).matches()) {
+			if (!SEGMENT.matcher(segment).matches() || segment.endsWith(".") || segment.startsWith("-")
+					|| DEVICE.matcher(segment).matches()) {
 				throw reject("ENTRY_NAME");
 			}
 		}

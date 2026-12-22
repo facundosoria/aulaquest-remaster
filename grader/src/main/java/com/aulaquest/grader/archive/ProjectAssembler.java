@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -19,17 +20,21 @@ import java.util.stream.Stream;
  * revisan enteros antes de escribir el primer byte; si algo falla no queda nada. No ejecuta nada y no usa los
  * permisos del archivo.
  *
- * <p>Del archivo de pruebas solo entra lo que está bajo {@code tests/}, sin ese prefijo: la rama {@code tests} del
- * sistema viejo trae ahí las pruebas privadas
- * ({@code services/practical-challenge/src/main/java/ar/edu/utn/frc/tup/p4/workspace/provisioning/CompositePrivateTests.java:28-29})
- * y lo demás puede ser una copia del punto de partida, que pisaría la solución. Del alumno no entran su
- * {@code tests/} ({@code services/sandbox/grader-agent/.../run/JavaBundle.java}), sus {@code .class} y {@code .jar}
- * ({@code services/sandbox/runner/.../workspace/StudentProjectCopier.java}) ni nada que choque con una prueba: ganan
- * las pruebas.
+ * <p>Qué entra de cada archivo es una lista de lo permitido, copiada del sistema viejo (rutas desde
+ * {@code services/sandbox/grader-agent/src/main/java/ar/edu/utn/frc/tup/p4/agent/run/}). Del archivo de pruebas,
+ * solo los {@code .java} que están bajo {@code tests/}, sin ese prefijo, y fuera de {@code reference/}
+ * ({@code TestLanguage.java:12-17} y {@code :51-53}): la solución del docente nunca entra, porque el corredor
+ * compila todo {@code .java} y chocaría con la del alumno, y lo demás, como {@code grading.yml}, el código del alumno
+ * lo podría leer. Del alumno, solo las extensiones de un proyecto Java, sin su {@code tests/} ni las carpetas que no
+ * viajan ({@code JavaBundle.java:22-29} y {@code :98-101}), y sin nada que choque con una prueba: ganan las pruebas.
  */
 public final class ProjectAssembler {
 
 	private static final String TESTS = "tests/";
+	private static final String REFERENCE = "reference/";
+	private static final List<String> STUDENT_EXTENSIONS = List.of(".java", ".properties", ".sql", ".yml", ".yaml",
+			".json", ".xml", ".txt", ".csv", ".html");
+	private static final Set<String> SKIPPED_FOLDERS = Set.of("target", ".git", ".idea", ".mvn", "node_modules", "build");
 
 	/**
 	 * @param testFiles las rutas que vinieron del archivo de pruebas
@@ -52,7 +57,7 @@ public final class ProjectAssembler {
 		Map<String, byte[]> hidden = new LinkedHashMap<>();
 		PathTree taken = new PathTree();
 		TarReader.read(tests, "TESTS").forEach((path, content) -> {
-			if (path.startsWith(TESTS)) {
+			if (isTestSource(path)) {
 				String relative = path.substring(TESTS.length());
 				hidden.put(relative, content);
 				taken.add(List.of(relative.split("/")), true);
@@ -73,9 +78,16 @@ public final class ProjectAssembler {
 		return new Project(directory, List.copyOf(hidden.keySet()), ignored);
 	}
 
+	private static boolean isTestSource(String path) {
+		return path.startsWith(TESTS) && path.endsWith(".java")
+				&& !path.substring(TESTS.length()).toLowerCase(Locale.ROOT).startsWith(REFERENCE);
+	}
+
 	private static boolean isStudentSource(String path) {
-		String lower = path.toLowerCase(Locale.ROOT);
-		return !lower.startsWith(TESTS) && !lower.endsWith(".class") && !lower.endsWith(".jar");
+		List<String> segments = List.of(path.toLowerCase(Locale.ROOT).split("/"));
+		return !path.toLowerCase(Locale.ROOT).startsWith(TESTS)
+				&& segments.subList(0, segments.size() - 1).stream().noneMatch(SKIPPED_FOLDERS::contains)
+				&& STUDENT_EXTENSIONS.stream().anyMatch(path::endsWith);
 	}
 
 	static void write(Path directory, Map<String, byte[]> files) throws IOException {

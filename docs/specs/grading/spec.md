@@ -297,7 +297,7 @@ administrador, y la cola cruda solo el administrador (el docente ve la nota en `
 
 El corredor del sistema viejo no se porta: se escribe uno mínimo y solo para `java21-junit`. Node, Spring, .NET
 y el modo supervisado quedan para después, cuando un curso los necesite. Los criterios 20 a 29 no cambian:
-mientras tanto se cumplen solo para Java (`tareas.md`, "Partes de T7").
+mientras tanto, del 20 al 28 se cumplen solo para Java y el 29 para cualquier perfil (`tareas.md`, "Partes de T7").
 
 ## Dudas abiertas
 
