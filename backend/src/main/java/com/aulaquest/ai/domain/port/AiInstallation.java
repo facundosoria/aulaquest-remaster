@@ -3,6 +3,7 @@ package com.aulaquest.ai.domain.port;
 import java.math.BigDecimal;
 import java.time.Duration;
 
+import com.aulaquest.ai.domain.AiOrgSettings;
 import com.aulaquest.ai.domain.rules.RetryPolicy;
 
 /** Lo que la puerta lee de la configuración de la instalación. La clave y la dirección no pasan por acá. */
@@ -29,4 +30,7 @@ public interface AiInstallation {
 
 	/** Cuántos pedidos pueden estar en curso a la vez en la instalación; el que sobra se rechaza enseguida. */
 	int maxConcurrentCalls();
+
+	/** Lo máximo que una organización puede fijar para cada tope. */
+	AiOrgSettings.Limits ceilings();
 }

@@ -3,6 +3,7 @@ package com.aulaquest.ai.infrastructure.config;
 import java.math.BigDecimal;
 import java.time.Duration;
 
+import com.aulaquest.ai.domain.AiOrgSettings;
 import com.aulaquest.ai.domain.port.AiInstallation;
 import com.aulaquest.ai.domain.rules.RetryPolicy;
 
@@ -53,5 +54,12 @@ record ConfiguredInstallation(AiProperties properties, int maxConcurrentCalls) i
 	@Override
 	public Duration breakerOpenWait() {
 		return properties.breaker().openWait();
+	}
+
+	@Override
+	public AiOrgSettings.Limits ceilings() {
+		AiProperties.Ceilings ceilings = properties.ceilings();
+		return new AiOrgSettings.Limits(ceilings.orgDailyCalls(), ceilings.orgDailyTokens(), ceilings.orgDailyCostUsd(),
+				ceilings.userDailyCalls(), ceilings.userDailyTokens(), ceilings.tutorMessagesPerChallenge());
 	}
 }

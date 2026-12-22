@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import com.aulaquest.ai.application.Gateway;
+import com.aulaquest.ai.domain.port.OrgSettings;
 import com.aulaquest.ai.domain.port.ModelAnswer;
 import com.aulaquest.ai.domain.port.QuotaCounters;
 import com.aulaquest.ai.domain.port.UsageRecords;
@@ -33,13 +34,14 @@ class ResilienciaIT {
 	private final JdbcTemplate jdbc;
 	private final ScriptedModelProvider provider = new ScriptedModelProvider();
 	private final Puerta.Reloj reloj = new Puerta.Reloj(START);
-	private final UUID organization = UUID.randomUUID();
+	private final UUID organization;
 	private final UUID account = UUID.randomUUID();
 
 	@Autowired
-	ResilienciaIT(QuotaCounters counters, UsageRecords usage, PlatformTransactionManager transactions,
-			JdbcTemplate jdbc) {
-		this.puerta = new Puerta(counters, usage, transactions);
+	ResilienciaIT(OrgSettings settings, QuotaCounters counters, UsageRecords usage,
+			PlatformTransactionManager transactions, JdbcTemplate jdbc) {
+		this.puerta = new Puerta(settings, counters, usage, transactions);
+		this.organization = puerta.organizacion();
 		this.jdbc = jdbc;
 	}
 

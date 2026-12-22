@@ -11,8 +11,10 @@ import java.util.UUID;
 
 import com.aulaquest.ai.application.Gateway;
 import com.aulaquest.ai.application.InstructionCatalog;
+import com.aulaquest.ai.domain.AiOrgSettings;
 import com.aulaquest.ai.domain.port.AiInstallation;
 import com.aulaquest.ai.domain.port.ModelProvider;
+import com.aulaquest.ai.domain.port.OrgSettings;
 import com.aulaquest.ai.domain.port.QuotaCounters;
 import com.aulaquest.ai.domain.port.UsageRecords;
 import com.aulaquest.ai.domain.rules.RetryPolicy;
@@ -65,23 +67,30 @@ final class Puerta {
 			RetryPolicy retryPolicy, int breakerMinCalls, int breakerFailureRate, Duration breakerOpenWait,
 			int maxConcurrentCalls) implements AiInstallation {
 
+		@Override
+		public AiOrgSettings.Limits ceilings() {
+			return new AiOrgSettings.Limits(20_000, 20_000_000, new BigDecimal("50"), 200, 600_000, 100);
+		}
+
 		static Instalacion dePrueba() {
 			return new Instalacion("modelo-inventado", new BigDecimal("0.0006"), 512, Duration.ofSeconds(6),
 					new RetryPolicy(3, Duration.ofMillis(1)), 5, 50, Duration.ofSeconds(30), 20);
 		}
 
-		Instalacion conPlazo(Duration timeout) {
-			return new Instalacion(model, usdPer1kTokens, maxOutputTokens, timeout, retryPolicy, breakerMinCalls,
-					breakerFailureRate, breakerOpenWait, maxConcurrentCalls);
+		Instalacion conTarifa(String usd) {
+			return new Instalacion(model, new BigDecimal(usd), maxOutputTokens, tutorTimeout, retryPolicy,
+					breakerMinCalls, breakerFailureRate, breakerOpenWait, maxConcurrentCalls);
 		}
 	}
 
+	private final OrgSettings settings;
 	private final QuotaCounters counters;
 	private final UsageRecords usage;
 	private final PlatformTransactionManager transactions;
 
 	@Autowired
-	Puerta(QuotaCounters counters, UsageRecords usage, PlatformTransactionManager transactions) {
+	Puerta(OrgSettings settings, QuotaCounters counters, UsageRecords usage, PlatformTransactionManager transactions) {
+		this.settings = settings;
 		this.counters = counters;
 		this.usage = usage;
 		this.transactions = transactions;
@@ -92,7 +101,24 @@ final class Puerta {
 	}
 
 	Gateway con(ModelProvider provider, Clock clock, AiInstallation installation) {
-		return new Gateway(provider, installation, counters, usage, transactions, clock);
+		return new Gateway(provider, installation, settings, counters, usage, transactions, clock);
+	}
+
+	/** Una organización nueva con la IA y el tutor prendidos, con los topes de fábrica. */
+	UUID organizacion() {
+		return organizacion(AiOrgSettings.FACTORY);
+	}
+
+	UUID organizacion(AiOrgSettings.Limits limits) {
+		UUID organization = UUID.randomUUID();
+		ajustes(organization, true, true, limits);
+		return organization;
+	}
+
+	/** Deja los ajustes de una organización sin fila. */
+	void ajustes(UUID organization, boolean enabled, boolean tutorEnabled, AiOrgSettings.Limits limits) {
+		TenantScope.run(organization, () -> settings.saveAndFlush(
+				new AiOrgSettings(enabled, tutorEnabled, limits, UUID.randomUUID(), Instant.now())));
 	}
 
 	static AiRequest pregunta(String text) {

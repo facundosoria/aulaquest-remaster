@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -20,11 +21,13 @@ import java.util.concurrent.TimeUnit;
 
 import com.aulaquest.ai.application.Gateway;
 import com.aulaquest.ai.application.InstructionCatalog;
+import com.aulaquest.ai.domain.AiOrgSettings;
 import com.aulaquest.ai.domain.QuotaCounter;
 import com.aulaquest.ai.domain.UsageRecord;
 import com.aulaquest.ai.domain.port.ModelAnswer;
 import com.aulaquest.ai.domain.port.ModelPrompt;
 import com.aulaquest.ai.domain.port.ModelProvider;
+import com.aulaquest.ai.domain.port.OrgSettings;
 import com.aulaquest.ai.domain.port.QuotaCounters;
 import com.aulaquest.ai.domain.port.UsageDay;
 import com.aulaquest.ai.domain.port.UsageRecords;
@@ -50,6 +53,27 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
 class GatewayTest {
 
 	private static final UUID ORGANIZATION = UUID.randomUUID();
+
+	/** La organización de estos tests tiene la IA prendida con los topes de fábrica. */
+	private final OrgSettings settings = new OrgSettings() {
+		private final AiOrgSettings own = new AiOrgSettings(true, true, AiOrgSettings.FACTORY, UUID.randomUUID(),
+				Instant.EPOCH);
+
+		@Override
+		public Optional<AiOrgSettings> findFirstBy() {
+			return Optional.of(own);
+		}
+
+		@Override
+		public Optional<AiOrgSettings> findForUpdateBy() {
+			return findFirstBy();
+		}
+
+		@Override
+		public AiOrgSettings saveAndFlush(AiOrgSettings changed) {
+			return changed;
+		}
+	};
 
 	private final List<QuotaCounter> counterRows = new ArrayList<>();
 
@@ -112,7 +136,7 @@ class GatewayTest {
 		};
 		Puerta.Instalacion installation = new Puerta.Instalacion(null, BigDecimal.ZERO, 512, Duration.ofSeconds(6),
 				Puerta.Instalacion.dePrueba().retryPolicy(), 5, 50, Duration.ofSeconds(30), maxConcurrentCalls);
-		return new Gateway(provider, installation, counters, usage, transactions,
+		return new Gateway(provider, installation, settings, counters, usage, transactions,
 				new Puerta.Reloj("2026-12-22T10:00:00Z"));
 	}
 

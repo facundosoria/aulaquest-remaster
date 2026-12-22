@@ -250,6 +250,62 @@ T4 aplica los valores de fábrica a todos; los ajustes de cada organización y `
   (`AiAccessTest`). Roturas a propósito: reservar sin bloquear el contador (la carrera pasa el tope) y
   aceptar un tope por encima del techo (falla el 11).
 
+### Evidencia de T5 (2026-12-22)
+
+| Criterio | Test | Rotura a propósito que lo atrapa |
+|---|---|---|
+| 9: tope de llamadas, de tokens y de costo de la organización, y del usuario; 429 con `Retry-After`, sin llamar; el costo sale de la tarifa | `TopesIT` | Sin tope de costo; sin tope de tokens; sin tope del usuario |
+| 10: un mensaje libre y dos a la vez, pasa uno | `TopesConcurrentesIT.con_un_mensaje_libre...` | Reservar sin bloquear el contador (fallan las tres carreras) |
+| 10: los dos primeros pedidos del día a la vez | `TopesConcurrentesIT.los_dos_primeros_pedidos...` | Sin reintento al chocar la creación |
+| Medianoche mientras se espera el bloqueo | `TopesConcurrentesIT.quien_espera_el_bloqueo...` | Tomar el día antes del bloqueo |
+| 11: de 0 a los techos; uno más, negativo, faltante, 3 decimales o entero con decimales, 400 | `AjustesIaIT.los_topes_van_de_cero_a_los_techos` | Aceptar techo + 1 |
+| 22: ajustes, solo el administrador, sin clave ni dirección ni tarifa, `nosniff`; cada organización los suyos | `AjustesIaIT` | — |
+| Dos cambios de ajustes a la vez | `AjustesIaIT.dos_cambios_a_la_vez...` | Cambiar sin bloquear la fila |
+| 23: consumo por día y función, sin textos ni personas; 92 días sí, 93 no; el de la propia organización | `ConsumoIT` | Aceptar 93 días; dar el consumo al docente |
+| `ai-disabled`: sin fila, apagada o tutor apagado, sin llamar ni crear contadores | `TopesIT.sin_fila_o_apagada...` | No mirar `enabled`; no mirar `tutorEnabled` |
+| Gasto real mayor que lo reservado: se entrega, se anota y corta los siguientes (§11 n.º 208) | `TopesIT.si_el_gasto_real_pasa_el_tope...` | Al usuario no se le anota el exceso |
+| Guardado por encima del techo: vale el techo | `TopesIT.lo_guardado_por_encima_del_techo...` | Aplicar lo guardado tal cual |
+| Aislamiento: una organización gasta su tope y la otra sigue | `TopesIT.el_tope_de_llamadas_de_la_organizacion...`, `ConsumoIT`, `AjustesIaIT` | — |
+
+Quién puede qué (permisos reales, `AiAccess`; `AiAccessTest`):
+
+| Rol | `ai.settings.manage` | `ai.usage.read` | `ai.tutor.use` |
+|---|---|---|---|
+| Administrador | sí | sí | no |
+| Gestor | no | no | no |
+| Docente | no | no | no |
+| Alumno | no | no | sí |
+
+Carrera del criterio 10: con la fila de la organización tomada por el test, los dos pedidos quedan esperando en
+PostgreSQL (`pg_stat_activity`); al soltarla salen `ok` y `ai-quota-exceeded`, con `calls` 2 y `reserved_calls` 0.
+
+Contra la app (perfil `local`, puerto 8091, `provider: none`): `GET /settings` 200 apagada con los valores de fábrica
+y `nosniff`; `PUT` sobre el techo 400; `PUT` válido 200; `GET /usage` 200 y 400 con 93 días; el docente, 403.
+
+Filas que se bloquean: `SettingsService.update` bloquea la fila de ajustes de la organización (si no hay, inserta; dos
+primeras a la vez chocan contra el único y la que pierde reintenta). `Gateway` lee los ajustes con los dos contadores
+ya bloqueados.
+
+Decisiones tomadas en T5 (para `PLAN.md` §11):
+
+1. **Un tope guardado por encima del techo vale el techo**, al aplicarlo y al mostrarlo (la instalación puede bajar un
+   techo después). `AjustesIaIT` y `TopesIT`.
+2. `PUT /settings` reemplaza todo y todos los campos son obligatorios; el costo, hasta dos decimales.
+3. El techo de costo de la instalación admite hasta USD 100.000, para que entre en los contadores. Test: no tiene.
+4. 403 `ai-disabled` también con el tutor apagado, para la función `TUTOR`.
+5. `AiProperties.Ceilings` suma `userDailyTokens` (600.000), con un constructor de cinco campos para no cambiar los
+   tests de T3.
+
+`nosniff` ya lo pone `platform` (cabeceras de Spring Security): `ai` no agregó nada.
+
+Quedan para después: el tope por desafío (guardado y editable, lo aplica T6) y el criterio 1 "los ajustes dicen
+`provider: none`" (comprobado a mano contra la app; en los tests el proveedor es `scripted`). El mapa de
+funcionalidades es de T7.
+
+Las tareas T6 y T7 siguen valiendo. Para T6: `ai.tutor.use` ya está declarado; `AiGateway.complete` no puede llamarse
+con la fila del usuario bloqueada ni dentro de una transacción, así que el tope por desafío necesita reservarse (o
+revisarse de nuevo al guardar) en una transacción propia.
+
 ## T6 — Tutor del intento práctico
 
 - **Depende de:** T5 y `practical/T1`

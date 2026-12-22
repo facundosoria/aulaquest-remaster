@@ -14,12 +14,14 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
 
+import com.aulaquest.ai.domain.AiOrgSettings;
 import com.aulaquest.ai.domain.QuotaCounter;
 import com.aulaquest.ai.domain.UsageRecord;
 import com.aulaquest.ai.domain.port.AiInstallation;
 import com.aulaquest.ai.domain.port.ModelAnswer;
 import com.aulaquest.ai.domain.port.ModelPrompt;
 import com.aulaquest.ai.domain.port.ModelProvider;
+import com.aulaquest.ai.domain.port.OrgSettings;
 import com.aulaquest.ai.domain.port.ProviderFailure;
 import com.aulaquest.ai.domain.port.QuotaCounters;
 import com.aulaquest.ai.domain.port.UsageRecords;
@@ -33,6 +35,7 @@ import com.aulaquest.ai.domain.rules.Quota;
 import com.aulaquest.ai.domain.rules.ReplyCleaner;
 import com.aulaquest.ai.domain.rules.RetryPolicy;
 import com.aulaquest.ai.spi.AiActor;
+import com.aulaquest.ai.spi.AiFunction;
 import com.aulaquest.ai.spi.AiGateway;
 import com.aulaquest.ai.spi.AiProblem;
 import com.aulaquest.ai.spi.AiReply;
@@ -64,6 +67,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * contadores de ese día y cuenta contra los topes hasta que termina el día UTC: se frena de más, nunca de menos.
  * Ese pedido no queda en {@code ai_usage}. No hay una tarea que la libere.
  *
+ * <p><b>Topes.</b> La IA de una organización está apagada hasta que su administrador la prende. Los topes son los
+ * que guardó, nunca más que los techos de la instalación, y se leen con los contadores ya bloqueados.
+ *
  * <p>Los tokens que informa el proveedor se acotan: la entrada, a los bytes de lo que se mandó (más el armado de
  * cada mensaje); la salida, a lo mayor entre la salida máxima pedida y los bytes de lo que devolvió. Sin informar
  * (o en cero) vale la estimación.
@@ -78,13 +84,6 @@ public class Gateway implements AiGateway {
 	private static final int TOKENS_PER_MESSAGE = 16;
 	private static final int BUSY_RETRY_SECONDS = 5;
 
-	/** Lo que se aplica a un pedido. Hasta T5, los valores de fábrica. */
-	private record Policy(Quota.Limits organization, Quota.Limits user) {
-	}
-
-	private static final Policy FACTORY = new Policy(new Quota.Limits(2_000, 2_000_000, new BigDecimal("5")),
-			new Quota.Limits(60, 50_000, null));
-
 	/** Lo reservado: cuándo y en qué día, cuánto, y la estimación y el máximo de la entrada. */
 	private record Reservation(Instant at, LocalDate day, Quota.Amount amount, long estimatedInput, long inputCap) {
 	}
@@ -96,6 +95,7 @@ public class Gateway implements AiGateway {
 
 	private final ModelProvider provider;
 	private final AiInstallation installation;
+	private final OrgSettings settings;
 	private final QuotaCounters counters;
 	private final UsageRecords usage;
 	private final TransactionTemplate transaction;
@@ -103,10 +103,11 @@ public class Gateway implements AiGateway {
 	private final Breaker breaker;
 	private final Semaphore slots;
 
-	public Gateway(ModelProvider provider, AiInstallation installation, QuotaCounters counters, UsageRecords usage,
-			PlatformTransactionManager transactions, Clock clock) {
+	public Gateway(ModelProvider provider, AiInstallation installation, OrgSettings settings, QuotaCounters counters,
+			UsageRecords usage, PlatformTransactionManager transactions, Clock clock) {
 		this.provider = provider;
 		this.installation = installation;
+		this.settings = settings;
 		this.counters = counters;
 		this.usage = usage;
 		this.transaction = new TransactionTemplate(transactions);
@@ -134,7 +135,7 @@ public class Gateway implements AiGateway {
 					Map.of("retryAfterSeconds", BUSY_RETRY_SECONDS));
 		}
 		try {
-			Reservation reservation = reserve(actor.accountId(), prompt);
+			Reservation reservation = reserve(request.function(), actor.accountId(), prompt);
 			Call call = call(prompt, installation.tutorTimeout());
 			settle(actor.accountId(), request, reservation, call);
 			if (call.reply() == null) {
@@ -174,7 +175,7 @@ public class Gateway implements AiGateway {
 				: PromptMessage.Role.MODEL, turn.text());
 	}
 
-	private Reservation reserve(UUID account, ModelPrompt prompt) {
+	private Reservation reserve(AiFunction function, UUID account, ModelPrompt prompt) {
 		long estimated = Quota.estimateInputTokens(
 				new PromptAssembler.Prompt(prompt.instruction(), prompt.messages()));
 		long bytes = prompt.instruction().getBytes(StandardCharsets.UTF_8).length;
@@ -185,14 +186,15 @@ public class Gateway implements AiGateway {
 		long tokens = estimated + prompt.maxOutputTokens();
 		Quota.Amount amount = new Quota.Amount(1, tokens, cost(tokens));
 		try {
-			return reserveOnce(account, amount, estimated, inputCap);
+			return reserveOnce(function, account, amount, estimated, inputCap);
 		} catch (DataIntegrityViolationException createdByAnother) {
 			// Dos primeros pedidos a la vez: el contador ya existe.
-			return reserveOnce(account, amount, estimated, inputCap);
+			return reserveOnce(function, account, amount, estimated, inputCap);
 		}
 	}
 
-	private Reservation reserveOnce(UUID account, Quota.Amount amount, long estimated, long inputCap) {
+	private Reservation reserveOnce(AiFunction function, UUID account, Quota.Amount amount, long estimated,
+			long inputCap) {
 		return transaction.execute(status -> {
 			LocalDate day = dayOf(clock.instant());
 			QuotaCounter organization;
@@ -208,14 +210,26 @@ public class Gateway implements AiGateway {
 				}
 				day = dayOf(now);
 			}
-			Policy policy = FACTORY;
+			// Apagada, la excepción deshace también los contadores que se hayan creado.
+			AiOrgSettings.Limits limits = enabledLimits(function);
 			// Si el segundo no entra, la excepción deshace también el primero.
-			if (!organization.reserve(amount, policy.organization(), now)
-					|| !user.reserve(amount, policy.user(), now)) {
+			if (!organization.reserve(amount, new Quota.Limits(limits.orgDailyCalls(), limits.orgDailyTokens(),
+					limits.orgDailyCostUsd()), now)
+					|| !user.reserve(amount, new Quota.Limits(limits.userDailyCalls(), limits.userDailyTokens(), null),
+							now)) {
 				throw quotaExceeded(now);
 			}
 			return new Reservation(now, day, amount, estimated, inputCap);
 		});
+	}
+
+	/** Los topes de la organización del hilo, dentro de los techos; sin fila o apagada, {@code ai-disabled}. */
+	private AiOrgSettings.Limits enabledLimits(AiFunction function) {
+		AiOrgSettings own = settings.findFirstBy().orElse(null);
+		if (own == null || !own.enabled() || function == AiFunction.TUTOR && !own.tutorEnabled()) {
+			throw new ProblemException(AiProblem.AI_DISABLED, "La IA está apagada en esta organización.");
+		}
+		return own.limits().cappedAt(installation.ceilings());
 	}
 
 	private static ProblemException quotaExceeded(Instant now) {

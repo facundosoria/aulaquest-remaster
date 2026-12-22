@@ -13,6 +13,7 @@ import java.util.UUID;
 import javax.sql.DataSource;
 
 import com.aulaquest.ai.application.Gateway;
+import com.aulaquest.ai.domain.port.OrgSettings;
 import com.aulaquest.ai.domain.port.ModelAnswer;
 import com.aulaquest.ai.domain.port.ModelPrompt;
 import com.aulaquest.ai.domain.port.QuotaCounters;
@@ -41,10 +42,10 @@ class GatewayTransaccionIT {
 	private final DataSource dataSource;
 
 	@Autowired
-	GatewayTransaccionIT(AiGateway gateway, QuotaCounters counters, UsageRecords usage,
+	GatewayTransaccionIT(AiGateway gateway, OrgSettings settings, QuotaCounters counters, UsageRecords usage,
 			PlatformTransactionManager transactions, DataSource dataSource) {
 		this.gateway = gateway;
-		this.puerta = new Puerta(counters, usage, transactions);
+		this.puerta = new Puerta(settings, counters, usage, transactions);
 		this.transactions = transactions;
 		this.dataSource = dataSource;
 	}
@@ -81,7 +82,7 @@ class GatewayTransaccionIT {
 			}
 		}, new Puerta.Reloj("2026-12-22T10:00:00Z"));
 
-		pedir(own, UUID.randomUUID(), UUID.randomUUID());
+		pedir(own, puerta.organizacion(), UUID.randomUUID());
 
 		assertThat(seen).containsExactly(false, true, true);
 	}
