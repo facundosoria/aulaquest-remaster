@@ -259,7 +259,7 @@ T4 aplica los valores de fábrica a todos; los ajustes de cada organización y `
 | 10: los dos primeros pedidos del día a la vez | `TopesConcurrentesIT.los_dos_primeros_pedidos...` | Sin reintento al chocar la creación |
 | Medianoche mientras se espera el bloqueo | `TopesConcurrentesIT.quien_espera_el_bloqueo...` | Tomar el día antes del bloqueo |
 | 11: de 0 a los techos; uno más, negativo, faltante, 3 decimales o entero con decimales, 400 | `AjustesIaIT.los_topes_van_de_cero_a_los_techos` | Aceptar techo + 1 |
-| 22: ajustes, solo el administrador, sin clave ni dirección ni tarifa, `nosniff`; cada organización los suyos | `AjustesIaIT` | — |
+| 22: ajustes, solo el administrador, sin clave ni dirección ni tarifa, `nosniff`; cada organización los suyos | `AjustesIaIT` | Dar los ajustes al gestor |
 | Dos cambios de ajustes a la vez | `AjustesIaIT.dos_cambios_a_la_vez...` | Cambiar sin bloquear la fila |
 | 23: consumo por día y función, sin textos ni personas; 92 días sí, 93 no; el de la propia organización | `ConsumoIT` | Aceptar 93 días; dar el consumo al docente |
 | `ai-disabled`: sin fila, apagada o tutor apagado, sin llamar ni crear contadores | `TopesIT.sin_fila_o_apagada...` | No mirar `enabled`; no mirar `tutorEnabled` |
@@ -291,7 +291,7 @@ Decisiones tomadas en T5 (para `PLAN.md` §11):
 1. **Un tope guardado por encima del techo vale el techo**, al aplicarlo y al mostrarlo (la instalación puede bajar un
    techo después). `AjustesIaIT` y `TopesIT`.
 2. `PUT /settings` reemplaza todo y todos los campos son obligatorios; el costo, hasta dos decimales.
-3. El techo de costo de la instalación admite hasta USD 100.000, para que entre en los contadores. Test: no tiene.
+3. El techo de costo de la instalación admite hasta USD 100.000, para que entre en los contadores. Test: `TechosTest` (rotura: sacar la cota).
 4. 403 `ai-disabled` también con el tutor apagado, para la función `TUTOR`.
 5. `AiProperties.Ceilings` suma `userDailyTokens` (600.000), con un constructor de cinco campos para no cambiar los
    tests de T3.
