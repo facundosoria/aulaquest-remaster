@@ -57,7 +57,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>Un intento abierto con la hora pasada se cierra en el primer acceso del alumno, en su propia
  * transacción, antes de lo que haya pedido: si después abrir falla (el desafío venció, no le quedan
- * vidas), el cierre queda hecho.
+ * vidas), el cierre queda hecho. Si el contenido todavía no tiene la nota, ese intento no se cierra: queda
+ * abierto, en corrección, y abrir devuelve ese mismo.
  */
 @Service
 public class AttemptService {
@@ -172,10 +173,14 @@ public class AttemptService {
 		Instant now = now();
 
 		if (open.isPresent() && open.get().isOpen()) {
-			if (!open.get().isExpiredAt(now)) {
+			if (open.get().isExpiredAt(now)) {
+				closer.close(result, open.get(), ClosedBy.EXPIRY, now);
+			}
+			// Sigue abierto si está en hora, o si venció recién y el contenido todavía no tiene la nota (en
+			// corrección): es el que se devuelve, y no se crea otro.
+			if (open.get().isOpen()) {
 				return new OpenedAttempt(AttemptDetails.of(open.get()), false);
 			}
-			closer.close(result, open.get(), ClosedBy.EXPIRY, now);
 		}
 
 		requireOpenForAttempts(challenge, guarded.cohort(), now);

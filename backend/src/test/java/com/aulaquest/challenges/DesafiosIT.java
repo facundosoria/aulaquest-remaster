@@ -16,6 +16,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import com.aulaquest.challenges.spi.ChallengeContent;
 import com.aulaquest.challenges.spi.ChallengeKind;
+import com.aulaquest.challenges.spi.ClosedBy;
+import com.aulaquest.challenges.spi.GradingStart;
 import com.aulaquest.challenges.spi.OpenAttempt;
 import com.aulaquest.challenges.spi.event.AttemptGraded;
 import com.aulaquest.challenges.spi.event.ChallengeArchived;
@@ -249,17 +251,30 @@ public class DesafiosIT {
 
 	/**
 	 * El contenido de prueba: un {@link ChallengeContent} teórico, {@code @Primary}, que cada test programa
-	 * por desafío (listo o no, la nota de cada intento). Lo que nadie programó lo hace el contenido real,
-	 * si hay. Va registrado en {@code PostgresTestConfiguration}, como los demás beans de prueba.
+	 * por desafío (listo o no, la nota de cada intento, si la nota está al entregar o queda en corrección). Lo que
+	 * nadie programó lo hace el contenido real, si hay. Va registrado en {@code ChallengesTestBeans}, como los demás
+	 * beans de prueba. El de tipo práctico es {@link ContenidoPractico}, que usa uno de estos por dentro.
 	 */
 	public static final class Contenido implements ChallengeContent {
 
 		private final ObjectProvider<ChallengeContent> todos;
+		private final ChallengeKind tipo;
+		private final ChallengeContent envoltorio;
 		private final Map<UUID, Programa> programas = new ConcurrentHashMap<>();
 		private final Map<UUID, UUID> desafioDelIntento = new ConcurrentHashMap<>();
 
 		public Contenido(ObjectProvider<ChallengeContent> todos) {
+			this(todos, ChallengeKind.THEORETICAL, null);
+		}
+
+		/**
+		 * @param tipo el tipo de desafío que atiende
+		 * @param envoltorio el bean de prueba que lo usa por dentro, que tampoco es el contenido real; o {@code null}
+		 */
+		Contenido(ObjectProvider<ChallengeContent> todos, ChallengeKind tipo, ChallengeContent envoltorio) {
 			this.todos = todos;
+			this.tipo = tipo;
+			this.envoltorio = envoltorio;
 		}
 
 		/** Desde acá, ese desafío lo atiende este contenido: listo y con nota 100, salvo que se diga otra cosa. */
@@ -269,7 +284,7 @@ public class DesafiosIT {
 
 		@Override
 		public ChallengeKind kind() {
-			return ChallengeKind.THEORETICAL;
+			return tipo;
 		}
 
 		@Override
@@ -304,6 +319,17 @@ public class DesafiosIT {
 		}
 
 		@Override
+		public GradingStart startGrading(UUID attemptId, ClosedBy by) {
+			UUID challengeId = desafioDelIntento.get(attemptId);
+			if (challengeId == null) {
+				return real().orElseThrow().startGrading(attemptId, by);
+			}
+			Programa programa = programas.get(challengeId);
+			programa.arranques.add(new Programa.Arranque(attemptId, by));
+			return programa.arranque;
+		}
+
+		@Override
 		public BigDecimal grade(UUID attemptId) {
 			UUID challengeId = desafioDelIntento.get(attemptId);
 			if (challengeId == null) {
@@ -317,7 +343,7 @@ public class DesafiosIT {
 		}
 
 		private Optional<ChallengeContent> real() {
-			return todos.stream().filter(c -> c != this && c.kind() == kind()).findFirst();
+			return todos.stream().filter(c -> c != this && c != envoltorio && c.kind() == kind()).findFirst();
 		}
 
 		/** Lo que hace el contenido de prueba con un desafío. Lo cambia el hilo del test. */
@@ -331,6 +357,12 @@ public class DesafiosIT {
 			private final List<OpenAttempt> preparados = new CopyOnWriteArrayList<>();
 			private volatile Runnable alPreparar = () -> { };
 			private volatile Runnable alCorregir = () -> { };
+			private volatile GradingStart arranque = GradingStart.READY;
+			private final List<Arranque> arranques = new CopyOnWriteArrayList<>();
+
+			/** Una llamada a {@code startGrading}: el intento y con qué {@code closedBy} llegó. */
+			public record Arranque(UUID attemptId, ClosedBy by) {
+			}
 
 			public Programa noListo(String motivo) {
 				this.noListo = motivo;
@@ -365,6 +397,23 @@ public class DesafiosIT {
 			public Programa alCorregir(Runnable accion) {
 				this.alCorregir = accion;
 				return this;
+			}
+
+			/** Desde acá, {@code startGrading} contesta {@code PENDING}: entregar o vencer deja el intento en corrección. */
+			public Programa notaPendiente() {
+				this.arranque = GradingStart.PENDING;
+				return this;
+			}
+
+			/** Desde acá, {@code startGrading} contesta {@code READY}, como al principio. */
+			public Programa notaLista() {
+				this.arranque = GradingStart.READY;
+				return this;
+			}
+
+			/** Las llamadas a {@code startGrading}, en orden (también las de una transacción que se deshizo). */
+			public List<Arranque> arranques() {
+				return List.copyOf(arranques);
 			}
 
 			public int congelados() {
