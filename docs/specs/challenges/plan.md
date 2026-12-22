@@ -17,7 +17,8 @@ la vida en juego y el resultado por alumno. Rutas abreviadas como en `spec.md` (
 - **Un solo punto que decide quién puede qué** (`AGENTS.md` n.º 7): `ChallengesAccess`, con el
   permiso y el papel (`courses.spi.CohortMemberships`). Lo usan todos los servicios.
 - **Un solo punto que cierra un intento:** `application/AttemptCloser`. Lo llaman la entrega, la
-  tarea de vencimiento y el primer acceso a un intento vencido. Decide cancelado o corregido, pide
+  tarea de vencimiento, el primer acceso a un intento vencido y el aviso del contenido
+  (`AttemptCompletion`). Decide cancelado, en corrección o corregido, pide
   la nota al contenido, calcula veredicto, monedas y XP con las reglas puras, liquida con `economy`
   y actualiza el resultado del alumno.
 - **Carreras: bloqueo de fila, siempre en el mismo orden.** La fila del resultado del alumno en el
@@ -65,8 +66,9 @@ la vida en juego y el resultado por alumno. Rutas abreviadas como en `spec.md` (
 - `ChallengeResponse`: lo anterior más `{id, cohortId, status, versionNumber, publishedAt,
   archivedAt}`. El alumno no recibe `retries` como número sino `freeAttemptsLeft`.
 - `AttemptResponse`: `{id, challengeId, number, status, lifeAtStake, openedAt, expiresAt, closedAt,
-  closedBy, score, passed, coinsAwarded, xpAwarded, lifeLost}`. `status`: `OPEN`, `GRADED`,
-  `CANCELLED`. `closedBy`: `STUDENT`, `EXPIRY`. Sin respuestas ni preguntas: son de `theoretical`.
+  closedBy, score, passed, coinsAwarded, xpAwarded, lifeLost, gradingPending}` (y lo que sumó `roadmap/T7`). `status`: `OPEN`, `GRADED`,
+  `CANCELLED`. `closedBy`: `STUDENT`, `EXPIRY`. Suma `gradingPending`: abierto y esperando la nota del
+  contenido. Sin respuestas ni preguntas: son de `theoretical`.
 - `ResultResponse`: `{challengeId, studentId, firstNames?, lastNames?, studentNumber?, status,
   attempts, countedScore, firstPassedAt, lastAttemptAt}`. `status`: `IN_PROGRESS`, `PASSED`,
   `FAILED`. Nombre y legajo solo para el personal.
@@ -101,7 +103,7 @@ Se declaran con `PermissionGrants`. `ChallengesAccess` decide con el permiso y e
 `challenges.spi`:
 
 ```java
-public enum ChallengeKind { THEORETICAL }                       // PRACTICAL con practical
+public enum ChallengeKind { THEORETICAL, PRACTICAL }
 public enum ChallengeStatus { DRAFT, PUBLISHED, ARCHIVED }
 public enum CorrectionRelease { ON_PASS, AFTER_DUE_DATE, NEVER }
 public record ChallengeSummary(UUID id, UUID cohortId, ChallengeKind kind, ChallengeStatus status,
@@ -114,14 +116,14 @@ public interface ChallengeDirectory {                            // de la organi
 public record OpenAttempt(UUID attemptId, UUID challengeId, UUID cohortId, UUID studentId,
                           int number, Instant expiresAt) {}
 public record AttemptView(UUID attemptId, UUID challengeId, UUID cohortId, UUID studentId,
-                          AttemptStatus status, Instant closedAt, Boolean passed) {}
+                          AttemptStatus status, Instant closedAt, Boolean passed, boolean gradingPending) {}
 public enum AttemptStatus { OPEN, GRADED, CANCELLED }
 public enum ClosedBy { STUDENT, EXPIRY }                         // AttemptResponse y AttemptGraded
 public enum ChallengeResultStatus { IN_PROGRESS, PASSED, FAILED } // ResultResponse y ChallengeResultChanged
 
 public interface AttemptLocks {                                  // MANDATORY
     /** Bloquea el intento. NOT_FOUND si no existe o no es de ese alumno; attempt-closed si no está
-     *  abierto o ya pasó su hora (aunque la tarea todavía no lo haya cerrado). */
+     *  abierto, está en corrección o ya pasó su hora (aunque la tarea todavía no lo haya cerrado). */
     OpenAttempt lockOpen(UUID attemptId, UUID studentId);
 }
 
@@ -137,7 +139,14 @@ public interface ChallengeContent {
     Optional<String> notReadyReason(UUID challengeId);           // al publicar; código corto
     void freeze(UUID challengeId);                               // al publicar, misma transacción
     void prepare(OpenAttempt attempt);                           // al abrir: sortea y ordena
+    default GradingStart startGrading(UUID attemptId, ClosedBy by) { return GradingStart.READY; }
     BigDecimal grade(UUID attemptId);                            // 0 a 100, dos decimales; con el intento bloqueado
+}
+public enum GradingStart { READY, PENDING }                      // PENDING: queda abierto, en corrección
+
+/** Con esto el contenido avisa que la nota está. Abre su transacción (REQUIRES_NEW). */
+public interface AttemptCompletion {
+    void complete(UUID attemptId);
 }
 ```
 
@@ -147,8 +156,8 @@ public interface ChallengeContent {
   esa (la usa el contenido de prueba, abajo). Ninguna, y publicar ese tipo responde 409
   `content-not-ready` con el motivo `NO_CONTENT_MODULE`.
 - **Contenido de prueba.** Los tests de `challenges` no dependen de `theoretical`: en
-  `PostgresTestConfiguration` hay un `ChallengeContent` de tipo `THEORETICAL`, `@Primary`, que el
-  test programa por desafío (listo o no, la nota de cada intento) y que, para un desafío que nadie
+  `ChallengesTestBeans` hay un `ChallengeContent` de tipo `THEORETICAL` y otro `PRACTICAL`, `@Primary`, que el
+  test programa por desafío (listo o no, la nota de cada intento, al entregar o pendiente) y que, para un desafío que nadie
   programó, delega en la implementación real si existe. Así los tests de `theoretical` pasan por la
   real y los de `challenges` siguen igual cuando `theoretical` llega.
 - `correctionVisible`: falso si el intento no está corregido; `ON_PASS`, verdadero si ese intento
@@ -166,7 +175,7 @@ Eventos (`challenges.spi.event`, después del commit, todos con `organizationId`
 | `ChallengeResultChanged` | El resultado del alumno cambia de estado | `studentId`, `previousStatus` (nulo al primer intento), `status`, `countedScore` | `reporting` (aprobados y desaprobados) |
 
 Implementa `courses.spi.CohortArchiveCondition`: con un intento abierto en la cohorte (también uno
-vencido que la tarea todavía no cerró), `OPEN_CHALLENGE_ATTEMPTS`, como el viejo
+vencido que la tarea todavía no cerró, o uno en corrección), `OPEN_CHALLENGE_ATTEMPTS`, como el viejo
 (`services/course/src/main/java/ar/edu/utn/frc/tup/p4/services/courseCohort/CohortArchiveRules.java:86-91`).
 
 Usa: `courses.spi.CohortMemberships` (papel y alumno validado), `courses.spi.CohortDirectory`
@@ -190,8 +199,8 @@ falla, no se mueve nada.
 ### Tarea de vencimiento
 
 Cada minuto, `AttemptExpirySweep` recorre las organizaciones activas y, en cada una, cierra hasta 100
-intentos abiertos con `expires_at` pasado, uno por transacción, por `AttemptCloser` con
-`closedBy = EXPIRY`. Sin ShedLock: una sola instancia (como las n.º 18 y 38 de `PLAN.md`). Un error
+intentos abiertos con `expires_at` pasado y sin corrección pedida, uno por transacción, por `AttemptCloser` con
+`closedBy = EXPIRY`; el que queda en corrección no cuenta como cerrado. Sin ShedLock: una sola instancia (como las n.º 18 y 38 de `PLAN.md`). Un error
 en un intento se registra y no frena los demás.
 
 ### Datos (prefijo `challenges_`, todas por organización)
@@ -208,7 +217,8 @@ en un intento se registra y no frena los demás.
   number `int CHECK (number >= 1)`, status (`OPEN`, `GRADED`, `CANCELLED`), life_at_stake, opened_at,
   expires_at nulo, closed_at, closed_by, score `numeric(5,2)` nulo `CHECK (0..100)`, passed nulo,
   reward_coins `int` (congeladas al abrir), reward_xp_max `int` (congelada al abrir),
-  rewards_suppressed, coins_awarded `int`, xp_awarded `int`, life_lost. Único
+  rewards_suppressed, coins_awarded `int`, xp_awarded `int`, life_lost, grading_requested_at y
+  grading_requested_by nulos (`CHECK`: los dos juntos, solo con `OPEN`, `STUDENT` o `EXPIRY`). Único
   `(challenge_id, student_id, number)`; único parcial `(challenge_id, student_id) WHERE status = 'OPEN'`;
   índice `(status, expires_at)` para la tarea. `CHECK`: corregido con nota y veredicto, abierto y
   cancelado sin ellos.
@@ -227,7 +237,7 @@ en el largo máximo con caracteres de más de un byte. No se guarda ninguna clav
 | `challenges` (las cinco capas) | Todo lo de esta spec |
 | `platform.spi.error.ProblemType` | Tres tipos en la sección challenges |
 | `db/migration/challenges` | Una migración con las cuatro tablas |
-| `testsupport/PostgresTestConfiguration.java` | El `ChallengeContent` de prueba (programable por desafío, delega en el real) y un oyente de prueba de los eventos |
+| `challenges/ChallengesTestBeans.java` (tests) | Los `ChallengeContent` de prueba (programables por desafío, delegan en el real) y un oyente de prueba de los eventos |
 | `docs/mapa-funcionalidades` | Desafíos, intentos y resultados |
 
 ## Cómo se verifica
@@ -251,8 +261,9 @@ en el largo máximo con caracteres de más de un byte. No se guarda ninguna clav
   suyo y después pide el intento, se traba con la entrega: por eso guardar una respuesta pide primero
   el intento (`AttemptLocks`) y después escribe lo suyo. Queda en el `package-info` del `spi`.
 - **La corrección dentro de la transacción.** Corregir un intento teórico es leer unas decenas de
-  respuestas y sumar: rápido. Un contenido que tarde (el práctico, en la ola C) va a necesitar otra
-  forma; este contrato no la resuelve.
+  respuestas y sumar: rápido. Un contenido que tarde (el práctico) contesta `PENDING` en
+  `startGrading` y avisa después con `AttemptCompletion` (`practical/T1`,
+  `docs/specs/practical/plan.md`). Si el aviso no llega, el intento queda en corrección.
 - **Una cuenta de `economy` que se cerró entre medio.** Si `courses` retira al alumno después de que
   `challenges` lo vio validado y antes de liquidar, `economy` responde `account-closed` y la entrega
   se deshace con 409; al reintentar ya no está validado y el intento se cancela. Se acepta.

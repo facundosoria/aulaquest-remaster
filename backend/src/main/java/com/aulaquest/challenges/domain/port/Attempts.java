@@ -57,8 +57,11 @@ public interface Attempts {
 		long getXp();
 	}
 
-	/** Los de ese estado con la hora pasada, el que venció antes primero. La tarea pide los abiertos. */
+	/**
+	 * Los de ese estado con la hora pasada y sin corrección pedida, el que venció antes primero. La tarea pide los
+	 * abiertos: uno en corrección no es suyo, y si entrara en la página le sacaría el lugar a uno que sí.
+	 */
 	@Query("select a.id from ChallengeAttempt a where a.status = :status and a.expiresAt <= :now"
-			+ " order by a.expiresAt, a.id")
+			+ " and a.gradingRequestedAt is null order by a.expiresAt, a.id")
 	List<UUID> findExpiredIds(AttemptStatus status, Instant now, Pageable pageable);
 }

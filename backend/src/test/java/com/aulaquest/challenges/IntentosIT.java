@@ -6,9 +6,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import com.aulaquest.challenges.spi.AttemptCompletion;
+import com.aulaquest.challenges.spi.AttemptDirectory;
+import com.aulaquest.challenges.spi.AttemptLocks;
+import com.aulaquest.challenges.spi.AttemptStatus;
+import com.aulaquest.challenges.spi.ChallengeKind;
+import com.aulaquest.challenges.spi.ClosedBy;
 import com.aulaquest.economy.EconomyInvariants;
 import com.aulaquest.identity.application.AccountService;
 import com.aulaquest.identity.domain.Role;
+import com.aulaquest.platform.spi.error.ProblemException;
+import com.aulaquest.platform.spi.error.ProblemType;
 import com.aulaquest.testsupport.IntegrationTest;
 import com.aulaquest.testsupport.TestOrganization;
 import com.aulaquest.testsupport.TestOrganizations;
@@ -16,7 +24,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
 
+import static com.aulaquest.challenges.Correccion.practicoPublicado;
 import static com.aulaquest.challenges.Desafios.BASE;
 import static com.aulaquest.challenges.Desafios.abrir;
 import static com.aulaquest.challenges.Desafios.body;
@@ -29,8 +39,12 @@ import static com.aulaquest.challenges.Desafios.list;
 import static com.aulaquest.challenges.Desafios.problema;
 import static com.aulaquest.challenges.Desafios.publicado;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Abrir, retomar y entregar (criterios 7, 8, 10, 11, 12 y 14). */
+/**
+ * Abrir, retomar y entregar (criterios 7, 8, 10, 11, 12 y 14), y el intento en corrección (criterio 33 de
+ * {@code practical}): entregar con la nota pendiente, el aviso del contenido y {@code lockOpen}.
+ */
 @IntegrationTest
 class IntentosIT {
 
@@ -39,15 +53,21 @@ class IntentosIT {
 	private final DesafiosIT.Contenido contenido;
 	private final DesafiosIT.Oyente oyente;
 	private final JdbcTemplate jdbc;
+	private final ContenidoPractico practico;
+	private final Correccion correccion;
 
 	@Autowired
 	IntentosIT(TestOrganizations organizations, AccountService accounts, RestTestClient http,
-			DesafiosIT.Contenido contenido, DesafiosIT.Oyente oyente, JdbcTemplate jdbc) {
+			DesafiosIT.Contenido contenido, DesafiosIT.Oyente oyente, JdbcTemplate jdbc, ContenidoPractico practico,
+			AttemptCompletion completion, AttemptLocks locks, AttemptDirectory directory,
+			PlatformTransactionManager transactions) {
 		this.organizations = organizations;
 		this.desafios = new Desafios(accounts, http);
 		this.contenido = contenido;
 		this.oyente = oyente;
 		this.jdbc = jdbc;
+		this.practico = practico;
+		this.correccion = new Correccion(completion, locks, directory, transactions, jdbc);
 	}
 
 	/** Criterio 7. */
@@ -187,5 +207,140 @@ class IntentosIT {
 		assertThat(body(get(curso.docente(), BASE + "/attempts/{id}", intento).expectStatus().isOk()))
 				.containsEntry("status", "OPEN");
 		assertThat(List.of(intento)).isNotEmpty();
+	}
+
+	/**
+	 * Criterio 33 de {@code practical}: un desafío práctico se configura como un teórico; si al entregar la nota
+	 * todavía no está, el intento sigue abierto en corrección y nada se liquida (la vida sigue en juego).
+	 */
+	@Test
+	void entregar_con_la_nota_pendiente_deja_el_intento_abierto_en_correccion() {
+		TestOrganization escuela = organizations.create();
+		Desafios.Curso curso = Desafios.curso(escuela);
+		UUID desafio = practicoPublicado(curso, practico, Map.of("timeLimitMinutes", 30), 0, 90);
+		assertThat(body(get(curso.docente(), BASE + "/challenges/{id}", desafio))).containsEntry("kind", "PRACTICAL")
+				.containsEntry("status", "PUBLISHED");
+		// El primero se corrige en el momento, como siempre, y desaprueba: el segundo pone una vida en juego.
+		Map<String, Object> primero = intentar(curso.alumno(), desafio);
+		assertThat(primero).containsEntry("status", "GRADED").containsEntry("gradingPending", false);
+		Map<String, Object> abierto = body(abrir(curso.alumno(), desafio).expectStatus().isCreated());
+		assertThat(abierto).containsEntry("lifeAtStake", true).containsEntry("gradingPending", false);
+		UUID intento = UUID.fromString((String) abierto.get("id"));
+
+		practico.programar(desafio).notaPendiente();
+		Map<String, Object> entregado = body(entregar(curso.alumno(), intento).expectStatus().isOk());
+
+		assertThat(entregado).containsEntry("status", "OPEN").containsEntry("gradingPending", true)
+				.containsEntry("closedAt", null).containsEntry("closedBy", null).containsEntry("score", null)
+				.containsEntry("passed", null).containsEntry("coinsAwarded", null).containsEntry("lifeLost", null);
+		assertThat(correccion.fila(intento)).containsEntry("status", "OPEN").containsEntry("closed_by", null)
+				.containsEntry("grading_requested_by", "STUDENT").containsEntry("pedida", true);
+		assertThat(practico.programar(desafio).arranques()).extracting(a -> a.by())
+				.containsExactly(ClosedBy.STUDENT, ClosedBy.STUDENT);
+		// Nada se liquidó: ni nota pedida, ni evento, ni asiento, y la vida sigue reservada.
+		assertThat(practico.programar(desafio).corregidos()).isEqualTo(1);
+		assertThat(oyente.corregidos(intento)).isEmpty();
+		assertThat(correccion.asientosDeVida(intento)).isZero();
+		assertThat(cuenta(jdbc, curso.cohorte().id(), curso.alumnoId())).containsEntry("lives", 3)
+				.containsEntry("reserved_lives", 1);
+		// Sigue siendo el intento abierto del alumno: abrir devuelve ese mismo, y todos lo ven en corrección.
+		assertThat(body(abrir(curso.alumno(), desafio).expectStatus().isOk())).containsEntry("id", intento.toString())
+				.containsEntry("gradingPending", true);
+		assertThat(list(get(curso.alumno(), BASE + "/challenges/{id}/attempts/me", desafio)).getFirst())
+				.containsEntry("id", intento.toString()).containsEntry("gradingPending", true);
+		assertThat(body(get(curso.docente(), BASE + "/attempts/{id}", intento).expectStatus().isOk()))
+				.containsEntry("status", "OPEN").containsEntry("gradingPending", true);
+		assertThat(correccion.ver(escuela.id(), intento)).satisfies(vista -> {
+			assertThat(vista.status()).isEqualTo(AttemptStatus.OPEN);
+			assertThat(vista.gradingPending()).isTrue();
+		});
+		EconomyInvariants.assertHold(jdbc, curso.cohorte().id());
+	}
+
+	/** Criterio 33: el aviso del contenido lo cierra como lo hubiera cerrado la entrega, con la nota y las recompensas. */
+	@Test
+	void complete_cierra_el_intento_en_correccion_con_la_nota_y_las_recompensas() {
+		TestOrganization escuela = organizations.create();
+		Desafios.Curso curso = Desafios.curso(escuela);
+		UUID desafio = practicoPublicado(curso, practico, Map.of("timeLimitMinutes", 30), 80);
+		practico.programar(desafio).notaPendiente();
+		UUID intento = id(abrir(curso.alumno(), desafio).expectStatus().isCreated());
+		entregar(curso.alumno(), intento).expectStatus().isOk();
+		// Llega la nota después de su hora: se cierra igual, y lo cerró el alumno.
+		jdbc.update("UPDATE challenges_attempt SET expires_at = now() - interval '1 minute' WHERE id = ?", intento);
+
+		correccion.completar(escuela.id(), intento);
+
+		Map<String, Object> cerrado = body(get(curso.alumno(), BASE + "/attempts/{id}", intento).expectStatus().isOk());
+		assertThat(cerrado).containsEntry("status", "GRADED").containsEntry("gradingPending", false)
+				.containsEntry("closedBy", "STUDENT").containsEntry("score", 80.0).containsEntry("passed", true)
+				.containsEntry("coinsAwarded", 50).containsEntry("lifeLost", false);
+		assertThat(cerrado.get("closedAt")).isNotNull();
+		assertThat(correccion.fila(intento)).containsEntry("status", "GRADED").containsEntry("closed_by", "STUDENT")
+				.containsEntry("grading_requested_by", null).containsEntry("pedida", false);
+		assertThat(correccion.ver(escuela.id(), intento).gradingPending()).isFalse();
+		assertThat(oyente.corregidos(intento)).singleElement().satisfies(e -> {
+			assertThat(e.challengeKind()).isEqualTo(ChallengeKind.PRACTICAL);
+			assertThat(e.closedBy()).isEqualTo(ClosedBy.STUDENT);
+			assertThat(e.score()).isEqualByComparingTo("80");
+			assertThat(e.coinsAwarded()).isEqualTo(50);
+		});
+		assertThat(oyente.resultados(desafio, curso.alumnoId())).last()
+				.satisfies(e -> assertThat(e.status().name()).isEqualTo("PASSED"));
+		assertThat(cuenta(jdbc, curso.cohorte().id(), curso.alumnoId()).get("balance").toString()).isEqualTo("50.00");
+		// complete no vuelve a preguntar si la nota está: la pide.
+		assertThat(practico.programar(desafio).arranques()).hasSize(1);
+		assertThat(practico.programar(desafio).corregidos()).isEqualTo(1);
+		EconomyInvariants.assertHold(jdbc, curso.cohorte().id());
+	}
+
+	/** Criterio 33: el mismo aviso dos veces liquida una sola vez. */
+	@Test
+	void complete_dos_veces_deja_un_solo_asiento() {
+		TestOrganization escuela = organizations.create();
+		Desafios.Curso curso = Desafios.curso(escuela);
+		UUID desafio = publicado(curso, contenido, Map.of(), 80);
+		contenido.programar(desafio).notaPendiente();
+		UUID intento = id(abrir(curso.alumno(), desafio).expectStatus().isCreated());
+		entregar(curso.alumno(), intento).expectStatus().isOk();
+
+		// El primero, dentro de una transacción de quien llama que se deshace: complete abre la suya y queda confirmado.
+		correccion.completarEnUnaTransaccionQueSeDeshace(escuela.id(), intento);
+		Map<String, Object> cerrado = body(get(curso.alumno(), BASE + "/attempts/{id}", intento));
+		assertThat(cerrado).containsEntry("status", "GRADED");
+		correccion.completar(escuela.id(), intento);
+
+		assertThat(body(get(curso.alumno(), BASE + "/attempts/{id}", intento))).isEqualTo(cerrado)
+				.containsEntry("status", "GRADED").containsEntry("coinsAwarded", 50);
+		assertThat(correccion.asientosDeMonedas(intento)).isEqualTo(1);
+		assertThat(contenido.programar(desafio).corregidos()).isEqualTo(1);
+		assertThat(oyente.corregidos(intento)).hasSize(1);
+		assertThat(cuenta(jdbc, curso.cohorte().id(), curso.alumnoId()).get("balance").toString()).isEqualTo("50.00");
+		EconomyInvariants.assertHold(jdbc, curso.cohorte().id());
+	}
+
+	/**
+	 * Criterio 33: en un intento en corrección ya no se escribe. {@code lockOpen} responde {@code attempt-closed}
+	 * antes de su hora y también después, con el intento todavía {@code OPEN}.
+	 */
+	@Test
+	void lockOpen_de_un_intento_en_correccion_da_attempt_closed_antes_y_despues_de_su_hora() {
+		TestOrganization escuela = organizations.create();
+		Desafios.Curso curso = Desafios.curso(escuela);
+		UUID desafio = publicado(curso, contenido, Map.of("timeLimitMinutes", 30), 80);
+		contenido.programar(desafio).notaPendiente();
+		UUID intento = id(abrir(curso.alumno(), desafio).expectStatus().isCreated());
+		assertThat(correccion.bloquearAbierto(escuela.id(), intento, curso.alumnoId()).attemptId()).isEqualTo(intento);
+
+		entregar(curso.alumno(), intento).expectStatus().isOk();
+		assertThatThrownBy(() -> correccion.bloquearAbierto(escuela.id(), intento, curso.alumnoId()))
+				.isInstanceOfSatisfying(ProblemException.class,
+						e -> assertThat(e.type()).isEqualTo(ProblemType.ATTEMPT_CLOSED));
+
+		jdbc.update("UPDATE challenges_attempt SET expires_at = now() - interval '1 minute' WHERE id = ?", intento);
+		assertThatThrownBy(() -> correccion.bloquearAbierto(escuela.id(), intento, curso.alumnoId()))
+				.isInstanceOfSatisfying(ProblemException.class,
+						e -> assertThat(e.type()).isEqualTo(ProblemType.ATTEMPT_CLOSED));
+		assertThat(correccion.fila(intento)).containsEntry("status", "OPEN").containsEntry("pedida", true);
 	}
 }

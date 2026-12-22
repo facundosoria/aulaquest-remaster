@@ -77,4 +77,44 @@ class AttemptTest {
 		return new Attempt(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 3, vida, AHORA,
 				null, 50, 250, false);
 	}
+
+	/** En corrección sigue abierto, no vence y se cierra una sola vez, con el {@code closedBy} anotado ({@code practical/T1}). */
+	@Test
+	void en_correccion_sigue_abierto_no_vence_y_lo_cierra_quien_quedo_anotado() {
+		Attempt intento = new Attempt(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 1,
+				false, AHORA, AHORA.plusSeconds(60), 50, 250, false);
+		assertThat(intento.isGradingPending()).isFalse();
+		intento.requestGrading(ClosedBy.STUDENT, AHORA.plusSeconds(30));
+
+		assertThat(intento.isOpen()).isTrue();
+		assertThat(intento.isGradingPending()).isTrue();
+		assertThat(intento.gradingRequestedBy()).isEqualTo(ClosedBy.STUDENT);
+		assertThat(intento.isExpiredAt(AHORA.plusSeconds(3600))).isFalse();
+		assertThatThrownBy(() -> intento.requestGrading(ClosedBy.EXPIRY, AHORA.plusSeconds(90)))
+				.isInstanceOf(IllegalStateException.class);
+		assertThatThrownBy(() -> intento.grade(new BigDecimal("80"), true, 50, 200, false, ClosedBy.EXPIRY,
+				AHORA.plusSeconds(90))).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> intento.cancel(ClosedBy.EXPIRY, AHORA.plusSeconds(90)))
+				.isInstanceOf(IllegalArgumentException.class);
+		assertThat(intento.isGradingPending()).isTrue();
+
+		intento.grade(new BigDecimal("80"), true, 50, 200, false, ClosedBy.STUDENT, AHORA.plusSeconds(90));
+		assertThat(intento.status()).isEqualTo(AttemptStatus.GRADED);
+		assertThat(intento.closedBy()).isEqualTo(ClosedBy.STUDENT);
+		assertThat(intento.isGradingPending()).isFalse();
+		assertThat(intento.gradingRequestedBy()).isNull();
+		assertThatThrownBy(() -> intento.requestGrading(ClosedBy.STUDENT, AHORA.plusSeconds(120)))
+				.isInstanceOf(IllegalStateException.class);
+	}
+
+	@Test
+	void un_cancelado_en_correccion_deja_de_estarlo() {
+		Attempt intento = abierto(true);
+		intento.requestGrading(ClosedBy.EXPIRY, AHORA);
+		intento.cancel(ClosedBy.EXPIRY, AHORA.plusSeconds(5));
+		assertThat(intento.status()).isEqualTo(AttemptStatus.CANCELLED);
+		assertThat(intento.closedBy()).isEqualTo(ClosedBy.EXPIRY);
+		assertThat(intento.isGradingPending()).isFalse();
+		assertThat(intento.gradingRequestedBy()).isNull();
+	}
 }

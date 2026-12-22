@@ -39,7 +39,11 @@ public class AttemptsSpiService implements AttemptLocks, AttemptDirectory {
 		this.clock = clock;
 	}
 
-	/** Relee el intento después de bloquearlo: una entrega que terminó mientras esperaba ya lo dejó cerrado. */
+	/**
+	 * Relee el intento después de bloquearlo: una entrega que terminó mientras esperaba ya lo dejó cerrado, o en
+	 * corrección. En corrección tampoco se escribe, antes y después de su hora ({@code isExpiredAt} da falso para
+	 * uno en corrección: por eso se pregunta aparte).
+	 */
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
 	public OpenAttempt lockOpen(UUID attemptId, UUID studentId) {
@@ -47,7 +51,7 @@ public class AttemptsSpiService implements AttemptLocks, AttemptDirectory {
 		Attempt attempt = locks.lockAttempt(attemptId)
 				.filter(found -> found.studentId().equals(studentId))
 				.orElseThrow(() -> new ProblemException(ProblemType.NOT_FOUND, "No existe ese intento."));
-		if (!attempt.isOpen() || attempt.isExpiredAt(clock.instant())) {
+		if (!attempt.isOpen() || attempt.isGradingPending() || attempt.isExpiredAt(clock.instant())) {
 			throw new ProblemException(ProblemType.ATTEMPT_CLOSED, "El intento ya está cerrado.");
 		}
 		return open(attempt);
@@ -58,7 +62,8 @@ public class AttemptsSpiService implements AttemptLocks, AttemptDirectory {
 	public Optional<AttemptView> find(UUID attemptId) {
 		requireTenant();
 		return attempts.findById(attemptId).map(attempt -> new AttemptView(attempt.id(), attempt.challengeId(),
-				attempt.cohortId(), attempt.studentId(), attempt.status(), attempt.closedAt(), attempt.passed()));
+				attempt.cohortId(), attempt.studentId(), attempt.status(), attempt.closedAt(), attempt.passed(),
+				attempt.isGradingPending()));
 	}
 
 	@Override

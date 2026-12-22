@@ -39,8 +39,9 @@ nota. Rutas abreviadas como en `spec.md` (`pc/`, `bo/`, `bo-mig/`, `bo-props`, `
   n.º 7: un solo punto). El resto de `practical` habla con el puerto `domain.port.GitHost`, que recibe
   y devuelve datos de repositorios, nunca tokens.
 - **Rutas con parser y lista de lo permitido** (`AGENTS.md` n.º 7): `domain/rules/WorkspacePath` parte la
-  ruta en segmentos y acepta solo `[A-Za-z0-9._-]`, sin `.` ni `..`, con los topes de bytes y niveles, y
-  rechaza `.git` y `.github` como primer segmento. Las referencias de `GradingSources` y las claves de
+  ruta en segmentos y acepta solo `[A-Za-z0-9._-]`, sin `.` ni `..`, con los topes de bytes y niveles; ningún
+  segmento termina en punto, es un nombre de dispositivo de Windows ni es `.git`, y `.github` no es el primero.
+  `SaveLimits` rechaza además un pedido donde una ruta es la carpeta de otra. Las referencias de `GradingSources` y las claves de
   pedido se leen con un parser de forma fija (`domain/rules/SourceRef`).
 - **El evento se puede perder; la nota no.** El oyente de `GradingFinished` es idempotente (bloquea la
   entrega por su clave; si ya no está en cola, no hace nada). Una tarea cada minuto,
@@ -218,10 +219,15 @@ tests): no arranca. Ninguno de estos valores está en `application.yml`; en `loc
 La App necesita: permisos de repositorio `contents: write`, `administration: write` y `metadata: read`;
 "pedir autorización del usuario durante la instalación", y la URL de callback del monolito.
 
+Además, el permiso de **organización `members: read`**, pendiente de que el dueño la cree: sin él no se puede
+comprobar que quien conecta administra la organización y nadie conecta (`PLAN.md` §11 n.º 230). La URL de callback
+tiene que ser del mismo host por el que el front llama a la API: la cookie del flujo se la queda ese host
+(n.º 232).
+
 | Operación | Token |
 |---|---|
 | Comprobar la instalación (`GET /app/installations/{id}`) | JWT de la App (RS256, 9 minutos) |
-| Canjear el `code` y listar `GET /user/installations` | Token de usuario, en memoria y descartado |
+| Canjear el `code`, listar `GET /user/installations` y leer `GET /user/memberships/orgs/{org}` | Token de usuario, en memoria y descartado |
 | Leer la plantilla, sus ramas y su árbol; leer el repositorio del alumno | `contents: read`, ese repositorio |
 | Crear el repositorio del alumno | `administration: write`, sin repositorios |
 | Commit inicial y guardar (blobs, árbol, commit, mover `main` sin forzar) | `contents: write`, ese repositorio |
@@ -230,16 +236,17 @@ La App necesita: permisos de repositorio `contents: write`, `administration: wri
 ### Datos (prefijo `practical_`)
 
 - `practical_git_connection` (`@TenantId`): id, organization_id (único), provider `varchar(20)`
-  (`GITHUB`), account_login `varchar(39)`, installation_id `bigint` (único en la instalación), status
+  (`GITHUB`), account_login `varchar(39)`, account_id `bigint` (con el que se compara la cuenta), installation_id `bigint` (único en la instalación), status
   (`ACTIVE`, `DISABLED`), connected_by, connected_at, updated_at.
 - `practical_git_install_flow` (`@GlobalEntity`: el callback no tiene organización hasta leer el
-  `state`): id, organization_id, state_hash `char(64)` (único), requested_by, expires_at, consumed_at.
-- `practical_content` (`@TenantId`): id, organization_id, challenge_id (único), template_owner
+  `state`): id, organization_id, state_hash `char(64)` (único), browser_hash `char(64)`, requested_by, expires_at,
+  consumed_at, revoked_at.
+- `practical_content` (`@TenantId`): id, organization_id, challenge_id (único por organización), template_owner
   `varchar(39)`, template_name `varchar(100)`, profile `varchar(40)`, timeout_seconds y memory_mb
   `int` nulos, suites `jsonb` `CHECK (octet_length(suites::text) <= 262144)`, verified_main_sha,
   verified_tests_sha `char(40)` nulos, verified_at, frozen_main_sha, frozen_tests_sha `char(40)`
   nulos, frozen_at, updated_by, updated_at. `CHECK`: congelado con los dos commits.
-- `practical_workspace` (`@TenantId`): id, organization_id, attempt_id (único), challenge_id,
+- `practical_workspace` (`@TenantId`): id, organization_id, attempt_id (único por organización), challenge_id,
   cohort_id, student_id, status (`PENDING`, `PROVISIONING`, `READY`), repo_owner `varchar(39)`,
   repo_name `varchar(100)`, head_sha `char(40)` nulo, provisioning_started_at, save_window_start,
   save_count `int`, created_at, updated_at.
@@ -248,7 +255,7 @@ La App necesita: permisos de repositorio `contents: write`, `administration: wri
   request_key `varchar(100)` nulo, job_count `int CHECK (0..3)`, status (`QUEUED`, `GRADED`,
   `FAILED`), requested_by, score `numeric(5,2)` nulo `CHECK (0..100)`, outcome `varchar(20)`, reason
   `varchar(100)`, suite_points `jsonb` nulo, created_at, updated_at, graded_at. Único
-  `(attempt_id, number)`; único parcial `(attempt_id) WHERE status = 'QUEUED'`; único
+  `(organization_id, attempt_id, number)`; único parcial `(organization_id, attempt_id) WHERE status = 'QUEUED'`; único
   `(organization_id, request_key)`; índice `(status, updated_at)` para la tarea. `CHECK`: `GRADED` con
   nota.
 
@@ -290,6 +297,20 @@ con selectores de más de un byte).
 | 31 | `CodingConventionsTest` y su test con una clase de prueba por forma; `GitTokenTest` |
 | 32 | `AislamientoPracticoIT` con dos organizaciones |
 | 33 | Los tests de `challenges` y `theoretical` siguen verdes; `IntentosIT` suma el caso en corrección |
+
+## Lo que la revisión de T2 a T4 suma a las tareas (2026-12-22)
+
+El detalle está en "Además, de la revisión" de cada tarea en `tareas.md`.
+
+- **T5:** tests con dos transacciones de la conexión y del flujo; el flujo anulado se guarda antes de crear el otro;
+  quien pierde la carrera recibe 409 `conflict`; quien conecta administra la cuenta de GitHub (si no se puede
+  comprobar con los permisos de la App, se avisa).
+- **T6:** test con dos transacciones de la verificación; plantillas con `.github/workflows` en `main`, a comprobar.
+- **T7:** tope total de tiempo por guardado; releer `main` si se corta al moverlo; `initialCommit` nunca sobre un
+  espacio en uso; salida de `PROVISIONING` de un espacio fallido; 60 guardados en la última hora corrida (cambian las
+  columnas `save_window_start` y `save_count` de "Datos").
+- **T8:** cómo encontrar las entregas con nota y el intento abierto.
+- **T9:** las variables `AULAQUEST_GITHUB_APP_*` en `backend/README.md`.
 
 ## Riesgos
 
