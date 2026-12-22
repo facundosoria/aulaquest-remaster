@@ -1,0 +1,32 @@
+#!/bin/sh
+# Dice cuántos módulos prueba el gate cuando cambian los que recibe: esos y los que dependen de
+# ellos, directa o indirectamente. Es la misma cuenta que hace -Dmodulo (SourceTree.withDependents).
+#
+# Uso:  sh scripts/gate-arrastre <módulos separados por coma> [carpeta con los módulos]
+#
+# Sus casos de prueba están en scripts/gate-alcance-test.
+set -eu
+
+fuentes=${2:-backend/src/main/java/com/aulaquest}
+alcanzados=" $(echo "$1" | tr ',' ' ') "
+
+# Una línea "quien aquien" por cada módulo que nombra a otro.
+usos=$(cd "$fuentes" && grep -roE --include='*.java' 'com\.aulaquest\.[a-z]+\.' . \
+  | sed -E 's#^\./([^/]+)/.*:com\.aulaquest\.([a-z]+)\.$#\1 \2#' | sort -u)
+
+crecio=si
+while [ "$crecio" = si ]; do
+  crecio=no
+  while read -r quien aquien; do
+    case $alcanzados in *" $aquien "*) ;; *) continue ;; esac
+    case $alcanzados in *" $quien "*) continue ;; esac
+    alcanzados="$alcanzados$quien "
+    crecio=si
+  done <<FIN
+$usos
+FIN
+done
+
+# shellcheck disable=SC2086
+set -- $alcanzados
+echo $#
