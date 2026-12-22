@@ -2,9 +2,11 @@ package com.aulaquest.ai.infrastructure.config;
 
 import java.net.URI;
 
+import com.aulaquest.ai.domain.port.AiInstallation;
 import com.aulaquest.ai.domain.port.ModelProvider;
 import com.aulaquest.ai.infrastructure.provider.NoProvider;
 import com.aulaquest.ai.infrastructure.provider.OpenAiCompatibleProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -15,6 +17,16 @@ import org.springframework.core.env.Profiles;
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(AiProperties.class)
 public class AiConfig {
+
+	/**
+	 * {@code aulaquest.ai.max-concurrent-calls} (20): cada pedido en curso ocupa un hilo de la aplicación hasta el
+	 * plazo; el tope evita que una clase entera los ocupe todos.
+	 */
+	@Bean
+	AiInstallation aiInstallation(AiProperties properties,
+			@Value("${aulaquest.ai.max-concurrent-calls:20}") int maxConcurrentCalls) {
+		return new ConfiguredInstallation(properties, maxConcurrentCalls);
+	}
 
 	/**
 	 * Con {@code scripted} tampoco sale nada: el proveedor de prueba lo ponen los tests, y fuera de ellos vale lo

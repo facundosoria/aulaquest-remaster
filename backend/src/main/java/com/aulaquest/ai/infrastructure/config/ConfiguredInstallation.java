@@ -1,0 +1,57 @@
+package com.aulaquest.ai.infrastructure.config;
+
+import java.math.BigDecimal;
+import java.time.Duration;
+
+import com.aulaquest.ai.domain.port.AiInstallation;
+import com.aulaquest.ai.domain.rules.RetryPolicy;
+
+/** {@link AiProperties} vista desde la puerta. */
+record ConfiguredInstallation(AiProperties properties, int maxConcurrentCalls) implements AiInstallation {
+
+	ConfiguredInstallation {
+		if (maxConcurrentCalls < 1) {
+			throw new IllegalArgumentException("aulaquest.ai.max-concurrent-calls: desde 1");
+		}
+	}
+
+	@Override
+	public String model() {
+		return properties.model();
+	}
+
+	@Override
+	public BigDecimal usdPer1kTokens() {
+		return properties.usdPer1kTokens() == null ? BigDecimal.ZERO : properties.usdPer1kTokens();
+	}
+
+	@Override
+	public int maxOutputTokens() {
+		return properties.maxOutputTokens();
+	}
+
+	@Override
+	public Duration tutorTimeout() {
+		return properties.tutorTimeout();
+	}
+
+	@Override
+	public RetryPolicy retryPolicy() {
+		return new RetryPolicy(properties.retry().maxAttempts(), properties.retry().backoff());
+	}
+
+	@Override
+	public int breakerMinCalls() {
+		return properties.breaker().minCalls();
+	}
+
+	@Override
+	public int breakerFailureRate() {
+		return properties.breaker().failureRate();
+	}
+
+	@Override
+	public Duration breakerOpenWait() {
+		return properties.breaker().openWait();
+	}
+}

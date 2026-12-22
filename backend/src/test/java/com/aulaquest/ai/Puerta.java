@@ -1,0 +1,107 @@
+package com.aulaquest.ai;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.UUID;
+
+import com.aulaquest.ai.application.Gateway;
+import com.aulaquest.ai.application.InstructionCatalog;
+import com.aulaquest.ai.domain.port.AiInstallation;
+import com.aulaquest.ai.domain.port.ModelProvider;
+import com.aulaquest.ai.domain.port.QuotaCounters;
+import com.aulaquest.ai.domain.port.UsageRecords;
+import com.aulaquest.ai.domain.rules.RetryPolicy;
+import com.aulaquest.ai.spi.AiActor;
+import com.aulaquest.ai.spi.AiFunction;
+import com.aulaquest.ai.spi.AiReply;
+import com.aulaquest.ai.spi.AiRequest;
+import com.aulaquest.ai.spi.AiTurn;
+import com.aulaquest.platform.spi.tenant.TenantScope;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
+
+/**
+ * Arma una puerta propia para un test sobre los repositorios y la base reales: con su proveedor, su reloj, su
+ * cortacircuitos y sus valores de instalación. Así una falla programada no le abre el cortacircuitos a la puerta
+ * del contexto, que usan los demás tests.
+ */
+final class Puerta {
+
+	/** El reloj que mueve el test. */
+	static final class Reloj extends Clock {
+
+		private volatile Instant now;
+
+		Reloj(String start) {
+			now = Instant.parse(start);
+		}
+
+		void advance(Duration time) {
+			now = now.plus(time);
+		}
+
+		@Override
+		public Instant instant() {
+			return now;
+		}
+
+		@Override
+		public ZoneId getZone() {
+			return ZoneOffset.UTC;
+		}
+
+		@Override
+		public Clock withZone(ZoneId zone) {
+			return this;
+		}
+	}
+
+	record Instalacion(String model, BigDecimal usdPer1kTokens, int maxOutputTokens, Duration tutorTimeout,
+			RetryPolicy retryPolicy, int breakerMinCalls, int breakerFailureRate, Duration breakerOpenWait,
+			int maxConcurrentCalls) implements AiInstallation {
+
+		static Instalacion dePrueba() {
+			return new Instalacion("modelo-inventado", new BigDecimal("0.0006"), 512, Duration.ofSeconds(6),
+					new RetryPolicy(3, Duration.ofMillis(1)), 5, 50, Duration.ofSeconds(30), 20);
+		}
+
+		Instalacion conPlazo(Duration timeout) {
+			return new Instalacion(model, usdPer1kTokens, maxOutputTokens, timeout, retryPolicy, breakerMinCalls,
+					breakerFailureRate, breakerOpenWait, maxConcurrentCalls);
+		}
+	}
+
+	private final QuotaCounters counters;
+	private final UsageRecords usage;
+	private final PlatformTransactionManager transactions;
+
+	@Autowired
+	Puerta(QuotaCounters counters, UsageRecords usage, PlatformTransactionManager transactions) {
+		this.counters = counters;
+		this.usage = usage;
+		this.transactions = transactions;
+	}
+
+	Gateway con(ModelProvider provider, Clock clock) {
+		return con(provider, clock, Instalacion.dePrueba());
+	}
+
+	Gateway con(ModelProvider provider, Clock clock, AiInstallation installation) {
+		return new Gateway(provider, installation, counters, usage, transactions, clock);
+	}
+
+	static AiRequest pregunta(String text) {
+		return new AiRequest(AiFunction.TUTOR, InstructionCatalog.TUTOR, List.of("Un desafío inventado"),
+				List.of(new AiTurn(AiTurn.Role.PERSON, text)), null);
+	}
+
+	static AiReply pedir(Gateway gateway, UUID organization, UUID account) {
+		return TenantScope.call(organization,
+				() -> gateway.complete(new AiActor(account), pregunta("¿Cómo recorro la lista?")));
+	}
+}

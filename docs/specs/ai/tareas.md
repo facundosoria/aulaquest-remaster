@@ -188,6 +188,48 @@ el cortacircuitos (`domain.rules.Breaker`, `RetryPolicy`) y el plazo total son d
   del 12 (plazo más margen). Roturas a propósito: reintentar también los 400 (falla el 13) y llamar al
   proveedor con el *breaker* abierto (falla el 14).
 
+### Evidencia de T4 (2026-12-22)
+
+| Criterio | Test | Rotura a propósito que lo atrapa |
+|---|---|---|
+| 1: sin proveedor, 503 y sin conexión | `GatewayTest.sin_proveedor_es_503_y_queda_anotado_sin_gastar` (`NoProvider` no tiene cliente HTTP) | — (el "no abre conexión" es del tipo, T3) |
+| 12: plazo, falla anotada, cupo del alumno sin bajar. Medido: 6.030 ms con plazo de 6.000 | `ResilienciaIT.un_proveedor_mas_lento_que_el_plazo...` | Dar a cada intento un plazo de 40 s; que el alumno pague la falla; que la organización no pague lo cobrable. "No se guarda la conversación" es de T6 |
+| 13: 500 y después 200, 2 intentos; un 400 no se reintenta | `ResilienciaIT.un_500_se_reintenta_y_un_400_no` | Reintentar los 400 |
+| 14: 3 fallas en 5 abren; a los 30 s pasa una | `ResilienciaIT.con_tres_fallas_en_cinco_se_abre...` | Llamar con el cortacircuitos abierto |
+| 15: con transacción, `IllegalTransactionStateException`; sin conexión tomada al llamar | `GatewayTransaccionIT` | No mirar la transacción; llamar dentro de una |
+| 26: función o instrucción que no existen | `GatewayTest.sin_funcion_o_sin_instruccion_no_se_llama` | La clave desconocida usada como instrucción |
+| Tope de llamadas a la vez | `GatewayTest.con_el_tope_de_llamadas_a_la_vez...` | Sin tope; no soltar el permiso |
+| Ni pedido, ni respuesta, ni error del adaptador en el log | `GatewayTest.ni_el_pedido_ni_la_respuesta...` | Loguear el mensaje de la excepción |
+| Tokens informados acotados | `ResilienciaIT.los_tokens_que_informa_el_proveedor_se_acotan` | Creer la entrada; creer la salida |
+| Respuesta vacía: la paga la organización, no el alumno | `ResilienciaIT.una_respuesta_vacia...` | Las dos de "paga" de arriba |
+| Caída entre reserva y ajuste: la reserva queda | `ResilienciaIT.si_no_se_llega_a_ajustar...` | — |
+
+Qué fila bloquea cada paso de `Gateway` que escribe: la reserva y el ajuste, cada uno en su transacción corta (sin
+anidar), bloquean el contador de la organización y después el del usuario (`QuotaCounters`), releídos. La hora de la
+reserva se toma después del segundo bloqueo y, si cruzó la medianoche UTC, se bloquean los del día nuevo. El ajuste
+usa el día de la reserva. Las carreras las prueba T5 (`TopesConcurrentesIT`), que es donde hay topes que fijar.
+
+**Si la aplicación se cae** (o falla la base) entre la reserva y el ajuste: la reserva queda en los contadores de ese
+día y cuenta contra los topes hasta que cambia el día UTC (se frena de más, nunca de menos); el pedido no queda en
+`ai_usage`. No hay tarea que la libere.
+
+Decisiones tomadas en T4 (para `PLAN.md` §11):
+
+1. **Tope de llamadas a la vez** (el plan no lo decía): `aulaquest.ai.max-concurrent-calls`, 20 por instalación; la
+   que sobra recibe en el acto 503 `ai-unavailable` con `Retry-After: 5`, sin reservar ni llamar.
+2. **Quién paga una falla:** el usuario, nunca. La organización paga lo que el proveedor pudo haber cobrado: una
+   respuesta inservible (con lo informado) o un plazo vencido (la reserva entera). Conexión, 429, 4xx, 5xx, sin
+   proveedor y cortacircuitos abierto no gastan nada.
+3. **Cotas de los tokens informados:** entrada, hasta los bytes UTF-8 de lo mandado más 16 por mensaje; salida, hasta
+   el mayor entre la salida máxima pedida y los bytes de la respuesta; `null` o 0, la estimación.
+4. **Un pedido es una sola "llamada" del cortacircuitos**, con sus reintentos; toda falla cuenta, también un 4xx.
+5. `complete` rechaza además un alcance transaccional sin transacción (`SUPPORTS`, `NOT_SUPPORTED`), que podría
+   dejar una conexión tomada.
+6. El consumo se anota con la hora de la reserva, para caer en el mismo día que sus contadores. Los pedidos
+   rechazados por tope, apagados o por el tope a la vez no dejan fila en `ai_usage`.
+
+T4 aplica los valores de fábrica a todos; los ajustes de cada organización y `ai-disabled` llegan con T5.
+
 ## T5 — Ajustes de la organización y consumo
 
 - **Depende de:** T4
