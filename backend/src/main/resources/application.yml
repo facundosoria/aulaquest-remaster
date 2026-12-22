@@ -23,6 +23,10 @@ spring:
       maximum-pool-size: 50
       # Sin esto Hikari mantiene las 50 abiertas aunque no haya pedidos.
       minimum-idle: 10
+      data-source-properties:
+        # Sin esto el "Detail" de PostgreSQL copia los valores de la fila (un correo, un hash) al mensaje de la
+        # excepción, y de ahí al log. Queda el mensaje principal, con la restricción (PLAN.md §11 n.º 262).
+        logServerErrorDetail: false
 
   jpa:
     # Flyway es la única autoridad sobre el esquema: si falta una tabla, falta una migración.
@@ -67,6 +71,13 @@ spring:
   flyway:
     # Una carpeta por módulo dueño: db/migration/<modulo>/V<AAAAMMDDHHMM>__<descripcion>.sql
     locations: classpath:db/migration
+
+logging:
+  level:
+    # Estos dos copian al log, en INFO, lo que no pudieron leer del pedido: lo que sobra del cuerpo, una línea de
+    # encabezado o el encabezado Cookie entero, con la sesión (PLAN.md §11 n.º 264).
+    org.apache.coyote.http11.Http11Processor: warn
+    org.apache.tomcat.util.http.parser.Cookie: warn
 
 server:
   port: ${AULAQUEST_PORT:8080}
