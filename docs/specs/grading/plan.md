@@ -231,7 +231,7 @@ carpeta `grader/` en la raíz, con su propio Maven (Java 21), que no es parte de
 | `grading` (las cinco capas) | Todo lo de esta spec menos el worker |
 | `platform.spi.error.ProblemType` | Sección grading (cinco tipos; el 401 es el `UNAUTHENTICATED` que ya existe) |
 | `db/migration/grading` | Una migración con las tres tablas y la fila del candado |
-| `architecture/CodingConventionsTest.java` y `architecture/probes` | La regla "el backend no ejecuta procesos ni habla con Docker" y su test con cada forma de romperla |
+| `architecture/CodingConventionsTest.java` y `architecture/probes` | La regla "el backend no ejecuta código" y su test con cada forma de romperla; lo que atrapa y sus huecos, en "Diferencias", "La regla (T1)" |
 | `testsupport/PostgresTestConfiguration.java` | Un `GradingSources` de prueba programable por referencia (tamaño, contenido, falla), con `requester` `prueba` (nunca `practical`: dos con el mismo nombre frenan el arranque), y la credencial del worker de los tests |
 | `application*.yml` | La propiedad de la credencial del worker (sin valor en `application.yml`; en `local` la toma de una variable) |
 | `grader/` (propuesta, con decisión del dueño) | El worker, sus imágenes y su prueba hostil |
@@ -339,3 +339,72 @@ Los criterios 20 a 29 no corren en el gate de hoy: el paso "backend" corre `./mv
    (`unauthenticated`), que ya existe; no se suma `UNAUTHORIZED`.
 10. Alineado con `practical`: el `GradingSources` de prueba usa el `requester` `prueba`. Si usara
     `practical`, el arranque fallaría al llegar el de `practical/T8` (dos con el mismo nombre).
+
+## Diferencias con el sistema viejo y con este plan (anotadas al implementar)
+
+Lo que se hizo distinto de `services/sandbox` (rutas abreviadas como en `spec.md`) o de lo que decía
+este plan. Las reglas que se copian enteras no se repiten acá salvo que la spec no las nombrara.
+
+**Reglas puras y perfiles (T2)**
+
+| Qué | Viejo | Nuevo | Por qué |
+|---|---|---|---|
+| Mínimo de tiempo y memoria del perfil | Cada perfil tiene un mínimo: `java21-junit` 5 s y 256 MB, `java21-spring` 40 s y 320 MB, `node22-vitest` 5 s y 256 MB, `dotnet10-mstest` 20 s y 256 MB (`sbx-mig/V60__add_grading_profile_minimum_limits.sql:5-8`), y un pedido por debajo se rechaza (`sbx/grading/domain/config/GradingLimits.java:57-61`, `:77-81`) | Igual: `GradingProfile` lleva `minTimeoutSeconds` y `minMemoryMb`, y `RequestLimits` rechaza por debajo. **No estaba en la spec**: se copió entera la regla | La spec solo nombraba el máximo; con 64 MB de memoria la JVM de la suite no arranca (`sbx/grading/domain/profile/GradingProfile.java:76-81`) |
+| Id de una suite | Letras y dígitos ASCII, `.`, `_` y `-`; empieza con letra o dígito, no termina en punto, hasta 64 (`services/sandbox/runner/src/main/java/ar/edu/utn/frc/tup/p4/runner/suites/SuiteSpec.java:28`, `:34`, `:44`) | Los mismos caracteres y hasta 100 (el largo de la spec); ids repetidos en un resultado, 400 | Lista de lo permitido: el id entra a un `jsonb`, que no guarda `\u0000` |
+| Suites por resultado | Hasta 100 en el plan de corrida (`sbx/grading/domain/manifest/GradingManifest.java:43`, `RUN/suites/SuitesFile.java:38`) | Hasta 50 en el resultado, como dice la spec (criterio 13) | Decidido: `practical` arma de 1 a 50 suites, "el tope de suites de un resultado en `grading`" (`docs/specs/practical/spec.md:136`) |
+| Motivo de `REJECTED` | — | Obligatorio con `REJECTED` y prohibido con los demás; un código de 1 a 100 `[A-Z0-9_]` (`SOURCE_TOO_LARGE`) | El plan decía "hasta 100"; con un código cerrado no entra texto del alumno |
+| Salida con NUL | — | El NUL se saca y una mitad suelta de un par sustituto se cambia por U+FFFD antes de medir y de guardar | PostgreSQL no guarda `\u0000` en `text`; lo que se mide es lo que se guarda (`AGENTS.md` n.º 8) |
+| Plan de corrida | Lo arma la `api` vieja (`GradingManifest.java:49`) | Además de ser objeto: sin claves repetidas y sin nada después del objeto | El monolito y el worker leen el mismo JSON: con una clave repetida cada uno podría quedarse con un valor distinto |
+| Hash del pedido | `Idempotency-Key` del viejo (`sbx/executions/adapter/controller/ExecutionController.java:179-190`) | SHA-256 de todos los datos con el tiempo y la memoria ya resueltos: pedir sin tiempo o con el de por defecto escrito es el mismo pedido | Lo que corre es lo mismo |
+
+**Datos (T3)**
+
+| Qué | Plan | Nuevo | Por qué |
+|---|---|---|---|
+| `run_plan` | `jsonb` con `CHECK (octet_length(run_plan::text) <= 262144)` | `text` con `CHECK (octet_length(run_plan) <= 262144)` | `jsonb` reescribe el JSON (espacios después de `:` y `,`, orden de las claves): un plan de 256 KiB compacto puede pasar el tope una vez guardado y la base lo rechaza con 500. `grading` no lee el plan: lo pasa al worker tal como llegó (`AGENTS.md` n.º 8) |
+| La entrada de un trabajo que terminó | Se borra ("la entrada existe mientras el trabajo no terminó") | Queda `CLOSED` con el hash del lease con el que se cerró (nulo si terminó por vencimiento) | El resultado repetido (200) y el resultado para un trabajo cerrado por `SOURCE_TOO_LARGE` (409 `grading-job-closed`) llegan sin organización: sin la entrada no se sabe de qué organización es el trabajo. Los cupos cuentan por estado (`QUEUED`; `QUEUED` y `RUNNING` del alumno), no filas |
+| Columnas del trabajo | — | Suma `result_hash` (el mismo resultado otra vez es 200, otro es 409), `worker_id` (quién mandó el resultado; el plan lo pide en "Riesgos") y `duration_ms` (lo manda el worker; se mide en T8) | |
+| Hashes | `char(64)` | `varchar(64)` | Hibernate valida `char` contra `varchar` y la aplicación no arranca |
+
+**Encolar (T4)**
+
+| Qué | Viejo | Nuevo | Por qué |
+|---|---|---|---|
+| Qué cuenta el cupo del alumno | Entregas distintas en vuelo (`attempt_id` + `source_sha`) del alumno en su organización, bajo un candado consultivo por alumno; una entrega que ya está en vuelo pasa aunque el alumno esté en el tope (`sbx/executions/adapter/persistence/StudentExecutionLimitPolicyImpl.java:71-82`) | Trabajos `QUEUED` o `RUNNING` del alumno en la organización del hilo, bajo el candado único de la cola. El mismo pedido (misma clave y mismos datos) devuelve el trabajo que ya existe antes de contar, así que repetirlo nunca da 429 | La clave del pedido reemplaza al par `attempt_id` + `source_sha`: quien encola arma una clave por entrega, y la entrega que ya está en vuelo es la misma clave. Dos claves distintas con el mismo código son dos trabajos y cuentan dos |
+| Orden de los chequeos | Alumno y después cola (`sbx/executions/adapter/SourceAdmissionGuard.java:68-77`) | Igual, después del repetido: repetido → alumno (429 `grading-busy`, `Retry-After: 60`, `limit` 3) → cola (429 `grading-queue-full`, `Retry-After: 30`) | Los 60 y 30 s son los del viejo (`sbx-props:243`, `:249`) |
+| El cupo de la cola | Cuenta solo `QUEUED` (`DefaultQueueDepthPolicy.java:66`) | Igual: las entradas `QUEUED` de toda la instalación | |
+| Error de la fuente | — | `GRADING_SOURCE_UNAVAILABLE` (502) se suma en T4 a la sección grading de `ProblemType`, aunque lo usa T5 | T5 no puede tocar `platform`; la tabla "Errores" de este plan no lo nombraba y "Entre módulos" sí pide el 502 |
+| La sonda de los tests | Una sonda en `PostgresTestConfiguration` que encola dentro de una transacción de prueba | La sonda es `grading/Cola.java`, en los tests de `grading`, con un `TransactionTemplate`; `PostgresTestConfiguration` solo suma el `GradingSources` de prueba (`FuentesDePrueba`), que además guarda los `GradingFinished` que se publican | Lo que se puede dejar en los tests del módulo no va a la configuración compartida |
+
+**API del worker y vencimiento (T5)**
+
+| Qué | Viejo o plan | Nuevo | Por qué |
+|---|---|---|---|
+| Cómo se corta una bajada de más de 10 MiB | Plan: "al pasar 10 MiB corta" | El controller copia hasta 10 MiB, marca `SOURCE_TOO_LARGE` y lanza con la respuesta ya empezada como `application/x-tar`. `GlobalExceptionHandler` no puede escribir el problema en ese tipo, la excepción llega a Tomcat y Tomcat cierra la conexión sin terminar el cuerpo. El worker ve una respuesta incompleta de 10 MiB como mucho | El Servlet no tiene una API para cortar a propósito, y `grading` no puede tocar el manejador de errores (`platform`). Cada corte deja en el log un `ERROR` "Excepción no controlada" con la traza, y un `WARN` de Spring. Si alguien cambia el manejador y el corte deja de cortar, falla `WorkerApiIT.un_codigo_de_10_mib_y_un_byte_corta_el_pedido_y_rechaza_el_trabajo` |
+| Dónde se revisa el lease | Plan: `WorkerGate` "busca el lease" | `WorkerGate` lo revisa sin bloqueo en toda ruta con `{jobId}`: vigente, o el lease con el que se cerró (para el resultado repetido). Cada operación lo vuelve a revisar con la entrada bloqueada: bajar pide lease vigente; el resultado acepta el vigente o el de cierre | Revisar en la puerta no alcanza para escribir: entre la puerta y la escritura el lease puede vencer o el trabajo puede terminar |
+| Devolver a la cola al vencer | El vigía viejo corre cada 60 s con 120 s de margen (`sbx-props:120-121`) | Cada minuto (segundo 30); el vencimiento ya trae los 150 s de margen (T2). Devolver no toma el candado de la cola: un trabajo devuelto puede dejar la cola en más de 100 `QUEUED` un rato | Devolver no es admitir uno nuevo; el plan dice que vencer bloquea solo la entrada y el trabajo |
+| Credencial del worker | Plan: "32 caracteres o más" | De 32 a 512 caracteres de un token `Bearer` (`[A-Za-z0-9-._~+/]`, `=` al final); si no, la aplicación no arranca, sin escribir el valor en el log. Solo `Bearer ` exacto: `bearer`, dos espacios o `Basic`, 401 | Lista de lo permitido para algo que viaja en un encabezado; tope para lo que se hashea |
+| La propiedad en `local` | Tarea: "en `local`, de una variable" | Solo en `application.yml`: `${AULAQUEST_GRADING_WORKER_TOKEN:}`, sin valor por defecto. `local` la hereda y no la repite | Repetirla en `local` sería la misma línea |
+| Cuerpo de pedir trabajo | — | Con el mapper de la aplicación: un campo desconocido se ignora. El del resultado sí lo rechaza, igual que una clave repetida o algo después del objeto | Pedir trabajo no guarda nada del cuerpo; el resultado se guarda y su hash decide 200 o 409 |
+| Respuesta del resultado | Plan: "200" | 200 con `{jobId, repeated}` | El worker distingue "guardado" de "ya estaba" sin otro pedido |
+| Repartir sin el candado | Tarea: "la carrera da el mismo trabajo a los dos" | Sin el candado y sin bloquear la entrada, el segundo worker no recibe el mismo trabajo: el bloqueo del trabajo y su máquina de estados lo frenan, y recibe 500 en vez de 204 | Lo atrapa `RepartoConcurrenteIT.sueltos_veinte_veces_nunca_reciben_los_dos_el_mismo`, que espera un 200 y un 204 en cada vuelta |
+
+**La regla (T1)**
+
+La decisión "El monolito no ejecuta procesos ni habla con Docker, comprobado por ArchUnit" (en
+"Decisiones") se comprueba hasta donde llega `CodingConventionsTest.el_backend_no_ejecuta_codigo`, y no
+más. La regla prohíbe en `backend/src/main`: lanzar procesos (`ProcessBuilder`, `Runtime.exec`, el
+servlet CGI de Tomcat, `Desktop`), hablar con Docker por su cliente (docker-java, Testcontainers) o por
+su socket (`UnixDomainSocketAddress`), compilar o evaluar código dentro de la JVM (`javax.tools`,
+`javax.script`, `jdk.jshell`, SpEL), y cargar código nativo (`System.load`, `System.loadLibrary`) o
+clases armadas con bytes o bajadas de una URL (`defineClass`, `URLClassLoader`). De `Runtime` solo se
+usan `getRuntime`, `availableProcessors`, `freeMemory`, `totalMemory`, `maxMemory` y `version`, y
+`Runtime.class` no se usa.
+
+Huecos conocidos, que no se ven sin correr el código: lo que se arma por reflexión o con `MethodHandles`
+sin nombrar el tipo en el código (su nombre en un texto, `Class.forName("java.lang.ProcessBuilder")`, o
+el `getClass()` de un objeto, que el compilador escribe como `Object.getClass`); una expresión SpEL que
+evalúa Spring desde un texto de una anotación (`@Value("#{…}")`, `@PreAuthorize`, la condición de
+`@EventListener`) o de la configuración; hablarle a Docker por TCP o por la tubería de Windows, que es
+un cliente HTTP o un archivo con la dirección en un texto; y una biblioteca que compila o evalúa código
+y que hoy no está en el classpath (Groovy, GraalJS, …), que hay que sumar a la regla si entra.

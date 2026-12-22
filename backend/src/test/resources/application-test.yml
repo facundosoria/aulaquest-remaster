@@ -28,3 +28,5 @@ aulaquest:
       secret: clave-de-los-tests-que-no-es-un-secreto
     # BCrypt con el costo de producción tarda ~250 ms por clave: acá no se prueba BCrypt.
     bcrypt-strength: 4
+  grading:
+    worker-token: credencial-del-worker-de-los-tests-no-es-un-secreto

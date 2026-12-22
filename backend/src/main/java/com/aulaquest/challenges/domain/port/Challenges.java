@@ -1,5 +1,6 @@
 package com.aulaquest.challenges.domain.port;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -18,4 +19,7 @@ public interface Challenges {
 	Page<Challenge> findByCohortId(UUID cohortId, Pageable pageable);
 
 	Page<Challenge> findByCohortIdAndStatus(UUID cohortId, ChallengeStatus status, Pageable pageable);
+
+	/** Todos los de la cohorte, el más viejo primero. Para {@code ChallengeDirectory.inCohort}. */
+	List<Challenge> findByCohortIdOrderByCreatedAtAscIdAsc(UUID cohortId);
 }
