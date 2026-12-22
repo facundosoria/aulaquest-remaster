@@ -77,6 +77,9 @@ server:
     threads:
       # Los pedidos que se atienden a la vez; los demás esperan su turno. Atado al pool de arriba.
       max: 40
+    # Lo que Tomcat descarta de un pedido rechazado sin leerlo; si queda más, corta la conexión y el
+    # cliente puede perder el 413. Va por encima del tope más grande de BodyLimitFilter (5 MiB).
+    max-swallow-size: 6MB
   error:
     include-stacktrace: never
     include-message: never
