@@ -44,6 +44,8 @@ Los tests que la recorren son `CuentasIT` y `AislamientoIT`: desde `backend/`,
 
 ## Cuidados
 
+- El correo, los nombres y los apellidos solo aceptan lo de la lista (ver
+  [`invitaciones.md`](invitaciones.md)); las cuentas que ya existían se siguen encontrando como están.
 - Pedir por id una cuenta de otra organización responde 404, igual que una que no existe.
 - La clave lleva 12 caracteres o más, hasta 72 bytes, y no puede ser de las comunes
   (`backend/src/main/resources/identity/common-passwords.txt`): si no, 400.

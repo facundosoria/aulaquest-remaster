@@ -49,6 +49,22 @@ Reglas rotas a propósito, una por vez:
 | Enlace de clave a una cuenta pendiente | `InvitacionesIT.la_recuperacion_de_clave_no_sirve_para_una_cuenta_pendiente` |
 | Confirmar la clave de una pendiente | el mismo |
 
+**Correcciones de la revisión (2026-12-22)**, `PLAN.md` §11 n.º 285 y 286.
+
+- Correo y nombres por lista de lo permitido: `InvitationEmailTest`, `AccountNameTest`, criterio 5.
+- Una cuenta de antes con un correo que hoy no pasaría sigue entrando:
+  `InvitacionesIT.una_cuenta_que_ya_existe_entra_aunque_su_correo_no_pase_la_lista`.
+- `POST /accounts` a la vez que invitar, con hilos:
+  `InvitacionesIT.invitar_a_la_vez_que_el_alta_directa_deja_una_sola_cuenta`.
+
+| Rotura | Falló |
+|---|---|
+| El correo con la regla vieja | `InvitationEmailTest`, el test de la cuenta que ya existe |
+| Nombre sin lista | `AccountNameTest`, criterio 5 |
+| Punto en cualquier lado | `AccountNameTest`, criterio 5 |
+| Invisibles permitidos en el nombre | `AccountNameTest` |
+| Cualquier espacio separa palabras | `AccountNameTest` |
+
 ## T2 — Activar (170 + 230)
 
 - **Depende de:** T1

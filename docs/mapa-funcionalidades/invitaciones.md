@@ -46,8 +46,11 @@ Tests: `InvitacionesIT` (`./mvnw verify -Dmodulo=identity`), `InvitationMatrixTe
 
 - Invitar un rol que no le toca: 403. Un correo que ya tiene cuenta viva en la organización: 409 (si
   está pendiente, el detalle dice que se reenvíe). En otra organización es otra cuenta.
-- El correo lleva una sola `@`, hasta 255 caracteres; con dominios cargados en `PAR-26` tiene que ser
-  exactamente de uno (si no, 400). Nombres y apellidos, hasta 100. El rol, por su nombre exacto.
+- El correo, hasta 255 caracteres: letras sin acento, números, `_%+'-` y puntos, con una sola `@`
+  (`Account.normalizeEmail`); con dominios cargados en `PAR-26` tiene que ser exactamente de uno.
+- Nombres y apellidos, hasta 100: letras de cualquier alfabeto, números, espacios, apóstrofos, guiones,
+  y puntos de abreviatura (`Jr.`, `J.R.R.`). Nada con forma de dirección (`Account.requireName`).
+- El rol, por su nombre exacto. Todo lo anterior que no cumpla es 400.
 - El enlace vale 7 días y sirve una vez. Si el correo no sale en 15 minutos se descarta y la cuenta
   queda pendiente.
 - "Olvidé mi clave" de una cuenta pendiente responde 204 y no manda nada, hasta que exista el
