@@ -23,14 +23,13 @@ test('panel del docente: alumnos, riesgo y quién lo ve', async () => {
 });
 
 test('el panel muestra los intentos del alumno', async () => {
-  // Falta conocida: `reporting` todavía no escucha los intentos (`panel-docente.md`, "Partes").
-  test.fail(true, 'reporting todavía no escucha AttemptGraded: el panel dice que nadie hizo nada');
   const c = await clientes('docente', 'alumno');
   const { cohorte } = await armarCurso(c.docente, c.alumno);
   const desafio = await armarDesafio(c.docente, cohorte);
   await rendir(c.alumno, desafio.id, true);
   const { students } = await ok(c.docente.get(`${P}/cohorts/${cohorte}/panel`));
   expect(students[0].lastActivityAt).not.toBeNull();
+  expect(students[0].attempts).toBe(1);
 });
 
 test('umbrales y alertas: abrir, no duplicar, cerrar y quién puede', async () => {
