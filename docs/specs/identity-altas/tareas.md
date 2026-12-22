@@ -85,6 +85,10 @@ Reglas rotas a propósito, una por vez:
 | 12 Vence esperando la fila (la de la cuenta y la del token) | comprobado | `ActivacionIT.un_enlace_que_vence_mientras_espera_la_fila_no_sirve` |
 | A mano en `local` con Mailpit: invitar, leer el correo, activar, entrar | comprobado | alumno y docente |
 
+El orden de `PLAN.md` §11 n.º 287 (revisión, menor 1):
+`ActivacionIT.con_un_enlace_inventado_la_clave_que_no_sirve_se_rechaza_igual` y
+`ActivacionIT.con_un_enlace_usado_o_anulado_no_se_dice_nada_del_dominio`.
+
 Además: `el_bloqueo_de_la_cuenta_relee_una_entity_ya_cargada`, `ActivationRequestTest` y
 `AccountNameTest.el_apostrofo_que_deja_el_teclado_entra`. Que BCrypt corre fuera de la transacción **no tiene test**: se
 ve leyendo `InvitationService.activate`.
@@ -93,7 +97,9 @@ ve leyendo `InvitationService.activate`.
 Hibernate falla por la versión antes de poder releerla. Usa `find` y `refresh` con bloqueo.
 
 A mano: antes de activar 401; clave corta 400 `validation-error`; activar 204 sin `Set-Cookie`; otra vez 400
-`invalid-link`; después entra (`PENDING_COURSE` el alumno, `ACTIVE` el docente); ni token ni clave en el log de la app.
+`invalid-link`; después entra (`PENDING_COURSE` el alumno, `ACTIVE` el docente); ni token ni clave en el log de la app
+con pedidos bien formados (con un cuerpo mal armado, el manejador de errores de `platform` registra fragmentos: se arregla
+aparte).
 
 Reglas rotas a propósito, una por vez:
 
@@ -109,13 +115,16 @@ Reglas rotas a propósito, una por vez:
 | Token y clave en la salida | criterio 8 |
 | `toString` sin tapar | `ActivationRequestTest` |
 | Sin los apóstrofos nuevos | `AccountNameTest` |
+| La política de claves después de mirar el enlace | `con_un_enlace_inventado_la_clave_que_no_sirve_se_rechaza_igual` |
+| El dominio antes del estado y la vigencia | `con_un_enlace_usado_o_anulado_no_se_dice_nada_del_dominio` |
 
 ## T3 — Reenviar, anular y recuperación de una pendiente (170 + 230)
 
 - **Depende de:** T2
 - **Puede tocar:** `backend/**/identity/**`, `docs/mapa-funcionalidades`
 - **Qué hacer:** los dos endpoints de `/accounts/{id}/invitation`, contador de 3 cada 15 minutos,
-  `PasswordService.requestReset` para una pendiente.
+  `PasswordService.requestReset` para una pendiente. Anular y reenviar bloquean en el mismo orden que activar: la
+  cuenta (`RowLocks.lockAccount`) y después el token.
 - **Listo cuando:** criterios 13 a 16 + gate en verde.
 
 ## T4 — Primer administrador (200 + 200)

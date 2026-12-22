@@ -154,6 +154,28 @@ class ActivacionIT {
 		escuela.login(email, "a".repeat(72)).expectStatus().isOk();
 	}
 
+	/** La clave se revisa antes de mirar el enlace: la respuesta no depende de cuál se presentó. */
+	@Test
+	void con_un_enlace_inventado_la_clave_que_no_sirve_se_rechaza_igual() {
+		expectInvalid(activate("un-token-inventado", "corta"));
+	}
+
+	/** El dominio de una invitación solo se le dice a quien tiene un enlace vivo de ella. */
+	@Test
+	void con_un_enlace_usado_o_anulado_no_se_dice_nada_del_dominio() {
+		TestOrganization escuela = organizations.create();
+		String used = invite(escuela, emailOf(escuela, "usado"), Role.PROFESSOR);
+		activate(used, PASSWORD).expectStatus().isNoContent();
+		String cancelled = invite(escuela, emailOf(escuela, "anulado"), Role.PROFESSOR);
+		jdbc.update("update identity_account set status = 'DEACTIVATED', deactivated_at = now() where id = ?",
+				idOf(escuela, emailOf(escuela, "anulado")));
+		allowDomains(escuela, "otra.test");
+
+		for (String token : List.of(used, cancelled)) {
+			assertThat(rejected(token)).containsEntry("type", PROBLEM + "invalid-link");
+		}
+	}
+
 	/** Los dos pasan la consulta sin bloqueo; el segundo, al tener la cuenta, ve lo que dejó el primero. */
 	@Test
 	void el_mismo_enlace_dos_veces_a_la_vez_activa_una_sola() throws Exception {

@@ -178,6 +178,7 @@ Lo que frena el gate no se anota acá: el gate ya lleva su propio registro.
 | 2026-12-22 | identity-altas/T1 | `regla-con-huecos` | El correo se revisaba buscando espacios con `isWhitespace`: pasaban U+00A0, invisibles, controles y formas como `a@dominio(x)` | revision | corregido: lista de lo permitido en `Account.normalizeEmail` (n.º 285) |
 | 2026-12-22 | identity-altas/T1 | `entrada-sin-limite` | Nombres y apellidos solo tenían tope de largo: un salto de línea y un enlace llegaban al cuerpo del correo de invitación | revision | corregido: lista de lo permitido en `Account.requireName` (n.º 286) |
 | 2026-12-22 | identity-altas/T1 | `dato-real-rechazado` | La lista de lo permitido en nombres rechazaba `D´Angelo` (U+00B4) y `O‘Brien` (U+2018) | revision | corregido en T2 (`AccountNameTest.el_apostrofo_que_deja_el_teclado_entra`, `PLAN.md` §11 n.º 288) |
+| 2026-12-22 | identity-altas/T2 | `criterio-sin-test` | El orden de validaciones de `PLAN.md` §11 n.º 287 no tenía test: mover la política de claves o el dominio dejaba todo en verde | revision | corregido (dos tests en `ActivacionIT`); la regla ya es la n.º 10 |
 
 **Después de la revisión de `community` y de la segunda corrección** (2026-12-21):
 
