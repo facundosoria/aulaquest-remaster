@@ -23,6 +23,13 @@ Lo que frena el gate no se anota acá: el gate ya lleva su propio registro.
 | Qué pasó | Una frase |
 | Quién lo vio | `persona`, `revision` o `despues-del-merge` (el fallo apareció con el cambio ya mergeado) |
 | Qué se hizo | `corregido`, `regla: <dónde quedó>` o `descartado: <motivo>` (hallazgo de la revisión que no se aceptó) |
+| 2026-12-22 | - | `regla-con-huecos` | Un formulario por POST, sin `Content-Length` y de más de 2 MiB, daba 500 y no 413: lo leía Tomcat, por fuera del filtro | revision | corregido: los formularios son 415 antes de leerlos (`BodyLimitIT`) |
+| 2026-12-22 | - | `error-mal-clasificado` | Un SQL roto al comprobar la sesión salía como 503 «intente de nuevo» | revision | corregido: `DatabaseOutage` (`DatabaseOutageTest`, `SecurityProblemIT`) |
+| 2026-12-22 | - | `error-mal-clasificado` | Una conexión cortada a mitad de una consulta en un controller daba 500 y no 503 | revision | regla: un solo lugar clasifica las fallas de la base, `platform.spi.error.DatabaseOutage` (`BaseCortadaIT`) |
+| 2026-12-22 | - | `criterio-sin-test` | Quitar el 503 ante `DataAccessException`, `forward-headers-strategy: none` o `multipart.enabled: false` no hacía fallar ningún test | revision | corregido: un test por cada una |
+| 2026-12-22 | - | `regla-con-huecos` | El 413 por `Content-Length` salía sin los encabezados de seguridad de los demás errores | revision | corregido: el filtro va en la cadena de seguridad (`BodyLimitIT.el_413_lleva_los_encabezados_de_seguridad`) |
+| 2026-12-22 | - | `comentario-que-miente` | `RateLimitFilter` decía que un pedido rechazado no lee el cuerpo y un formulario PUT ya estaba leído | revision | corregido: el filtro de formularios está apagado y el comentario lo dice como es |
+| 2026-12-22 | - | `afirmacion-sin-medir` | La documentación decía 600 por minuto sin avisar que el balde continuo deja pasar casi el doble en el primer minuto | revision | corregido en `backend/README.md` |
 
 ## Registro
 

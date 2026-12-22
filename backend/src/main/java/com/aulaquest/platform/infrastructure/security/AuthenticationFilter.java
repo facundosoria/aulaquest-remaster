@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
 
+import com.aulaquest.platform.spi.error.DatabaseOutage;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
 
@@ -17,11 +18,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.dao.DataAccessException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.transaction.TransactionException;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
@@ -29,8 +28,8 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
  * Le pregunta a los {@link RequestAuthenticator} quién hace el pedido. Si alguien lo reconoce, el
  * resto del pedido corre con ese usuario y dentro de su organización.
  *
- * <p>Si no se puede comprobar porque la base no responde, el pedido termina en 503: un 401 le diría al
- * cliente que su sesión terminó.
+ * <p>Si no se puede comprobar, nunca es un 401, que le diría al cliente que su sesión terminó: es 503 si la
+ * base no responde ({@link DatabaseOutage}) y 500 en cualquier otro caso.
  */
 class AuthenticationFilter extends OncePerRequestFilter {
 
@@ -53,10 +52,12 @@ class AuthenticationFilter extends OncePerRequestFilter {
 					.map(authenticator -> authenticator.authenticate(request))
 					.flatMap(Optional::stream)
 					.findFirst();
-		} catch (TransactionException | DataAccessException unavailable) {
-			log.error("No se pudo comprobar la sesión", unavailable);
-			errors.resolveException(request, response, null, new ProblemException(ProblemType.SERVICE_UNAVAILABLE,
-					"El servicio no pudo atender el pedido. Intente de nuevo en unos segundos."));
+		} catch (RuntimeException failure) {
+			log.error("No se pudo comprobar la sesión", failure);
+			errors.resolveException(request, response, null, DatabaseOutage.causedBy(failure)
+					? new ProblemException(ProblemType.SERVICE_UNAVAILABLE,
+							"El servicio no pudo atender el pedido. Intente de nuevo en unos segundos.")
+					: new ProblemException(ProblemType.INTERNAL_ERROR, "Ocurrió un error inesperado."));
 			return;
 		}
 		if (user.isEmpty()) {

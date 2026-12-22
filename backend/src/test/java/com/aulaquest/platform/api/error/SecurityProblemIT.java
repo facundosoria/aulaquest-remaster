@@ -42,4 +42,13 @@ class SecurityProblemIT {
 				.expectBody()
 				.jsonPath("$.type").isEqualTo("urn:aulaquest:problem:service-unavailable");
 	}
+
+	@Test
+	void un_error_de_sql_al_comprobar_la_sesion_es_500_y_tampoco_401() {
+		http.get().uri("/api/v1/auth/me")
+				.header(PlatformTestBeans.BASE_CAIDA, "sql")
+				.exchange()
+				.expectStatus().isEqualTo(500)
+				.expectBody().jsonPath("$.type").isEqualTo("urn:aulaquest:problem:internal-error");
+	}
 }

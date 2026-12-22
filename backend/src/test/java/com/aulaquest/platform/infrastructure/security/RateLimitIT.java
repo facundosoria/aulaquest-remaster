@@ -6,9 +6,12 @@ import com.aulaquest.platform.PlatformTestBeans;
 import com.aulaquest.testsupport.IntegrationTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.client.RestTestClient;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 /** El tope puesto en la cadena de verdad: qué rutas alcanza y que corre antes que todo lo demás. */
 @IntegrationTest
@@ -56,6 +59,15 @@ class RateLimitIT {
 				.header(FORWARDED, AGOTADA)
 				.exchange()
 				.expectStatus().isEqualTo(429);
+	}
+
+	/**
+	 * Con {@code native} o {@code framework}, el contenedor reemplazaría la dirección de la conexión por la
+	 * reenviada creyendo a todo rango privado, y Spring Boot lo prende solo en una nube si no se dice nada.
+	 */
+	@Test
+	void el_contenedor_no_reescribe_la_direccion_de_la_conexion(@Autowired Environment environment) {
+		assertThat(environment.getProperty("server.forward-headers-strategy")).isEqualTo("none");
 	}
 
 	@Test

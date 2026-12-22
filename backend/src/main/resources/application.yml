@@ -49,6 +49,12 @@ spring:
       # Ningún endpoint recibe archivos así, y Tomcat lee ese cuerpo por fuera del tope de tamaño.
       enabled: false
 
+  mvc:
+    formcontent:
+      filter:
+        # Los formularios se rechazan (BodyLimitFilter). Este filtro los leería antes, en un PUT o PATCH.
+        enabled: false
+
   flyway:
     # Una carpeta por módulo dueño: db/migration/<modulo>/V<AAAAMMDDHHMM>__<descripcion>.sql
     locations: classpath:db/migration

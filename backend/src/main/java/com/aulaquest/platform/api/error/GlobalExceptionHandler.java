@@ -3,6 +3,7 @@ package com.aulaquest.platform.api.error;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import com.aulaquest.platform.spi.error.DatabaseOutage;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemKind;
 import com.aulaquest.platform.spi.error.ProblemType;
@@ -101,7 +102,7 @@ public class GlobalExceptionHandler {
 	}
 
 	@ExceptionHandler({CannotCreateTransactionException.class, DataAccessResourceFailureException.class})
-	public ProblemDetail handleUnavailable(RuntimeException exception) {
+	public ProblemDetail handleUnavailable(Exception exception) {
 		log.error("La base no respondió", exception);
 		return problem(ProblemType.SERVICE_UNAVAILABLE,
 				"El servicio no pudo atender el pedido. Intente de nuevo en unos segundos.");
@@ -113,6 +114,10 @@ public class GlobalExceptionHandler {
 	 */
 	@ExceptionHandler(Exception.class)
 	public ResponseEntity<ProblemDetail> handleOther(Exception exception) {
+		// Una conexión cortada a mitad de una consulta llega como JpaSystemException o parecidas.
+		if (DatabaseOutage.causedBy(exception)) {
+			return ResponseEntity.status(ProblemType.SERVICE_UNAVAILABLE.status()).body(handleUnavailable(exception));
+		}
 		if (exception instanceof ErrorResponse response) {
 			ProblemType type = typeForStatus(response.getStatusCode().value());
 			return ResponseEntity.status(type.status())

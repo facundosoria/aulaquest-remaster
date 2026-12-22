@@ -4,10 +4,8 @@ import com.aulaquest.platform.spi.security.RequestAuthenticator;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.Ordered;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.AuthenticationEntryPoint;
@@ -26,15 +24,6 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 @Configuration
 @EnableConfigurationProperties(SecuritySettings.class)
 public class SecurityConfig {
-
-	@Bean
-	FilterRegistrationBean<BodyLimitFilter> bodyLimitFilter(SecuritySettings settings,
-			@Qualifier("handlerExceptionResolver") HandlerExceptionResolver errors) {
-		FilterRegistrationBean<BodyLimitFilter> registration =
-				new FilterRegistrationBean<>(new BodyLimitFilter(settings.maxBodySize(), errors));
-		registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
-		return registration;
-	}
 
 	@Bean
 	HandlerExceptionResolver bodyLimitExceptionResolver(
@@ -66,6 +55,8 @@ public class SecurityConfig {
 						AuthenticationFilter.class)
 				.addFilterBefore(new RateLimitFilter(authRateLimiter,
 						new ClientKey(settings.rateLimit().trustedProxies()), errors), OriginCheckFilter.class)
+				// Después del tope por IP: un cuerpo rechazado también cuenta.
+				.addFilterBefore(new BodyLimitFilter(settings.maxBodySize(), errors), OriginCheckFilter.class)
 				.authorizeHttpRequests(auth -> auth
 						.requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
 						.requestMatchers(publicEndpoints).permitAll()

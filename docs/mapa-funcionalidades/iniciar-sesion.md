@@ -65,7 +65,9 @@ El test que la recorre entera es `SesionIT`: desde `backend/`, `./mvnw verify -D
 - Fuera del perfil `local` las cookies son `Secure`: sin HTTPS el navegador las descarta.
 - Con la base caída, un pedido con sesión responde 503 (`service-unavailable`) y no toca las
   cookies: el cliente reintenta, no da la sesión por terminada. El 401 queda para un token
-  inválido o vencido y una sesión cerrada. Lo prueba `SecurityProblemIT`.
+  inválido o vencido y una sesión cerrada, y un error de SQL o de programación es 500. Lo prueban
+  `SecurityProblemIT`, `DatabaseOutageTest` y `BaseCortadaIT`.
+- El cuerpo va en JSON y hasta 2 MiB: un formulario es 415 y uno más grande, 413.
 - Más de 600 pedidos por minuto de una misma IP a `/api/v1/auth/**` responden 429
   (`too-many-attempts`) con `Retry-After`, antes de mirar el cuerpo o la base. Detrás de un proxy hay
   que configurar `AULAQUEST_TRUSTED_PROXIES`: ver [`backend/README.md`](../../backend/README.md).

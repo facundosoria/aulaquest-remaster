@@ -18,8 +18,9 @@ import org.springframework.web.util.pattern.PathPattern;
 import org.springframework.web.util.pattern.PathPatternParser;
 
 /**
- * Tope de pedidos por IP sobre los endpoints de sesión. Va primero en la cadena: un pedido rechazado
- * no lee el cuerpo ni toca la base. La IP no se escribe en los logs.
+ * Tope de pedidos por IP sobre los endpoints de sesión. Va en la cadena de seguridad antes que los filtros que
+ * miran el cuerpo, el origen y la sesión, y nada de lo anterior lee el cuerpo: un pedido rechazado no lo lee ni
+ * toca la base. La IP no se escribe en los logs.
  */
 class RateLimitFilter extends OncePerRequestFilter {
 

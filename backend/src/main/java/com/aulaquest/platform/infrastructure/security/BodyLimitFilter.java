@@ -16,6 +16,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.util.unit.DataSize;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
@@ -24,12 +25,13 @@ import org.springframework.web.util.pattern.PathPattern;
 import org.springframework.web.util.pattern.PathPatternParser;
 
 /**
- * Tope de tamaño del cuerpo de un pedido: 413 si {@code Content-Length} lo pasa, sin leer nada, y si no, 413
- * cuando lo leído lo pasa (cuerpo por partes, o un largo declarado que miente). No guarda el cuerpo: cuenta lo
- * que otros leen.
+ * Qué cuerpo se acepta. Tamaño: 413 si {@code Content-Length} pasa el tope, sin leer nada, y si no, 413 cuando lo
+ * leído lo pasa (cuerpo por partes, o un largo declarado que miente). No guarda el cuerpo: cuenta lo que otros
+ * leen. Formularios ({@code application/x-www-form-urlencoded}): 415, porque ningún endpoint los usa y Tomcat los
+ * lee al pedirle un parámetro, por fuera de la cuenta.
  *
- * <p>Va antes que todo otro filtro que lea el cuerpo (Spring lee el de un PUT de formulario antes de la cadena
- * de seguridad). El error que la lectura cortada provoca más adelante lo convierte en 413
+ * <p>Va en la cadena de seguridad, así que antes de él nadie puede leer el cuerpo: por eso el filtro de
+ * formularios de Spring está apagado. El error que la lectura cortada provoca más adelante lo convierte en 413
  * {@link BodyLimitExceptionResolver}, lo haya envuelto quien lo haya envuelto.
  */
 class BodyLimitFilter extends OncePerRequestFilter {
@@ -62,21 +64,27 @@ class BodyLimitFilter extends OncePerRequestFilter {
 	@Override
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
 			throws ServletException, IOException {
+		if (isForm(request.getContentType())) {
+			errors.resolveException(request, response, null, new ProblemException(ProblemType.UNSUPPORTED_MEDIA_TYPE,
+					"No se aceptan formularios: el cuerpo se manda como JSON."));
+			return;
+		}
 		long limit = limitFor(request);
 		if (request.getContentLengthLong() > limit) {
 			errors.resolveException(request, response, null, tooLarge());
 			return;
 		}
-		try {
-			chain.doFilter(new Limited(request, limit), response);
-		} catch (IOException | ServletException | RuntimeException failure) {
-			// Lo que leyó el cuerpo fuera de un controller.
-			if (request.getAttribute(EXCEEDED) == null || response.isCommitted()) {
-				throw failure;
-			}
-			response.reset();
-			errors.resolveException(request, response, null, tooLarge());
+		chain.doFilter(new Limited(request, limit), response);
+	}
+
+	/** El tipo sin sus parámetros, comparado como lo hacen Tomcat y Spring. */
+	private static boolean isForm(String contentType) {
+		if (contentType == null) {
+			return false;
 		}
+		int parameters = contentType.indexOf(';');
+		String type = parameters < 0 ? contentType : contentType.substring(0, parameters);
+		return type.strip().equalsIgnoreCase(MediaType.APPLICATION_FORM_URLENCODED_VALUE);
 	}
 
 	private long limitFor(HttpServletRequest request) {

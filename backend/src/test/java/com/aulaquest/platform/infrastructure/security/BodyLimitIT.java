@@ -93,9 +93,41 @@ class BodyLimitIT {
 	}
 
 	@Test
-	void el_formulario_que_spring_lee_antes_de_la_seguridad_tambien_tiene_tope() throws Exception {
-		byte[] form = ("a=" + "b".repeat(LIMIT)).getBytes(StandardCharsets.UTF_8);
+	void el_413_lleva_los_encabezados_de_seguridad() throws Exception {
+		HttpResponse<String> response = send("POST", JSON, BodyPublishers.ofByteArray(login(LIMIT + 1)));
 
-		assertTooLarge(send("PUT", "application/x-www-form-urlencoded", chunked(form)));
+		assertThat(response.headers().firstValue("X-Content-Type-Options")).hasValue("nosniff");
+		assertThat(response.headers().firstValue("X-Frame-Options")).hasValue("DENY");
+		assertThat(response.headers().firstValue("Cache-Control")).isPresent();
+	}
+
+	/** El {@code %zz} no se puede decodificar: si alguien leyera el formulario antes del rechazo, no sería 415. */
+	@Test
+	void un_formulario_es_415_sin_leerlo_venga_por_donde_venga() throws Exception {
+		byte[] form = ("a=%zz&b=" + "b".repeat(LIMIT)).getBytes(StandardCharsets.UTF_8);
+
+		for (String method : new String[] {"POST", "PUT", "PATCH", "DELETE"}) {
+			HttpResponse<String> response =
+					send(method, "Application/X-WWW-Form-Urlencoded; charset=UTF-8", chunked(form));
+
+			assertThat(response.statusCode()).as(method).isEqualTo(415);
+			assertThat(response.body()).contains("urn:aulaquest:problem:unsupported-media-type");
+		}
+	}
+
+	/** Este lo lee Tomcat al pedirle un parámetro, pasa de su propio tope y salía como 500. */
+	@Test
+	void un_formulario_por_post_bien_escrito_y_grande_no_es_500() throws Exception {
+		byte[] form = ("a=1&b=" + "b".repeat(LIMIT)).getBytes(StandardCharsets.UTF_8);
+
+		assertThat(send("POST", "application/x-www-form-urlencoded", chunked(form)).statusCode()).isEqualTo(415);
+	}
+
+	/** Tomcat leería las partes por fuera de la cuenta: con multipart apagado nadie las lee. */
+	@Test
+	void un_multipart_no_se_lee() throws Exception {
+		byte[] broken = "--x\r\nsin terminar".getBytes(StandardCharsets.UTF_8);
+
+		assertThat(send("POST", "multipart/form-data; boundary=x", chunked(broken)).statusCode()).isEqualTo(415);
 	}
 }

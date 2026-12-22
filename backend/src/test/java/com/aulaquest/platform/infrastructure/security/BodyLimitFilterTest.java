@@ -33,8 +33,13 @@ class BodyLimitFilterTest {
 			}
 		};
 		request.setContent(new byte[size]);
-		filter.doFilter(request, new MockHttpServletResponse(),
-				(limited, response) -> read.set(limited.getInputStream().readAllBytes().length));
+		try {
+			filter.doFilter(request, new MockHttpServletResponse(),
+					(limited, response) -> read.set(limited.getInputStream().readAllBytes().length));
+		} catch (ProblemException cut) {
+			// Cortado mientras se leía: en la aplicación lo resuelve el manejador de errores.
+			rejected.set(cut);
+		}
 	}
 
 	private void assertRejected() {
