@@ -16,15 +16,11 @@ export default defineConfig({
   outputDir: 'test-results',
   reporter: 'list',
   forbidOnly: true,
-  // Con cinco escrituras con oyente a la vez la aplicación se traba (ver `tests/concurrencia.spec.ts`).
-  // Cuando eso se arregle, se puede sacar este tope.
-  workers: 4,
   use: {
     baseURL: process.env.AULAQUEST_URL ?? 'http://localhost:8080',
   },
   projects: [
     { name: 'sesiones', testDir: '.', testMatch: 'sesiones.setup.ts' },
-    { name: 'pruebas', testDir: 'tests', testIgnore: 'concurrencia.spec.ts', dependencies: ['sesiones'] },
-    { name: 'al-final', testDir: 'tests', testMatch: 'concurrencia.spec.ts', dependencies: ['pruebas'] },
+    { name: 'pruebas', testDir: 'tests', dependencies: ['sesiones'] },
   ],
 });

@@ -186,3 +186,4 @@ quedaron como regla en `AGENTS.md`, "Cómo se trabaja", n.º 9 y n.º 10):
   permitido, y los otros textos libres del mismo módulo no pasaban por ella.
 - `regla-perdida-del-viejo` (hallazgos 3 y 8) llega a seis filas: toca convertirla en regla; lo decide el dueño.
 - `test-repetido` es una clase nueva. `valor-cambiado-sin-avisar` ya existía (hallazgo 6, junto con `regla-con-huecos`).
+| 2026-12-22 | economy/T3, notifications | `pool-agotado` | El oyente posterior al commit pedía conexiones nuevas con la del pedido tomada (el alta, dos anidadas): con 5 aprobaciones a la vez toda la aplicación dejaba de responder 30 s, y con 12 avisos a la vez se perdían 3 | revision | corregido: una sola transacción propia en el alta, pool e hilos atados (n.º 220), `AprobacionesSimultaneasIT` y `ConnectionPoolSizingTest`. Clase nueva |
