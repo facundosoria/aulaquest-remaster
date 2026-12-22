@@ -49,7 +49,8 @@ public final class PromptAssembler {
 		StringBuilder system = new StringBuilder(instruction);
 		if (!context.isEmpty()) {
 			system.append("\n\nContexto:");
-			context.forEach(text -> system.append('\n').append(redactor.redact(text)));
+			// Un texto de contexto es un renglón: lo que trae no arma líneas propias en la instrucción.
+			context.forEach(text -> system.append('\n').append(redactor.redact(ReplyCleaner.oneLine(text))));
 		}
 		List<PromptMessage> messages = new ArrayList<>();
 		for (PromptMessage turn : turns.subList(Math.max(0, turns.size() - HISTORY_SENT - 1), turns.size())) {
