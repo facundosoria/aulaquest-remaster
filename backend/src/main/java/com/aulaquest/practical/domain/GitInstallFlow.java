@@ -1,5 +1,7 @@
 package com.aulaquest.practical.domain;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
@@ -40,6 +42,11 @@ public class GitInstallFlow {
 	@Column(name = "state_hash", nullable = false, updatable = false, length = 64)
 	private String stateHash;
 
+	/** El SHA-256 de la cookie que se le dejó al navegador que pidió el flujo. */
+	@JdbcTypeCode(SqlTypes.CHAR)
+	@Column(name = "browser_hash", nullable = false, updatable = false, length = 64)
+	private String browserHash;
+
 	@Column(name = "requested_by", nullable = false, updatable = false)
 	private UUID requestedBy;
 
@@ -48,6 +55,10 @@ public class GitInstallFlow {
 
 	@Column(name = "consumed_at")
 	private Instant consumedAt;
+
+	/** Cuándo una desconexión lo dejó sin efecto, aunque el callback ya lo hubiera gastado. */
+	@Column(name = "revoked_at")
+	private Instant revokedAt;
 
 	protected GitInstallFlow() {
 	}
@@ -61,6 +72,33 @@ public class GitInstallFlow {
 		this.stateHash = stateHash;
 		this.requestedBy = Objects.requireNonNull(requestedBy);
 		this.expiresAt = now.plus(TTL);
+	}
+
+	/** Como el otro constructor, atado al navegador de esa cookie: sin eso no se puede guardar. */
+	public GitInstallFlow(UUID organizationId, String stateHash, String browserHash, UUID requestedBy, Instant now) {
+		this(organizationId, stateHash, requestedBy, now);
+		if (browserHash == null || browserHash.length() != 64) {
+			throw new IllegalArgumentException("El hash de la cookie son 64 hexadecimales.");
+		}
+		this.browserHash = browserHash;
+	}
+
+	/** Si ese hash es el de la cookie de quien pidió el flujo. Compara en tiempo constante. */
+	public boolean isFromBrowser(String hash) {
+		return browserHash != null && hash != null && MessageDigest.isEqual(
+				browserHash.getBytes(StandardCharsets.US_ASCII), hash.getBytes(StandardCharsets.US_ASCII));
+	}
+
+	/** La organización se desconectó: este flujo no conecta más, esté pendiente o ya en manos del callback. */
+	public void revoke(Instant now) {
+		annul(now);
+		if (revokedAt == null) {
+			revokedAt = now;
+		}
+	}
+
+	public boolean isRevoked() {
+		return revokedAt != null;
 	}
 
 	/** Sin usar ni anular, y todavía no vencido: a la hora justa del vencimiento ya no vale. */

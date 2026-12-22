@@ -27,6 +27,10 @@ public interface GitHost {
 	record Installation(String accountLogin, boolean organization) {
 	}
 
+	/** @param accountId el id numérico de la cuenta en GitHub, que no cambia con el nombre */
+	record AdministeredOrganization(long accountId, String login) {
+	}
+
 	record RepositoryInfo(boolean isPrivate, boolean isTemplate) {
 	}
 
@@ -59,16 +63,16 @@ public interface GitHost {
 	boolean userCanSeeInstallation(String code, long installationId);
 
 	/**
-	 * Como {@link #userCanSeeInstallation} y, con el mismo token (el {@code code} sirve una vez), comprueba que la
-	 * persona <b>administre</b> la organización de GitHub de la instalación: miembro activo con rol {@code admin} en
-	 * {@code GET /user/memberships/orgs/{org}}. La App necesita para eso el permiso de organización
-	 * {@code members: read}; sin él GitHub contesta 403 y es {@code false}.
-	 *
-	 * @param organization el login de la cuenta de la instalación, como lo da {@link #installation}
+	 * La organización de GitHub de la instalación, si la persona del {@code code} la <b>administra</b>: ve la
+	 * instalación como en {@link #userCanSeeInstallation} y, con el mismo token (el {@code code} sirve una vez), es
+	 * miembro activo con rol {@code admin} según {@code GET /user/memberships/orgs/{org}}, que además tiene que
+	 * contestar por esa organización, comparada por id. La App necesita para eso el permiso de organización
+	 * {@code members: read}; sin él GitHub contesta 403 y es vacío. También es vacío con una instalación suspendida
+	 * o que no es de una organización.
 	 */
-	boolean userAdministersInstallation(String code, long installationId, String organization);
+	Optional<AdministeredOrganization> administeredOrganization(String code, long installationId);
 
-	/** La instalación de la App; vacío si no existe o no es de esta App. */
+	/** La instalación de la App; vacío si no existe, no es de esta App o está suspendida. */
 	Optional<Installation> installation(long installationId);
 
 	/** El repositorio; vacío si la instalación no lo ve. */

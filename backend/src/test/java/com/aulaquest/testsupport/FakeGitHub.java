@@ -82,7 +82,7 @@ public final class FakeGitHub implements AutoCloseable {
 			Instant expiresAt) {
 	}
 
-	private record Installation(String login, String type) {
+	private record Installation(String login, String type, long accountId, boolean suspended) {
 	}
 
 	/** La persona de un {@code code}: las instalaciones que ve y su rol en cada organización. */
@@ -206,7 +206,22 @@ public final class FakeGitHub implements AutoCloseable {
 
 	/** @param type {@code Organization} o {@code User} */
 	public void installation(long id, String login, String type) {
-		installations.put(id, new Installation(login, type));
+		installation(id, login, type, accountId(login));
+	}
+
+	/** Lo mismo con el id de la cuenta: para una que cambió de nombre, u otra que tomó el nombre viejo. */
+	public void installation(long id, String login, String type, long accountId) {
+		installations.put(id, new Installation(login, type, accountId, false));
+	}
+
+	/** El id de cuenta que se le pone a un nombre si no se dice otro. */
+	public static long accountId(String login) {
+		return 1 + (login.toLowerCase(Locale.ROOT).hashCode() & 0x7fffffffL);
+	}
+
+	public void suspend(long installationId) {
+		installations.computeIfPresent(installationId,
+				(id, found) -> new Installation(found.login(), found.type(), found.accountId(), true));
 	}
 
 	/** Un {@code code} de un solo uso, de una persona que ve esas instalaciones. */
@@ -461,8 +476,11 @@ public final class FakeGitHub implements AutoCloseable {
 		}
 		String role = found(user.roles().get(organization));
 		boolean pending = role.startsWith("pending:");
+		long accountId = installations.values().stream().filter(found -> found.login().equals(organization))
+				.map(Installation::accountId).findFirst().orElse(accountId(organization));
 		json(exchange, 200, Map.of("state", pending ? "pending" : "active",
-				"role", pending ? role.substring("pending:".length()) : role));
+				"role", pending ? role.substring("pending:".length()) : role,
+				"organization", Map.of("login", organization, "id", accountId)));
 	}
 
 	private void installationEndpoint(HttpExchange exchange, String method, long id, boolean tokenRequested, byte[] body)
@@ -472,8 +490,13 @@ public final class FakeGitHub implements AutoCloseable {
 			throw new Refused(404);
 		}
 		if (!tokenRequested) {
-			json(exchange, 200, Map.of("id", id, "target_type", installation.type(),
-					"account", Map.of("login", installation.login(), "type", installation.type())));
+			Map<String, Object> found = new LinkedHashMap<>();
+			found.put("id", id);
+			found.put("target_type", installation.type());
+			found.put("account", Map.of("login", installation.login(), "type", installation.type(),
+					"id", installation.accountId()));
+			found.put("suspended_at", installation.suspended() ? clock.instant().toString() : null);
+			json(exchange, 200, found);
 			return;
 		}
 		if (!method.equals("POST")) {

@@ -44,6 +44,10 @@ public class GitConnection {
 	@Column(name = "account_login", nullable = false, length = 39)
 	private String accountLogin;
 
+	/** El id numérico de la cuenta en GitHub: es lo que la identifica, porque el nombre puede cambiar. */
+	@Column(name = "account_id", nullable = false)
+	private Long accountId;
+
 	@Column(name = "installation_id", nullable = false)
 	private long installationId;
 
@@ -68,7 +72,22 @@ public class GitConnection {
 		connect(accountLogin, installationId, connectedBy, now);
 	}
 
-	/** Conecta, o vuelve a conectar, con esa instalación. */
+	/** Con el id de la cuenta: sin él no se puede guardar. */
+	public GitConnection(long accountId, String accountLogin, long installationId, UUID connectedBy, Instant now) {
+		this.provider = GitProvider.GITHUB;
+		connect(accountId, accountLogin, installationId, connectedBy, now);
+	}
+
+	/** Conecta, o vuelve a conectar, y anota de qué cuenta es. */
+	public void connect(long accountId, String accountLogin, long installationId, UUID connectedBy, Instant now) {
+		if (accountId <= 0) {
+			throw new IllegalArgumentException("El id de una cuenta es positivo.");
+		}
+		connect(accountLogin, installationId, connectedBy, now);
+		this.accountId = accountId;
+	}
+
+	/** Conecta, o vuelve a conectar, con esa instalación, sin cambiar de qué cuenta es. */
 	public void connect(String accountLogin, long installationId, UUID connectedBy, Instant now) {
 		if (!GitNames.isAccount(accountLogin)) {
 			throw new IllegalArgumentException("La cuenta no tiene la forma de una cuenta de GitHub.");
@@ -99,6 +118,11 @@ public class GitConnection {
 	/** La misma cuenta de GitHub, que no distingue mayúsculas. */
 	public boolean isAccount(String login) {
 		return accountLogin.equalsIgnoreCase(login);
+	}
+
+	/** La misma cuenta de GitHub, por su id: aunque haya cambiado de nombre. */
+	public boolean isAccount(long id) {
+		return accountId != null && accountId == id;
 	}
 
 	public UUID id() {

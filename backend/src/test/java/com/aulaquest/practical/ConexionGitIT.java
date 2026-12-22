@@ -14,12 +14,14 @@ import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -91,6 +93,8 @@ class ConexionGitIT {
 	private GitConnections gitConnections;
 	@LocalServerPort
 	private int port;
+	/** La cookie que cada pedido le dejó a su navegador, por el {@code state}. */
+	private final Map<String, String> cookies = new HashMap<>();
 
 	@AfterEach
 	void sanar() {
@@ -283,15 +287,231 @@ class ConexionGitIT {
 
 	@Test
 	void quien_pidio_el_flujo_y_ya_no_administra_no_conecta() {
-		for (String cambio : List.of("role = 'PROFESSOR'", "status = 'SUSPENDED'")) {
+		for (Perdida perdida : Perdida.values()) {
 			TestOrganization escuela = organizations.create();
 			Cuenta cuenta = cuenta();
 			String state = state(pedirConexion(escuela));
-			jdbc.update("UPDATE identity_account SET " + cambio + " WHERE id = ?", escuela.user(Role.ADMIN).id());
+			perder(perdida, escuela);
+			int canjes = gitHub.requestsTo("/login/oauth/").size();
 
-			assertThat(callback(state, cuenta, gitHub.code(cuenta.admin(), cuenta.instalacion()))).as(cambio)
+			assertThat(callback(state, cuenta, gitHub.code(cuenta.admin(), cuenta.instalacion()))).as(perdida.name())
+					.isEqualTo(FRONT + "/admin/git?result=not_authorized");
+			assertThat(gitHub.requestsTo("/login/oauth/")).hasSize(canjes);
+			assertThat(conexiones(escuela)).isZero();
+		}
+	}
+
+	/** Lo mismo cuando lo pierde mientras el callback habla con GitHub: se vuelve a mirar al escribir. */
+	@Test
+	void si_deja_de_administrar_mientras_se_habla_con_github_tampoco_conecta() {
+		for (Perdida perdida : Perdida.values()) {
+			TestOrganization escuela = organizations.create();
+			Cuenta cuenta = cuenta();
+			String state = state(pedirConexion(escuela));
+			gitHub.before("/user/memberships/", () -> perder(perdida, escuela));
+
+			assertThat(callback(state, cuenta, gitHub.code(cuenta.admin(), cuenta.instalacion()))).as(perdida.name())
 					.isEqualTo(FRONT + "/admin/git?result=not_authorized");
 			assertThat(conexiones(escuela)).isZero();
+		}
+	}
+
+	private enum Perdida {
+		ROL, CUENTA_SUSPENDIDA, ORGANIZACION_SUSPENDIDA
+	}
+
+	private void perder(Perdida perdida, TestOrganization escuela) {
+		UUID admin = escuela.user(Role.ADMIN).id();
+		switch (perdida) {
+			case ROL -> jdbc.update("UPDATE identity_account SET role = 'PROFESSOR' WHERE id = ?", admin);
+			case CUENTA_SUSPENDIDA -> jdbc.update("UPDATE identity_account SET status = 'SUSPENDED' WHERE id = ?", admin);
+			case ORGANIZACION_SUSPENDIDA ->
+				jdbc.update("UPDATE identity_organization SET status = 'SUSPENDED' WHERE id = ?", escuela.id());
+		}
+	}
+
+	// --- El navegador que pidió el enlace ---
+
+	@Test
+	void el_pedido_deja_una_cookie_propia_y_en_la_base_solo_su_hash() {
+		TestOrganization escuela = organizations.create();
+
+		EntityExchangeResult<Map<String, Object>> pedido = pedir(escuela);
+
+		String cookie = pedido.getResponseCookies().getFirst("aq_git_flow").getValue();
+		assertThat(pedido.getResponseHeaders().getFirst("Set-Cookie")).contains("HttpOnly", "Secure", "SameSite=Lax",
+				"Path=" + BASE + "/github/callback", "Max-Age=900");
+		assertThat(pedido.getResponseBody()).containsOnlyKeys("installUrl", "expiresAt");
+		assertThat(pedido.getResponseBody().toString()).doesNotContain(cookie);
+		Map<String, Object> fila = jdbc.queryForMap(
+				"SELECT * FROM practical_git_install_flow WHERE organization_id = ?", escuela.id());
+		assertThat(fila).containsEntry("browser_hash", sha256(cookie));
+		assertThat(fila.values()).noneMatch(valor -> String.valueOf(valor).contains(cookie));
+	}
+
+	/**
+	 * El enlace pasado a otra persona: quien vuelve de GitHub es la víctima, con su {@code code} y su instalación, y sin
+	 * la cookie de quien lo pidió (o con la de su propio pedido).
+	 */
+	@Test
+	void el_enlace_pasado_a_otra_persona_no_conecta_su_cuenta_ni_le_quema_el_flujo_a_nadie() {
+		TestOrganization atacante = organizations.create();
+		TestOrganization victima = organizations.create();
+		Cuenta deLaVictima = cuenta();
+		String enlace = state(pedirConexion(atacante));
+		String propio = state(pedirConexion(victima));
+		String instalacion = String.valueOf(deLaVictima.instalacion());
+		int canjes = gitHub.requestsTo("/login/oauth/").size();
+
+		for (String cookie : new String[] {null, cookies.get(propio), "inventada", "x".repeat(129)}) {
+			HttpResponse<String> vuelta = llamarCallback(enlace, instalacion,
+					gitHub.code(deLaVictima.admin(), deLaVictima.instalacion()), cookie);
+
+			assertThat(vuelta.headers().firstValue("Location")).contains(FRONT + "/git-error?result=invalid_state");
+			// No le borra la cookie a quien la tenga.
+			assertThat(vuelta.headers().allValues("Set-Cookie")).isEmpty();
+		}
+		assertThat(gitHub.requestsTo("/login/oauth/")).hasSize(canjes);
+		assertThat(conexiones(atacante)).isZero();
+		assertThat(pendientes(atacante)).isEqualTo(1);
+
+		// La víctima conecta lo suyo, y el flujo del otro sigue sirviéndole solo a su navegador.
+		HttpResponse<String> vuelta = llamarCallback(propio, instalacion,
+				gitHub.code(deLaVictima.admin(), deLaVictima.instalacion()), cookies.get(propio));
+		assertThat(vuelta.headers().firstValue("Location")).contains(FRONT + "/admin/git?result=connected");
+		assertThat(vuelta.headers().firstValue("Set-Cookie")).hasValueSatisfying(borrada -> assertThat(borrada)
+				.startsWith("aq_git_flow=;").contains("Max-Age=0", "Path=" + BASE + "/github/callback"));
+		Cuenta delAtacante = cuenta();
+		assertThat(callback(enlace, delAtacante, gitHub.code(delAtacante.admin(), delAtacante.instalacion())))
+				.endsWith("result=connected");
+	}
+
+	// --- La cuenta se compara por id ---
+
+	@Test
+	void con_contenido_la_cuenta_renombrada_vuelve_y_otra_con_el_nombre_viejo_no() {
+		TestOrganization escuela = organizations.create();
+		Cuenta cuenta = cuenta();
+		assertThat(conectar(escuela, cuenta)).endsWith("result=connected");
+		contenido(escuela);
+		long id = FakeGitHub.accountId(cuenta.login());
+
+		Cuenta renombrada = new Cuenta(cuenta.instalacion(), cuenta.login() + "-ex");
+		gitHub.installation(renombrada.instalacion(), renombrada.login(), "Organization", id);
+		assertThat(conectar(escuela, renombrada)).endsWith("result=connected");
+		assertThat(ver(escuela)).containsEntry("accountLogin", renombrada.login());
+		assertThat(jdbc.queryForObject("SELECT account_id FROM practical_git_connection WHERE organization_id = ?",
+				Long.class, escuela.id())).isEqualTo(id);
+
+		// La de verdad cambia otra vez de nombre y otra organización toma el que está guardado.
+		gitHub.installation(renombrada.instalacion(), cuenta.login() + "-ya", "Organization", id);
+		Cuenta usurpadora = new Cuenta(cuenta.instalacion() + 1, renombrada.login());
+		gitHub.installation(usurpadora.instalacion(), usurpadora.login(), "Organization", id + 1);
+		assertThat(conectar(escuela, usurpadora)).endsWith("result=account_mismatch");
+		assertThat(jdbc.queryForObject("SELECT installation_id FROM practical_git_connection WHERE organization_id = ?",
+				Long.class, escuela.id())).isEqualTo(cuenta.instalacion());
+	}
+
+	@Test
+	void una_instalacion_suspendida_no_conecta() {
+		TestOrganization escuela = organizations.create();
+		Cuenta cuenta = cuenta();
+		gitHub.suspend(cuenta.instalacion());
+
+		assertThat(conectar(escuela, cuenta)).isEqualTo(FRONT + "/admin/git?result=not_authorized");
+		assertThat(conexiones(escuela)).isZero();
+	}
+
+	@Test
+	void administrar_otra_organizacion_con_el_mismo_nombre_no_alcanza() {
+		TestOrganization escuela = organizations.create();
+		Cuenta cuenta = cuenta();
+		gitHub.answering("/user/memberships/", 200, ("{\"state\":\"active\",\"role\":\"admin\",\"organization\":{\"id\":"
+				+ (FakeGitHub.accountId(cuenta.login()) + 1) + "}}").getBytes(StandardCharsets.UTF_8));
+
+		assertThat(conectar(escuela, cuenta)).isEqualTo(FRONT + "/admin/git?result=not_authorized");
+		assertThat(conexiones(escuela)).isZero();
+	}
+
+	// --- Desconectar gana siempre ---
+
+	@Test
+	void desconectar_mientras_se_habla_con_github_gana_sin_conexion_previa_y_con_una_apagada() {
+		for (boolean apagada : new boolean[] {false, true}) {
+			TestOrganization escuela = organizations.create();
+			if (apagada) {
+				assertThat(conectar(escuela, cuenta())).endsWith("result=connected");
+				desconectar(escuela);
+			}
+			Cuenta cuenta = cuenta();
+			String state = state(pedirConexion(escuela));
+			gitHub.before("/user/memberships/", () -> desconectar(escuela));
+
+			assertThat(callback(state, cuenta, gitHub.code(cuenta.admin(), cuenta.instalacion())))
+					.isEqualTo(FRONT + "/git-error?result=invalid_state");
+
+			assertThat(ver(escuela)).containsEntry("status", apagada ? "DISABLED" : "NONE");
+		}
+	}
+
+	/** La desconexión todavía no confirmó cuando el callback va a escribir: la espera y la lee. */
+	@Test
+	void el_callback_espera_el_flujo_antes_de_escribir_y_ve_la_desconexion() throws Exception {
+		TestOrganization escuela = organizations.create();
+		Cuenta cuenta = cuenta();
+		String state = state(pedirConexion(escuela));
+		String code = gitHub.code(cuenta.admin(), cuenta.instalacion());
+		CountDownLatch enGitHub = new CountDownLatch(1);
+		CountDownLatch tomado = new CountDownLatch(1);
+		gitHub.before("/user/memberships/", () -> {
+			enGitHub.countDown();
+			esperar(tomado);
+		});
+		ExecutorService hilo = Executors.newSingleThreadExecutor();
+		try {
+			Future<String> vuelta = hilo.submit(() -> callback(state, cuenta, code));
+			esperar(enGitHub);
+			new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+				tomarFlujo(state);
+				tomado.countDown();
+				long limite = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+				while (esperando("practical_git_install_flow") < 1 && System.nanoTime() < limite) {
+					pausa();
+				}
+				assertThat(esperando("practical_git_install_flow")).as("el callback espera su flujo").isEqualTo(1);
+				jdbc.update("UPDATE practical_git_install_flow SET revoked_at = clock_timestamp() WHERE state_hash = ?",
+						sha256(state));
+			});
+			assertThat(vuelta.get(20, TimeUnit.SECONDS)).isEqualTo(FRONT + "/git-error?result=invalid_state");
+		} finally {
+			tomado.countDown();
+			hilo.shutdownNow();
+		}
+		assertThat(conexiones(escuela)).isZero();
+	}
+
+	/** Anular el pendiente al pedir otro escribe la fila entera: sin releerla borraría la desconexión anotada. */
+	@Test
+	void pedir_otro_flujo_mientras_se_desconecta_no_borra_la_desconexion() throws Exception {
+		TestOrganization escuela = organizations.create();
+		String state = state(pedirConexion(escuela));
+		RestTestClient admin = escuela.as(Role.ADMIN);
+
+		trabando(() -> tomarFlujo(state), "practical_git_install_flow",
+				() -> jdbc.update("UPDATE practical_git_install_flow SET consumed_at = clock_timestamp(),"
+						+ " revoked_at = clock_timestamp() WHERE state_hash = ?", sha256(state)),
+				List.of(() -> admin.post().uri(BASE + "/github/connection-requests").exchange().expectStatus().isOk()
+						.returnResult(String.class).getStatus().value()));
+
+		assertThat(jdbc.queryForObject("SELECT revoked_at IS NOT NULL FROM practical_git_install_flow"
+				+ " WHERE state_hash = ?", Boolean.class, sha256(state))).isTrue();
+	}
+
+	private static void esperar(CountDownLatch senal) {
+		try {
+			assertThat(senal.await(10, TimeUnit.SECONDS)).isTrue();
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
 		}
 	}
 
@@ -396,9 +616,9 @@ class ConexionGitIT {
 		RestTestClient admin = escuela.as(Role.ADMIN);
 
 		List<EntityExchangeResult<Map<String, Object>>> respuestas = trabando(
-				() -> jdbc.update("INSERT INTO practical_git_install_flow (id, organization_id, state_hash,"
-						+ " requested_by, expires_at) VALUES (?, ?, ?, ?, now() + interval '15 minutes')", UUID.randomUUID(),
-						escuela.id(), sha256(UUID.randomUUID().toString()), UUID.randomUUID()),
+				() -> jdbc.update("INSERT INTO practical_git_install_flow (id, organization_id, state_hash, browser_hash,"
+						+ " requested_by, expires_at) VALUES (?, ?, ?, ?, ?, now() + interval '15 minutes')", UUID.randomUUID(),
+						escuela.id(), sha256(UUID.randomUUID().toString()), sha256("otra"), UUID.randomUUID()),
 				"practical_git_install_flow", () -> { }, List.of(() -> admin.post()
 						.uri(BASE + "/github/connection-requests").exchange().expectBody(MAPA).returnResult()));
 
@@ -607,9 +827,16 @@ class ConexionGitIT {
 		}
 	}
 
-	private Map<String, Object> pedirConexion(TestOrganization escuela) {
+	private EntityExchangeResult<Map<String, Object>> pedir(TestOrganization escuela) {
 		return escuela.as(Role.ADMIN).post().uri(BASE + "/github/connection-requests").exchange()
-				.expectStatus().isOk().expectBody(MAPA).returnResult().getResponseBody();
+				.expectStatus().isOk().expectBody(MAPA).returnResult();
+	}
+
+	/** Pide la conexión y guarda la cookie, como el navegador. */
+	private Map<String, Object> pedirConexion(TestOrganization escuela) {
+		EntityExchangeResult<Map<String, Object>> pedido = pedir(escuela);
+		cookies.put(state(pedido.getResponseBody()), pedido.getResponseCookies().getFirst("aq_git_flow").getValue());
+		return pedido.getResponseBody();
 	}
 
 	private static String state(Map<String, Object> pedido) {
@@ -619,6 +846,11 @@ class ConexionGitIT {
 
 	/** El callback como lo llama el navegador al volver de GitHub: sin sesión y sin seguir la redirección. */
 	private HttpResponse<String> llamarCallback(String state, String instalacion, String code) {
+		// El navegador que pidió ese enlace; con un state que nadie pidió, ninguno.
+		return llamarCallback(state, instalacion, code, state == null ? null : cookies.get(state));
+	}
+
+	private HttpResponse<String> llamarCallback(String state, String instalacion, String code, String cookie) {
 		Map<String, String> parametros = new LinkedHashMap<>();
 		parametros.put("installation_id", instalacion);
 		parametros.put("setup_action", "install");
@@ -632,8 +864,11 @@ class ConexionGitIT {
 			}
 		});
 		try {
-			return SIN_SEGUIR.send(HttpRequest.newBuilder(URI.create(url.toString())).GET().build(),
-					HttpResponse.BodyHandlers.ofString());
+			HttpRequest.Builder pedido = HttpRequest.newBuilder(URI.create(url.toString())).GET();
+			if (cookie != null) {
+				pedido.header("Cookie", "aq_git_flow=" + cookie);
+			}
+			return SIN_SEGUIR.send(pedido.build(), HttpResponse.BodyHandlers.ofString());
 		} catch (IOException e) {
 			throw new IllegalStateException(e);
 		} catch (InterruptedException e) {
