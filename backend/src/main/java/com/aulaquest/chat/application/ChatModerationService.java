@@ -118,6 +118,9 @@ public class ChatModerationService {
 						user.accountId(), reason, comment, clock.instant()));
 			}
 			catch (DataIntegrityViolationException reportedAtTheSameTime) {
+				if (!UniqueKeys.violated(reportedAtTheSameTime, "chat_report_pending_key")) {
+					throw reportedAtTheSameTime;
+				}
 				throw alreadyReported();
 			}
 			return details(List.of(saved), user, false).get(0);
