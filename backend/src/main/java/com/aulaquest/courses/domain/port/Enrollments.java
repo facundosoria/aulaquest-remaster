@@ -59,4 +59,12 @@ public interface Enrollments {
 			where e.accountId = :accountId and e.active = true and e.status = :status and e.cohortId in :cohortIds
 			""")
 	Set<UUID> findCohortIdsWith(UUID accountId, EnrollmentStatus status, Collection<UUID> cohortIds);
+
+	/** Las cohortes vivas (de cualquier estado) en que la cuenta tiene una inscripción sin retirar con ese estado. */
+	@Query("""
+			select e.cohortId from Enrollment e
+			where e.accountId = :accountId and e.active = true and e.status = :status
+			  and exists (select 1 from Cohort c where c.id = e.cohortId and c.active = true)
+			""")
+	Set<UUID> findLiveCohortIdsWith(UUID accountId, EnrollmentStatus status);
 }

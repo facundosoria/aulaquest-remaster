@@ -5,20 +5,24 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Map;
+import java.util.concurrent.Executor;
 import java.util.TimeZone;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import com.aulaquest.challenges.DesafiosIT;
 import com.aulaquest.challenges.spi.ChallengeContent;
+import com.aulaquest.challenges.spi.ChallengeDirectory;
 import com.aulaquest.community.PublicacionesIT;
 import com.aulaquest.courses.ArchivoIT;
 import com.aulaquest.courses.CohortesIT;
 import com.aulaquest.economy.CuentasEconomiaIT;
 import com.aulaquest.economy.EconomiaSpiIT;
+import com.aulaquest.grading.FuentesDePrueba;
 import com.aulaquest.identity.PermisosDeModulosIT;
 import com.aulaquest.identity.application.AccountService;
 import com.aulaquest.identity.application.OrganizationService;
 import com.aulaquest.market.CompraIT;
+import com.aulaquest.notifications.AvisosIT;
 import com.aulaquest.platform.spi.security.PermissionGrants;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails;
@@ -159,6 +163,26 @@ public class PostgresTestConfiguration {
 		return new PublicacionesIT.Oyente();
 	}
 
+	/**
+	 * El {@code GradingSources} de prueba de {@code grading} ({@code requester} {@code prueba}), programable por
+	 * referencia; anota también los {@code GradingFinished}. Va acá por lo mismo que la sonda de permisos.
+	 */
+	@Bean
+	FuentesDePrueba fuentesDeCorreccion() {
+		return new FuentesDePrueba();
+	}
+
+	/**
+	 * El {@code ChallengeDirectory} de las pruebas de {@code notifications}: da lo que el test le programó y lo demás lo
+	 * pregunta al real; sirve para un desafío con un título que {@code challenges} no admitiría o para uno que falla.
+	 * Va acá por lo mismo que la sonda de permisos.
+	 */
+	@Bean
+	@Primary
+	AvisosIT.Directorio directorioDeDesafiosDePrueba(ObjectProvider<ChallengeDirectory> todos) {
+		return new AvisosIT.Directorio(todos);
+	}
+
 	/** En los tests ningún correo sale: quedan acá, para leer el código o el enlace que llevan. */
 	@Bean
 	SentMails sentMails() {
@@ -172,6 +196,15 @@ public class PostgresTestConfiguration {
 	@Bean
 	com.aulaquest.challenges.CondicionAperturaIT.Condicion condicionDeApertura(JdbcTemplate jdbc) {
 		return new com.aulaquest.challenges.CondicionAperturaIT.Condicion(jdbc);
+	}
+
+	/**
+	 * Quien corre el envío inmediato de la bandeja de salida del correo: en los tests, en el mismo hilo, para que el
+	 * correo ya esté en {@link SentMails} cuando vuelve el pedido que lo causó.
+	 */
+	@Bean(name = "mailExecutor")
+	Executor mailExecutor() {
+		return Runnable::run;
 	}
 
 	private static void createDatabase(String database) {

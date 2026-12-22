@@ -20,6 +20,7 @@ import com.aulaquest.courses.spi.CohortRoster;
 import com.aulaquest.courses.spi.CohortStatus;
 import com.aulaquest.courses.spi.CohortSummary;
 import com.aulaquest.courses.spi.RosterStudent;
+import com.aulaquest.courses.spi.StaffMember;
 import com.aulaquest.courses.spi.StaffRole;
 import com.aulaquest.identity.spi.AccountDirectory;
 import com.aulaquest.identity.spi.AccountSummary;
@@ -100,6 +101,21 @@ public class CoursesSpiService implements CohortDirectory, CohortRoster, CohortM
 	public Set<UUID> cohortsWhereStaff(UUID accountId) {
 		requireOrganization();
 		return accountId == null ? Set.of() : Set.copyOf(cohorts.findIdsWhereStaff(accountId));
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public List<StaffMember> staff(UUID cohortId) {
+		requireOrganization();
+		return cohortId == null ? List.of() : cohorts.findStaff(cohortId);
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public Set<UUID> cohortsWhereStudent(UUID accountId) {
+		requireOrganization();
+		return accountId == null ? Set.of()
+				: Set.copyOf(enrollments.findLiveCohortIdsWith(accountId, EnrollmentStatus.VALIDATED));
 	}
 
 	@Override

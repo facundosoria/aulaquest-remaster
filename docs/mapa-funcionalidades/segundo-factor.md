@@ -64,4 +64,9 @@ El test que la recorre entera es `SegundoFactorIT` (`./mvnw verify -Dmodulo=iden
 - Se mandan como mucho 5 códigos cada 15 minutos por cuenta, contando el del login. El sexto
   responde 429 (`too-many-attempts`), también en el login.
 - Con la clave equivocada o la cuenta suspendida no se manda ningún correo.
-- El correo sale aparte del pedido: llega un instante después de la respuesta.
+- El correo sale aparte del pedido: llega un instante después de la respuesta. Antes de salir queda guardado en la
+  bandeja de salida (`platform_mail_outbox`, en `platform`): si el servidor de correo falla se reintenta con esperas de
+  10 s, 30 s, 1, 2, 4 y 8 minutos, la última cortada a los 15 minutos de creado (lo que dura el enlace de la clave).
+  Con el servidor caído, los intentos van a los 0 s, 10 s, 40 s, 1:40, 3:40, 7:40 y 15:00; si el de los 15:00 falla,
+  se descarta, con una línea en el log sin la dirección. Un correo mandado se borra de la tabla en el acto. Para verlo en `local`: apagar Mailpit, pedir
+  el código y mirar `select attempts, next_attempt_at from platform_mail_outbox`; al prenderlo, el reintento lo entrega.

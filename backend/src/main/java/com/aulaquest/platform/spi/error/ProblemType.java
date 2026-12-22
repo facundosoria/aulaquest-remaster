@@ -113,7 +113,20 @@ public enum ProblemType {
 	/** Acreditar XP con una referencia ya usada con otra XP, otro alumno u otra cohorte. Nada cambió. */
 	XP_CREDIT_MISMATCH("xp-credit-mismatch", 409, "La referencia ya se usó con otros datos"),
 	/** Acreditar XP a un alumno que no cursa la cohorte. Nada cambió. */
-	STUDENT_NOT_ENROLLED("student-not-enrolled", 409, "El alumno no cursa la cohorte");
+	STUDENT_NOT_ENROLLED("student-not-enrolled", 409, "El alumno no cursa la cohorte"),
+	// --- grading ---
+	/** La misma clave de pedido de corrección con otros datos. Nada cambió. */
+	GRADING_REQUEST_MISMATCH("grading-request-mismatch", 409, "La clave del pedido ya se usó con otros datos"),
+	/** El alumno ya tiene 3 trabajos sin terminar. Lleva {@code retryAfterSeconds}. */
+	GRADING_BUSY("grading-busy", 429, "Demasiadas correcciones en curso"),
+	/** Hay 100 trabajos esperando en la cola de la instalación. Lleva {@code retryAfterSeconds}. */
+	GRADING_QUEUE_FULL("grading-queue-full", 429, "La cola de corrección está llena"),
+	/** Un resultado para un trabajo que ya terminó con otro resultado (por ejemplo, {@code SOURCE_TOO_LARGE}). */
+	GRADING_JOB_CLOSED("grading-job-closed", 409, "El trabajo ya terminó"),
+	/** El cuerpo del resultado del worker pasa de 1 MiB. */
+	GRADING_RESULT_TOO_LARGE("grading-result-too-large", 413, "Resultado demasiado grande"),
+	/** Quien encoló no pudo dar el código o las pruebas del trabajo. El trabajo sigue: el worker puede reintentar. */
+	GRADING_SOURCE_UNAVAILABLE("grading-source-unavailable", 502, "Archivos del trabajo no disponibles");
 
 	private static final String PREFIX = "urn:aulaquest:problem:";
 
