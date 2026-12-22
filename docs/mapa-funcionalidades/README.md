@@ -20,6 +20,12 @@ Una sección por módulo: cada uno agrega sus filas solo en la suya.
 | Clave (recuperarla, cambiarla, clave inicial, bloqueo por intentos) | Todos los roles | [`clave.md`](clave.md) | `backend/.../identity` (`AuthController`, `PasswordService`, `AttemptGuard`) |
 | Cuentas (listar, ver, crear un administrador) | Administrador y gestor | [`cuentas.md`](cuentas.md) | `backend/.../identity` (`AccountController`, `AccountService`) |
 
+### `ai`
+
+| Funcionalidad | Quién la usa | Archivo | Código |
+|---|---|---|---|
+| IA: tutor del intento práctico, ajustes y consumo | Alumno (tutor); administrador (ajustes y consumo) | [`ia.md`](ia.md) | `backend/.../ai` (`TutorController`, `TutorService`, `SettingsController`, `UsageController`, `Gateway`) |
+
 ### `administration`
 
 | Funcionalidad | Quién la usa | Archivo | Código |

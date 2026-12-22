@@ -333,6 +333,32 @@ De `OpenAiCompatibleProviderTest` (T3) cambiaron dos expectativas, las que la re
   mensaje por `Redactor` (falla el 5), aceptar un intento teórico (falla el 19) y guardar el turno cuando
   el proveedor falla (falla el 12 en `TutorIT`).
 
+### Evidencia de T6 (2026-12-22)
+
+Entró entera en un pull request (unas 320 líneas de producción, solo `ai`): no se partió.
+
+| Criterio | Test | Rotura a propósito que lo atrapa |
+|---|---|---|
+| 5: al proveedor llegan las marcas y ninguna identidad | `TutorIT.al_proveedor_no_llega_ningun_dato_de_quien_escribe` | No pasarle a la puerta los datos de quien escribe |
+| 6: instrucción, título, 6 turnos y el mensaje | `TutorIT.van_la_instruccion_el_titulo_y_los_ultimos_seis_turnos` | — |
+| 7: IA o tutor apagado, 403 sin llamar | `TopesIT.por_el_tutor_apagada_es_403_sin_llamar` | — |
+| 8: 60 en el día o 15 en el desafío, 429 con `Retry-After` | `TopesIT.por_el_tutor_los_topes_del_dia_y_del_desafio` | — |
+| 8: el tope, con la fila bloqueada y el día tomado después | `TutorConcurrenteIT` (tres) | Contar sin bloquear; no volver a mirar al guardar; tomar la hora antes del bloqueo |
+| 12: si el proveedor falla, ni turnos ni cupo | `TutorIT.si_el_proveedor_falla...` | Guardar el mensaje cuando falla |
+| 16 y 17: texto limpio en JSON, `nosniff`, cortada en 8.000, vacía 503 | `TutorIT.la_respuesta_es_texto_limpio_dentro_de_un_json` | — |
+| 18: respuesta, lo que queda, dos turnos y una fila de consumo | `TutorIT.responde_guarda_los_dos_turnos...` | — |
+| 19: teórico, cerrado, en corrección o vencido 409; ajeno 404; personal y retirado 403 | `TutorIT.un_intento_teorico...`, `.solo_el_alumno_dueno_que_cursa` | Aceptar un teórico; no usar `lockOpen`; no filtrar por dueño |
+| 20: de 1 a 2.000, también hangul y emojis | `TutorIT.el_mensaje_va_de_1_a_2000...` | — |
+| 21: del más viejo al más nuevo, de a 100 como mucho | `TutorIT.la_conversacion_va_del_mas_viejo...` | — |
+
+Qué fila bloquea cada paso de `TutorService`, cada uno en su transacción corta y sin anidar: el intento
+(`lockOpen`, se suelta enseguida), el contador del usuario antes de llamar y el mismo contador al guardar.
+`TutorIT` le habla al endpoint por HTTP con el proveedor de prueba; el camino completo no se probó a mano contra la
+app, porque publicar un desafío práctico fuera de los tests pide GitHub.
+
+Las decisiones están en `PLAN.md` §11 n.º 290 a 294. `docs/mapa-funcionalidades/ia.md` ya tiene ajustes, consumo y
+tutor: a T7 le queda revisarlo. T7 sigue valiendo.
+
 ## T7 — Secretos, aislamiento, mapa y cierre
 
 - **Depende de:** T6
