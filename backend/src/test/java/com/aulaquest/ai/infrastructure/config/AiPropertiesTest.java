@@ -90,6 +90,12 @@ class AiPropertiesTest {
 		assertThat(properties.toString()).doesNotContain(CANARIO).contains("apiKey=configurada");
 	}
 
+	@Test
+	void el_proveedor_de_prueba_fuera_de_los_tests_no_llama_a_nadie() {
+		assertThat(new AiConfig().aiModelProvider(bind(with("provider", "scripted")), new MockEnvironment()))
+				.isInstanceOf(NoProvider.class);
+	}
+
 	@ParameterizedTest
 	@ValueSource(strings = { "base-url", "model", "api-key", "usd-per-1k-tokens" })
 	void al_que_le_falta_algo_no_arranca(String missing) {
