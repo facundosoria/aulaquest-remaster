@@ -31,6 +31,13 @@ class AccountNameTest {
 		assertThatThrownBy(() -> account("Ana", name)).isInstanceOf(ProblemException.class);
 	}
 
+	/** Los apóstrofos que dejan algunos teclados: el acento agudo suelto (U+00B4) y la comilla de apertura (U+2018). */
+	@ParameterizedTest
+	@ValueSource(strings = {"D\u00b4Angelo", "O\u2018Brien"})
+	void el_apostrofo_que_deja_el_teclado_entra(String name) {
+		assertThat(account(name, name).lastNames()).isEqualTo(name);
+	}
+
 	private static Account account(String firstNames, String lastNames) {
 		return new Account("ana@escuela.test", firstNames, lastNames, Role.STUDENT, AccountStatus.ACTIVE, "hash",
 				false, Instant.EPOCH);

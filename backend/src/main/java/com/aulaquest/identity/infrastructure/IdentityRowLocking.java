@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.aulaquest.identity.domain.Account;
 import com.aulaquest.identity.domain.AttemptCounter;
 import com.aulaquest.identity.domain.AttemptLimit;
 import com.aulaquest.identity.domain.LoginChallenge;
@@ -12,12 +13,14 @@ import com.aulaquest.identity.domain.RefreshToken;
 import com.aulaquest.identity.domain.Session;
 import com.aulaquest.identity.domain.port.RowLocks;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.springframework.stereotype.Component;
 
 /**
  * Bloquea con la consulta del repositorio y después relee la fila: si ya estaba cargada en la transacción,
  * Hibernate devuelve esa instancia con lo que tenía antes de esperar el bloqueo, y {@code refresh} la pisa con
- * lo que hay en la base. Como {@code economy.AccountLocking} y {@code challenges.ChallengeRowLocking}.
+ * lo que hay en la base. Como {@code economy.AccountLocking} y {@code challenges.ChallengeRowLocking}. La cuenta,
+ * que tiene versión, se bloquea en el mismo {@code refresh}.
  */
 @Component
 class IdentityRowLocking implements RowLocks {
@@ -43,6 +46,15 @@ class IdentityRowLocking implements RowLocks {
 	@Override
 	public Optional<AttemptCounter> lockCounter(UUID organizationId, AttemptLimit bucket, String keyHash) {
 		return counters.findForUpdate(organizationId, bucket, keyHash).map(this::reread);
+	}
+
+	@Override
+	public Optional<Account> lockAccount(UUID id) {
+		// Sin consulta con bloqueo: sobre una cuenta ya cargada que otro cambió, Hibernate compara la versión y falla
+		// antes de poder releerla. find filtra por organización y refresh bloquea y trae lo que hay en la base.
+		Optional<Account> found = Optional.ofNullable(entityManager.find(Account.class, id));
+		found.ifPresent(account -> entityManager.refresh(account, LockModeType.PESSIMISTIC_WRITE));
+		return found;
 	}
 
 	@Override
