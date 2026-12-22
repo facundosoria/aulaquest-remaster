@@ -87,11 +87,21 @@ Usa de `identity.spi` (nuevo, lo suma la tarea T4 de esta spec):
 
 - `OrganizationDirectory.activeIds()` → `List<UUID>`. Solo para la evaluación programada.
 
-Expone en `reporting.application` (no en `spi`: lo llama su propio oyente en la ola B):
+Usa además, desde T7: `challenges.spi.ChallengeResults.ofStudent` y los eventos
+`challenges.spi.event.AttemptGraded`, `ChallengeResultChanged` y
+`economy.spi.event.LivesExhausted` (oyentes en `reporting.infrastructure.ActivityEvents`).
+
+Expone en `reporting.application` (no en `spi`: lo llama su propio oyente):
 
 - `ActivityRecorder.attempted(cohortId, accountId, at)`, `.settled(cohortId, accountId, passed,
   at)`, `.livesExhausted(cohortId, accountId, at)`. Crea la fila si no existe; `last_activity_at`
   nunca retrocede.
+
+  Desde T7, los oyentes llaman a `attempted(cohortId, accountId, attemptId, at)`,
+  `.livesExhausted(cohortId, accountId, entryId, at)` (cuentan una vez por referencia) y
+  `.resultsChanged(cohortId, accountId, at)` (reemplaza aprobados y fallados). Mueven la última
+  actividad `attempted` y `.challengeOpened(cohortId, accountId, at)`; `.expired(cohortId,
+  accountId, attemptId, at)`, `resultsChanged` y `livesExhausted` por referencia no.
 
 `reporting.spi` no expone nada todavía.
 
@@ -100,6 +110,8 @@ Expone en `reporting.application` (no en `spi`: lo llama su propio oyente en la 
 - `reporting_student_activity`: id, organization_id, cohort_id, account_id, attempts,
   challenges_passed, challenges_failed, lives_exhausted, last_activity_at, updated_at. Único
   `(organization_id, cohort_id, account_id)`. Contadores no negativos.
+- `reporting_counted_fact` (T7): id, organization_id, kind (`ATTEMPT_GRADED`, `LIVES_EXHAUSTED`),
+  reference_id, cohort_id, account_id, counted_at. Único `(organization_id, kind, reference_id)`.
 - `reporting_alert_threshold`: id, organization_id, indicator, cohort_id (nulo = todas),
   min_value, max_value, enabled, duration_minutes, created_at, updated_at, deleted_at. Único
   `(organization_id, indicator, coalesce(cohort_id))` entre los no borrados.

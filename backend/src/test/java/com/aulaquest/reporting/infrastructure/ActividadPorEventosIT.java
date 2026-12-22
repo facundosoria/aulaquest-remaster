@@ -1,0 +1,280 @@
+package com.aulaquest.reporting.infrastructure;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+import com.aulaquest.challenges.Desafios;
+import com.aulaquest.challenges.DesafiosIT;
+import com.aulaquest.challenges.spi.AttemptKind;
+import com.aulaquest.challenges.spi.ChallengeKind;
+import com.aulaquest.challenges.spi.ClosedBy;
+import com.aulaquest.challenges.spi.event.AttemptGraded;
+import com.aulaquest.economy.spi.event.LivesExhausted;
+import com.aulaquest.identity.domain.Role;
+import com.aulaquest.platform.spi.tenant.TenantScope;
+import com.aulaquest.reporting.application.ActivityRecorder;
+import com.aulaquest.testsupport.IntegrationTest;
+import com.aulaquest.testsupport.TestOrganization;
+import com.aulaquest.testsupport.TestOrganizations;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import static com.aulaquest.challenges.Desafios.abrir;
+import static com.aulaquest.challenges.Desafios.entregar;
+import static com.aulaquest.challenges.Desafios.id;
+import static com.aulaquest.challenges.Desafios.intentar;
+import static com.aulaquest.challenges.Desafios.publicado;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * Criterios 20 a 24: lo que el alumno hace en {@code challenges} y en {@code economy} llega solo a su
+ * actividad. Los hechos son los de verdad (abre y entrega por la API); a mano solo se repiten eventos.
+ */
+@IntegrationTest
+class ActividadPorEventosIT {
+
+	private final TestOrganizations organizations;
+	private final DesafiosIT.Contenido contenido;
+	private final ActivityRecorder recorder;
+	private final ActivityEvents listener;
+	private final ApplicationEventPublisher events;
+	private final JdbcTemplate jdbc;
+	private final TransactionTemplate transaction;
+
+	@Autowired
+	ActividadPorEventosIT(TestOrganizations organizations, DesafiosIT.Contenido contenido, ActivityRecorder recorder,
+			ActivityEvents listener, ApplicationEventPublisher events, JdbcTemplate jdbc,
+			PlatformTransactionManager transactions) {
+		this.organizations = organizations;
+		this.contenido = contenido;
+		this.recorder = recorder;
+		this.listener = listener;
+		this.events = events;
+		this.jdbc = jdbc;
+		this.transaction = new TransactionTemplate(transactions);
+	}
+
+	/** Criterios 20 y 21. */
+	@Test
+	void abrir_y_entregar_llegan_al_panel_y_un_desaprobado_que_aprueba_no_cuenta_dos_veces() {
+		Desafios.Curso curso = Desafios.curso(organizations.create());
+		UUID desafio = publicado(curso, contenido, Map.of(), 10, 90);
+		UUID otro = publicado(curso, contenido, Map.of());
+
+		abrir(curso.alumno(), otro).expectStatus().isCreated();
+		assertThat(actividad(curso)).as("abrir ya es actividad").containsEntry("attempts", 0)
+				.containsEntry("challenges_passed", 0).containsEntry("challenges_failed", 0);
+
+		intentar(curso.alumno(), desafio);
+		assertThat(actividad(curso)).containsEntry("attempts", 1).containsEntry("challenges_passed", 0)
+				.containsEntry("challenges_failed", 1);
+		intentar(curso.alumno(), desafio);
+		assertThat(actividad(curso)).containsEntry("attempts", 2).containsEntry("challenges_passed", 1)
+				.containsEntry("challenges_failed", 0);
+
+		Map<?, ?> panel = curso.docente().get().uri("/api/v1/reporting/cohorts/{id}/panel", curso.cohorte().id())
+				.exchange().expectStatus().isOk().expectBody(Map.class).returnResult().getResponseBody();
+		assertThat((List<?>) panel.get("students")).singleElement().satisfies(row -> {
+			Map<?, ?> alumno = (Map<?, ?>) row;
+			assertThat(alumno.get("attempts")).isEqualTo(2);
+			assertThat(alumno.get("lastActivityAt")).isNotNull();
+		});
+	}
+
+	/** En una fila que ya existe, el cambio de resultado mueve la última actividad. */
+	@Test
+	void abrir_un_segundo_desafio_mueve_la_ultima_actividad() {
+		Desafios.Curso curso = Desafios.curso(organizations.create());
+		abrir(curso.alumno(), publicado(curso, contenido, Map.of())).expectStatus().isCreated();
+		jdbc.update("UPDATE reporting_student_activity SET last_activity_at = now() - interval '20 days' WHERE cohort_id = ?",
+				curso.cohorte().id());
+
+		abrir(curso.alumno(), publicado(curso, contenido, Map.of())).expectStatus().isCreated();
+
+		assertThat(jdbc.queryForObject("""
+				SELECT last_activity_at > now() - interval '1 day' FROM reporting_student_activity
+				WHERE cohort_id = ?""", Boolean.class, curso.cohorte().id())).isTrue();
+	}
+
+	/** Criterio 25: cuenta el intento y el desaprobado, y la última actividad queda en la apertura. */
+	@Test
+	void un_intento_vencido_cuenta_pero_la_ultima_actividad_queda_en_la_apertura() {
+		Desafios.Curso curso = Desafios.curso(organizations.create());
+		UUID desafio = publicado(curso, contenido, Map.of("timeLimitMinutes", 1), 10);
+		UUID intento = id(abrir(curso.alumno(), desafio).expectStatus().isCreated());
+		Object apertura = actividad(curso).get("last_activity_at");
+
+		vencer(curso, intento);
+
+		assertThat(actividad(curso)).containsEntry("attempts", 1).containsEntry("challenges_failed", 1)
+				.containsEntry("last_activity_at", apertura);
+	}
+
+	/** Criterio 25, con la última vida: agotarlas por vencimiento tampoco es actividad; entregar, sí. */
+	@Test
+	void quedarse_sin_vidas_por_vencimiento_no_mueve_la_ultima_actividad() {
+		Desafios.Curso curso = Desafios.curso(organizations.create());
+		UUID desafio = publicado(curso, contenido, Map.of("timeLimitMinutes", 1), 10, 10, 10, 10);
+		intentar(curso.alumno(), desafio);
+		intentar(curso.alumno(), desafio);
+		jdbc.update("UPDATE reporting_student_activity SET last_activity_at = now() - interval '20 days' WHERE cohort_id = ?",
+				curso.cohorte().id());
+		intentar(curso.alumno(), desafio);
+		Object entrega = actividad(curso).get("last_activity_at");
+		assertThat(jdbc.queryForObject("""
+				SELECT last_activity_at > now() - interval '1 day' FROM reporting_student_activity
+				WHERE cohort_id = ?""", Boolean.class, curso.cohorte().id())).as("entregar es actividad").isTrue();
+
+		vencer(curso, id(abrir(curso.alumno(), desafio).expectStatus().isCreated()));
+
+		assertThat(actividad(curso)).containsEntry("attempts", 4).containsEntry("lives_exhausted", 1)
+				.containsEntry("last_activity_at", entrega);
+	}
+
+	@Test
+	void un_intento_de_recuperacion_tambien_cuenta_como_intento() {
+		Desafios.Curso curso = Desafios.curso(organizations.create());
+
+		publicar(curso.escuela(), corregido(curso, UUID.randomUUID(), UUID.randomUUID(), curso.alumnoId(),
+				AttemptKind.RECOVERY));
+
+		assertThat(actividad(curso)).containsEntry("attempts", 1);
+	}
+
+	/** Criterios 22 y 23: se pierden las tres vidas; los dos eventos repetidos no suman. */
+	@Test
+	void quedarse_sin_vidas_se_cuenta_una_vez_y_los_eventos_repetidos_no_suman() {
+		Desafios.Curso curso = Desafios.curso(organizations.create());
+		UUID desafio = publicado(curso, contenido, Map.of(), 10, 10, 10, 10);
+		List<Map<String, Object>> intentos = new ArrayList<>();
+		for (int i = 0; i < 4; i++) {
+			intentos.add(intentar(curso.alumno(), desafio));
+		}
+		assertThat(actividad(curso)).containsEntry("attempts", 4).containsEntry("lives_exhausted", 1)
+				.containsEntry("challenges_failed", 1);
+		UUID asiento = jdbc.queryForObject("""
+				SELECT e.id FROM economy_life_entry e JOIN economy_account a ON a.id = e.account_id
+				WHERE a.cohort_id = ? AND a.student_id = ? AND e.lives_after = 0""", UUID.class, curso.cohorte().id(),
+				curso.alumnoId());
+
+		AttemptGraded corregido = corregido(curso, desafio, UUID.fromString((String) intentos.getFirst().get("id")),
+				curso.alumnoId());
+		LivesExhausted agotadas = new LivesExhausted(curso.escuela().id(), curso.cohorte().id(), curso.alumnoId(),
+				asiento, Instant.now());
+		publicar(curso.escuela(), corregido);
+		publicar(curso.escuela(), agotadas);
+
+		assertThat(actividad(curso)).containsEntry("attempts", 4).containsEntry("lives_exhausted", 1);
+	}
+
+	/** Criterio 23, a la vez: cinco entregas del mismo intento de un alumno sin fila todavía. */
+	@Test
+	void el_mismo_intento_entregado_cinco_veces_a_la_vez_suma_uno() throws Exception {
+		TestOrganization escuela = organizations.create();
+		UUID cohorte = UUID.randomUUID();
+		UUID alumno = UUID.randomUUID();
+		UUID intento = UUID.randomUUID();
+
+		ExecutorService pool = Executors.newFixedThreadPool(5);
+		try {
+			List<Future<?>> todos = new ArrayList<>();
+			for (int i = 0; i < 5; i++) {
+				todos.add(pool.submit(() -> TenantScope.run(escuela.id(),
+						() -> recorder.attempted(cohorte, alumno, intento, Instant.now()))));
+			}
+			for (Future<?> uno : todos) {
+				uno.get(20, TimeUnit.SECONDS);
+			}
+		} finally {
+			pool.shutdownNow();
+		}
+
+		assertThat(jdbc.queryForObject("SELECT attempts FROM reporting_student_activity WHERE cohort_id = ?",
+				Integer.class, cohorte)).isEqualTo(1);
+	}
+
+	/** Los resultados se preguntan con la fila ya bloqueada: lo que cambió mientras esperaba, se ve. */
+	@Test
+	void los_resultados_se_leen_despues_de_esperar_la_fila() throws Exception {
+		Desafios.Curso curso = Desafios.curso(organizations.create());
+		intentar(curso.alumno(), publicado(curso, contenido, Map.of(), 10));
+		ExecutorService hilo = Executors.newSingleThreadExecutor();
+		try {
+			Future<?> espera = transaction.execute(tx -> {
+				jdbc.queryForList("SELECT id FROM reporting_student_activity WHERE cohort_id = ? FOR UPDATE",
+						curso.cohorte().id());
+				Future<?> llamada = hilo.submit(() -> TenantScope.run(curso.escuela().id(),
+						() -> recorder.resultsChanged(curso.cohorte().id(), curso.alumnoId(), Instant.now())));
+				assertThatThrownBy(() -> llamada.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+				jdbc.update("UPDATE challenges_result SET status = 'PASSED', first_passed_at = now() WHERE cohort_id = ?", curso.cohorte().id());
+				return llamada;
+			});
+			espera.get(10, TimeUnit.SECONDS);
+		} finally {
+			hilo.shutdownNow();
+		}
+
+		assertThat(actividad(curso)).containsEntry("challenges_passed", 1).containsEntry("challenges_failed", 0);
+	}
+
+	/** Criterio 24: la misma referencia con otro alumno es 409 en el servicio y el oyente no la deja salir. */
+	@Test
+	void un_hecho_que_no_se_puede_guardar_no_le_lanza_a_quien_publico() {
+		Desafios.Curso curso = Desafios.curso(organizations.create());
+		UUID desafio = publicado(curso, contenido, Map.of());
+		UUID intento = UUID.fromString((String) intentar(curso.alumno(), desafio).get("id"));
+		AttemptGraded deOtro = corregido(curso, desafio, intento, curso.escuela().user(Role.ADMIN).id());
+
+		assertThatThrownBy(() -> TenantScope.run(curso.escuela().id(), () -> recorder
+				.attempted(curso.cohorte().id(), deOtro.studentId(), intento, Instant.now())))
+				.hasMessageContaining("otro alumno");
+		listener.on(deOtro);
+
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM reporting_student_activity WHERE cohort_id = ?",
+				Integer.class, curso.cohorte().id())).isEqualTo(1);
+		assertThat(actividad(curso)).containsEntry("attempts", 1);
+	}
+
+	/** El intento ya venció: entregarlo lo cierra el vencimiento, no el alumno. */
+	private void vencer(Desafios.Curso curso, UUID intento) {
+		jdbc.update("""
+				UPDATE challenges_attempt SET opened_at = now() - interval '2 minutes',
+				expires_at = now() - interval '1 minute' WHERE id = ?""", intento);
+		assertThat(Desafios.body(entregar(curso.alumno(), intento).expectStatus().isOk()))
+				.containsEntry("closedBy", "EXPIRY");
+	}
+
+	private Map<String, Object> actividad(Desafios.Curso curso) {
+		return jdbc.queryForMap("SELECT * FROM reporting_student_activity WHERE cohort_id = ? AND account_id = ?",
+				curso.cohorte().id(), curso.alumnoId());
+	}
+
+	private static AttemptGraded corregido(Desafios.Curso curso, UUID desafio, UUID intento, UUID alumno) {
+		return corregido(curso, desafio, intento, alumno, AttemptKind.NORMAL);
+	}
+
+	private static AttemptGraded corregido(Desafios.Curso curso, UUID desafio, UUID intento, UUID alumno,
+			AttemptKind tipo) {
+		return new AttemptGraded(curso.escuela().id(), curso.cohorte().id(), desafio, intento, alumno, 1,
+				ChallengeKind.THEORETICAL, BigDecimal.TEN, false, ClosedBy.STUDENT, 0, 0, false, tipo, false,
+				Instant.now());
+	}
+
+	private void publicar(TestOrganization escuela, Object evento) {
+		TenantScope.run(escuela.id(), () -> transaction.executeWithoutResult(tx -> events.publishEvent(evento)));
+	}
+}

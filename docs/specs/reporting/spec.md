@@ -33,7 +33,8 @@ ola B (`challenges`, `economy`) necesita saber dónde avisar lo que pasa.
 - **Actividad real de los desafíos.** El resumen por alumno (intentos, desafíos aprobados y
   fallados, vidas agotadas, última actividad) se carga por un servicio de aplicación de
   `reporting`. Quien lo llama desde un evento es `challenges` (ola B) y, para vidas, `economy`.
-  Acá los tests lo cargan llamando a ese servicio.
+  Acá los tests lo cargan llamando a ese servicio. Los oyentes los suma T7 (abajo, "Actividad que
+  llega por eventos").
 - **Encuestas e indicadores de satisfacción** (CSAT, NPS, `CSAT_SATISFACTION`,
   `CSAT_DETRACTORS`): spec `reporting-encuestas`, cuando `courses` tenga encuestas.
 - **Reportes dinámicos** (métricas, plantillas, favoritos, `/run`) y **exportaciones** a CSV,
@@ -133,6 +134,37 @@ ola B (`challenges`, `economy`) necesita saber dónde avisar lo que pasa.
 - Ver alertas: administrador y docente. Manejar umbrales, evaluar y cerrar alertas:
   administrador.
 
+**Actividad que llega por eventos** (T7)
+
+- Un intento corregido (`challenges.spi.event.AttemptGraded`) suma un intento, también el de
+  recuperación y el que cerró el vencimiento.
+- **El que cerró el vencimiento no mueve la última actividad** (decidido por el dueño el
+  2026-12-22): cuenta como intento, pero la inactividad se sigue midiendo desde lo último que hizo
+  el alumno. Tampoco la mueven las vidas que se agoten con él. Abrir el primer intento de un desafío
+  sí la mueve; abrir un reintento no publica evento y no la mueve. Excepción conocida: un alumno sin
+  fila de actividad (el intento se abrió antes de T7 o el aviso de la apertura falló) queda con la
+  hora del cierre, porque la columna no admite vacío.
+- Un cambio de resultado (`ChallengeResultChanged`) vuelve a preguntar a
+  `challenges.spi.ChallengeResults` los resultados del alumno en la cohorte: aprobados y fallados son
+  los de ahora, no una suma. Un desaprobado que aprueba con una vida pasa de fallado a aprobado.
+- Abrir el primer intento de un desafío también es actividad.
+- Quedarse sin vidas (`economy.spi.event.LivesExhausted`) suma una vez.
+- El mismo evento dos veces no suma dos.
+
+**Si un oyente falla** (queda en el log con los ids; no hay reintento y quien causó el hecho recibe
+su respuesta igual)
+
+- `AttemptGraded`: ese intento no se cuenta, no mueve la última actividad y **no se reconstruye** (`challenges.spi` no dice cuántos
+  intentos hay).
+- `ChallengeResultChanged`: aprobados y fallados quedan atrasados hasta el siguiente cambio de
+  resultado del alumno en la cohorte, que los pregunta de nuevo enteros.
+- `LivesExhausted`: esas vidas agotadas no se cuentan y no se reconstruyen. Hoy el factor está
+  apagado, así que el riesgo no cambia.
+- Lo mismo si el proceso se cae entre el commit y el oyente.
+- Los intentos y las vidas agotadas anteriores a T7 no se cargan hacia atrás. Los aprobados y
+  fallados anteriores sí aparecen, enteros, con el primer cambio de resultado del alumno en la
+  cohorte; hasta entonces no. Por eso un alumno puede mostrar más aprobados que intentos.
+
 ## Criterios de aceptación
 
 **Riesgo**
@@ -185,6 +217,20 @@ ola B (`challenges`, `economy`) necesita saber dónde avisar lo que pasa.
     alerta queda en su organización y ninguna lista muestra las de la otra.
 19. Dada una actividad cargada para un alumno, cuando pasan días sin actividad (se simula
     corriendo la fecha), entonces el panel muestra el riesgo nuevo sin que corra nada en el medio.
+
+**Actividad por eventos**
+
+20. Dado un alumno que abre un desafío, entonces tiene última actividad y ningún intento; cuando
+    entrega, el panel muestra el intento.
+21. Dado un alumno que desaprobó un desafío y después lo aprueba, entonces cuenta un aprobado y
+    ningún fallado, con dos intentos.
+22. Dado un alumno que pierde su última vida, entonces cuenta una vez como vidas agotadas.
+23. Dado un intento corregido o unas vidas agotadas que llegan otra vez, también a la vez, entonces
+    no suman de nuevo.
+24. Dado un hecho que no se puede guardar, entonces el oyente no lanza y la actividad queda como
+    estaba.
+25. Dado un alumno que abre el primer intento de un desafío y lo deja vencer, entonces el intento cuenta y la última
+    actividad queda en la hora de la apertura; si con él pierde la última vida, tampoco se mueve.
 
 ## Dudas abiertas
 
