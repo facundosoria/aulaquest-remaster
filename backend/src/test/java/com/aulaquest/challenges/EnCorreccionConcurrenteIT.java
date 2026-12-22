@@ -151,6 +151,30 @@ class EnCorreccionConcurrenteIT {
 		assertThat(contenido.programar(desafio).corregidos()).isZero();
 	}
 
+	/**
+	 * El intento vence mientras abrir espera la fila del resultado, y la nota queda pendiente: la apertura lo deja en
+	 * corrección y devuelve ese mismo (200), sin crear otro.
+	 */
+	@Test
+	void abrir_mientras_vence_con_la_nota_pendiente_devuelve_el_mismo_en_correccion() throws Exception {
+		Desafios.Curso curso = Desafios.curso(organizations.create());
+		UUID desafio = publicado(curso, contenido, Map.of("timeLimitMinutes", 30, "retries", 3), 70);
+		contenido.programar(desafio).notaPendiente();
+		UUID intento = id(abrir(curso.alumno(), desafio).expectStatus().isCreated());
+		List<Map<String, Object>> aperturas = new ArrayList<>();
+
+		cruzar(desafio, 1, () -> jdbc.update("UPDATE challenges_attempt SET expires_at = ? WHERE id = ?",
+				Timestamp.from(Instant.now().minusSeconds(1)), intento), () -> {
+			aperturas.add(body(abrir(curso.alumno(), desafio).expectStatus().isOk()));
+			return null;
+		});
+
+		assertThat(aperturas).singleElement().satisfies(a -> assertThat(a).containsEntry("id", intento.toString())
+				.containsEntry("status", "OPEN").containsEntry("gradingPending", true));
+		assertThat(correccion.fila(intento)).containsEntry("grading_requested_by", "EXPIRY");
+		assertThat(contenido.programar(desafio).arranques()).hasSize(1);
+	}
+
 	private Callable<Object> aviso(TestOrganization escuela, UUID intento) {
 		return () -> {
 			correccion.completar(escuela.id(), intento);

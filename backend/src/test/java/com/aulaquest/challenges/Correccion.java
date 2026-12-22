@@ -40,6 +40,14 @@ public final class Correccion {
 		TenantScope.run(organizacion, () -> completion.complete(intento));
 	}
 
+	/** El aviso desde una transacción de quien llama que después se deshace. */
+	public void completarEnUnaTransaccionQueSeDeshace(UUID organizacion, UUID intento) {
+		TenantScope.run(organizacion, () -> transaction.executeWithoutResult(tx -> {
+			completion.complete(intento);
+			tx.setRollbackOnly();
+		}));
+	}
+
 	/** Como el contenido cuando va a escribir en el intento: {@code lockOpen} dentro de su transacción. */
 	public OpenAttempt bloquearAbierto(UUID organizacion, UUID intento, UUID alumno) {
 		return TenantScope.call(organizacion, () -> transaction.execute(status -> locks.lockOpen(intento, alumno)));

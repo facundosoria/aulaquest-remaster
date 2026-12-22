@@ -32,7 +32,8 @@
  *
  * <p><b>Corrección asíncrona.</b> Al entregar o vencer, con el resultado y el intento bloqueados y después de
  * ver que el alumno sigue cursando, {@code challenges} llama a {@code ChallengeContent.startGrading} <b>en la
- * transacción de la entrega</b> (o en la del vencimiento: una por intento). {@code READY} (lo que contesta por
+ * transacción de la entrega</b> (o en la del vencimiento, una por intento, o en la de la apertura que lo encuentra
+ * vencido). {@code READY} (lo que contesta por
  * defecto): sigue con {@code grade} y cierra en esa transacción. {@code PENDING}: el contenido arrancó la
  * corrección en esa misma transacción (si se deshace, se deshace con ella) y el intento queda abierto <b>en
  * corrección</b> ({@code gradingPending}), con la hora y quién lo iba a cerrar anotados. Mientras tanto:

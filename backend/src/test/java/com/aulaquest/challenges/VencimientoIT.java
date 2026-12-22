@@ -194,9 +194,11 @@ class VencimientoIT {
 		UUID desafio = publicado(curso, contenido, Map.of("timeLimitMinutes", 30), 70);
 		contenido.programar(desafio).notaPendiente();
 		UUID intento = id(abrir(curso.alumno(), desafio).expectStatus().isCreated());
-		vencer(intento);
+		// Vencido hace años y con la pasada puesta ahí: es el único que entra, y el conteo es solo el suyo.
+		jdbc.update("UPDATE challenges_attempt SET expires_at = '2000-01-01T00:00:00Z' WHERE id = ?", intento);
 
-		sweep.closeExpired(Instant.now());
+		assertThat(sweep.closeExpired(Instant.parse("2000-01-02T00:00:00Z")))
+				.as("el que queda en corrección no cuenta como cerrado").isZero();
 		assertThat(pedido(intento)).containsEntry("status", "OPEN").containsEntry("grading_requested_by", "EXPIRY");
 		sweep.closeExpired(Instant.now());
 		assertThat(contenido.programar(desafio).arranques()).singleElement()

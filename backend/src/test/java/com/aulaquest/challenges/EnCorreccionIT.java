@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.aulaquest.challenges.application.AttemptExpirySweep;
 import com.aulaquest.challenges.spi.AttemptCompletion;
@@ -14,6 +15,7 @@ import com.aulaquest.challenges.spi.AttemptLocks;
 import com.aulaquest.challenges.spi.ClosedBy;
 import com.aulaquest.challenges.spi.OpeningDecision;
 import com.aulaquest.economy.EconomyInvariants;
+import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.testsupport.IntegrationTest;
 import com.aulaquest.testsupport.TestOrganization;
 import com.aulaquest.testsupport.TestOrganizations;
@@ -167,6 +169,61 @@ class EnCorreccionIT {
 		assertThat(body(get(curso.alumno(), BASE + "/attempts/{id}", intento))).isEqualTo(cancelado);
 		assertThat(oyente.corregidos(intento)).isEmpty();
 		EconomyInvariants.assertHold(jdbc, curso.cohorte().id());
+	}
+
+	/**
+	 * El retiro cae en medio de {@code complete}, después de ver que cursaba: {@code economy} responde
+	 * {@code account-closed}, todo se deshace y el intento sigue en corrección. El reintento lo cancela.
+	 */
+	@Test
+	void el_retiro_en_medio_del_aviso_lo_deshace_y_el_reintento_cancela() {
+		TestOrganization escuela = organizations.create();
+		Desafios.Curso curso = Desafios.curso(escuela);
+		UUID desafio = publicado(curso, contenido, Map.of(), 0);
+		intentar(curso.alumno(), desafio);
+		contenido.programar(desafio).notaPendiente().notaFija(0);
+		UUID intento = id(abrir(curso.alumno(), desafio).expectStatus().isCreated());
+		entregar(curso.alumno(), intento).expectStatus().isOk();
+		AtomicBoolean retirado = new AtomicBoolean();
+		contenido.programar(desafio).alCorregir(() -> {
+			if (retirado.compareAndSet(false, true)) {
+				Desafios.retirar(curso.docente(), curso.inscripcion());
+			}
+		});
+
+		assertThatThrownBy(() -> correccion.completar(escuela.id(), intento)).isInstanceOfSatisfying(
+				ProblemException.class, e -> assertThat(e.type().code()).isEqualTo("account-closed"));
+		assertThat(correccion.fila(intento)).containsEntry("status", "OPEN").containsEntry("pedida", true);
+
+		correccion.completar(escuela.id(), intento);
+
+		assertThat(correccion.fila(intento)).containsEntry("status", "CANCELLED").containsEntry("pedida", false);
+		assertThat(cuenta(jdbc, curso.cohorte().id(), curso.alumnoId())).containsEntry("lives", 3)
+				.containsEntry("reserved_lives", 0);
+		assertThat(oyente.corregidos(intento)).isEmpty();
+		EconomyInvariants.assertHold(jdbc, curso.cohorte().id());
+	}
+
+	/**
+	 * Las dos columnas van juntas, solo con un intento abierto y con un {@code closedBy} conocido: la base rechaza lo
+	 * demás.
+	 */
+	@Test
+	void la_base_rechaza_una_correccion_a_medias_desconocida_o_en_un_cerrado() {
+		Desafios.Curso curso = Desafios.curso(organizations.create());
+		UUID desafio = publicado(curso, contenido, Map.of(), 80);
+		UUID intento = id(abrir(curso.alumno(), desafio).expectStatus().isCreated());
+		for (String cambio : List.of("grading_requested_at = now()", "grading_requested_by = 'STUDENT'",
+				"grading_requested_at = now(), grading_requested_by = 'OTRO'")) {
+			rechazado(cambio, intento);
+		}
+		entregar(curso.alumno(), intento).expectStatus().isOk();
+		rechazado("grading_requested_at = now(), grading_requested_by = 'STUDENT'", intento);
+	}
+
+	private void rechazado(String cambio, UUID intento) {
+		assertThatThrownBy(() -> jdbc.update("UPDATE challenges_attempt SET " + cambio + " WHERE id = ?", intento))
+				.as(cambio).hasMessageContaining("challenges_attempt_grading_check");
 	}
 
 	/** Un intento de recuperación también queda en corrección; aprobado, devuelve la vida cuando llega la nota, una vez. */

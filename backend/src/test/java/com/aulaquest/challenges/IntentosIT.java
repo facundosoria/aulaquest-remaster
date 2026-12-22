@@ -304,8 +304,10 @@ class IntentosIT {
 		UUID intento = id(abrir(curso.alumno(), desafio).expectStatus().isCreated());
 		entregar(curso.alumno(), intento).expectStatus().isOk();
 
-		correccion.completar(escuela.id(), intento);
+		// El primero, dentro de una transacción de quien llama que se deshace: complete abre la suya y queda confirmado.
+		correccion.completarEnUnaTransaccionQueSeDeshace(escuela.id(), intento);
 		Map<String, Object> cerrado = body(get(curso.alumno(), BASE + "/attempts/{id}", intento));
+		assertThat(cerrado).containsEntry("status", "GRADED");
 		correccion.completar(escuela.id(), intento);
 
 		assertThat(body(get(curso.alumno(), BASE + "/attempts/{id}", intento))).isEqualTo(cerrado)
