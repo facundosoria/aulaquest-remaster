@@ -109,6 +109,38 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
 - **Evidencia:** nombres de los tests; `\d practical_submission` en la base local. Rotura a propósito:
   dejar que una entrega se cierre dos veces (falla `SubmissionTest`).
 
+- **Entregado** (sonnet-5.6-medio, 2026-12-21): migración `V202612212342__practical_nucleo.sql`; en `practical/domain`,
+  `GitConnection`, `GitInstallFlow` (global), `PracticalContent`, `Workspace`, `Submission`; en `domain/port`,
+  `GitConnections`, `GitInstallFlows`, `Contents`, `Workspaces`, `Submissions`, `RowLocks`, `GitHost`, `GitRepository`,
+  `GitHostException`; en `infrastructure`, los repositorios y `PracticalRowLocking`.
+  - Tests: `PracticalContentTest` (`cambiarlo_borra_la_verificacion_y_guardar_lo_mismo_no`,
+    `congelado_guarda_los_commits_verificados_y_no_se_edita_ni_se_vuelve_a_verificar`), `WorkspaceTest`
+    (`no_se_saltea_ni_se_repite_un_estado`, `anota_los_guardados_del_cupo_y_el_rechazado_no_cuenta`), `SubmissionTest`
+    (`con_nota_queda_cerrada_y_no_se_cierra_otra_vez`, `tiene_hasta_3_trabajos`), `GitConnectionTest` (flujo de un solo
+    uso y 15 minutos).
+  - Roturas (cada una hizo fallar su test y se deshizo): cerrar dos veces una entrega (2 casos de `SubmissionTest`);
+    no borrar el commit de `main` verificado al cambiar el contenido (`PracticalContentTest`); empezar a crear desde
+    cualquier estado (`WorkspaceTest`).
+  - Evidencia: la app en `local` arranca sobre una base vacía (puerto 8085, `ddl-auto: validate`, salud `UP`);
+    `\d practical_submission` en `D:\dev-cache\tmp\practical-t2-t4\d-practical_submission.txt`. Una prueba descartable,
+    no commiteada, persistió y releyó las cinco entities, tomó cada bloqueo, comprobó que otra organización no ve nada y
+    guardó un contenido de 262.144 bytes justos. Las escrituras las cubren con tests de integración T5 a T8.
+  - Qué se bloquea: T3 no tiene métodos que escriban datos compartidos; `RowLocks` da `lockConnection`,
+    `lockInstallFlow`, `lockContent`, `lockWorkspace`, `lockSubmission` y `lockSubmissionByKey`, que releen la fila.
+  - `GitHost` (para T4): recibe `GitRepository` (instalación, cuenta, nombre ya validados) y nunca tokens; las fallas
+    son `GitHostException` con un motivo (`NOT_CONFIGURED`, `UNAVAILABLE`, `NOT_FOUND`, `CONFLICT`) y el status, sin
+    causa ni cuerpo (T4 no puede tocar `spi`: T5 lo pasa a `PracticalProblem`). El autor y committer neutros los pone
+    el adaptador. `tarball` devuelve el tar.gz como lo manda GitHub. `initialCommit` deja `main` en un commit sin
+    padres y se puede repetir.
+  - Decisiones: (1) índice único parcial de un flujo de conexión pendiente por organización (no está en el plan): "pedir
+    otro anula el pendiente" también con dos pedidos a la vez; el que pierde la carrera lo resuelve T5. (2)
+    `requested_by` usa `challenges.spi.ClosedBy`. (3) Guardar un contenido igual al anterior no borra la verificación.
+    (4) `CHECK` de más sobre los estados (verificado y congelado completos, `head_sha` solo en `READY`, entrega sin
+    commit solo si es `NOTHING_DELIVERED`).
+  - Para las tareas que siguen (no resuelto acá): ni el plan ni la spec dicen cómo sale de `PROVISIONING` un espacio
+    cuyo repositorio no se pudo crear (T7); y "con nota cuyo intento sigue abierto" no se puede filtrar en la base,
+    porque no hay columna que lo diga y `AttemptDirectory` busca de a uno: T8 recorre por páginas o suma una marca.
+
 ## T4 — Adaptador de GitHub y secretos
 
 - **Depende de:** ninguna
