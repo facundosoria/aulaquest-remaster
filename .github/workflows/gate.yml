@@ -21,6 +21,10 @@ concurrency:
 
 jobs:
   gate:
+    # Dos nombres, porque no revisan lo mismo: "gate-pr" mira todo lo que el pull request agrega a su
+    # base; "gate-push" mira solo lo último que se subió y puede saltear el backend. El que exige la
+    # protección de la rama es "gate-pr": si le cambiás el nombre, cambialo también en el ruleset.
+    name: ${{ github.event_name == 'pull_request' && 'gate-pr' || 'gate-push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
