@@ -71,6 +71,16 @@ copia local de cohortes y membresías (`ntf-mig/V33__create_course_projections.s
 (`ntf-res/application.yml:346-350`), la presencia en Redis, "escribiendo…", los efectos de sonido,
 la reconciliación de salas (`reg:470`).
 
+**Decisión del dueño, pendiente de confirmar:** desaparece el aviso al personal por un reporte
+nuevo. En el viejo, el evento `MODERATION_INCIDENT_CREATED` de gravedad `HIGH` mandaba una
+notificación a los docentes del curso, menos a quien escribió el mensaje
+(`services/notifications/notificaciones/src/main/java/com/utn/socialnotifications/notifications/listener/ModerationIncidentAlertListener.java:42`, `:45`,
+`:128-130`, `:178-186`, `:193-196`). El evento con gravedad lo emitían la revisión por la IA de un
+reporte (`cht/incident/service/IncidentAiReviewService.java:240-262`) y la moderación automática
+(`cht/service/ModerationService.java:412`), que acá no están (`chat-moderacion-automatica`). Ahora el personal se entera de un reporte solo si mira
+`GET /cohorts/{id}/reports`. No se implementa en esta spec: si el dueño lo quiere, va con
+`chat-moderacion-automatica` o con una spec de `notifications`.
+
 ## Reglas de negocio (tomadas del sistema viejo, salvo donde dice "cambia")
 
 **Sala de la cohorte**
@@ -103,7 +113,12 @@ la reconciliación de salas (`reg:470`).
 - Una cuenta bloquea a otra de su organización. Mientras dure, ninguna de las dos abre un directo con
   la otra ni le escribe en el que ya tienen (`cht/block/PeerBlockRule.java:42-57`). En la sala de la
   cohorte no cambia nada, como el viejo (`PeerBlockRule.java:44-46`).
-- Se desbloquea cuando quiere quien bloqueó. Hasta 500 bloqueos por cuenta.
+- Se desbloquea cuando quiere quien bloqueó.
+- *Cambia:* hasta 500 bloqueos por cuenta. El viejo no tenía tope: `ChatUserBlockService.block`
+  guarda sin contar (`cht/block/ChatUserBlockService.java:53-61`) y ningún archivo de `cht/block/`
+  tiene un máximo. Se pone porque toda entrada de afuera lleva tope (`AGENTS.md`, "Cómo se trabaja"
+  n.º 8, `entrada-sin-limite`): una cuenta no llena la tabla con bloqueos. 500 es más de lo que una
+  persona bloquea de verdad.
 
 **Mensaje**
 
