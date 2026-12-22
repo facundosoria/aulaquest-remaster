@@ -547,6 +547,10 @@ Tomadas por el agente durante el piloto, sin consultar, por la opción más cons
 | 258 | `platform`: tipo de error transversal `payload-too-large` (413) | No es de un módulo | Reusar `grading-result-too-large` |
 | 259 | Tests: el tope por IP sube a 100.000 con ventana de 1000 días y el loopback es proxy de confianza | Toda la suite sale de una IP y no hay segunda configuración de contexto | Apagar el tope en los tests |
 | 260 | `platform`: Tomcat descarta hasta 6 MiB de un pedido rechazado sin leerlo (`server.tomcat.max-swallow-size`); con más, corta la conexión | De fábrica son 2 MiB, igual que el tope: quien se pasaba por unos bytes podía ver un corte y no el 413 o el 415 | Descartar sin límite: un cliente ocuparía un hilo todo lo que quisiera |
+| 270 | `reporting`: aprobados y fallados **no se suman**: en cada `ChallengeResultChanged` se preguntan a `challenges.spi.ChallengeResults` con la fila del alumno bloqueada | Un desaprobado puede pasar a aprobado con una vida y sumando contaría dos veces; repetir el aviso da lo mismo y el siguiente recupera uno perdido | `settled` que además reste; guardar el estado de cada desafío en `reporting` |
+| 271 | `reporting`: un intento corregido y unas vidas agotadas se cuentan **una vez por referencia** (`reporting_counted_fact`); la misma referencia para otro alumno o cohorte es 409, que el oyente solo anota | Son contadores y los `spi` no dan el total (regla 10) | Contar sin constancia; pedirles un total a `challenges` y `economy` |
+| 272 | `reporting`: es **actividad** abrir el primer intento de un desafío, todo intento corregido (también de recuperación o cerrado por vencimiento, con la hora del cierre) y quedarse sin vidas | Sigue la n.º 78 (un intento sin resolver es actividad) y usa la hora que trae cada evento | No mover la última actividad si cerró el vencimiento |
+| 273 | `reporting`: un oyente que falla **no se reintenta** y lo anterior a los oyentes no se carga hacia atrás; qué se pierde, en `docs/specs/reporting/spec.md` | Como los demás módulos; no hay outbox entre módulos | Un trabajo que recalcule todo desde los dueños |
 
 En las decisiones 86 a 129 (spec `economy`, ola B; de la 121 en adelante, de su revisión), `acc/`, `acc-mig/`, `acc-props` y `reg` son las
 rutas abreviadas del sistema viejo que define `docs/specs/economy/spec.md`.
@@ -589,7 +593,7 @@ La spec de `economy` (ola B) encontró, además, estos huecos (eran los n.º 1 a
    `economy.spi.event.LivesExhausted` que, en la organización del evento, llama a
    `ActivityRecorder.livesExhausted(cohortId, studentId, occurredAt)`. En la misma tarea, los
    oyentes de `challenges` (`AttemptGraded`, `ChallengeResultChanged`; ver los huecos de
-   `docs/specs/challenges/plan.md`).
+   `docs/specs/challenges/plan.md`). **Resuelto en `reporting/T7`** (n.º 270 a 273; incluye los n.º 12 y 13).
 7. **`challenges` necesita vidas en juego** (resuelto: `economy` T8, escrito junto con
    `docs/specs/challenges/`). Quedan afuera el escudo y los multiplicadores (`economy-items`) y la
    recuperación de vidas por desafío (con `roadmap`): hasta entonces, las vidas solo bajan o se
