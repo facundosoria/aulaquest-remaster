@@ -98,7 +98,7 @@ Los tests que la recorren son `CuentasEconomiaIT`, `LibroIT`, `EconomiaSpiIT`, `
   `{"value":{"initial_lives":1,"max_lives":3},"reason":"..."}`.
 - Los asientos no se borran: para limpiar la base local después de una prueba hace falta
   `SET LOCAL session_replication_role = replica` en la misma transacción, o `docker compose down -v`.
-- El alta por el oyente toma 3 conexiones del pool a la vez; el primer uso, 2 (`plan.md` de la spec,
-  "Riesgos").
+- El alta por el oyente y el primer uso toman 2 conexiones del pool a la vez, y ningún otro pedido
+  toma más; el pool y los hilos del servidor van atados en `application.yml` (`PLAN.md` §11 n.º 220).
 - La cuenta de una cohorte archivada se ve pero no se mueve: el `spi` responde 409
   `account-closed`.

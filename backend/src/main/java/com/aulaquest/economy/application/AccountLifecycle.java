@@ -28,10 +28,12 @@ public class AccountLifecycle {
 		this.ledger = ledger;
 	}
 
-	/** El alumno quedó validado: abre la cuenta, o reabre la cerrada por retiro. */
-	@Transactional(propagation = Propagation.REQUIRES_NEW)
+	/**
+	 * El alumno quedó validado: abre la cuenta, o reabre la cerrada por retiro. Sin {@code @Transactional}: la
+	 * transacción propia es la de {@link AccountOpener}, una sola.
+	 */
 	public void enrolled(UUID cohortId, UUID studentId, UUID enrollmentId) {
-		opener.ensure(cohortId, studentId, enrollmentId);
+		opener.ensureOnEnrollment(cohortId, studentId, enrollmentId);
 	}
 
 	/** Lo retiraron: la cuenta se cierra y libera sus vidas en juego. */

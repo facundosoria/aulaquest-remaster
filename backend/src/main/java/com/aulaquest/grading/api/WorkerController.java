@@ -18,6 +18,7 @@ import com.aulaquest.grading.domain.rules.ResultLimits;
 import com.aulaquest.grading.domain.rules.ResultLimits.SuiteInput;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
+import com.aulaquest.platform.spi.json.NulText;
 import com.aulaquest.platform.spi.security.PublicEndpoint;
 import com.fasterxml.jackson.annotation.JsonRawValue;
 import jakarta.servlet.http.HttpServletRequest;
@@ -61,7 +62,9 @@ class WorkerController {
 		this.results = json.readerFor(ResultBody.class)
 				.with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, DeserializationFeature.FAIL_ON_TRAILING_TOKENS,
 						DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
-				.with(StreamReadFeature.STRICT_DUPLICATE_DETECTION);
+				.with(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+				// La salida de un programa puede traer U+0000: se le saca al guardarla (ResultLimits).
+				.withAttribute(NulText.ALLOWED, true);
 	}
 
 	record ClaimRequest(String workerId, List<String> profiles) {
