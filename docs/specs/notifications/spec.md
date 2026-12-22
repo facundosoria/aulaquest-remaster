@@ -64,6 +64,24 @@ Specs siguientes de `notifications`, en este orden sugerido:
    `ntf/notifications/listener/MarketEventsListener.java:85-90`) y de los demás módulos de la ola C
    (calibración y notas de la IA, `roadmap`).
 
+Avisos que el viejo ponía en la campana y esta spec no trae (detalle y citas en `plan.md`, "Eventos
+que no escucha"; filas de `docs/remaster/auditoria-kafka.md` entre paréntesis):
+
+- La alerta de ausencias de `course` (`ntf/notifications/listener/SystemEventsListener.java:54`; C12a):
+  llega con `courses-asistencia`.
+- Los avisos de `backoffice` (`SystemEventsListener.java:44-47`, `:50`; B1): llegan con
+  `reporting-avisos`.
+- La corrección manual por vencer, pasada a la IA o sin sugerencia, el pedido de revisión de
+  integridad y la repetición práctica terminada (`SystemEventsListener.java:51-53`, `:55`, `:72`;
+  H10b): `theoretical` y `practical` no publican esos eventos y ninguna spec los trae todavía
+  (decisión del dueño).
+- El aviso de seguridad por clave cambiada (`ntf/notifications/listener/UserLifecycleEventsListener.java:268`;
+  U2): en el nuevo es un correo de `identity` (`PasswordService.java:126` y `:145`), no un aviso de
+  la campana.
+- `RANKING_PERCENTILE_REACHED`, `ACADEMIC_DATA_EXPIRING` y `VENCIMIENTO_5A_CONSERVACION`
+  (`SystemEventsListener.java:71`, `:43`, `:48`): el viejo los aceptaba pero ningún servicio los
+  publicaba. Desaparecen.
+
 Van a otros módulos o quedan sin dueño (ver "Huecos del plan" en `plan.md`): el chat (`chat`), el
 bienestar (`ntf/bienestar/`), la gobernanza de la IA (`ntf/notifications/iagovernance/`, a `ai`) y
 los avisos por cambio de términos legales (`ntf/notifications/terms/`, con la spec de términos de

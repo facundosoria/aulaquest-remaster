@@ -1,6 +1,8 @@
 package com.aulaquest.courses;
 
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import com.aulaquest.administration.spi.OrganizationSettings;
@@ -10,6 +12,7 @@ import com.aulaquest.courses.spi.CohortRoster;
 import com.aulaquest.courses.spi.CohortStatus;
 import com.aulaquest.courses.spi.CohortSummary;
 import com.aulaquest.courses.spi.RosterStudent;
+import com.aulaquest.courses.spi.StaffMember;
 import com.aulaquest.courses.spi.StaffRole;
 import com.aulaquest.identity.application.AccountService;
 import com.aulaquest.identity.domain.Role;
@@ -17,6 +20,9 @@ import com.aulaquest.platform.spi.tenant.TenantScope;
 import com.aulaquest.testsupport.IntegrationTest;
 import com.aulaquest.testsupport.TestOrganization;
 import com.aulaquest.testsupport.TestOrganizations;
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.client.RestTestClient;
@@ -37,15 +43,18 @@ class CursosSpiIT {
 	private final CohortDirectory directory;
 	private final CohortRoster roster;
 	private final CohortMemberships memberships;
+	private final EntityManagerFactory entityManagerFactory;
 
 	@Autowired
 	CursosSpiIT(TestOrganizations organizations, AccountService accounts, OrganizationSettings settings,
-			RestTestClient http, CohortDirectory directory, CohortRoster roster, CohortMemberships memberships) {
+			RestTestClient http, CohortDirectory directory, CohortRoster roster, CohortMemberships memberships,
+			EntityManagerFactory entityManagerFactory) {
 		this.organizations = organizations;
 		this.cursos = new Cursos(accounts, settings, http);
 		this.directory = directory;
 		this.roster = roster;
 		this.memberships = memberships;
+		this.entityManagerFactory = entityManagerFactory;
 	}
 
 	@Test
@@ -166,6 +175,109 @@ class CursosSpiIT {
 		assertThatThrownBy(() -> memberships.cohortsWhereStaff(cualquiera)).isInstanceOf(IllegalStateException.class);
 		assertThatThrownBy(() -> memberships.isValidatedStudent(cualquiera, cualquiera))
 				.isInstanceOf(IllegalStateException.class);
+	}
+
+	/** {@code notifications/T1}: el personal de una cohorte, con su papel y en una sola consulta. */
+	@Test
+	void el_personal_da_su_papel_en_la_cohorte_en_una_sola_consulta() {
+		TestOrganization escuela = organizations.create();
+		RestTestClient docente = escuela.as(Role.PROFESSOR);
+		UUID docenteId = escuela.user(Role.PROFESSOR).id();
+		Cursos.Activa activa = cursos.cohorteActiva(escuela, docente);
+		UUID borrador = cursos.cohorte(escuela, docente, materia(docente, "Borrador"));
+		Cursos.Cuenta gestor = cursos.cuenta(escuela, Role.GESTOR, "Gestor");
+		Cursos.Cuenta lector = cursos.cuenta(escuela, Role.PROFESSOR, "Lector");
+		post(docente, "/cohorts/{id}/professors", Map.of("accountId", gestor.id(), "role", "GESTOR"), activa.id())
+				.expectStatus().isCreated();
+		post(docente, "/cohorts/{id}/professors", Map.of("accountId", lector.id(), "role", "PROFESSOR_READ_ONLY"),
+				activa.id()).expectStatus().isCreated();
+		// Un alumno inscripto no es personal, y un papel en otra cohorte no cuenta.
+		Cursos.Cuenta alumno = cursos.cuenta(escuela, Role.STUDENT, "Alumno");
+		UUID deAlumno = enroll(alumno, activa, "A-1");
+		Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+		statistics.setStatisticsEnabled(true);
+
+		statistics.clear();
+		List<StaffMember> staff = TenantScope.call(escuela.id(), () -> memberships.staff(activa.id()));
+
+		assertThat(staff).containsExactly(new StaffMember(docenteId, StaffRole.PROFESSOR),
+				new StaffMember(gestor.id(), StaffRole.GESTOR),
+				new StaffMember(lector.id(), StaffRole.PROFESSOR_READ_ONLY));
+		assertThat(statistics.getPrepareStatementCount()).as("una consulta, no una por cuenta").isEqualTo(1);
+		assertThat(TenantScope.call(escuela.id(), () -> memberships.staff(borrador)))
+				.containsExactly(new StaffMember(docenteId, StaffRole.PROFESSOR));
+		assertThat(TenantScope.call(escuela.id(), () -> memberships.staff(UUID.randomUUID()))).isEmpty();
+
+		// Archivada, sigue dando a su personal; dada de baja, no existe.
+		archivar(docente, activa.id(), deAlumno);
+		assertThat(TenantScope.call(escuela.id(), () -> memberships.staff(activa.id()))).hasSize(3);
+		docente.delete().uri(Cursos.BASE + "/cohorts/{id}", borrador).exchange().expectStatus().is2xxSuccessful();
+		assertThat(TenantScope.call(escuela.id(), () -> memberships.staff(borrador))).isEmpty();
+
+		// Desde otra organización, la misma cohorte no tiene a nadie.
+		TestOrganization otra = organizations.create();
+		assertThat(TenantScope.call(otra.id(), () -> memberships.staff(activa.id()))).isEmpty();
+	}
+
+	/** {@code notifications/T1}: las cohortes que la cuenta cursa son solo las de inscripción validada y sin retirar. */
+	@Test
+	void las_cohortes_del_alumno_son_las_validadas_sin_retirar_en_una_sola_consulta() {
+		TestOrganization escuela = organizations.create();
+		RestTestClient docente = escuela.as(Role.PROFESSOR);
+		Cursos.Activa validada = cursos.cohorteActiva(escuela, docente);
+		Cursos.Activa archivada = cursos.cohorteActiva(escuela, docente);
+		Cursos.Activa pendiente = cursos.cohorteActiva(escuela, docente);
+		Cursos.Activa rechazada = cursos.cohorteActiva(escuela, docente);
+		Cursos.Activa retirada = cursos.cohorteActiva(escuela, docente);
+		Cursos.Activa dadaDeBaja = cursos.cohorteActiva(escuela, docente);
+		Cursos.Cuenta ana = cursos.cuenta(escuela, Role.STUDENT, "Alvarez");
+		UUID enValidada = enroll(ana, validada, "A-1");
+		UUID enArchivada = enroll(ana, archivada, "A-2");
+		enroll(ana, pendiente, "A-3");
+		UUID enRechazada = enroll(ana, rechazada, "A-4");
+		UUID enRetirada = enroll(ana, retirada, "A-5");
+		UUID enBaja = enroll(ana, dadaDeBaja, "A-6");
+		for (UUID enrollment : new UUID[] { enValidada, enRetirada, enBaja }) {
+			post(docente, "/enrollments/{id}/approve", Map.of("reason", "ok"), enrollment).expectStatus().isOk();
+		}
+		post(docente, "/enrollments/{id}/reject", Map.of("reason", "no"), enRechazada).expectStatus().isOk();
+		post(docente, "/enrollments/{id}/withdraw", Map.of("reason", "se fue"), enRetirada).expectStatus().isOk();
+		archivar(docente, archivada.id(), enArchivada);
+		docente.delete().uri(Cursos.BASE + "/cohorts/{id}", dadaDeBaja.id()).exchange().expectStatus()
+				.is2xxSuccessful();
+		Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+		statistics.setStatisticsEnabled(true);
+
+		statistics.clear();
+		Set<UUID> cursa = TenantScope.call(escuela.id(), () -> memberships.cohortsWhereStudent(ana.id()));
+
+		assertThat(cursa).containsExactlyInAnyOrder(validada.id(), archivada.id());
+		assertThat(statistics.getPrepareStatementCount()).as("una consulta, no una por cohorte").isEqualTo(1);
+		assertThat(TenantScope.call(escuela.id(), () -> memberships.cohortsWhereStudent(UUID.randomUUID()))).isEmpty();
+		TestOrganization otra = organizations.create();
+		assertThat(TenantScope.call(otra.id(), () -> memberships.cohortsWhereStudent(ana.id()))).isEmpty();
+	}
+
+	@Test
+	void sin_organizacion_en_el_hilo_el_personal_y_las_cohortes_del_alumno_no_se_consultan() {
+		UUID cualquiera = UUID.randomUUID();
+
+		assertThatThrownBy(() -> memberships.staff(cualquiera)).isInstanceOf(IllegalStateException.class);
+		assertThatThrownBy(() -> memberships.cohortsWhereStudent(cualquiera)).isInstanceOf(IllegalStateException.class);
+	}
+
+	/** Aprueba las inscripciones dadas, les carga la condición final y archiva la cohorte. */
+	private static void archivar(RestTestClient docente, UUID cohort, UUID... enrollments) {
+		for (UUID enrollment : enrollments) {
+			post(docente, "/enrollments/{id}/approve", Map.of("reason", "ok"), enrollment).expectStatus().isOk();
+		}
+		List<Map<String, Object>> items = java.util.Arrays.stream(enrollments)
+				.<Map<String, Object>>map(enrollment -> Map.of("enrollmentId", enrollment.toString(), "status", "REGULAR"))
+				.toList();
+		docente.put().uri(Cursos.BASE + "/cohorts/{id}/final-statuses", cohort)
+				.contentType(org.springframework.http.MediaType.APPLICATION_JSON).body(Map.of("items", items)).exchange()
+				.expectStatus().isOk();
+		post(docente, "/cohorts/{id}/archive", Map.of(), cohort).expectStatus().isOk();
 	}
 
 	private static UUID enroll(Cursos.Cuenta student, Cursos.Activa cohort, String studentNumber) {
