@@ -58,6 +58,16 @@ public interface GitHost {
 	 */
 	boolean userCanSeeInstallation(String code, long installationId);
 
+	/**
+	 * Como {@link #userCanSeeInstallation} y, con el mismo token (el {@code code} sirve una vez), comprueba que la
+	 * persona <b>administre</b> la organización de GitHub de la instalación: miembro activo con rol {@code admin} en
+	 * {@code GET /user/memberships/orgs/{org}}. La App necesita para eso el permiso de organización
+	 * {@code members: read}; sin él GitHub contesta 403 y es {@code false}.
+	 *
+	 * @param organization el login de la cuenta de la instalación, como lo da {@link #installation}
+	 */
+	boolean userAdministersInstallation(String code, long installationId, String organization);
+
 	/** La instalación de la App; vacío si no existe o no es de esta App. */
 	Optional<Installation> installation(long installationId);
 

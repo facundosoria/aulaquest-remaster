@@ -25,6 +25,8 @@ import com.aulaquest.practical.domain.port.GitRepository;
 import com.aulaquest.practical.domain.rules.GitNames;
 import com.aulaquest.practical.domain.rules.SaveLimits;
 import com.aulaquest.practical.infrastructure.github.GitHubHttp.Reply;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -36,6 +38,8 @@ import tools.jackson.databind.JsonNode;
  * mover {@code main} sin forzar, que nadie escribió en el medio.
  */
 final class GitHubGitHost implements GitHost {
+
+	private static final Logger LOG = LoggerFactory.getLogger(GitHubGitHost.class);
 
 	/** El árbol recursivo de GitHub llega hasta 7 MB; lo que pasa de ahí viene con {@code truncated}. */
 	private static final int MAX_TREE_BYTES = 8 * 1024 * 1024;
@@ -85,12 +89,43 @@ final class GitHubGitHost implements GitHost {
 
 	@Override
 	public boolean userCanSeeInstallation(String code, long installationId) {
-		GitHubApp configured = app();
-		if (code == null || code.isBlank() || code.length() > MAX_CODE) {
+		return userSeeing(code, installationId).isPresent();
+	}
+
+	@Override
+	public boolean userAdministersInstallation(String code, long installationId, String organization) {
+		if (!GitNames.isAccount(organization)) {
 			return false;
 		}
-		Optional<GitToken> user = exchange(configured, code);
-		return user.isPresent() && sees(user.get(), installationId);
+		Optional<GitToken> user = userSeeing(code, installationId);
+		return user.isPresent() && administers(user.get(), organization);
+	}
+
+	/** El token de la persona del {@code code}, si ve esa instalación. Se usa en memoria y se descarta. */
+	private Optional<GitToken> userSeeing(String code, long installationId) {
+		GitHubApp configured = app();
+		if (code == null || code.isBlank() || code.length() > MAX_CODE) {
+			return Optional.empty();
+		}
+		return exchange(configured, code).filter(user -> sees(user, installationId));
+	}
+
+	/**
+	 * Falla cerrado: 404 es que no es miembro, y 403 que GitHub no deja saberlo (sobre todo, la App sin el permiso
+	 * {@code members: read}). Solo un {@code admin} activo administra.
+	 */
+	private boolean administers(GitToken user, String organization) {
+		String operation = "comprobar quién administra la organización";
+		Reply reply = http.api(operation, "GET", "/user/memberships/orgs/" + organization, user, null);
+		if (reply.status() == 403) {
+			LOG.warn("GitHub, {}: respondió 403. La App necesita el permiso de organización members: read.", operation);
+			return false;
+		}
+		if (reply.status() == 404) {
+			return false;
+		}
+		return reply.expect(200).read(json -> GitHubHttp.text(json, "state").equals("active")
+				&& GitHubHttp.text(json, "role").equals("admin"));
 	}
 
 	/** Vacío si GitHub no acepta el {@code code}. Otro rechazo es de la App (su client secret) y es un error. */
