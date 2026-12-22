@@ -4,18 +4,21 @@ import java.time.Duration;
 import java.util.List;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.util.unit.DataSize;
 
 /**
  * @param allowedOrigins orígenes del front (esquema, host y puerto) desde los que un navegador puede
  *     hacer pedidos que modifican
  * @param rateLimit tope de pedidos por IP sobre {@code /api/v1/auth/**}
+ * @param maxBodySize tope del cuerpo de un pedido; las rutas con tope propio están en {@code BodyLimitFilter}
  */
 @ConfigurationProperties("aulaquest.security")
-public record SecuritySettings(List<String> allowedOrigins, RateLimit rateLimit) {
+public record SecuritySettings(List<String> allowedOrigins, RateLimit rateLimit, DataSize maxBodySize) {
 
 	public SecuritySettings {
 		allowedOrigins = allowedOrigins == null ? List.of() : List.copyOf(allowedOrigins);
 		rateLimit = rateLimit == null ? new RateLimit(null, null, null, null) : rateLimit;
+		maxBodySize = maxBodySize == null ? DataSize.ofMegabytes(2) : maxBodySize;
 	}
 
 	/**

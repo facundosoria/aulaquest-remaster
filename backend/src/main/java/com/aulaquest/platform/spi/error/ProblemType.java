@@ -24,6 +24,8 @@ public enum ProblemType implements ProblemKind {
 	CONFLICT("conflict", 409, "Conflicto"),
 	/** Otra operación llegó primero: recargar y reintentar lo resuelve. */
 	CONCURRENT_MODIFICATION("concurrent-modification", 409, "Modificación concurrente"),
+	/** El cuerpo del pedido pasa del tope de tamaño de la instalación o de su ruta. Nada cambió. */
+	PAYLOAD_TOO_LARGE("payload-too-large", 413, "Cuerpo demasiado grande"),
 	UNSUPPORTED_MEDIA_TYPE("unsupported-media-type", 415, "Tipo de contenido no soportado"),
 	/** Se pasó un límite de intentos. Lleva {@code retryAfterSeconds} y el encabezado {@code Retry-After}. */
 	TOO_MANY_ATTEMPTS("too-many-attempts", 429, "Demasiados intentos"),

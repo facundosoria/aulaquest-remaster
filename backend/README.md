@@ -70,6 +70,14 @@ Las reglas no son documentación: son los tests de `src/test/java/com/aulaquest/
 
 **Detrás de un proxy hay que configurar `AULAQUEST_TRUSTED_PROXIES`**; si no, todos los usuarios cuentan como una sola IP. La IP es la de la conexión: `X-Forwarded-For` se lee solo si la conexión viene de uno de esos proxies, de derecha a izquierda, hasta la primera dirección que no lo sea. El proxy tiene que escribir direcciones sin puerto. `server.forward-headers-strategy` está en `none` a propósito: con `native` o `framework`, el contenedor cambia la dirección de la conexión antes de que llegue acá.
 
+## Tope de tamaño del cuerpo
+
+Un pedido con un cuerpo de más de 2 MiB responde 413 (`payload-too-large`): por `Content-Length` sin leer nada, y si no viene o miente, al pasar el tope mientras se lee. Se cambia con `aulaquest.security.max-body-size`. La única ruta con un tope propio es `PUT /api/v1/practical/attempts/{id}/workspace` (5 MiB); otra se agrega en la lista de `platform/infrastructure/security/BodyLimitFilter`. El resultado del worker de corrección tiene además su propio tope de 1 MiB en `grading`.
+
+De dónde salen los 2 MiB, con cada carácter escapado como `\uXXXX` (6 bytes), que es el peor caso: la pregunta más grande son 262.144 caracteres de payload y clave más 10.000 de enunciado, 1,6 MB; la imagen de un ajuste, 0,7 MB; la publicación, el desafío, el nodo del camino y la composición no llegan a 0,2 MB.
+
+Con este tope, un endpoint que reciba archivos como `multipart` necesitaría además su propio límite: hoy `multipart` está apagado.
+
 ## Quién puede llamar a un endpoint
 
 Todo endpoint lleva exactamente una de estas anotaciones (de `platform.spi.security`). Sin ninguna, el build falla.

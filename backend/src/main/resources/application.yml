@@ -44,6 +44,11 @@ spring:
           enable: ${AULAQUEST_SMTP_STARTTLS:true}
           required: ${AULAQUEST_SMTP_STARTTLS:true}
 
+  servlet:
+    multipart:
+      # Ningún endpoint recibe archivos así, y Tomcat lee ese cuerpo por fuera del tope de tamaño.
+      enabled: false
+
   flyway:
     # Una carpeta por módulo dueño: db/migration/<modulo>/V<AAAAMMDDHHMM>__<descripcion>.sql
     locations: classpath:db/migration
@@ -77,6 +82,8 @@ aulaquest:
   security:
     # Orígenes del front, separados por coma. Un pedido que modifica desde otro origen se rechaza.
     allowed-origins: ${AULAQUEST_ALLOWED_ORIGINS}
+    # Tope del cuerpo de un pedido: 413 si se pasa. De fábrica, 2MB.
+    # max-body-size: 2MB
     # Tope por IP sobre /api/v1/auth/**: de fábrica, 600 pedidos por minuto (requests y window).
     rate-limit:
       # IP o rangos CIDR de los proxies a los que se les cree X-Forwarded-For, separados por coma.

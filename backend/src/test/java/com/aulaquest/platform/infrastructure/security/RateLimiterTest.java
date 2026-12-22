@@ -22,7 +22,7 @@ class RateLimiterTest {
 
 	@Test
 	void de_fabrica_son_600_por_minuto() {
-		SecuritySettings.RateLimit factory = new SecuritySettings(null, null).rateLimit();
+		SecuritySettings.RateLimit factory = new SecuritySettings(null, null, null).rateLimit();
 
 		assertThat(factory.requests()).isEqualTo(600);
 		assertThat(factory.window()).isEqualTo(MINUTE);
