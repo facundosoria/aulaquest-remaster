@@ -200,6 +200,10 @@ Lo que frena el gate no se anota acá: el gate ya lleva su propio registro.
 | 2026-12-22 | grading/T7b | `regla-con-huecos` | Entraban nombres que empiezan con `-` y las notas para T7e no decían qué del alumno queda por anular: `module-info.java`, paquetes de JUnit, carpetas de datos (hallazgo 3) | revision | corregido: `-` inicial rechazado y notas «Para T7e» en `tareas.md`. Ya tiene regla (n.º 7) y se repite |
 | 2026-12-22 | grading/T7b | `documentos-que-no-coinciden` | `spec.md` decía que del 20 al 29 se cumplen solo para Java y `tareas.md`, que el 29 vale para cualquier perfil (hallazgo 4) | revision | corregido en `spec.md` |
 | 2026-12-22 | grading/T7b | `entrada-sin-validar` | Un solo bloque de ceros contaba como final del tar (hallazgo 5) | revision | corregido: se exigen los dos; `TarReaderTest.el_final_son_dos_bloques_de_ceros` |
+| 2026-12-22 | identity-altas/T3 | `criterio-sin-test` | Reenviar y anular solo se probaban sobre una cuenta activa: aceptar `PENDING_COURSE` o `SUSPENDED` dejaba todo en verde y anular desactivaba a un alumno (B1) | revision | corregido: `ReenvioIT.una_cuenta_que_no_esta_pendiente_*` recorre el enum. Ya tiene regla (n.º 10) y se repite |
+| 2026-12-22 | identity-altas/T3 | `afirmacion-sin-medir` | `PLAN.md` §11 n.º 341 prometía hasta 6 correos en 15 minutos; anular y volver a invitar da un cupo nuevo (25 y 25) (N1) | revision | corregido el texto, sin otro límite |
+| 2026-12-22 | identity-altas/T3 | `filtracion-por-tiempo` | "Olvidé mi clave" tarda distinto con una cuenta pendiente que con una inexistente (N2) | revision | descartado: la spec pide la misma respuesta y con una activa ya pasaba; anotado como deuda (n.º 340) |
+| 2026-12-22 | identity-altas/T3 | `documentos-que-no-coinciden` | El índice del mapa no nombraba reenviar ni anular (N3) | revision | corregido |
 
 **Después de la revisión de `community` y de la segunda corrección** (2026-12-21):
 

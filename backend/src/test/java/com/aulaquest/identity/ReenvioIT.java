@@ -15,7 +15,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
 
+import com.aulaquest.identity.application.InvitationService;
+import com.aulaquest.identity.domain.AccountStatus;
 import com.aulaquest.identity.domain.Role;
+import com.aulaquest.identity.domain.port.Organizations;
+import com.aulaquest.platform.spi.tenant.TenantScope;
 import com.aulaquest.testsupport.IntegrationTest;
 import com.aulaquest.testsupport.SentMails;
 import com.aulaquest.testsupport.TestOrganization;
@@ -23,6 +27,7 @@ import com.aulaquest.testsupport.TestOrganizations;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -48,15 +53,19 @@ class ReenvioIT {
 	private final SentMails mails;
 	private final JdbcTemplate jdbc;
 	private final TransactionTemplate transaction;
+	private final InvitationService invitations;
+	private final Organizations organizationRows;
 
 	@Autowired
 	ReenvioIT(RestTestClient http, TestOrganizations organizations, SentMails mails, JdbcTemplate jdbc,
-			PlatformTransactionManager transactions) {
+			PlatformTransactionManager transactions, InvitationService invitations, Organizations organizationRows) {
 		this.http = http;
 		this.organizations = organizations;
 		this.mails = mails;
 		this.jdbc = jdbc;
 		this.transaction = new TransactionTemplate(transactions);
+		this.invitations = invitations;
+		this.organizationRows = organizationRows;
 	}
 
 	@Test
@@ -96,6 +105,33 @@ class ReenvioIT {
 		assertThat(statusOf(admin.id())).isEqualTo("PENDING_EMAIL");
 		assertThat(statusOf(active)).isEqualTo("ACTIVE");
 		activate(admin.token()).expectStatus().isNoContent();
+	}
+
+	/** Los estados salen del enum: uno nuevo queda cubierto sin tocar este test. */
+	@ParameterizedTest
+	@EnumSource(mode = EnumSource.Mode.EXCLUDE, names = "PENDING_EMAIL")
+	void una_cuenta_que_no_esta_pendiente_no_se_reenvia_ni_se_anula_ni_recibe_otra_invitacion(AccountStatus status) {
+		TestOrganization escuela = organizations.create();
+		Invitation invited = invite(escuela, "ya.no", Role.STUDENT);
+		jdbc.update("update identity_account set status = ?, deactivated_at = case when ? then now() end where id = ?",
+				status.name(), status == AccountStatus.DEACTIVATED, invited.id());
+
+		expectProblem(resend(escuela.as(Role.ADMIN), invited.id()), 409, "conflict");
+		expectProblem(cancel(escuela.as(Role.ADMIN), invited.id()), 409, "conflict");
+		// Como si hubiera dejado de estar pendiente entre que "olvidé mi clave" la encontró y la bloqueó.
+		TenantScope.run(escuela.id(), () -> invitations.resendToOwner(
+				organizationRows.findById(escuela.id()).orElseThrow(), invited.id()));
+
+		assertThat(statusOf(invited.id())).isEqualTo(status.name());
+		assertThat(mails.countTo(invited.email())).isEqualTo(1);
+		assertThat(links(invited.id())).isEqualTo(1);
+
+		reset(escuela, invited.email()).expectStatus().isNoContent();
+		if (status == AccountStatus.DEACTIVATED) {
+			assertThat(mails.countTo(invited.email())).isEqualTo(1);
+		} else {
+			assertThat(mails.lastLinkTo(invited.email())).contains("/reset?token=");
+		}
 	}
 
 	@Test

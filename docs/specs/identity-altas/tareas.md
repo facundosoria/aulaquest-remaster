@@ -173,6 +173,19 @@ Reglas rotas a propósito, una por vez; en todas falló `ReenvioIT`:
 | "Olvidé mi clave" sin revisar el dominio, o fallando por él | olvidé mi clave con el dominio fuera de la lista |
 | Cuenta borrada: sin atrapar la excepción, o sin descartar la transacción | cuenta borrada |
 
+**Correcciones de la revisión (2026-12-22).** Sin cambios en el código de producción.
+
+`ReenvioIT.una_cuenta_que_no_esta_pendiente_no_se_reenvia_ni_se_anula_ni_recibe_otra_invitacion` recorre todos los estados
+menos `PENDING_EMAIL`: reenviar y anular dan 409, el estado no cambia y "olvidé mi clave" no manda una invitación.
+
+| Rotura | Falló |
+|---|---|
+| Reenviar y anular solo rechazan `ACTIVE` y `DEACTIVATED` | ese test (`PENDING_COURSE` y `SUSPENDED`) |
+| La invitación de "olvidé mi clave" solo excluye `ACTIVE` y `DEACTIVATED` | el mismo |
+| "Olvidé mi clave" trata como pendiente a un `PENDING_COURSE` | el mismo |
+
+Además: `PLAN.md` §11 n.º 340 (deuda por tiempo de respuesta) y 341 (alcance real del tope).
+
 ## T4 — Primer administrador (200 + 200)
 
 - **Depende de:** T2
