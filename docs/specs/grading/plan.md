@@ -204,6 +204,10 @@ de más de un byte.
 
 ### Worker (fuera del backend)
 
+**Decisión del dueño (2026-12-22): el corredor no se porta, se escribe uno mínimo y solo de Java
+(`java21-junit`).** Lo que sigue describe el porte entero; Node, Spring, .NET y el modo supervisado quedan para
+después, cuando un curso los necesite. Las partes y lo que se pierde, en `tareas.md`, "Partes de T7".
+
 Se arma con el código viejo copiado (no modificado) y anonimizado, sin lo que era de la CI:
 
 - **De `grader-agent`:** el lanzamiento del contenedor y sus límites (`GA/run/RunnerContainer.java`,
