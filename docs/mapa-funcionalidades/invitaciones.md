@@ -46,7 +46,7 @@ Tests: `InvitacionesIT` (`./mvnw verify -Dmodulo=identity`), `InvitationMatrixTe
 
 - Invitar un rol que no le toca: 403. Un correo que ya tiene cuenta viva en la organización: 409 (si
   está pendiente, el detalle dice que se reenvíe). En otra organización es otra cuenta.
-- El correo, hasta 255 caracteres: letras sin acento, números, `_%+'-` y puntos, con una sola `@`
+- El correo, hasta 255 caracteres: letras (también `ñ` y las acentuadas), números, `_%+'-` y puntos, con una sola `@` y un dominio sin acentos
   (`Account.normalizeEmail`); con dominios cargados en `PAR-26` tiene que ser exactamente de uno.
 - Nombres y apellidos, hasta 100: letras de cualquier alfabeto, números, espacios, apóstrofos, guiones,
   y puntos de abreviatura (`Jr.`, `J.R.R.`). Nada con forma de dirección (`Account.requireName`).

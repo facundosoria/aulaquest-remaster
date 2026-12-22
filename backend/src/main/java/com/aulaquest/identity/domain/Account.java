@@ -27,10 +27,11 @@ public class Account {
 	private static final int MAX_NAME = 100;
 	private static final int MAX_EMAIL = 255;
 	/**
-	 * Lo único que puede tener el correo de una cuenta nueva: nombre con letras sin acento, números y {@code _%+'-},
-	 * en partes separadas por puntos; una sola {@code @}; y un dominio de etiquetas con letras, números y guiones.
+	 * Lo único que puede tener el correo de una cuenta nueva: antes de la {@code @}, letras sin acento o acentuadas del
+	 * alfabeto latino de un byte ({@code ñ}, {@code é}), números y {@code _%+'-}, en partes separadas por puntos; una
+	 * sola {@code @}; y un dominio de etiquetas con letras sin acento, números y guiones.
 	 */
-	private static final Pattern EMAIL = Pattern.compile("[a-z0-9_%+'-]+(?:\\.[a-z0-9_%+'-]+)*"
+	private static final Pattern EMAIL = Pattern.compile("[a-zà-öø-ÿ0-9_%+'-]+(?:\\.[a-zà-öø-ÿ0-9_%+'-]+)*"
 			+ "@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*");
 
 	/** Letras y marcas que no se ven (rellenos de hangul, selectores de variante y parecidos): no entran. */

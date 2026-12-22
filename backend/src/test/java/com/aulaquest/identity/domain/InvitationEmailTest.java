@@ -19,13 +19,14 @@ class InvitationEmailTest {
 			"admin\u200b@escuela.test", "admin\u202e@escuela.test", "admin\u0001@escuela.test", "a\nb@escuela.test",
 			"admin\u3164@escuela.test", "victima@escuela.test(x)", "x<victima@escuela.test>", "a,b@escuela.test",
 			"\"a\"@escuela.test", "a@escuela.test.", ".a@escuela.test", "a..b@escuela.test", "a@-escuela.test",
-			"a@escuela..test", "jos\u00e9@escuela.test", "a@\u0435scuela.test"})
+			"a@escuela..test", "\u0430na@escuela.test", "a@\u0435scuela.test", "a@compa\u00f1ia.test"})
 	void el_correo_de_una_cuenta_nueva_solo_lleva_lo_de_la_lista(String email) {
 		assertThatThrownBy(() -> Account.normalizeEmail(email)).isInstanceOf(ProblemException.class);
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"ana.perez+aula@escuela.test", "o'brien_2%x-y@sub.anexo-1.test"})
+	@ValueSource(strings = {"ana.perez+aula@escuela.test", "o'brien_2%x-y@sub.anexo-1.test",
+			"compa\u00f1era.jos\u00e9@escuela.test"})
 	void un_correo_corriente_entra(String email) {
 		assertThat(Account.normalizeEmail(email)).isEqualTo(email);
 	}
