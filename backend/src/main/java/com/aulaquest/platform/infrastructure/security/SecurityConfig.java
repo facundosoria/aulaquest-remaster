@@ -2,6 +2,7 @@ package com.aulaquest.platform.infrastructure.security;
 
 import com.aulaquest.platform.spi.security.RequestAuthenticator;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -11,6 +12,7 @@ import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
+import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
  * Cadena de seguridad base: autenticado es el default y público es la excepción. Un endpoint nuevo
@@ -26,7 +28,8 @@ public class SecurityConfig {
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationEntryPoint entryPoint,
 			AccessDeniedHandler accessDeniedHandler, PublicEndpoints publicEndpoints, SecuritySettings settings,
-			ObjectProvider<RequestAuthenticator> authenticators) throws Exception {
+			ObjectProvider<RequestAuthenticator> authenticators,
+			@Qualifier("handlerExceptionResolver") HandlerExceptionResolver errors) throws Exception {
 		http
 				// La sesión viaja en cookies. La defensa contra pedidos armados por otro sitio no es el
 				// token CSRF de Spring sino SameSite=Strict en las cookies y OriginCheckFilter.
@@ -35,7 +38,7 @@ public class SecurityConfig {
 				.exceptionHandling(exceptions -> exceptions
 						.authenticationEntryPoint(entryPoint)
 						.accessDeniedHandler(accessDeniedHandler))
-				.addFilterBefore(new AuthenticationFilter(authenticators), AnonymousAuthenticationFilter.class)
+				.addFilterBefore(new AuthenticationFilter(authenticators, errors), AnonymousAuthenticationFilter.class)
 				.addFilterBefore(new OriginCheckFilter(new OriginPolicy(settings.allowedOrigins()), accessDeniedHandler),
 						AuthenticationFilter.class)
 				.authorizeHttpRequests(auth -> auth
