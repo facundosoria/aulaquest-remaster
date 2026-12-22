@@ -280,7 +280,8 @@ class TutorIT {
 		escribir(aula.alumna(), aula.intento(), "가".repeat(2_000)).expectStatus().isOk();
 		escribir(aula.alumna(), aula.intento(), "😀".repeat(2_000)).expectStatus().isOk();
 		assertThat(jdbc.queryForList("SELECT char_length(text) FROM ai_tutor_message WHERE attempt_id = ?"
-				+ " AND role = 'STUDENT'", Integer.class, aula.intento())).contains(2_000, 2_000);
+				+ " AND role = 'STUDENT'", Integer.class, aula.intento()))
+				.filteredOn(length -> length == 2_000).hasSize(2);
 	}
 
 	@Test
