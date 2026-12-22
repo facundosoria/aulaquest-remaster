@@ -121,7 +121,8 @@ Desaparecen:
   | `dotnet10-mstest` | 1 | 128 | 60 / 60 s | 512 / 1.024 MB |
 
   El pedido puede bajar el tiempo y la memoria, nunca pasar del máximo. *Cambia:* los perfiles son
-  fijos en el código; el viejo los editaba en la base.
+  fijos en el código; el viejo los editaba en la base. Por ahora se ofrece solo `java21-junit`, el
+  único que va a correr el worker (`PLAN.md` §11 n.º 320); ofrecer otro es cambiar `isOffered`.
 - Código y pruebas: dos referencias opacas de hasta 500 caracteres que entiende quien encoló. El
   plan de corrida (qué suites, cuántos puntos) es un JSON opaco de hasta 256 KiB
   (`sbx/grading/domain/manifest/GradingManifest.java:49`) que `grading` solo comprueba que sea un

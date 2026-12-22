@@ -17,8 +17,8 @@ con los huecos que dice "Cuidados".
 - **Consultar** (`grading.spi.GradingJobs.find` y `findByKey`): el trabajo de la organización del hilo con su
   estado y su resultado (suites, salida, motivo). El evento `GradingFinished` (`grading.spi.event`, después del
   commit) sale una sola vez, al quedar `DONE` o `INFRA_FAILED`.
-- **Perfiles** (`GET /api/v1/grading/profiles`): los cuatro fijos (`java21-junit`, `node22-vitest`,
-  `java21-spring`, `dotnet10-mstest`) con CPU, procesos, y tiempo y memoria mínimos, por defecto y máximos.
+- **Perfiles** (`GET /api/v1/grading/profiles`): los que se ofrecen, por ahora solo `java21-junit`
+  (`node22-vitest`, `java21-spring` y `dotnet10-mstest` existen y no se ofrecen), con CPU, procesos, y tiempo y memoria mínimos, por defecto y máximos.
 - **Trabajos de la organización** (`GET /api/v1/grading/jobs?status=&page=&size=`): los más nuevos primero,
   páginas de hasta 100; sin la salida ni las suites.
 - **API del worker** (`/api/v1/grading/worker`, con `Authorization: Bearer <credencial>`):
