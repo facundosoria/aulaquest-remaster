@@ -1,14 +1,11 @@
 package com.aulaquest.platform.spi.error;
 
-import java.sql.SQLException;
-import java.sql.SQLNonTransientConnectionException;
-import java.sql.SQLRecoverableException;
-import java.sql.SQLTimeoutException;
-import java.sql.SQLTransientConnectionException;
 import java.util.Set;
 
+import jakarta.persistence.QueryTimeoutException;
+import org.hibernate.JDBCException;
+import org.hibernate.exception.JDBCConnectionException;
 import org.springframework.dao.DataAccessResourceFailureException;
-import org.springframework.dao.QueryTimeoutException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.TransactionSystemException;
 import org.springframework.transaction.TransactionTimedOutException;
@@ -38,13 +35,13 @@ public final class DatabaseOutage {
 		Throwable cause = failure;
 		for (int depth = 0; cause != null && depth < MAX_DEPTH; depth++, cause = cause.getCause()) {
 			if (cause instanceof CannotCreateTransactionException || cause instanceof DataAccessResourceFailureException
-					|| cause instanceof QueryTimeoutException || cause instanceof TransactionTimedOutException
-					|| cause instanceof SQLTransientConnectionException
-					|| cause instanceof SQLNonTransientConnectionException || cause instanceof SQLRecoverableException
-					|| cause instanceof SQLTimeoutException) {
+					|| cause instanceof org.springframework.dao.QueryTimeoutException
+					|| cause instanceof QueryTimeoutException || cause instanceof org.hibernate.QueryTimeoutException
+					|| cause instanceof TransactionTimedOutException || cause instanceof JDBCConnectionException) {
 				return true;
 			}
-			if (cause instanceof SQLException sql && isOutageState(sql.getSQLState())) {
+			// El SQLSTATE se lee de la excepción de Hibernate: el código de la app no toca java.sql.
+			if (cause instanceof JDBCException database && isOutageState(database.getSQLState())) {
 				return true;
 			}
 			// Si falla el rollback, la excepción que lo provocó viaja aparte y no como causa.

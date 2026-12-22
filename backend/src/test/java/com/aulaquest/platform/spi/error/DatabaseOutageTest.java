@@ -3,6 +3,8 @@ package com.aulaquest.platform.spi.error;
 import java.sql.SQLException;
 import java.sql.SQLTransientConnectionException;
 
+import org.hibernate.exception.GenericJDBCException;
+import org.hibernate.exception.JDBCConnectionException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -17,7 +19,7 @@ class DatabaseOutageTest {
 
 	/** Como llega de verdad: la de la base, envuelta por Hibernate y por Spring. */
 	private static Exception wrapped(String state) {
-		return new JpaSystemException(new RuntimeException(new SQLException("falla", state)));
+		return new JpaSystemException(new GenericJDBCException("falla", new SQLException("falla", state)));
 	}
 
 	@ParameterizedTest
@@ -34,7 +36,7 @@ class DatabaseOutageTest {
 
 	@Test
 	void el_pool_agotado_y_un_rollback_que_falla_tambien_lo_son() {
-		assertThat(DatabaseOutage.causedBy(new RuntimeException(new SQLTransientConnectionException("pool")))).isTrue();
+		assertThat(DatabaseOutage.causedBy(new JDBCConnectionException("pool", new SQLTransientConnectionException("pool")))).isTrue();
 		TransactionSystemException rollback = new TransactionSystemException("rollback", new SQLException("cerrada"));
 		assertThat(DatabaseOutage.causedBy(rollback)).isFalse();
 		rollback.initApplicationException(wrapped("57P01"));
@@ -46,6 +48,6 @@ class DatabaseOutageTest {
 		assertThat(DatabaseOutage.causedBy(new IllegalStateException("bug"))).isFalse();
 		assertThat(DatabaseOutage.causedBy(new InvalidDataAccessApiUsageException("mal uso"))).isFalse();
 		assertThat(DatabaseOutage.causedBy(
-				new InvalidDataAccessResourceUsageException("sql", new SQLException("x", (String) null)))).isFalse();
+				new InvalidDataAccessResourceUsageException("sql", new GenericJDBCException("x", new SQLException("x"))))).isFalse();
 	}
 }
