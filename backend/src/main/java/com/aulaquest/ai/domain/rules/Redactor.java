@@ -35,13 +35,14 @@ import java.util.regex.Pattern;
  * con {@code +} (y el código de país, de hasta tres) o con {@code 0} y el código de área ({@code 011},
  * {@code 02xx}, {@code 03xx}), con un espacio o un guion entre grupos. Lo que sigue a un teléfono y todavía entra en
  * los 13 dígitos se toma como parte de él.</li>
- * <li>Un correo: parte local con al menos una letra o un dígito, {@code @} y un dominio; si tiene punto, el último
- * tramo empieza con una letra.</li>
+ * <li>Un correo: parte local con al menos una letra o un dígito, {@code @} y un dominio; si tiene punto, termina
+ * en el último tramo que empieza con una letra.</li>
  * </ul>
  *
  * <p>No se reconoce: un dato escrito con palabras, con letras parecidas de otro alfabeto o partido entre dos
  * mensajes; un nombre pegado a otra palabra sin mayúscula ni separador ({@code miclara}, {@code Claras}); un número
  * de 7 dígitos o menos, o de 13 o más; un número agrupado de otra forma ({@code 12 345 678}, {@code 1.234.567},
+ * un documento con puntos pegado a otro grupo, como {@code 30.123.456.7}, que puede ser una IP,
  * {@code 351 555-1234} sin el {@code 0} ni el {@code +}, {@code (0351) 555-1234}, con comas,
  * barras o puntos en un teléfono, o partido en dos líneas), salvo que un tramo tenga solo 8 a 12 dígitos; un correo con un salto de línea antes del {@code @} (es
  * como se escribe un decorador o una anotación), con {@code {}} en la parte local, o con un espacio solo antes del
@@ -167,15 +168,20 @@ public final class Redactor {
 					|| c[right] == '_')) {
 				right++;
 			}
-			while (right > domain && (c[right - 1] == '.' || c[right - 1] == '-')) {
-				right--;
-			}
+			right = withoutTrailingSigns(c, domain, right);
 			if (left == localEnd || right == domain || !Character.isLetterOrDigit(c[domain])) {
 				continue;
 			}
-			int lastLabel = right;
-			while (lastLabel > domain && c[lastLabel - 1] != '.') {
-				lastLabel--;
+			int lastLabel = lastLabel(c, domain, right);
+			// "correo.com.2024": lo que sigue al correo no es parte de él.
+			while (lastLabel > domain && !Character.isLetter(c[lastLabel])) {
+				int shorter = withoutTrailingSigns(c, domain, lastLabel);
+				int previous = lastLabel(c, domain, shorter);
+				if (previous == domain) {
+					break;
+				}
+				right = shorter;
+				lastLabel = previous;
 			}
 			boolean dotted = lastLabel > domain;
 			// "react@18" y "lodash@4.17.21" son versiones.
@@ -193,6 +199,23 @@ public final class Redactor {
 			}
 			matches.add(new Match(left, right, EMAIL));
 		}
+	}
+
+	private static int withoutTrailingSigns(int[] c, int from, int to) {
+		int end = to;
+		while (end > from && (c[end - 1] == '.' || c[end - 1] == '-')) {
+			end--;
+		}
+		return end;
+	}
+
+	/** Dónde empieza lo que sigue al último punto; {@code from} si no hay ninguno. */
+	private static int lastLabel(int[] c, int from, int to) {
+		int start = to;
+		while (start > from && c[start - 1] != '.') {
+			start--;
+		}
+		return start;
 	}
 
 	private static boolean isLocalPart(int c) {
