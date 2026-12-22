@@ -119,6 +119,14 @@ Lo que frena el gate no se anota acá: el gate ya lleva su propio registro.
 | 2026-12-21 | notifications/T6 | `criterio-sin-test` | El criterio 9 pide que quien acepta, valida, oculta o resuelve algo suyo no se avise, y solo había test para responderse y comentarse: con `actorId = null` en esos cuatro, `AvisosComunidadIT` seguía verde (hallazgo 4) | revision | corregido: `AvisosComunidadIT.quien_acepta_valida_oculta_o_resuelve_lo_suyo_no_se_avisa`; cada una de las cuatro roturas lo hace fallar. El código no cambió |
 | 2026-12-21 | notifications/T7 | `regla-perdida-del-viejo` | «Eventos que no escucha» no declaraba avisos que el viejo ponía en la campana (alerta de ausencias, corrección manual, integridad, repetición práctica, avisos de `backoffice`, clave cambiada; `auditoria-kafka.md` C12a, H10b, B1, U2) y afirmaba que «el viejo no avisaba nada de cursos». También `afirmacion-sin-medir` (hallazgo 5) | revision | corregido en `plan.md` y en «Fuera de alcance» de `spec.md`, con cita del viejo; tres tipos que el viejo aceptaba no los publicaba nadie (medido con `grep`). No se implementó ningún aviso: los que no tienen spec quedan para el dueño |
 | 2026-12-21 | notifications/T7 | `test-repetido` | `CampanaIT.un_aviso_de_otra_cuenta_o_de_otra_organizacion_…` y `AislamientoCampanaIT.una_cuenta_no_ve_…` comprobaban los dos el 404 con un id de otra organización y el contador en 0 desde la otra organización (hallazgo 7) | revision | corregido: lo de otra organización queda solo en `AislamientoCampanaIT`; `CampanaIT.un_aviso_de_otra_cuenta_es_404_y_sigue_sin_leer` prueba otra cuenta de la misma organización. Clase nueva |
+| 2026-12-22 | practical/T4 | `entrada-sin-limite` | Un `expires_at` mínimo de GitHub hacía fallar la resta del margen y dejaba un pedido de token sin completar: la caché quedaba trabada hasta reiniciar | revision | corregido (`GitHubGitHostTest.un_vencimiento_absurdo_no_traba_la_cache`). Clase repetida: ya es la regla n.º 8 de `AGENTS.md`, que habla de tope y columna y no de valores extremos |
+| 2026-12-22 | practical/T4 | `regla-con-huecos` | Un repositorio que había quedado público se daba por bueno en el reintento y se escribía en él | revision | corregido (`un_repositorio_que_ya_existe_y_no_es_privado_es_una_falla_y_no_se_escribe`). Clase repetida: regla n.º 7 de `AGENTS.md` |
+| 2026-12-22 | practical/T2 | `regla-con-huecos` | Se aceptaban `.git./config` y `a` junto con `a/b`, que Git no representa, con un comentario que decía lo contrario (también `comentario-que-miente`) | revision | corregido (`lo_que_git_o_windows_no_aceptan_no_entra`, `una_ruta_no_es_carpeta_de_otra_ni_entre_archivos_ni_con_los_borrados`). Clases repetidas: reglas n.º 7 y n.º 10 de `AGENTS.md` |
+| 2026-12-22 | practical/T3 | `criterio-sin-test` | Sacar el `refresh` o el `@Lock` de los bloqueos, o los índices, dejaba los unitarios en verde (T3 solo podía tocar unitarios) | revision | queda para T5 (conexión, flujo, pendiente), T6 (contenido), T7 (espacio) y T8 (entrega y en cola): anotado en `tareas.md`. Clase repetida: regla n.º 10 de `AGENTS.md` |
+| 2026-12-22 | practical/T3 | `unico-sin-organizacion` | Los únicos de contenido, espacio y entregas eran globales: el mismo id en otra organización chocaba | revision | corregido (`UnicosPorOrganizacionIT`). Clase repetida (segunda vez): falta convertirla en regla, por ejemplo que `DataOwnershipTest` exija `organization_id` en los únicos de las tablas con `@TenantId`, con excepciones declaradas |
+| 2026-12-22 | practical/T3 | `comentario-que-miente` | El puerto de los flujos no dice que el anulado se guarda antes de crear el otro, y el índice de pendiente rechaza el orden natural (igual al fallar y reencolar una entrega) | revision | queda para T5 y T8: anotado en `tareas.md`. Clase repetida: regla n.º 10 de `AGENTS.md` |
+| 2026-12-22 | practical/T4 | `criterio-sin-test` | Borrar con el árbol incompleto no tenía test, y `FakeGitHub` no podía simularlo | revision | corregido (`borrar_con_el_arbol_incompleto_falla_y_no_mueve_main`). Clase repetida: regla n.º 10 de `AGENTS.md` |
+| 2026-12-22 | practical/T4 | `entrada-sin-limite` | El tiempo límite es por pedido: un guardado de 100 archivos puede ocupar el hilo varios minutos | revision | queda para T7: anotado en `tareas.md`. Clase repetida |
 
 **Después de la revisión de `community` y de la segunda corrección** (2026-12-21):
 
@@ -186,3 +194,11 @@ quedaron como regla en `AGENTS.md`, "Cómo se trabaja", n.º 9 y n.º 10):
   permitido, y los otros textos libres del mismo módulo no pasaban por ella.
 - `regla-perdida-del-viejo` (hallazgos 3 y 8) llega a seis filas: toca convertirla en regla; lo decide el dueño.
 - `test-repetido` es una clase nueva. `valor-cambiado-sin-avisar` ya existía (hallazgo 6, junto con `regla-con-huecos`).
+
+**Después de la revisión de `practical` T2 a T4** (2026-12-22):
+
+- `unico-sin-organizacion` va por la segunda vez: toca convertirla en regla (un control en `architecture/`, que
+  decide el dueño).
+- `regla-con-huecos` (n.º 7), `criterio-sin-test` (n.º 10) y `entrada-sin-limite` (n.º 8) ya tienen regla y se
+  repiten: las tres viven solo en `AGENTS.md` y la revisión.
+- `comentario-que-miente` se repite y sigue sin regla.

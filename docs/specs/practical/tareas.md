@@ -92,6 +92,15 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
     admite `[A-Za-z0-9._-]`, que es ASCII: una ruta con caracteres de más de un byte nunca entra
     (`una_ruta_de_255_bytes_en_caracteres_de_mas_de_un_byte_no_entra_por_sus_caracteres`).
 
+- **Corregido tras la revisión** (sonnet-5.6-medio, 2026-12-22):
+  - `WorkspacePath` no acepta un segmento que termina en punto (`.git./config`, `a/.GIT./x`, `.github./x`) ni un
+    nombre de dispositivo de Windows, solo o con extensión (`WorkspacePathTest.lo_que_git_o_windows_no_aceptan_no_entra`).
+    `...` estaba en la lista de rutas aceptadas de ese test y pasó a las rechazadas: termina en punto.
+  - `SaveLimits` rechaza un pedido donde una ruta es la carpeta de otra, entre escritas y borradas
+    (`SaveLimitsTest.una_ruta_no_es_carpeta_de_otra_ni_entre_archivos_ni_con_los_borrados`).
+  - Roturas (cada una hizo fallar su test y se deshizo): no mirar el punto final; no mirar los dispositivos; no mirar
+    las carpetas.
+
 ## T3 — Datos y entities
 
 - **Depende de:** ninguna
@@ -140,6 +149,13 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   - Para las tareas que siguen (no resuelto acá): ni el plan ni la spec dicen cómo sale de `PROVISIONING` un espacio
     cuyo repositorio no se pudo crear (T7); y "con nota cuyo intento sigue abierto" no se puede filtrar en la base,
     porque no hay columna que lo diga y `AttemptDirectory` busca de a uno: T8 recorre por páginas o suma una marca.
+
+- **Corregido tras la revisión** (sonnet-5.6-medio, 2026-12-22): los únicos de `practical_content`
+  (`organization_id, challenge_id`), `practical_workspace` (`organization_id, attempt_id`) y `practical_submission`
+  (`organization_id, attempt_id, number`, y el parcial de una en cola) son por organización. Se editó la migración de
+  esta rama, que no está aplicada fuera de bases de prueba.
+  `UnicosPorOrganizacionIT.el_mismo_id_en_otra_organizacion_vale_como_nuevo_y_en_la_misma_no_se_repite`; rotura: cada
+  uno de los cuatro únicos sin `organization_id`, por separado.
 
 ## T4 — Adaptador de GitHub y secretos
 
@@ -210,6 +226,20 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
     `.github/workflows` en `main`, así que conviene que T6 la rechace al verificar. Vaciar un repositorio (borrar
     todos sus archivos) no está probado contra GitHub: va en la corrida manual de T9.
 
+- **Corregido tras la revisión** (sonnet-5.6-medio, 2026-12-22). Cada rotura hizo fallar su test y se deshizo:
+  - Un vencimiento de token absurdo dejaba la caché trabada
+    (`GitHubGitHostTest.un_vencimiento_absurdo_no_traba_la_cache`; rotura: restarle el margen al vencimiento).
+  - Un repositorio que ya existe y no es privado es `UNAVAILABLE` y no se escribe
+    (`GitHubRepositoriosTest.un_repositorio_que_ya_existe_y_no_es_privado_es_una_falla_y_no_se_escribe`; rotura: no
+    mirar la visibilidad).
+  - `FakeGitHub` rechaza un árbol con una ruta que es carpeta de otra
+    (`un_arbol_con_una_ruta_que_es_carpeta_de_otra_no_se_guarda`; rotura: que lo acepte). Que GitHub haga lo mismo
+    cuando el archivo viene del árbol base no está comprobado.
+  - Borrar con el árbol incompleto (`borrar_con_el_arbol_incompleto_falla_y_no_mueve_main`; rotura: no mirar
+    `truncated`).
+  - El log no lleva el mensaje de la causa (`GitHubGitHostTest.el_log_no_muestra_el_mensaje_de_la_causa`; rotura:
+    sumarlo).
+
 ## T5 — Conexión de la organización
 
 - **Depende de:** T3, T4
@@ -221,6 +251,15 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   flujo de conexión (pedir, callback público, ver, desconectar) del plan; el callback redirige con el
   `result` y nunca muestra un error de GitHub; `git-not-configured`, `git-account-mismatch`; todos los
   tipos de error del plan.
+- **Además, de la revisión de T2 a T4** (2026-12-22):
+  - Tests con dos transacciones reales de la conexión y del flujo: cada uno falla sin el bloqueo o sin releer la fila.
+  - Al pedir otro flujo, guardar el anulado (`saveAndFlush`) antes de crear el nuevo: Hibernate inserta antes de
+    actualizar y choca con `practical_git_install_flow_pending_key`.
+  - Quien pierde esa carrera recibe 409 `conflict`.
+  - Quien conecta, además de ver la instalación, tiene que administrar la cuenta de GitHub. Con qué pedido del token
+    de usuario se comprueba y qué permiso de la App necesita no está comprobado: si con los permisos del plan
+    ("GitHub") no se puede, se avisa antes de seguir. El cambio que haga falta en `GitHost`, su adaptador y
+    `FakeGitHub` queda autorizado acá.
 - **Listo cuando:** criterios 1 a 6 + gate en verde.
 - **Evidencia:** resultado de `ConexionGitIT`; con `curl` contra la app en `local` sin la App
   configurada, 503 `git-not-configured`. Roturas a propósito: no mirar `GET /user/installations` (falla
@@ -235,6 +274,11 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   anotar en dos transacciones cortas, con el contenido bloqueado y sin cambios entre las dos); la
   implementación de `ChallengeContent` para `PRACTICAL` con `notReadyReason` y `freeze` (y `prepare`,
   `startGrading` y `grade` vacíos hasta T7 y T8: lanzan `IllegalStateException`).
+- **Además, de la revisión de T2 a T4** (2026-12-22):
+  - Un test con dos transacciones reales: el contenido cambia entre las dos de la verificación y no queda verificado;
+    falla sin el bloqueo o sin releer la fila.
+  - Plantillas con `.github/workflows` en `main`: a comprobar si GitHub deja copiarlas sin el permiso `workflows`;
+    si no, se rechazan al verificar.
 - **Listo cuando:** criterios 7 a 10 + gate en verde.
 - **Evidencia:** resultado de `ContenidoIT` y `ContentRequestTest`; la tabla "Quién puede qué" con los
   permisos reales de cada rol (`PracticalAccessTest`). Roturas a propósito: no borrar la verificación al
@@ -251,6 +295,16 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   intento, se reusa); leer; guardar (`lockOpen` y espacio bloqueado, commit en GitHub sobre `baseSha`
   sin forzar, segunda transacción que comprueba que sigue abierto, sin entrega y con el mismo
   `head_sha`); el cupo de 60 por hora. Medir los pedidos a GitHub por guardado con 50 alumnos de prueba.
+- **Además, de la revisión de T2 a T4** (2026-12-22):
+  - Un tope total de tiempo por guardado: hoy el límite es por pedido y 100 archivos son 105 pedidos.
+  - Si se corta al mover `main`, releer `main` antes de contestar conflicto.
+  - `initialCommit` nunca sobre un espacio en uso (mueve `main` forzando): solo en `PROVISIONING`.
+  - Definir y probar cómo sale de `PROVISIONING` un espacio cuyo repositorio no se pudo crear.
+  - Los 60 guardados valen para la última hora corrida, como dice el criterio 15, y no para una ventana fija:
+    cambian `SaveWindow`, lo que guarda `practical_workspace` (otra migración si esta ya se mergeó) y los casos de
+    `SaveWindowTest` y `WorkspaceTest` que suponen la ventana fija (decidido por la coordinación; avisarlo en el
+    informe).
+  - El bloqueo del espacio, con un test de dos transacciones que falle sin el bloqueo o sin releer la fila.
 - **Listo cuando:** criterios 11 a 16 + gate en verde.
 - **Evidencia:** resultado de `EspacioIT` y `EspacioConcurrenteIT`; el registro de `FakeGitHub` del
   criterio 11 (repositorio privado, sin colaboradores, sin rama `tests`, autor neutro); la medición
@@ -266,6 +320,11 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   `GradingSources` (referencias, token de lectura, `tarball` descomprimido); el oyente de
   `GradingFinished` y `PracticalGradingSweep`; la nota con `Score`; el reencolado por
   `INFRA_FAILED`; `GET` de entregas, archivos y salida con la visibilidad de `spec.md`.
+- **Además, de la revisión de T2 a T4** (2026-12-22):
+  - Cómo encontrar las entregas con nota cuyo intento sigue abierto, sin releer todas en cada vuelta.
+  - Al fallar una entrega y encolar otra en la misma transacción, guardar la fallada (`saveAndFlush`) antes: si no,
+    choca con el índice de una en cola.
+  - Tests con transacciones reales de la entrega por id y por clave y del único en cola.
 - **Listo cuando:** criterios 17 a 25 + gate en verde.
 - **Evidencia:** resultado de `EntregaIT`, `ReconstruccionIT`, `VencimientoPracticoIT` y
   `GradingSourcesIT`; la salida de la carrera del criterio 18; el asiento de monedas único del 22 en
@@ -287,6 +346,9 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   `./mvnw verify -Dmodulo=practical`. Si el dueño ya creó la App y una organización de GitHub de
   prueba (huecos n.º 3), una corrida manual contra GitHub de verdad (nunca la organización de
   producción) con la app en `local`: conectar, verificar, abrir, guardar y entregar.
+- **Además, de la revisión de T2 a T4** (2026-12-22):
+  - Las variables `AULAQUEST_GITHUB_APP_*` en `backend/README.md` (queda autorizado tocarlo).
+  - `SecretosGitIT` excluye el logger de `com.sun.net.httpserver`: el servidor de prueba anota la URL con su token.
 - **Listo cuando:** criterios 26, 31 y 32 + todos los de T1 a T8 siguen verdes + gate en verde con el
   backend completo.
 - **Evidencia:** resultado de `SecretosGitIT` con la lista de tokens buscados y en cuántas tablas,
