@@ -7,6 +7,8 @@ import com.aulaquest.courses.spi.CohortMemberships;
 import com.aulaquest.economy.domain.AccountStatus;
 import com.aulaquest.economy.domain.port.Accounts;
 import com.aulaquest.platform.spi.tenant.TenantScope;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -44,6 +46,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 public class AccountOpener {
 
+	/** El único de la cuenta por cohorte y alumno, con el nombre que le da la migración. */
+	private static final String ACCOUNT_CONSTRAINT = "economy_account_key";
+	private static final Logger log = LoggerFactory.getLogger(AccountOpener.class);
+
 	private final Accounts accounts;
 	private final CohortMemberships memberships;
 	private final Ledger ledger;
@@ -78,6 +84,7 @@ public class AccountOpener {
 			ownTransaction.executeWithoutResult(tx -> ensure(cohortId, studentId, enrollmentId, false));
 		} catch (DataIntegrityViolationException openedByAnother) {
 			// La abrió otro a la vez: ya existe.
+			requireAccountTaken(openedByAnother, cohortId, studentId);
 		}
 	}
 
@@ -102,10 +109,19 @@ public class AccountOpener {
 						lives.current().initial()));
 			} catch (DataIntegrityViolationException openedByAnother) {
 				// La abrió otro a la vez: ya existe, y el que llama la lee al bloquearla.
+				requireAccountTaken(openedByAnother, cohortId, studentId);
 			}
 			return true;
 		}
 		ledger.lockIfPresent(cohortId, studentId).ifPresent(account -> ledger.reopen(account, enrollmentId));
 		return true;
+	}
+
+	/** Solo el choque contra el único de la cuenta quiere decir "ya existe": cualquier otro rechazo sigue. */
+	private static void requireAccountTaken(DataIntegrityViolationException exception, UUID cohortId, UUID studentId) {
+		if (!UniqueKeys.violated(exception, ACCOUNT_CONSTRAINT)) {
+			log.warn("No se pudo abrir la cuenta de {} en la cohorte {}: la base la rechazó", studentId, cohortId);
+			throw exception;
+		}
 	}
 }
