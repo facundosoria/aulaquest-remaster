@@ -99,7 +99,8 @@ done
 # Si no se puede calcular, se prueba todo.
 alcance=$(printf '%s\n' "$cambios" | sh scripts/gate-alcance "$modulos") || alcance=completo
 
-# Límite del gate entero: 120 s si se tocaron módulos; 15 minutos si corre todo el backend.
+# Límite del gate entero: 120 s si el cambio prueba hasta tres módulos, contando los que dependen de
+# los tocados; 15 minutos si arrastra más (challenges, courses, identity, platform) o corre todo.
 # Son los objetivos de docs/remaster/PLAN.md §6.
 LIMITE_S=120
 case ",$alcance," in
@@ -110,7 +111,9 @@ case ",$alcance," in
     como_arreglar "arreglá el código o el test nuevo. No toques los tests de architecture/, no desactives tests ni agregues excepciones, y no cambies los que ya existían"
     paso "backend completo" backend ;;
   *)
-    case ",$alcance," in *,platform,*) LIMITE_S=900 ;; esac
+    # Si no se puede contar, queda el límite corto.
+    arrastre=$(sh scripts/gate-arrastre "$alcance") || arrastre=0
+    if [ "$arrastre" -gt 3 ]; then LIMITE_S=900; fi
     como_arreglar "arreglá el código o el test nuevo. No toques los tests de architecture/, no desactives tests ni agregues excepciones, y no cambies los que ya existían"
     paso "backend $alcance" backend "-Dmodulo=$alcance" ;;
 esac
