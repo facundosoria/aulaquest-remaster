@@ -14,10 +14,11 @@ con los motivos, y cómo va la cohorte entera.
   en que se inscribieron.
 - `approvalRate`: aprobados sobre resueltos de toda la cohorte, en porcentaje con dos decimales;
   `null` si nadie resolvió nada.
-- Desde otro módulo, para cargar la actividad: `reporting.application.ActivityRecorder`
-  (`attempted`, `settled`, `livesExhausted`, con `cohortId`, `accountId` y la hora). Lo van a
-  llamar `challenges` y `economy` (ola B); hasta entonces nadie lo llama y todos aparecen sin
-  actividad.
+- La actividad llega sola por eventos (`ActivityEvents`, después del commit): abrir el primer
+  intento de un desafío mueve `lastActivityAt`; corregir un intento suma en `attempts` (el que cerró el vencimiento no mueve `lastActivityAt`); un cambio de
+  resultado deja `challengesPassed` y `challengesFailed` como los dice `challenges`; perder la
+  última vida suma en `livesExhausted`. El mismo evento dos veces no suma dos. Qué se pierde si un
+  oyente falla: `docs/specs/reporting/spec.md`, "Si un oyente falla".
 
 ## Cómo se llega
 
@@ -35,7 +36,7 @@ organización donde no tiene papel, 403.
 
 Código: `backend/.../reporting` (`PanelController`, `CohortPanelService`, `CohortReportGuard`,
 `CohortStudents`, `CohortReportAccess`; la regla de riesgo en `domain/risk`: `RiskClassifier`,
-`CohortIndicators`).
+`CohortIndicators`; la carga de la actividad: `ActivityEvents`, `ActivityRecorder`).
 
 ## Cómo se prueba
 
@@ -46,7 +47,7 @@ aprobado (ver [`cohortes.md`](cohortes.md) e [`inscripcion.md`](inscripcion.md))
 curl -b docente.jar http://localhost:8080/api/v1/reporting/cohorts/<cohorte>/panel
 ```
 
-Los tests que la recorren son `PanelIT`, `ActivityRecorderIT`, `RiskClassifierTest`,
+Los tests que la recorren son `PanelIT`, `ActividadPorEventosIT`, `ActivityRecorderIT`, `RiskClassifierTest`,
 `CohortIndicatorsTest` y `CohortReportAccessTest`: desde `backend/`,
 `./mvnw verify -Dmodulo=reporting`.
 
@@ -55,8 +56,8 @@ Los tests que la recorren son `PanelIT`, `ActivityRecorderIT`, `RiskClassifierTe
 - El docente de la cohorte recibe 200 con sus alumnos. Uno sin actividad, inscripto hace más de 10
   días, sale `RED` con `INACTIVITY_GT_10_DAYS`; inscripto hoy, `GREEN` con `INSUFFICIENT_SAMPLE`
   (todavía no resolvió 3 desafíos).
-- Con actividad cargada por `ActivityRecorder` (en un test), el alumno muestra sus intentos y su
-  última actividad, y el nivel cambia según la regla.
+- Cuando el alumno entrega un intento, el panel muestra sus intentos y su última actividad; si
+  aprueba uno que había desaprobado, cuenta como aprobado y ya no como fallado.
 - El docente de otra cohorte y el alumno reciben 403.
 
 ## Cuidados
@@ -64,6 +65,5 @@ Los tests que la recorren son `PanelIT`, `ActivityRecorderIT`, `RiskClassifierTe
 - Riesgo: rojo con más de 10 días sin actividad, o con 3 resueltos o más y más del 60 % fallado;
   amarillo con 5 días o más, o más del 40 % fallado, o menos del 70 % de aprobación. Con menos de
   3 resueltos no cuentan los porcentajes. Las vidas agotadas no cuentan (apagado, como el viejo).
-- Sin actividad, los días se cuentan desde la inscripción: hasta la ola B, en una demo se ve casi
-  todo amarillo o rojo.
+- Sin actividad, los días se cuentan desde la inscripción.
 - Quién es gestor lo dice el rol de la cuenta (`PLAN.md` §11 n.º 77).

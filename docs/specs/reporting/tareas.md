@@ -312,3 +312,46 @@ apagado, `durationMinutes: 30` y su cohorte; un `PUT` con `45.5`, 400; con otra 
 **Se amplió lo que puede tocar** para estas correcciones: `reporting` (código y tests),
 `docs/specs/reporting/spec.md` y `plan.md`, `docs/mapa-funcionalidades/alertas.md`,
 `docs/fallos.md` y `PLAN.md` §11 (n.º 70, 72 y 81 a 85) y §12.
+
+## T7 — La actividad llega por eventos
+
+- **Depende de:** T3, T5, `challenges` y `economy` (publican los eventos)
+- **Puede tocar:** `backend/**/reporting/**` (código y tests), `docs/specs/reporting`,
+  `docs/mapa-funcionalidades`, `docs/remaster/PLAN.md` §11 (n.º 270 a 279)
+- **No puede tocar:** otros módulos, `e2e/`
+- **Se amplió lo que puede tocar:** la coordinación sumó un solo archivo de `e2e/`,
+  `e2e/tests/panel-alertas.spec.ts`; y `docs/fallos.md` para las filas de la revisión.
+- **Qué hacer:** oyentes posteriores al commit de `AttemptGraded`, `ChallengeResultChanged` y
+  `LivesExhausted` que carguen la actividad, idempotentes y sin lanzar.
+- **Listo cuando:** criterios 20 a 25 + gate en verde.
+- **Evidencia:** resultado de `ActividadPorEventosIT` y las roturas a propósito.
+- **Entregado:** `ActivityEvents`; `ActivityRecorder` con las variantes por referencia y
+  `resultsChanged`; `CountedFact` y la migración `V202612221000__reporting_hechos_contados.sql`
+  (una tabla nueva, no cambia datos). `ActividadPorEventosIT` (9) pasa, junto con
+  `ActivityRecorderIT`, `PanelIT` y `AlertasIT`:
+
+  | Criterio | Test |
+  |---|---|
+  | 20 y 21 | `abrir_y_entregar_llegan_al_panel_y_un_desaprobado_que_aprueba_no_cuenta_dos_veces` |
+  | 22 y 23 | `quedarse_sin_vidas_se_cuenta_una_vez_y_los_eventos_repetidos_no_suman` |
+  | 23, a la vez | `el_mismo_intento_entregado_cinco_veces_a_la_vez_suma_uno` |
+  | Abrir otro desafío mueve la última actividad | `abrir_un_segundo_desafio_mueve_la_ultima_actividad` |
+  | La recuperación cuenta como intento | `un_intento_de_recuperacion_tambien_cuenta_como_intento` |
+  | 25 | `un_intento_vencido_cuenta_pero_la_ultima_actividad_queda_en_la_apertura` y `quedarse_sin_vidas_por_vencimiento_no_mueve_la_ultima_actividad` |
+  | 24 | `un_hecho_que_no_se_puede_guardar_no_le_lanza_a_quien_publico` |
+  | Regla 10 (leer con el bloqueo) | `los_resultados_se_leen_despues_de_esperar_la_fila` |
+
+- **Roturas a propósito** (de a una, todas atrapadas): sin el oyente de `AttemptGraded` (3 tests);
+  sin el de `ChallengeResultChanged` (2); sin el de `LivesExhausted` (1); resultados que suman en vez
+  de reemplazar (2); sin guardar la constancia (3); leer los resultados antes del bloqueo (1); el
+  oyente sin atrapar la excepción (1). Restaurado.
+- **Después de la revisión** (sin bloqueantes): los dos tests nuevos, comprobados rompiendo el código:
+  sin `touched` en `StudentActivity.results` falla el de la última actividad; con un filtro que saltea
+  los intentos de recuperación falla el de recuperación.
+- **El vencimiento no es actividad** (decisión del dueño del 2026-12-22, n.º 272). Roturas, de a
+  una: `AttemptGraded` vencido que mueve la fecha (fallan los 2 tests del criterio 25); el cambio de
+  resultado al corregir que la mueve (1); las vidas agotadas que la mueven (1); un intento entregado
+  que no la mueve (1). La app levantada no se volvió a probar después de este cambio.
+- **Contra la app levantada** (2026-12-22, `local` con una base descartable; lo corrió la
+  coordinación): 55 de 55 recorridos de `e2e` en verde, incluido "el panel muestra los intentos del
+  alumno".

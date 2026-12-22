@@ -6,8 +6,15 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Consumer;
 
+import com.aulaquest.challenges.spi.ChallengeResultStatus;
+import com.aulaquest.challenges.spi.ChallengeResults;
+import com.aulaquest.challenges.spi.StudentChallengeResult;
+import com.aulaquest.platform.spi.error.ProblemException;
+import com.aulaquest.platform.spi.error.ProblemType;
 import com.aulaquest.platform.spi.tenant.TenantScope;
+import com.aulaquest.reporting.domain.CountedFact;
 import com.aulaquest.reporting.domain.StudentActivity;
+import com.aulaquest.reporting.domain.port.CountedFacts;
 import com.aulaquest.reporting.domain.port.StudentActivities;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -16,9 +23,14 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Carga la actividad de los alumnos. En la ola B lo llaman los oyentes de los eventos de
- * {@code challenges} (intentos y desafíos resueltos) y de {@code economy} (vidas agotadas), dentro de
- * la organización del evento ({@code TenantScope}); hasta entonces lo llaman los tests.
+ * Carga la actividad de los alumnos. Lo llaman los oyentes de los eventos de {@code challenges}
+ * (intentos y desafíos resueltos) y de {@code economy} (vidas agotadas), dentro de la organización del
+ * evento ({@code TenantScope}).
+ *
+ * <p>Un intento y unas vidas agotadas se cuentan una sola vez por su referencia (el intento, el
+ * asiento): la constancia ({@link CountedFact}) se guarda en la misma transacción que la suma. Los
+ * desafíos aprobados y fallados no se suman: se preguntan a {@code challenges} con la fila bloqueada.
+ * Las llamadas sin referencia suman siempre; las usan los tests que arman un panel.
  *
  * <p>Crea la fila del alumno si no existe y suma; la última actividad nunca retrocede. Cada llamada
  * es su propia transacción y bloquea la fila: dos eventos del mismo alumno a la vez no se pisan. Si
@@ -36,11 +48,16 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class ActivityRecorder {
 
 	private final StudentActivities activities;
+	private final CountedFacts facts;
+	private final ChallengeResults results;
 	private final TransactionTemplate transaction;
 	private final Clock clock;
 
-	public ActivityRecorder(StudentActivities activities, PlatformTransactionManager transactions, Clock clock) {
+	public ActivityRecorder(StudentActivities activities, CountedFacts facts, ChallengeResults results,
+			PlatformTransactionManager transactions, Clock clock) {
 		this.activities = activities;
+		this.facts = facts;
+		this.results = results;
 		this.transaction = new TransactionTemplate(transactions);
 		this.transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 		this.clock = clock;
@@ -49,6 +66,42 @@ public class ActivityRecorder {
 	/** Entregó un intento de un desafío. */
 	public void attempted(UUID cohortId, UUID accountId, Instant at) {
 		record(cohortId, accountId, at, activity -> activity.attempted(at, clock.instant()));
+	}
+
+	/**
+	 * Un intento que entregó el alumno, corregido: cuenta una sola vez y es actividad.
+	 *
+	 * @throws ProblemException 409 si ese intento ya se contó para otro alumno u otra cohorte
+	 */
+	public void attempted(UUID cohortId, UUID accountId, UUID attemptId, Instant at) {
+		recordOnce(CountedFact.Kind.ATTEMPT_GRADED, attemptId, cohortId, accountId, at,
+				activity -> activity.attempted(at, clock.instant()));
+	}
+
+	/**
+	 * Un intento que cerró el vencimiento: cuenta igual, una sola vez, pero no mueve la última actividad. Si el
+	 * alumno todavía no tiene fila, la que nace toma {@code at}: la columna no admite vacío.
+	 */
+	public void expired(UUID cohortId, UUID accountId, UUID attemptId, Instant at) {
+		recordOnce(CountedFact.Kind.ATTEMPT_GRADED, attemptId, cohortId, accountId, at,
+				activity -> activity.countAttempt(clock.instant()));
+	}
+
+	/** Abrió el primer intento de un desafío: es actividad, y de paso se vuelven a preguntar sus resultados. */
+	public void challengeOpened(UUID cohortId, UUID accountId, Instant at) {
+		record(cohortId, accountId, at, activity -> {
+			copyResults(activity);
+			activity.active(at, clock.instant());
+		});
+	}
+
+	/**
+	 * Cambió el resultado de algún desafío: los aprobados y fallados pasan a ser los que dice {@code challenges}
+	 * ahora. Repetirlo da lo mismo, y recupera lo que un aviso anterior no haya guardado. No mueve la última
+	 * actividad: el aviso no dice quién cerró el intento.
+	 */
+	public void resultsChanged(UUID cohortId, UUID accountId, Instant at) {
+		record(cohortId, accountId, at, this::copyResults);
 	}
 
 	/** Resolvió un desafío: lo aprobó, o lo falló y no le quedan intentos. */
@@ -61,7 +114,35 @@ public class ActivityRecorder {
 		record(cohortId, accountId, at, activity -> activity.livesExhausted(at, clock.instant()));
 	}
 
+	/**
+	 * El asiento que dejó al alumno sin vidas, contado una sola vez. No mueve la última actividad: sale de corregir
+	 * un intento, que ya la mueve si lo entregó el alumno.
+	 *
+	 * @throws ProblemException 409 si ese asiento ya se contó para otro alumno u otra cohorte
+	 */
+	public void livesExhausted(UUID cohortId, UUID accountId, UUID entryId, Instant at) {
+		recordOnce(CountedFact.Kind.LIVES_EXHAUSTED, entryId, cohortId, accountId, at,
+				activity -> activity.countLivesExhausted(clock.instant()));
+	}
+
+	private void copyResults(StudentActivity activity) {
+		var now = results.ofStudent(activity.cohortId(), activity.accountId()).stream()
+				.map(StudentChallengeResult::status).toList();
+		activity.results((int) now.stream().filter(status -> status == ChallengeResultStatus.PASSED).count(),
+				(int) now.stream().filter(status -> status == ChallengeResultStatus.FAILED).count(), clock.instant());
+	}
+
 	private void record(UUID cohortId, UUID accountId, Instant at, Consumer<StudentActivity> change) {
+		record(cohortId, accountId, at, null, change);
+	}
+
+	private void recordOnce(CountedFact.Kind kind, UUID referenceId, UUID cohortId, UUID accountId, Instant at,
+			Consumer<StudentActivity> change) {
+		Objects.requireNonNull(referenceId, "Falta la referencia");
+		record(cohortId, accountId, at, new Reference(kind, referenceId), change);
+	}
+
+	private void record(UUID cohortId, UUID accountId, Instant at, Reference once, Consumer<StudentActivity> change) {
 		Objects.requireNonNull(cohortId, "Falta la cohorte");
 		Objects.requireNonNull(accountId, "Falta el alumno");
 		Objects.requireNonNull(at, "Falta cuándo pasó");
@@ -69,18 +150,37 @@ public class ActivityRecorder {
 			throw new IllegalStateException("Sin organización en el hilo no se carga actividad");
 		}
 		try {
-			apply(cohortId, accountId, at, change);
+			apply(cohortId, accountId, at, once, change);
 		} catch (DataIntegrityViolationException createdByAnother) {
-			apply(cohortId, accountId, at, change);
+			apply(cohortId, accountId, at, once, change);
 		}
 	}
 
-	private void apply(UUID cohortId, UUID accountId, Instant at, Consumer<StudentActivity> change) {
+	private void apply(UUID cohortId, UUID accountId, Instant at, Reference once, Consumer<StudentActivity> change) {
 		transaction.executeWithoutResult(status -> {
-			StudentActivity activity = activities.findForUpdateByCohortIdAndAccountId(cohortId, accountId)
+			var locked = activities.findForUpdateByCohortIdAndAccountId(cohortId, accountId);
+			// Se mira después del bloqueo: dos entregas del mismo evento hacen fila y la segunda la ve.
+			if (once != null && alreadyCounted(once, cohortId, accountId)) {
+				return;
+			}
+			StudentActivity activity = locked
 					.orElseGet(() -> new StudentActivity(cohortId, accountId, at, clock.instant()));
 			change.accept(activity);
 			activities.saveAndFlush(activity);
+			if (once != null) {
+				facts.saveAndFlush(new CountedFact(once.kind(), once.id(), cohortId, accountId, clock.instant()));
+			}
 		});
+	}
+
+	private boolean alreadyCounted(Reference once, UUID cohortId, UUID accountId) {
+		var counted = facts.findByKindAndReferenceId(once.kind(), once.id());
+		if (counted.isPresent() && !counted.get().isFor(cohortId, accountId)) {
+			throw new ProblemException(ProblemType.CONFLICT, "Ese hecho ya se contó para otro alumno o cohorte.");
+		}
+		return counted.isPresent();
+	}
+
+	private record Reference(CountedFact.Kind kind, UUID id) {
 	}
 }
