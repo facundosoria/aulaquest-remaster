@@ -2,6 +2,7 @@ package com.aulaquest.identity;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -115,11 +116,7 @@ class InvitacionesIT {
 		expectConflict(invite(escuela.as(Role.ADMIN), escuela.user(Role.PROFESSOR).email(), "PROFESSOR"))
 				.jsonPath("$.detail").isEqualTo("Ya existe una cuenta con ese email.");
 		// El alta directa tampoco pisa una invitación pendiente.
-		expectConflict(escuela.as(Role.ADMIN).post().uri("/api/v1/accounts")
-				.contentType(MediaType.APPLICATION_JSON)
-				.body(Map.of("email", email, "firstNames", "Otra", "lastNames", "Persona", "password",
-						"clave inicial de la cuenta"))
-				.exchange());
+		expectConflict(create(escuela.as(Role.ADMIN), email));
 		assertThat(mails.countTo(email)).isEqualTo(1);
 
 		invite(otra.as(Role.ADMIN), email, "STUDENT").expectStatus().isCreated();
@@ -142,6 +139,14 @@ class InvitacionesIT {
 		expectInvalid(invite(admin, "largo@escuela.test", "STUDENT", "n".repeat(101), "Apellido"));
 		expectInvalid(invite(admin, "largo@escuela.test", "STUDENT", "Nombre", "a".repeat(101)));
 
+		// El nombre va al cuerpo del correo: ni al invitar ni en el alta directa puede traer un enlace.
+		expectInvalid(invite(admin, "enlace@escuela.test", "STUDENT", "X,\n\nEntrá a http://sitio.malo", "Apellido"));
+		expectInvalid(admin.post().uri("/api/v1/accounts")
+				.contentType(MediaType.APPLICATION_JSON)
+				.body(Map.of("email", "enlace@escuela.test", "firstNames", "Nombre", "lastNames", "www.sitio.test",
+						"password", "clave inicial de la cuenta"))
+				.exchange());
+
 		// El máximo se mide ya normalizado: con espacios alrededor y en mayúsculas entra igual.
 		String email = "a".repeat(242) + "@escuela.test";
 		assertThat(email).hasSize(255);
@@ -158,45 +163,44 @@ class InvitacionesIT {
 		RestTestClient admin = escuela.as(Role.ADMIN);
 		RestTestClient gestor = escuela.as(Role.GESTOR);
 		String email = emailDe(escuela, "a.la.vez");
-		CountDownLatch taken = new CountDownLatch(1);
-		CountDownLatch release = new CountDownLatch(1);
-		ExecutorService threads = Executors.newFixedThreadPool(3);
-		try {
-			// Una fila con el mismo correo sin confirmar frena los dos insert; al deshacerla compiten entre ellos.
-			Future<?> holder = threads.submit(() -> transaction.executeWithoutResult(tx -> {
-				jdbc.update("""
-						insert into identity_account (id, version, organization_id, email, first_names, last_names, role,
-						status, password_hash, must_change_password, created_at)
-						values (gen_random_uuid(), 0, ?, ?, 'x', 'x', 'STUDENT', 'PENDING_EMAIL', 'x', false, now())""",
-						escuela.id(), email);
-				taken.countDown();
-				try {
-					release.await(20, TimeUnit.SECONDS);
-				} catch (InterruptedException e) {
-					Thread.currentThread().interrupt();
-				}
-				tx.setRollbackOnly();
-			}));
-			assertThat(taken.await(10, TimeUnit.SECONDS)).isTrue();
-			Future<String> first = threads.submit(() -> outcome(invite(admin, email, "STUDENT")));
-			Future<String> second = threads.submit(() -> outcome(invite(gestor, email, "STUDENT")));
-			for (int i = 0; i < 200 && insertsWaiting() < 2; i++) {
-				Thread.sleep(25);
-			}
-			assertThat(insertsWaiting()).as("los dos pedidos esperan el índice").isEqualTo(2);
-			release.countDown();
-			holder.get(10, TimeUnit.SECONDS);
 
-			assertThat(List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS)))
-					.containsExactlyInAnyOrder("201", "409 Ya existe una cuenta con ese email.");
-		} finally {
-			release.countDown();
-			threads.shutdownNow();
-		}
+		assertThat(atTheSameTime(escuela, email, () -> outcome(invite(admin, email, "STUDENT")),
+				() -> outcome(invite(gestor, email, "STUDENT"))))
+				.containsExactlyInAnyOrder("201", "409 Ya existe una cuenta con ese email.");
+
 		assertThat(accountsWith(escuela, email)).isEqualTo(1);
-		assertThat(jdbc.queryForObject("select count(*) from identity_one_time_token where organization_id = ?",
-				Integer.class, escuela.id())).isEqualTo(1);
+		assertThat(activationLinksIn(escuela)).isEqualTo(1);
 		assertThat(mails.countTo(email)).isEqualTo(1);
+	}
+
+	@Test
+	void invitar_a_la_vez_que_el_alta_directa_deja_una_sola_cuenta() throws Exception {
+		TestOrganization escuela = organizations.create();
+		RestTestClient admin = escuela.as(Role.ADMIN);
+		String email = emailDe(escuela, "alta.cruzada");
+
+		assertThat(atTheSameTime(escuela, email, () -> outcome(invite(admin, email, "ADMIN")),
+				() -> outcome(create(admin, email))))
+				.extracting(result -> result.substring(0, 3)).containsExactlyInAnyOrder("201", "409");
+
+		assertThat(accountsWith(escuela, email)).isEqualTo(1);
+		// Ganó una de las dos: hay enlace solo si la cuenta quedó pendiente.
+		int pending = jdbc.queryForObject("select count(*) from identity_account where organization_id = ? "
+				+ "and status = 'PENDING_EMAIL'", Integer.class, escuela.id());
+		assertThat(activationLinksIn(escuela)).isEqualTo(pending);
+		assertThat(mails.countTo(email)).isEqualTo(pending);
+	}
+
+	/** Las reglas de lo que se puede escribir valen al crear: una cuenta de antes se sigue encontrando como está. */
+	@Test
+	void una_cuenta_que_ya_existe_entra_aunque_su_correo_no_pase_la_lista() {
+		TestOrganization escuela = organizations.create();
+		String email = "docente\u00a0viejo@escuela.test";
+		jdbc.update("update identity_account set email = ? where id = ?", email, escuela.user(Role.PROFESSOR).id());
+
+		escuela.login(email, escuela.user(Role.PROFESSOR).password()).expectStatus().isOk();
+		expectInvalid(invite(escuela.as(Role.ADMIN), email, "PROFESSOR"));
+		expectInvalid(create(escuela.as(Role.ADMIN), email));
 	}
 
 	/** Hasta que se pueda reenviar la invitación, la recuperación de clave no toca una cuenta pendiente. */
@@ -235,6 +239,59 @@ class InvitacionesIT {
 				.contentType(MediaType.APPLICATION_JSON)
 				.body(Map.of("email", email, "firstNames", firstNames, "lastNames", lastNames, "role", role))
 				.exchange();
+	}
+
+	private static RestTestClient.ResponseSpec create(RestTestClient as, String email) {
+		return as.post().uri("/api/v1/accounts")
+				.contentType(MediaType.APPLICATION_JSON)
+				.body(Map.of("email", email, "firstNames", "Otra", "lastNames", "Persona", "password",
+						"clave inicial de la cuenta"))
+				.exchange();
+	}
+
+	/**
+	 * Larga los dos pedidos con una fila del mismo correo sin confirmar, que frena sus {@code insert}; cuando los
+	 * dos esperan, la deshace y compiten entre ellos.
+	 */
+	private List<String> atTheSameTime(TestOrganization organization, String email, Callable<String> one,
+			Callable<String> other) throws Exception {
+		CountDownLatch taken = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		ExecutorService threads = Executors.newFixedThreadPool(3);
+		try {
+			Future<?> holder = threads.submit(() -> transaction.executeWithoutResult(tx -> {
+				jdbc.update("""
+						insert into identity_account (id, version, organization_id, email, first_names, last_names, role,
+						status, password_hash, must_change_password, created_at)
+						values (gen_random_uuid(), 0, ?, ?, 'x', 'x', 'STUDENT', 'PENDING_EMAIL', 'x', false, now())""",
+						organization.id(), email);
+				taken.countDown();
+				try {
+					release.await(20, TimeUnit.SECONDS);
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+				tx.setRollbackOnly();
+			}));
+			assertThat(taken.await(10, TimeUnit.SECONDS)).isTrue();
+			Future<String> first = threads.submit(one);
+			Future<String> second = threads.submit(other);
+			for (int i = 0; i < 200 && insertsWaiting() < 2; i++) {
+				Thread.sleep(25);
+			}
+			assertThat(insertsWaiting()).as("los dos pedidos esperan el índice").isEqualTo(2);
+			release.countDown();
+			holder.get(10, TimeUnit.SECONDS);
+			return List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS));
+		} finally {
+			release.countDown();
+			threads.shutdownNow();
+		}
+	}
+
+	private int activationLinksIn(TestOrganization organization) {
+		return jdbc.queryForObject("select count(*) from identity_one_time_token where organization_id = ?",
+				Integer.class, organization.id());
 	}
 
 	private RestTestClient.ResponseSpec requestReset(TestOrganization organization, String email) {

@@ -71,7 +71,7 @@ public class InvitationService {
 		Role role = Arrays.stream(Role.values()).filter(candidate -> candidate.name().equals(roleName)).findFirst()
 				.orElseThrow(() -> new ProblemException(ProblemType.VALIDATION_ERROR, "El rol no es válido."));
 		InvitationPolicy.requireMayInvite(Role.valueOf(inviter.role()), role);
-		String normalizedEmail = InvitationPolicy.normalizeEmail(email);
+		String normalizedEmail = Account.normalizeEmail(email);
 		requireAllowedDomain(normalizedEmail);
 		Instant now = clock.instant();
 		Account account = new Account(normalizedEmail, firstNames, lastNames, role, AccountStatus.PENDING_EMAIL,

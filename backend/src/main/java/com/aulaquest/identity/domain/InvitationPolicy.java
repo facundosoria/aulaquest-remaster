@@ -10,7 +10,7 @@ import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
 
 /**
- * Las reglas de una invitación: quién invita a quién y con qué correo. Invitar, reenviar y anular pasan por
+ * Las reglas de una invitación: quién invita a quién y a qué dominios. Invitar, reenviar y anular pasan por
  * {@link #requireMayInvite}: es el único lugar donde se decide, y lo que no está en la lista no se puede.
  */
 public final class InvitationPolicy {
@@ -32,22 +32,12 @@ public final class InvitationPolicy {
 		}
 	}
 
-	/** El correo de una invitación, normalizado: el de cualquier cuenta y además con una sola {@code @}. */
-	public static String normalizeEmail(String email) {
-		String normalized = Account.normalizeEmail(email);
-		int at = normalized.indexOf('@');
-		if (at != normalized.lastIndexOf('@') || at == normalized.length() - 1) {
-			throw new ProblemException(ProblemType.VALIDATION_ERROR, "El email no es válido.");
-		}
-		return normalized;
-	}
-
 	/**
 	 * Si el correo es de un dominio permitido ({@code PAR-26}). Sin dominios cargados vale cualquiera; con
 	 * dominios, el del correo tiene que ser exactamente uno (un subdominio no alcanza).
 	 *
 	 * @param domains los de la organización; se comparan en minúsculas y sin la {@code @} de adelante
-	 * @param email ya normalizado por {@link #normalizeEmail}
+	 * @param email ya normalizado por {@link Account#normalizeEmail}
 	 */
 	public static boolean isAllowedDomain(List<?> domains, String email) {
 		List<String> allowed = domains.stream()
