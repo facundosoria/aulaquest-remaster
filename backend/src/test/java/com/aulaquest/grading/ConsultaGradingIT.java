@@ -55,9 +55,9 @@ class ConsultaGradingIT {
 					.expectBody(new ParameterizedTypeReference<List<Map<String, Object>>>() { })
 					.returnResult().getResponseBody();
 			assertThat(perfiles).extracting(p -> p.get("key"))
-					.containsExactly("java21-junit", "node22-vitest", "java21-spring", "dotnet10-mstest");
-			assertThat(perfiles.get(2)).containsEntry("minTimeoutSeconds", 40).containsEntry("maxTimeoutSeconds", 60)
-					.containsEntry("minMemoryMb", 320).containsEntry("defaultMemoryMb", 1024).containsEntry("pids", 512);
+					.containsExactly("java21-junit");
+			assertThat(perfiles.get(0)).containsEntry("minTimeoutSeconds", 5).containsEntry("maxTimeoutSeconds", 120)
+					.containsEntry("minMemoryMb", 256).containsEntry("defaultMemoryMb", 1024).containsEntry("pids", 512);
 		}
 		escuela.as(Role.STUDENT).get().uri(PROFILES).exchange().expectStatus().isForbidden()
 				.expectBody().jsonPath("$.type").isEqualTo(PROBLEM + "forbidden");

@@ -15,8 +15,8 @@ import com.aulaquest.grading.spi.GradingProfile;
  *   <li>Repositorio plantilla: {@code cuenta/nombre}, con la forma de {@link GitNames}; la cuenta es la de la conexión
  *       de la organización, sin distinguir mayúsculas (GitHub tampoco las distingue), y se guarda como la tiene la
  *       conexión.</li>
- *   <li>Perfil: la clave de un {@link GradingProfile} ({@code java21-junit}). Tiempo y memoria, opcionales, entre el
- *       mínimo y el máximo del perfil: es lo que {@code grading} acepta al encolar
+ *   <li>Perfil: la clave de un {@link GradingProfile} que se ofrezca ({@code java21-junit}). Tiempo y memoria,
+ *       opcionales, entre el mínimo y el máximo del perfil: es lo que {@code grading} acepta al encolar
  *       ({@code grading.spi.GradingRequest}); fuera de eso, la entrega del alumno fallaría.</li>
  *   <li>Suites: de 1 a 50 (el tope de un resultado en {@code grading}), con ids distintos. El id,
  *       {@code [A-Za-z0-9][A-Za-z0-9._-]{0,63}} sin punto final, como el viejo
@@ -113,7 +113,12 @@ public final class ContentRules {
 		if (key == null) {
 			throw Texts.invalid("Falta el perfil de ejecución.");
 		}
-		return GradingProfile.byKey(key).orElseThrow(() -> Texts.invalid("El perfil de ejecución no existe."));
+		GradingProfile profile = GradingProfile.byKey(key)
+				.orElseThrow(() -> Texts.invalid("El perfil de ejecución no existe."));
+		if (!profile.isOffered()) {
+			throw Texts.invalid("El perfil de ejecución todavía no está disponible.");
+		}
+		return profile;
 	}
 
 	private static Integer within(Integer requested, int min, int max, String what) {
