@@ -32,6 +32,38 @@ se inventan.
   con 5 llamadas y 3 fallas el *breaker* se abre y a los 30 s deja pasar una. Rotura a propósito: dejar
   pasar la categoría de formato (`Cf`) en `ReplyCleaner` (falla el test con `U+202E`).
 
+### Evidencia de T1 (2026-12-21)
+
+Tests en `backend/src/test/java/com/aulaquest/ai/domain/rules`, todos con datos inventados.
+
+| Bordes pedidos | Test | Rotura a propósito que lo atrapa |
+|---|---|---|
+| "ÁLVAREZ", "alvarez", compuesto y descompuesto, pegado, partido, invisibles (criterio 5) | `RedactorTest.reemplaza_cada_dato_por_su_marca`, `.ningun_truco_de_unicode_deja_pasar_el_apellido`, `.compuesto_y_descompuesto_dan_lo_mismo_en_el_texto_y_en_el_dato` | No descartar las marcas al plegar |
+| 8 dígitos sí, 7 no | `RedactorTest.lo_que_no_es_un_dato_queda_como_estaba` | Aceptar 7 dígitos |
+| Todos los turnos saneados, 6 + el actual (criterio 6), topes | `PromptAssemblerTest` | No pasar los turnos por `Redactor` |
+| `U+202E`, `U+200B`, `U+0000`, `\r` fuera; `\n` y `\t` quedan; 8.000 y 8.001 (criterios 16 y 17) | `ReplyCleanerTest` | Permitir la categoría `Cf` |
+| Justo en el tope entra, uno más no | `QuotaTest.justo_en_cada_tope_entra_y_uno_mas_no` | `<` en vez de `<=` en los tokens |
+| 5 llamadas con 3 fallas abre; a los 30 s deja pasar una | `BreakerTest` | `>` en vez de `>=` en la tasa |
+| Qué se reintenta y con qué plazo | `RetryPolicyTest` | Reintentar un 4xx |
+
+Decisiones tomadas en T1:
+
+- **Número "agrupado".** Además de 8 a 12 dígitos seguidos, se reemplaza el mismo número escrito en grupos
+  (espacio, punto o guion) si cada grupo después del primero tiene 3 dígitos o más, más el verificador de un
+  CUIL: `12.345.678`, `351 123-4567`. Una fecha `2026-12-21` no entra. No se unen con coma ni con paréntesis.
+  Test: `RedactorTest` (`12.345.678`, `20-12345678-9`, la fecha y el arreglo de números).
+- **Nombres cortos** (hasta 4 letras) solo se reemplazan fuera de otra palabra; los de 5 o más, también
+  pegados. Las partículas y las letras sueltas no se buscan solas. Test: `RedactorTest.un_nombre_corto_no_rompe_otras_palabras`.
+- **El contexto también se sanea** (criterio 5, "en ningún lado"). Test: `PromptAssemblerTest`.
+- **Costo** redondeado hacia arriba a 6 decimales. Test: `QuotaTest.el_costo_lleva_seis_decimales...`.
+- **Cortacircuitos** con ventana de las últimas 10 llamadas, como el viejo
+  (`services/llm-service/app/src/main/java/ar/edu/utn/frc/tup/piv/llm/application/service/gateway/ProviderBreakers.java:22` y `:57`).
+- `ReplyCleaner` saca además las letras y marcas que no se ven (rellenos de hangul, `U+034F`, selectores
+  suplementarios); `U+FE0F` queda (emojis).
+
+Lo que `Redactor` no reconoce (es una capa de más): datos escritos con palabras, con letras de otro alfabeto
+parecidas, partidos entre dos mensajes, o un número separado con comas, barras o paréntesis.
+
 ## T2 — Datos y entities
 
 - **Depende de:** ninguna
