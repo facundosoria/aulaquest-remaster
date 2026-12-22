@@ -536,6 +536,7 @@ Tomadas por el agente durante el piloto, sin consultar, por la opción más cons
 | 257 | `platform`: `multipart` apagado | Ningún endpoint recibe archivos así y Tomcat leería las partes por fuera del tope | Dejar los topes de fábrica de `multipart` (10 MB) |
 | 258 | `platform`: tipo de error transversal `payload-too-large` (413) | No es de un módulo | Reusar `grading-result-too-large` |
 | 259 | Tests: el tope por IP sube a 100.000 con ventana de 1000 días y el loopback es proxy de confianza | Toda la suite sale de una IP y no hay segunda configuración de contexto | Apagar el tope en los tests |
+| 260 | `platform`: Tomcat descarta hasta 6 MiB de un pedido rechazado sin leerlo (`server.tomcat.max-swallow-size`); con más, corta la conexión | De fábrica son 2 MiB, igual que el tope: quien se pasaba por unos bytes podía ver un corte y no el 413 o el 415 | Descartar sin límite: un cliente ocuparía un hilo todo lo que quisiera |
 
 En las decisiones 86 a 129 (spec `economy`, ola B; de la 121 en adelante, de su revisión), `acc/`, `acc-mig/`, `acc-props` y `reg` son las
 rutas abreviadas del sistema viejo que define `docs/specs/economy/spec.md`.
