@@ -14,6 +14,15 @@ spring:
     url: ${AULAQUEST_DB_URL}
     username: ${AULAQUEST_DB_USER}
     password: ${AULAQUEST_DB_PASSWORD}
+    hikari:
+      # Un oyente posterior al commit pide otra conexión sin soltar la del pedido: cada hilo llega a tener 2.
+      # Si todos tienen una y esperan la otra, nadie avanza. No pasa mientras
+      #   pool >= hilos del servidor * (2 - 1) + hilos de tareas programadas * 2 + reserva para el correo + 1
+      # o sea 40 + 2 + 5 + 1 = 48. PostgreSQL trae max_connections=100: queda la mitad para lo demás.
+      # Si cambia un número, cambian los dos; lo comprueba ConnectionPoolSizingTest (PLAN.md §11 n.º 220).
+      maximum-pool-size: 50
+      # Sin esto Hikari mantiene las 50 abiertas aunque no haya pedidos.
+      minimum-idle: 10
 
   jpa:
     # Flyway es la única autoridad sobre el esquema: si falta una tabla, falta una migración.
@@ -64,6 +73,10 @@ server:
   # La IP de un pedido es la de la conexión: el contenedor no la reemplaza por lo que diga un
   # encabezado. Qué proxy se cree se dice en aulaquest.security.rate-limit.trusted-proxies.
   forward-headers-strategy: none
+  tomcat:
+    threads:
+      # Los pedidos que se atienden a la vez; los demás esperan su turno. Atado al pool de arriba.
+      max: 40
   error:
     include-stacktrace: never
     include-message: never

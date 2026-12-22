@@ -74,3 +74,5 @@ El test que la recorre entera es `SesionIT`: desde `backend/`, `./mvnw verify -D
   Lo prueban `RateLimitIT`, `RateLimiterTest` y `ClientKeyTest`.
 - El permiso no viaja en el token: suspender una cuenta o una organización corta sus sesiones en
   el pedido siguiente.
+- Un cuerpo o un parámetro con un carácter nulo (U+0000) es 400 en toda la API, y una fecha fuera de
+  los años 1900 a 9999 también (`PLAN.md` §11 n.º 221 y 222). Al entrar, da igual que la cuenta exista.

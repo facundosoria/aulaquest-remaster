@@ -119,15 +119,16 @@ Todavía no se empezó.
   `./mvnw spring-boot:run -Dspring-boot.run.profiles=local`.
 - URL de la API: `http://localhost:8080`. Sin sesión responden `GET /api/v1/version` y
   `GET /actuator/health`.
-- Usuarios de prueba: el perfil `local` crea la organización `demo` con un usuario por rol. Todos
-  tienen la clave `aulaquest-demo`. Son datos inventados y solo existen con ese perfil.
+- Usuarios de prueba: el perfil `local` crea dos organizaciones. Todos tienen la clave `aulaquest-demo`.
+  Son datos inventados y solo existen con ese perfil. Al arrancar se crea lo que falte y no se toca lo que
+  ya está. `demo2` sirve para comprobar que una organización no ve lo de otra.
 
-  | Rol | Email |
-  |---|---|
-  | Administrador | `admin@demo.test` |
-  | Gestor | `gestor@demo.test` |
-  | Docente | `docente@demo.test` |
-  | Alumno | `alumno@demo.test` |
+  | Rol | `demo` | `demo2` |
+  |---|---|---|
+  | Administrador | `admin@demo.test` | `admin@demo2.test` |
+  | Gestor | `gestor@demo.test` | `gestor@demo2.test` |
+  | Docente | `docente@demo.test`, `docente2@demo.test` | `docente@demo2.test` |
+  | Alumno | `alumno@demo.test`, `alumno2@demo.test` | `alumno@demo2.test` |
 
 - Correos: en `local` ninguno sale de la máquina. Van a la casilla de desarrollo (Mailpit, que
   levanta el mismo `docker compose up -d`): se leen en `http://localhost:8025` o con

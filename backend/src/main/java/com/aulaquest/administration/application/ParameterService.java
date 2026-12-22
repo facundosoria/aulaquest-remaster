@@ -196,6 +196,9 @@ public class ParameterService implements Parameters {
 		try {
 			return values.saveAndFlush(value);
 		} catch (DataIntegrityViolationException e) {
+			if (!UniqueKeys.violated(e, "administration_parameter_value_key")) {
+				throw e;
+			}
 			throw concurrent();
 		}
 	}
@@ -204,6 +207,9 @@ public class ParameterService implements Parameters {
 		try {
 			changes.saveAndFlush(change);
 		} catch (DataIntegrityViolationException e) {
+			if (!UniqueKeys.violated(e, "administration_parameter_change_version_key")) {
+				throw e;
+			}
 			throw concurrent();
 		}
 	}

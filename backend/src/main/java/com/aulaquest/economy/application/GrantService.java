@@ -93,6 +93,9 @@ public class GrantService {
 		try {
 			return transaction.execute(tx -> apply(user, cohortId, checked));
 		} catch (DataIntegrityViolationException sameIdAtOnce) {
+			if (!UniqueKeys.violated(sameIdAtOnce, "economy_coin_grant_pkey")) {
+				throw sameIdAtOnce;
+			}
 			// Otro pedido con el mismo id confirmó primero: se responde lo que dejó.
 			return transaction.execute(tx -> {
 				guard.require(cohortId, user, EconomyAccess::canGrant);
