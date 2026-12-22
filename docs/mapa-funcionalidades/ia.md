@@ -10,6 +10,7 @@ IA de su organización, fija sus topes y ve cuánto se usó.
 - Ver la conversación: `GET` a la misma ruta (`page`, `size` hasta 100), del turno más viejo al más nuevo.
 - Ajustes: `GET` y `PUT /api/v1/ai/settings` (prendida, tutor prendido y topes).
 - Consumo: `GET /api/v1/ai/usage?from=&to=` (hasta 92 días), sin textos ni personas.
+- Para otros módulos: `ai.spi.AiGateway` (la única salida a un modelo; se llama sin transacción).
 
 ## Cómo se llega
 
@@ -21,7 +22,9 @@ Solo backend. El tutor: alumno dueño del intento (`ai.tutor.use`). Ajustes y co
 
 Con `local` y sin proveedor configurado, el tutor responde 503 `ai-unavailable` después de prender la IA como
 `admin@demo.test`. Para probar el camino completo sin proveedor están los tests: `TutorIT`, `TutorConcurrenteIT`,
-`TopesIT`, `AjustesIaIT` y `ConsumoIT`.
+`TopesIT`, `AjustesIaIT`, `ConsumoIT`,
+`AislamientoIaIT` (dos organizaciones y dos alumnos), `SecretosIaIT` (la clave) y `SinProveedorIT`. Contra un
+proveedor real todavía no se probó.
 
 ## Qué prueba que funciona
 
@@ -30,9 +33,11 @@ Con `local` y sin proveedor configurado, el tutor responde 503 `ai-unavailable` 
 
 ## Cuidados
 
-- La IA de cada organización arranca apagada: 403 `ai-disabled`.
+- La IA de cada organización arranca apagada: 403 `ai-disabled`. Con la IA apagada, o el alumno retirado, la
+  conversación propia se sigue leyendo.
 - El intento tiene que ser práctico, estar abierto, en hora y sin corrección en curso (409
   `tutor-not-available`). Publicar un práctico fuera de los tests pide GitHub conectado.
 - 429 puede ser un tope del día, el del desafío, una consulta en curso o varias fallas seguidas; todos traen
   `Retry-After`.
+- 503 `ai-unavailable` también cuando hay demasiadas consultas a la vez en la instalación.
 - La respuesta del modelo es texto no confiable: se muestra como texto, nunca como HTML.

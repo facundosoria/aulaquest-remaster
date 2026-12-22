@@ -25,7 +25,7 @@ Una sección por módulo: cada uno agrega sus filas solo en la suya.
 
 | Funcionalidad | Quién la usa | Archivo | Código |
 |---|---|---|---|
-| IA: tutor del intento práctico, ajustes y consumo | Alumno (tutor); administrador (ajustes y consumo) | [`ia.md`](ia.md) | `backend/.../ai` (`TutorController`, `TutorService`, `SettingsController`, `UsageController`, `Gateway`) |
+| IA: tutor del intento práctico, ajustes y consumo | Alumno (tutor); administrador (ajustes y consumo) | [`ia.md`](ia.md) | `backend/.../ai` (`TutorController`, `TutorService`, `SettingsController`, `UsageController`, `Gateway`; `ai.spi.AiGateway`) |
 
 ### `administration`
 
