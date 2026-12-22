@@ -1,0 +1,37 @@
+#!/bin/sh
+# agent-kit:ci — archivo del kit. No lo edites: se reemplaza al actualizar el kit.
+#
+# Corre el gate del lado de GitHub Actions. Es el mismo gate que en la máquina: lo único que hace
+# este archivo es decirle qué commits revisar, porque ahí todo ya está en el remoto.
+#
+# Lo llama .github/workflows/gate.yml, que le pasa:
+#   GATE_CI_BASE       commit base de un pull request (vacío si no es un pull request)
+#   GATE_CI_ANTES      commit que tenía la rama antes del push
+#   GATE_CI_PRINCIPAL  nombre de la rama principal del repo
+#   GATE_CI_RAMA       nombre de la rama que se subió
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+
+ceros=0000000000000000000000000000000000000000
+existe() { git cat-file -e "$1^{commit}" 2>/dev/null; }
+
+base=${GATE_CI_BASE:-}
+antes=${GATE_CI_ANTES:-}
+principal=${GATE_CI_PRINCIPAL:-}
+rama=${GATE_CI_RAMA:-}
+
+if [ -n "$base" ] && existe "$base"; then
+  GATE_RANGO="$base..HEAD"                      # pull request: lo que agrega sobre su base
+elif [ -n "$antes" ] && [ "$antes" != "$ceros" ] && existe "$antes"; then
+  GATE_RANGO="$antes..HEAD"                     # push a una rama que ya existía
+elif [ -n "$principal" ] && [ "$rama" != "$principal" ] && existe "origin/$principal"; then
+  GATE_RANGO="origin/$principal..HEAD"          # rama nueva, o push forzado: contra la principal
+else
+  GATE_RANGO="HEAD"                             # primer push de la rama principal: todo
+fi
+
+echo "gate-ci: commits a revisar: $GATE_RANGO"
+GATE_ORIGEN=actions
+GATE_AGENTE=${GATE_AGENTE:-actions}
+export GATE_RANGO GATE_ORIGEN GATE_AGENTE
+exec sh scripts/gate "$@"
