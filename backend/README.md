@@ -126,6 +126,13 @@ throw new ProblemException(ProblemType.CONFLICT, "No alcanzan las monedas.", Map
 
 Un tipo nuevo de un módulo va en su enum (`practical.spi.PracticalProblem`), no en `ProblemType`; `ProblemCatalogTest` falla si dos módulos repiten un código. Los tipos de los módulos anteriores a `ProblemKind` siguen en `ProblemType`. Ningún módulo declara `@ControllerAdvice`, `@ExceptionHandler` ni arma un `ProblemDetail`.
 
+## Conexiones
+
+El pool (50) y los hilos del servidor (40) van atados en `application.yml` (`PLAN.md` §11 n.º 220): la aplicación no
+arranca si, con los valores efectivos, el pool no alcanza. Con carga, **dos instancias suman 100 conexiones, el
+`max_connections` por defecto de PostgreSQL**, sin margen para administrar ni respaldar: antes de correr dos, hay que
+subir ese máximo o achicar el pool y los hilos.
+
 ## Correo
 
 Un módulo manda un correo con `platform.spi.mail.MailSender`:
