@@ -30,6 +30,29 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
 - **Evidencia:** nombres de los tests; la salida de la regla fallando contra cada clase de prueba.
   Rotura a propósito: sacar `Runtime.exec` de la regla (falla su test).
 
+- **Entregado** (opus-5.5-alto, 2026-12-21): la regla `CodingConventionsTest.el_backend_no_ejecuta_codigo`
+  y sus sondas en `architecture/probes/CodeExecutionProbes.java`.
+  - Tests: criterio 19 → `CodingConventionsTest.el_backend_no_ejecuta_codigo` (sobre `backend/src/main`,
+    pasa hoy) y `CodingConventionsTest.cada_forma_de_ejecutar_codigo_rompe_la_regla`, una sonda por forma:
+    `new ProcessBuilder(…).start()`, `ProcessBuilder.startPipeline`, `Runtime.exec(String)`,
+    `exec(String[])`, `exec(String[], String[], File)`, `exec` dentro de una lambda, la referencia a método
+    `Runtime.getRuntime()::exec`, docker-java (`DockerClient`) y Testcontainers (`GenericContainer`); el
+    contrario, `el_codigo_que_no_ejecuta_nada_no_la_rompe`. Los dos tests de la regla son métodos JUnit de
+    `CodingConventionsTest` (el motor de ArchUnit corre los `@ArchTest` y el de JUnit los `@Test` de la
+    misma clase): la regla es un campo de esa clase, que no es pública, y la tarea no deja sumar otro
+    archivo en `architecture/`.
+  - Además de lo que pide la tarea, la regla prohíbe compilar o evaluar código dentro de la JVM
+    (`javax.tools`, `javax.script`, `jdk.jshell`), con dos sondas más (`ConCompiladorEnLaJvm`,
+    `ConMotorDeScripts`): correr el código de un alumno en el proceso del monolito es peor que lanzar un
+    proceso. Lo que atrapa y lo que no (los huecos conocidos), después de la corrección de la revisión: en
+    "Corrección de la revisión de T1 a T6", al final de T6.
+  - La regla fallando contra cada sonda (el detalle de ArchUnit), en
+    `D:\dev-cache\tmp\grading\T1-regla-contra-sondas.txt`; por ejemplo, la referencia a método:
+    `Method <…ConReferenciaDeMetodoARuntimeExec.run()> references method <java.lang.Runtime.exec([Ljava.lang.String;)>`.
+  - Rotura: sacar `.orShould().accessTargetWhere(esRuntimeExec())` → fallan 5 casos de
+    `cada_forma_de_ejecutar_codigo_rompe_la_regla` (las tres sobrecargas, la lambda y la referencia).
+  - Gate: verde, backend completo, 211 s (`D:\dev-cache\tmp\grading\gate-T1.txt`).
+
 ## T2 — Reglas puras y perfiles
 
 - **Depende de:** ninguna
@@ -52,6 +75,35 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   10 MiB entera y de 10 MiB + 1 cortada. Rotura a propósito: comparar la salida en caracteres en vez
   de bytes (falla `ResultLimitsTest` con texto de más de un byte).
 
+- **Entregado** (opus-5.5-alto, 2026-12-21): `grading.spi.GradingProfile` y, en `grading/domain/rules`,
+  `RequestLimits`, `ResultLimits`, `Lease`, `BoundedCopy` y `Texts` (lo que comparten).
+  - Tests y bordes: `RequestLimitsTest` → `la_referencia_llega_a_500_caracteres_en_hangul_y_no_a_501`,
+    `la_clave_llega_a_100_caracteres_en_hangul_y_no_a_101`,
+    `el_tiempo_y_la_memoria_van_del_minimo_al_maximo_del_perfil` (cada perfil: el máximo sí, uno más no; el
+    mínimo sí, uno menos no), `el_plan_de_corrida_llega_a_256_kib_y_no_a_un_byte_mas`,
+    `el_plan_de_corrida_se_mide_en_bytes_y_no_en_caracteres`, `el_plan_de_corrida_tiene_que_ser_un_objeto_json`
+    (una lista, un texto, un número, `null`, vacío, dos objetos, basura después, una clave repetida, comillas
+    simples, un sustituto suelto), `el_hash_cambia_con_cualquier_dato_y_no_con_el_tiempo_por_defecto_escrito`;
+    `ResultLimitsTest` → `llega_a_50_suites_y_no_a_51`, `la_salida_llega_a_64_kib_en_utf8_y_no_a_un_byte_mas`,
+    `la_salida_se_mide_en_bytes_y_no_en_caracteres` (hangul y emojis), `la_salida_se_mide_ya_normalizada`,
+    `los_puntos_van_de_0_a_un_millon_con_dos_decimales`, `las_aprobadas_no_pasan_las_totales_ni_las_totales_100000`,
+    `el_id_de_la_suite_lleva_los_caracteres_del_viejo`, `el_motivo_va_solo_con_rejected_y_ahi_es_obligatorio`,
+    `un_timeout_o_memory_limit_guarda_sus_puntos_parciales` (parte pura del 15); `LeaseTest` (43 caracteres
+    base64url, SHA-256, vence a los segundos del trabajo + 150, lo que no tiene forma de lease no llega a la
+    base, comparación en tiempo constante); `BoundedCopyTest` → `diez_mib_justos_se_copian_enteros`,
+    `diez_mib_y_un_byte_se_cortan_en_el_tope`, `un_flujo_sin_fin_deja_de_leerse_en_el_tope_mas_uno`.
+  - Roturas: comparar la salida en caracteres (`normalized.length()`) → fallan
+    `ResultLimitsTest.la_salida_se_mide_en_bytes_y_no_en_caracteres` y `la_salida_se_mide_ya_normalizada`;
+    aceptar como plan cualquier JSON y no solo un objeto → fallan 5 casos de
+    `RequestLimitsTest.el_plan_de_corrida_tiene_que_ser_un_objeto_json`.
+  - Además de la tarea (del viejo, anotado en `plan.md`, "Diferencias"): los mínimos de tiempo y memoria de
+    cada perfil (`sbx-mig/V60__add_grading_profile_minimum_limits.sql:5-8`). La spec pone 50 suites y el viejo
+    aceptaba 100 en el plan de corrida; ya está decidido: `practical` arma de 1 a 50 suites, "el tope de suites
+    de un resultado en `grading`" (`docs/specs/practical/spec.md:136`).
+  - Se amplió lo que puede tocar: `docs/specs/grading/plan.md` (sección "Diferencias"), lo pide la tarea del
+    coordinador ("cada diferencia con el sistema viejo se anota en `plan.md`").
+  - Gate: verde, backend completo, 196 s (`D:\dev-cache\tmp\grading\gate-T2.txt`).
+
 ## T3 — Datos y entities
 
 - **Depende de:** ninguna
@@ -71,6 +123,29 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   en la base local. Rotura a propósito: dejar que `GradingJob` termine dos veces (falla
   `GradingJobTest`).
 
+- **Entregado** (opus-5.5-alto, 2026-12-21): `db/migration/grading/V202612192700__grading_cola.sql`;
+  `GradingJob` (`@TenantId`), `QueueEntry` y `QueueLock` (`@GlobalEntity`), `EntryStatus`, `ProfileConverter`,
+  `SuitesJson`; `spi.JobStatus` y `spi.Outcome`; los puertos `Jobs`, `QueueEntries` y `RowLocks` (candado de la
+  cola, entrada y trabajo bloqueados con `PESSIMISTIC_WRITE` y releídos, como `community.CommunityRowLocking`) y
+  sus repositorios en `infrastructure`.
+  - Tests: `GradingJobTest` (nace en cola; termina una sola vez con el resultado del worker, rechazado por el
+    monolito o como falla de infraestructura; vuelve a la cola una vez; no se toma una tercera vez) y
+    `QueueEntryTest` (se toma con un lease que vale hasta su vencimiento; vencida la primera vez vuelve sin lease,
+    la segunda se cierra; cerrada por un resultado recuerda el lease; una nueva siempre se inserta).
+    `DataOwnershipTest` y `ModuleStructureTest` pasan con las dos tablas globales (`verify -Dmodulo=grading`,
+    48 s). La aplicación arranca sobre la base vacía: `AulaQuestApplicationIT` en el mismo verify, y en local
+    contra un PostgreSQL propio en el puerto 5443 (`/actuator/health` en `UP`).
+  - `\d grading_queue_entry`, `select * from grading_queue_lock` (una fila, `id = 1`) y la fila de Flyway, en
+    `D:\dev-cache\tmp\grading\T3-base-local.txt`.
+  - Rotura: sacar `require(RUNNING)` de `GradingJob.finish` → fallan `GradingJobTest.no_termina_dos_veces`,
+    `rechazado_por_el_monolito_queda_done_sin_hash_y_no_acepta_resultado` y `sin_tomar_no_termina`.
+  - Diferencias con el plan (anotadas en `plan.md`, "Diferencias"): `run_plan` es `text` y no `jsonb`; la entrada
+    no se borra al terminar, queda `CLOSED`; el trabajo suma `result_hash`, `worker_id` y `duration_ms`; los
+    hashes son `varchar(64)` (con `char(64)` la validación de Hibernate no arranca).
+  - Escrituras con `@Transactional`: ninguna en esta tarea (solo entities y puertos; las escrituras llegan en T4
+    y T5).
+  - Gate: verde, backend completo, 243 s (`D:\dev-cache\tmp\grading\gate-T3.txt`).
+
 ## T4 — `spi` y encolar
 
 - **Depende de:** T2, T3
@@ -88,6 +163,38 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
 - **Evidencia:** resultado de `EncolarIT` y `CuposIT`; la salida de la carrera del criterio 5 (entra
   uno, el otro 429). Roturas a propósito: contar los cupos sin tomar el candado (la carrera deja 4
   sin terminar) y aceptar la misma clave con otros datos (falla el 2).
+
+- **Entregado** (opus-5.5-alto, 2026-12-21): `grading.spi` (`GradingRequest`, `GradingTicket`, `GradingQueue`,
+  `GradingJobs`, `GradingJobView`, `SuiteResult`, `GradingSources`, `event.GradingFinished`, con su
+  `package-info`); `application.GradingQueueService`, `GradingJobsService`, `JobViews` y `SourcesDirectory`; la
+  sección grading de `ProblemType` (seis tipos: los cinco del plan y `grading-source-unavailable` 502, que usa
+  T5); en los tests, `FuentesDePrueba` (registrado en `PostgresTestConfiguration`) y la sonda `grading/Cola.java`.
+  - Criterio 1, `comprobado`: `EncolarIT.un_pedido_valido_queda_en_cola_y_el_mismo_otra_vez_devuelve_el_mismo_trabajo`
+    (y `la_misma_clave_en_otra_organizacion_es_otro_trabajo`).
+  - Criterio 2, `comprobado`: `EncolarIT.la_misma_clave_con_otros_datos_es_409_y_nada_cambia`. Rotura: tratar
+    como repetido aunque el hash sea otro → falla en `EncolarIT.java:77`.
+  - Criterio 3, `comprobado`: `EncolarIT.un_pedido_fuera_de_los_topes_lanza_y_no_deja_nada` y
+    `en_el_maximo_de_cada_tope_entra_y_se_guarda_entero` (clave de 100 y referencias de 500 en hangul y emoji,
+    plan de 262.144 bytes justos, tiempo y memoria máximos); los bordes de cada tope en `RequestLimitsTest` (T2).
+  - Criterio 4, `comprobado`: `CuposIT.un_alumno_con_3_sin_terminar_recibe_429_al_cuarto`,
+    `el_cupo_del_alumno_es_de_su_organizacion` y `con_100_esperando_en_la_instalacion_el_siguiente_recibe_429`
+    (vacía la cola antes y después: es de toda la instalación).
+  - Criterio 5, `comprobado`: `CuposIT.dos_pedidos_a_la_vez_con_2_sin_terminar_entra_uno_solo`, con dos
+    transacciones reales: la primera encola y espera con el candado tomado; la segunda queda esperando el candado
+    (el test lo ve en `pg_stat_activity`); al confirmar la primera, la segunda recibe 429 `grading-busy` y quedan
+    3 sin terminar. Rotura: tomar el candado después de contar → falla en `CuposIT.java:140` ("Expecting code to
+    raise a throwable": entran los dos y quedan 4).
+  - Criterio 6, `comprobado`: `EncolarIT.fuera_de_una_transaccion_no_encola`,
+    `si_la_transaccion_de_quien_encola_se_deshace_no_queda_trabajo` y `sin_organizacion_en_el_hilo_no_encola`.
+  - Criterio 16, `comprobado` en lo que existe en T4 (el estado; el resultado llega con T5):
+    `EncolarIT.su_organizacion_ve_el_trabajo_y_otra_no`.
+  - Dos `GradingSources` con el mismo nombre frenan el arranque: `SourcesDirectoryTest` (tres casos).
+  - Escrituras con `@Transactional`: `GradingQueueService.submit` (`MANDATORY`) bloquea la fila 1 de
+    `grading_queue_lock` y la relee; después busca el repetido, cuenta los cupos y toma la hora. Los dos
+    `GradingJobsService` son de solo lectura.
+  - Diferencias con el viejo (anotadas en `plan.md`, "Encolar (T4)"): el cupo cuenta trabajos sin terminar y no
+    entregas distintas; el 502 se suma acá; la sonda vive en los tests de `grading`.
+  - `verify -Dmodulo=grading`: 55 s. Gate: verde, backend completo, 218 s (`D:\dev-cache\tmp\grading\gate-T4.txt`).
 
 ## T5 — API del worker y vencimiento del lease
 
@@ -112,6 +219,90 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   el candado (la carrera da el mismo trabajo a los dos) y no devolver a la cola al vencer (falla el
   14).
 
+- **Entregado** (opus-5.5-alto, 2026-12-21): `api.WorkerController` (los cuatro endpoints, `@PublicEndpoint`);
+  `infrastructure.WorkerGate` (registrado por `GradingWebConfig` para el prefijo y todo lo que cuelga de él) y
+  `LeaseExpiryJob` (cada minuto, en el segundo 30); `application.WorkerSettings` y `WorkerCredential` (el único
+  lugar que compara la credencial: SHA-256 y `MessageDigest.isEqual`), `WorkerService` y `LeaseExpirySweep`;
+  `domain.rules.ClaimLimits` y `ResultLimits.MAX_BODY_BYTES`. La propiedad `aulaquest.grading.worker-token` va en
+  `application.yml` (de `AULAQUEST_GRADING_WORKER_TOKEN`, sin valor por defecto) y en `application-test.yml`. En los
+  tests, el worker por HTTP `grading/Trabajador.java`.
+  - Criterio 7, `comprobado`. `WorkerApiIT.sin_la_credencial_es_401_y_no_se_entrega_nada` cubre 10 formas de
+    `Authorization`: sin el encabezado, vacía, `Bearer` solo, recortada, con un carácter de más, `bearer`, dos
+    espacios, `Basic` y sin esquema. El trabajo sigue `QUEUED`. `cada_ruta_del_worker_pide_la_credencial_y_las_de_un_trabajo_el_lease`
+    recorre las rutas registradas bajo el prefijo (son las cuatro): sin credencial, 401; en las de un trabajo, con
+    credencial y sin lease, 404; y una ruta inventada bajo el prefijo, 401. La credencial sin configurar:
+    `WorkerCredentialTest.sin_configurar_no_reconoce_nada`. La que frena el arranque, en
+    `WorkerCredentialTest.una_credencial_corta_o_con_otros_caracteres_frena_el_arranque` y en la app:
+    `D:\dev-cache\tmp\grading\T5-arranque-corta.txt` ("APPLICATION FAILED TO START", sin el valor en el log).
+    Rotura: registrar la puerta solo para `/claims`, `/source` y `/tests`. Falla la prueba de las rutas: `/result`
+    sin credencial da 400, no 401.
+  - Criterio 8, `comprobado`: `WorkerApiIT.el_worker_recibe_el_mas_viejo_de_sus_perfiles_sin_alumno_ni_organizacion`.
+    Los campos de la respuesta son exactamente `jobId`, `lease`, `leaseExpiresAt`, `profile`, `limits` y `runPlan`.
+    En la base queda solo el hash del lease. Sin trabajo de sus perfiles, 204. Los topes del pedido van en
+    `un_pedido_de_trabajo_fuera_de_los_topes_es_400`, con 13 casos y el `workerId` de 100 caracteres.
+  - Criterio 9, `comprobado`. `RepartoConcurrenteIT.dos_workers_a_la_vez_con_un_solo_trabajo_uno_lo_recibe_y_el_otro_204`
+    usa transacciones reales: el test tiene el candado, los dos workers esperan (lo ve en `pg_stat_activity`) y al
+    soltarlo uno recibe 200 y el otro 204. `sueltos_veinte_veces_nunca_reciben_los_dos_el_mismo` corre la misma carrera
+    20 veces sin orden externo. Roturas:
+    - Sacar `lockQueue()` de repartir: falla la primera, porque nadie espera el candado (`RepartoConcurrenteIT.java:85`).
+    - Sacar además el bloqueo de la entrada: fallan las dos. En la vuelta 0 llegan `[200, 500]`: el segundo
+      bloquea el trabajo, lo encuentra `RUNNING` y la máquina de estados lanza. No recibe el mismo trabajo, como
+      decía la tarea, pero tampoco 204.
+  - Criterio 10, `comprobado`: `WorkerApiIT.un_lease_equivocado_de_otro_trabajo_o_vencido_es_404`. Cubre el lease de
+    otro trabajo, uno inventado, uno de 44 y uno de 42 caracteres, uno vacío, el lease de un trabajo con el id del
+    otro, un id que no existe y el lease vencido (por base). Siempre 404, sin contenido, y el trabajo sigue `RUNNING`.
+  - Criterio 11, `comprobado`. `WorkerApiIT.el_codigo_y_las_pruebas_bajan_enteros_hasta_10_mib_justos` baja
+    10.485.760 bytes enteros con 200. `un_codigo_de_10_mib_y_un_byte_corta_el_pedido_y_rechaza_el_trabajo`
+    comprueba que el cliente ve el corte (`IOException`) con 10 MiB como mucho, que el trabajo queda `DONE`,
+    `REJECTED`, `SOURCE_TOO_LARGE`, con un solo `GradingFinished`, y que el mismo lease después da 404 al bajar y
+    409 `grading-job-closed` al mandar el resultado. Cómo corta está en `plan.md`, "API del worker y vencimiento
+    (T5)". Si la fuente falla: `si_quien_encolo_no_da_el_archivo_es_502_y_el_trabajo_sigue`.
+  - Criterio 12, `comprobado`: `WorkerApiIT.un_resultado_valido_termina_el_trabajo_y_repetido_no_cambia_nada`. El
+    resultado guarda dos suites, la salida con el NUL sacado y la mitad suelta cambiada por U+FFFD, `worker_id` y
+    `duration_ms`. Sale un solo evento. El mismo resultado otra vez da 200 con `repeated`. Otro resultado da 409,
+    sin cambios ni otro evento.
+  - Criterio 13, `comprobado`. `WorkerApiIT.un_resultado_fuera_de_los_topes_es_400_y_el_trabajo_sigue_corriendo`:
+    un caso (más aprobadas que totales) da 400, el trabajo sigue `RUNNING` y sin evento; los bordes de cada tope
+    están en `ResultLimitsTest` (T2). `un_cuerpo_que_no_se_lee_como_resultado_es_400`: lo que revisa el controller
+    al leer el cuerpo, con 8 casos (un entero con decimales, un campo desconocido, una clave repetida, algo después
+    del objeto, un resultado en minúsculas, vacío, `null` y una lista). Así quedó en la corrección de la revisión;
+    antes eran 17 casos en un solo test.
+    `un_resultado_de_mas_de_1_mib_es_413_y_en_1_mib_justo_entra` da 413 con `Content-Length` y en trozos, y 1 MiB
+    justo entra.
+  - Criterio 14, `comprobado`. `LeaseIT.vencido_vuelve_a_la_cola_una_vez_y_la_segunda_queda_infra_failed` pasa por
+    estos pasos:
+    - con la hora de ahora no vence;
+    - con la hora del test vuelve a `QUEUED` sin lease y otro worker lo toma;
+    - el lease viejo da 404;
+    - la segunda vez queda `INFRA_FAILED` con un `GradingFinished` sin `outcome`;
+    - una tercera pasada no hace nada.
+
+    `un_error_en_uno_no_frena_a_los_demas` usa un trabajo terminado por fuera con la entrada tomada: ese falla y el
+    otro vuelve a la cola. `el_resultado_y_el_vencimiento_a_la_vez_gana_uno_solo` usa transacciones reales: el
+    test tiene la entrada, esperan el resultado y después el vencimiento. Gana el resultado y el vencimiento, que
+    relee, no hace nada. Rotura: que la pasada no venza ninguno. Fallan las dos primeras.
+  - Criterio 15, `comprobado`: `WorkerApiIT.timeout_y_memoria_se_guardan_con_sus_puntos_parciales`.
+  - Escrituras con `@Transactional`, en `TransactionTemplate` por organización:
+    - Repartir bloquea el candado de la cola, después la entrada en cola más vieja de esos perfiles
+      (`lockOldestQueued`) y después el trabajo. Toma la hora después.
+    - Mandar el resultado, marcar `SOURCE_TOO_LARGE` y vencer un lease bloquean la entrada y después el trabajo, los
+      releen y toman la hora después.
+    - Bajar un archivo no escribe ni abre transacción: `GradingSources.open` corre sin transacción, en la
+      organización del trabajo.
+  - Medición: 100 en cola y 4 workers, 104 pedidos en 1.120 ms; mediana 21 ms, p95 32 ms, máximo 60 ms (`PLAN.md`
+    §12). La corre `RepartoConcurrenteIT.cien_en_cola_y_cuatro_workers_cada_trabajo_sale_una_vez`, que desde la
+    corrección de la revisión solo corre a pedido: `./mvnw verify -Dmodulo=grading -Dmedir=grading`.
+  - Contra la app en `local` (puerto 8083, PostgreSQL propio en 5443, la credencial de una variable), en
+    `D:\dev-cache\tmp\grading\T5-curl.txt`:
+    - `/claims` sin credencial y con una equivocada: 401 `unauthenticated`;
+    - con la credencial y la cola vacía: 204;
+    - un perfil desconocido: 400;
+    - `/source` sin lease y `/result` con un lease inventado: 404.
+  - Gate: verde, backend completo, 219 s (`D:\dev-cache\tmp\grading\gate-T5.txt`); `verify -Dmodulo=grading`: 55 s.
+  - Diferencias (en `plan.md`, "API del worker y vencimiento (T5)"): cómo se corta la bajada; dónde se revisa el
+    lease; la devolución sin el candado; la forma de la credencial; la propiedad solo en `application.yml`; la
+    respuesta del resultado.
+
 ## T6 — API del personal, aislamiento, mapa y cierre del backend
 
 - **Depende de:** T5
@@ -129,6 +320,100 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   (la tabla "Quién puede qué" con los permisos reales de cada rol); tiempo del gate y del módulo
   (anotado en `PLAN.md` §12). Rotura a propósito: listar trabajos sin el filtro de la organización
   (falla el 18).
+
+- **Entregado** (opus-5.5-alto, 2026-12-21): `application.GradingAccess` (la única clase de permisos: los dos
+  permisos y el `PermissionGrants`), `application.GradingStaffService` y `api.GradingController`
+  (`GET /api/v1/grading/profiles` y `GET /api/v1/grading/jobs`); la entrada del mapa
+  `docs/mapa-funcionalidades/correccion-automatica.md` y su fila en el `README`.
+  - "Quién puede qué", `comprobado` en `GradingAccessTest.cada_rol_tiene_los_permisos_de_la_tabla`:
+
+    | Rol | Permisos de `grading` |
+    |---|---|
+    | `ADMIN` | `grading.profiles.read`, `grading.jobs.read-all` |
+    | `GESTOR` | `grading.profiles.read` |
+    | `PROFESSOR` | `grading.profiles.read` |
+    | `STUDENT` | ninguno |
+  - Criterio 16, `comprobado`: el estado en `EncolarIT.su_organizacion_ve_el_trabajo_y_otra_no` (T4); el resultado
+    con suites y salida por `GradingJobs.find` en `WorkerApiIT.un_resultado_valido_termina_el_trabajo_y_repetido_no_cambia_nada`
+    (T5); desde otra organización, vacío, en `AislamientoGradingIT.por_el_spi_cada_organizacion_ve_solo_lo_suyo`.
+  - Criterio 17, `comprobado`: `ConsultaGradingIT.los_perfiles_los_ven_administrador_gestor_y_docente` (alumno 403,
+    sin sesión 401) y `el_administrador_lista_los_trabajos_por_estado_y_paginados` (los más nuevos primero, la
+    segunda página, por estado, `size=100` pasa; `size=101`, `size=0`, `page=-1`, `status=running`, `status=0` y
+    `status=OTRO` son 400; gestor, docente y alumno 403).
+  - Criterio 18, `comprobado`: `AislamientoGradingIT.el_administrador_de_una_no_ve_los_trabajos_de_la_otra` (sin
+    filtro, por estado y con `size=100`). Rotura: listar con una consulta nativa que no pasa por `@TenantId`: el
+    administrador de A ve 7 trabajos en vez de 1 (`AislamientoGradingIT.java:78`). Además,
+    `el_worker_ve_un_trabajo_de_otra_organizacion_solo_con_su_lease`: el lease de un trabajo no sirve para el de
+    otra organización (404); la sesión del administrador de A sin la credencial no abre el API del worker (401); con
+    la credencial y esa sesión, el trabajo de B se baja y se termina con el lease de B, y el de A no cambia.
+  - Criterios 1 a 15 siguen verdes: `verify -Dmodulo=grading` en verde (36 de integración y 94 unitarios de
+    `grading`, más la regla de T1).
+  - Contra la app en `local` (8083), en `D:\dev-cache\tmp\grading\T6-curl.txt`: los perfiles con 200 para
+    `admin`, `gestor` y `docente` de `demo` y 403 para `alumno`; los trabajos con 200 para `admin` (vacío: no hay
+    quién encole hasta `practical`) y 403 para `docente`; `size=101` y `status=0` dan 400; sin sesión, 401; la
+    sesión del administrador en `/worker/claims`, 401.
+  - Medición: `verify -Dmodulo=grading` tarda 50 s (55 y 64 en otras dos corridas); los tests de `grading` suman
+    12,2 s más el arranque del contexto (16 s). El módulo, 53 archivos y 2.860 líneas; sus tests, 19 archivos y
+    2.607 líneas (`PLAN.md` §12).
+  - Escrituras con `@Transactional`: ninguna nueva (`GradingStaffService.jobs` es de solo lectura).
+  - Diferencia con el plan: los perfiles salen también con `minTimeoutSeconds` y `minMemoryMb`, el mínimo que T2
+    copió del viejo.
+  - Gate: verde, backend completo, 232 s (`D:\dev-cache\tmp\grading\gate-T6.txt`). La primera corrida salió roja
+    en "secretos": el ejemplo de `curl` del mapa llevaba una credencial inventada en `Authorization: Bearer`.
+    Ahora el ejemplo la toma de la variable.
+
+- **Corrección de la revisión de T1 a T6** (opus-5.5-alto, 2026-12-21; informe del revisor en
+  `D:\dev-cache\tmp\rev-grading\informe.md`, el de la corrección en `D:\dev-cache\tmp\corr-grading\informe.md`).
+  - Hallazgo 1 (`regla-con-huecos`), `comprobado`. La regla de T1 atrapa ahora 13 formas más, cada una con su
+    sonda en `CodeExecutionProbes`, que fallaban todas con la regla de antes (14 fallos: las 13 y
+    `ConGetClassDeRuntime`, que resultó ser un hueco). La regla prohíbe en `backend/src/main`: lanzar procesos
+    (`ProcessBuilder`, `Runtime.exec`, el servlet CGI de Tomcat, `Desktop`), hablar con Docker por su cliente
+    (docker-java, Testcontainers) o por su socket (`UnixDomainSocketAddress`), compilar o evaluar código dentro de
+    la JVM (`javax.tools`, `javax.script`, `jdk.jshell`, SpEL), y cargar código nativo (`System.load`,
+    `System.loadLibrary`) o clases armadas con bytes o bajadas de una URL (`defineClass`, `URLClassLoader`). De
+    `Runtime` solo se usan `getRuntime`, `availableProcessors`, `freeMemory`, `totalMemory`, `maxMemory` y
+    `version`, y `Runtime.class` no se usa. Huecos conocidos, que no se ven sin correr el código: lo que se arma
+    por reflexión o con `MethodHandles` sin nombrar el tipo en el código (su nombre en un texto,
+    `Class.forName("java.lang.ProcessBuilder")`, o el `getClass()` de un objeto, que el compilador escribe como
+    `Object.getClass`); una expresión SpEL que evalúa Spring desde un texto de una anotación (`@Value("#{…}")`,
+    `@PreAuthorize`, la condición de `@EventListener`) o de la configuración; hablarle a Docker por TCP o por la
+    tubería de Windows, que es un cliente HTTP o un archivo con la dirección en un texto; y una biblioteca que
+    compila o evalúa código y que hoy no está en el classpath (Groovy, GraalJS, …), que hay que sumar a la regla
+    si entra.
+    - Tests: `CodingConventionsTest.cada_forma_de_ejecutar_codigo_rompe_la_regla` (24 sondas),
+      `los_huecos_declarados_no_la_rompen` (`HuecoForNameDeUnTexto`, `HuecoGetClassDeRuntime`,
+      `HuecoSpelEnUnaAnotacion`: si uno empieza a romperla, el hueco se cerró y hay que sacarlo de los documentos)
+      y `el_codigo_que_no_ejecuta_nada_no_la_rompe` (ahora también con `SinEjecutarNada`, lo permitido de
+      `Runtime`).
+    - Roturas, cada una atrapada: sin `Runtime.class` fallan las dos sondas de reflexión y `MethodHandles`; sin
+      `cargaCodigoNativoOClases` fallan cinco (`System.load`, `loadLibrary`, los dos `define` de `Lookup` y el
+      `ClassLoader` propio); sin la lista de `Runtime` falla `ConLoadLibraryDeRuntime`; sacando del predicado
+      `CGIServlet`, `UnixDomainSocketAddress`, `Desktop`, `URLClassLoader` o `org.springframework.expression`
+      falla su sonda.
+    - Ninguna regla anterior a esta rama cambió: `git diff remaster..HEAD -- backend/src/test/java/com/aulaquest/architecture/`
+      sigue siendo solo agregados.
+  - Hallazgo 2 (`comentario-que-miente`), `comprobado`: `plan.md` ("Diferencias", "Suites por resultado") y T2 de
+    este archivo dicen lo decidido, con la cita a `docs/specs/practical/spec.md:136`.
+  - Hallazgo 3 (`comentario-que-miente`), `comprobado`: la sección "Diferencias" pasó al final de `plan.md`. Las
+    líneas que citan las auditorías (`:16-17`, `:56`, `:287`, `:296`, `:297-298`, `:331`, `:333`) tienen el mismo
+    texto que en `remaster`. La decisión de `plan.md:297` ("comprobado por ArchUnit") no se tocó porque la citan
+    las auditorías; lo que la regla atrapa y sus huecos están en "Diferencias", "La regla (T1)".
+  - Hallazgo 4 (`carrera-sin-bloqueo`), `comprobado`: `LeaseIT.el_resultado_bloquea_la_entrada_antes_que_el_trabajo`
+    y `el_vencimiento_bloquea_la_entrada_antes_que_el_trabajo`. Con transacciones reales: el test bloquea el
+    trabajo; mientras la operación lo espera (`pg_stat_activity`), otra transacción pide la entrada con
+    `FOR UPDATE NOWAIT` y tiene que recibir `55P03`. Roturas: `locks.lockEntry(jobId)` cambiado por
+    `entries.findById(jobId)` en `WorkerService.java:213` (M3) falla el primero; en `LeaseExpirySweep.java:77`
+    (M8) falla el segundo (`LeaseIT.java:228`, "Expecting code to raise a throwable"). Bloquear el trabajo antes
+    que la entrada en el resultado también lo rompe (falla el primero).
+  - Hallazgo 5 (`test-repetido`), `comprobado`: `WorkerApiIT` deja un caso para el criterio 13 y pasa a
+    `un_cuerpo_que_no_se_lee_como_resultado_es_400` lo que solo revisa el controller (no tiene otro test);
+    `EncolarIT.un_pedido_fuera_de_los_topes_lanza_y_no_deja_nada` deja un tope (el tiempo) y el `requester` sin
+    `GradingSources`, que no prueba otro test; la medición de T5 corre solo con `-Dmedir=grading` (el criterio 9
+    lo cubren `dos_workers_a_la_vez…` y `sueltos_veinte_veces…`). `./mvnw verify -Dmodulo=grading`: 43 s de reloj
+    (Maven 39,3 s), contra 45,5 s (39,8 s) del revisor; `RepartoConcurrenteIT` baja de 2,1 s a 0,6 s y `LeaseIT`
+    sube de 0,4 s a 0,9 s con los dos tests del hallazgo 4. La máquina es compartida: la diferencia de reloj está
+    dentro del ruido.
+  - Gate: verde, backend completo, 195 s (`D:\dev-cache\tmp\corr-grading\gate.log`).
 
 ## T7 — El worker y su prueba hostil
 

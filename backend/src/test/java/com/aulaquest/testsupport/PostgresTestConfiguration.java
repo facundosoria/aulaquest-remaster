@@ -17,6 +17,7 @@ import com.aulaquest.courses.ArchivoIT;
 import com.aulaquest.courses.CohortesIT;
 import com.aulaquest.economy.CuentasEconomiaIT;
 import com.aulaquest.economy.EconomiaSpiIT;
+import com.aulaquest.grading.FuentesDePrueba;
 import com.aulaquest.identity.PermisosDeModulosIT;
 import com.aulaquest.identity.application.AccountService;
 import com.aulaquest.identity.application.OrganizationService;
@@ -160,6 +161,15 @@ public class PostgresTestConfiguration {
 	@Bean
 	PublicacionesIT.Oyente oyenteDeComunidad() {
 		return new PublicacionesIT.Oyente();
+	}
+
+	/**
+	 * El {@code GradingSources} de prueba de {@code grading} ({@code requester} {@code prueba}), programable por
+	 * referencia; anota también los {@code GradingFinished}. Va acá por lo mismo que la sonda de permisos.
+	 */
+	@Bean
+	FuentesDePrueba fuentesDeCorreccion() {
+		return new FuentesDePrueba();
 	}
 
 	/**
