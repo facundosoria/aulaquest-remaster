@@ -13,6 +13,9 @@ import java.util.Set;
  *   <li>Entre los archivos que se escriben y los que se borran, de 1 a 100 rutas, cada una un {@link WorkspacePath}
  *       y ninguna repetida (tampoco una que se escribe y se borra a la vez). Dos rutas que solo cambian en mayúsculas
  *       son distintas, como en Git.</li>
+ *   <li>Ninguna ruta del pedido es la carpeta de otra ({@code a} con {@code a/b}), entre escritas y borradas: un árbol
+ *       de Git no tiene un archivo y una carpeta con el mismo nombre. Cambiar un archivo por una carpeta son dos
+ *       guardados.</li>
  *   <li>Cada archivo, hasta 1 MiB, y entre todos hasta 4 MiB, contados en bytes UTF-8 del contenido. El contenido
  *       tiene que estar bien formado (sin mitades sueltas de un par sustituto): al pasar a UTF-8 se cambiarían por
  *       {@code ?}, y lo que se mide tiene que ser lo que se guarda. Vacío vale: es un archivo vacío.</li>
@@ -70,6 +73,7 @@ public final class SaveLimits {
 		for (String path : removed) {
 			checkedDeleted.add(once(path, seen));
 		}
+		requireNoneIsFolderOfAnother(seen);
 		return new CheckedSave(List.copyOf(checkedFiles), List.copyOf(checkedDeleted));
 	}
 
@@ -79,6 +83,17 @@ public final class SaveLimits {
 			throw Texts.invalid("Una ruta está repetida en el guardado.");
 		}
 		return path;
+	}
+
+	/** Cada ruta ya pasó el parser: a lo sumo 32 niveles, así que son pocas búsquedas. */
+	private static void requireNoneIsFolderOfAnother(Set<String> paths) {
+		for (String path : paths) {
+			for (int slash = path.indexOf('/'); slash >= 0; slash = path.indexOf('/', slash + 1)) {
+				if (paths.contains(path.substring(0, slash))) {
+					throw Texts.invalid("Una ruta del guardado es la carpeta de otra.");
+				}
+			}
+		}
 	}
 
 	private static int bytes(String content) {

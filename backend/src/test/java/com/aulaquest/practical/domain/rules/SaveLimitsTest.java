@@ -60,6 +60,17 @@ class SaveLimitsTest {
 	}
 
 	@Test
+	void una_ruta_no_es_carpeta_de_otra_ni_entre_archivos_ni_con_los_borrados() {
+		assertRechazado(List.of(new FileInput("a", "1"), new FileInput("a/b", "2")), null);
+		assertRechazado(List.of(new FileInput("x/y/z/w", "1"), new FileInput("x/y", "2")), null);
+		assertRechazado(List.of(new FileInput("a/b", "1")), List.of("a"));
+		assertRechazado(List.of(new FileInput("a", "1")), List.of("a/b"));
+		assertRechazado(null, List.of("a", "a/b"));
+		assertThat(SaveLimits.check(List.of(new FileInput("a", "1"), new FileInput("ab/c", "2"),
+				new FileInput("a-b/c", "3"), new FileInput("d/a", "4")), List.of("d/b")).files()).hasSize(4);
+	}
+
+	@Test
 	void cada_ruta_pasa_por_el_parser_de_rutas() {
 		assertRechazado(List.of(new FileInput(".github/workflows/x.yml", "on: push")), null);
 		assertRechazado(null, List.of("a/../b"));

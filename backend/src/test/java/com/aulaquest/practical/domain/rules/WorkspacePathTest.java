@@ -24,7 +24,11 @@ class WorkspacePathTest {
 			"github/workflows/x.yml",
 			".githubx/a",
 			"a/.gitkeep",
-			"...",
+			"a..b",
+			"auxiliar.c",
+			"console.log",
+			"com10",
+			"src/null/x",
 	})
 	void una_ruta_relativa_con_los_caracteres_de_la_lista_entra(String ruta) {
 		assertThat(WorkspacePath.parse(ruta).value()).isEqualTo(ruta);
@@ -83,6 +87,29 @@ class WorkspacePathTest {
 			"a/b/.gIt",
 	})
 	void las_carpetas_de_git_y_de_github_no_se_tocan_con_cualquier_mayuscula(String ruta) {
+		assertRechazada(ruta);
+	}
+
+	/** Git rechaza {@code .git.} y Windows no guarda un nombre que termina en punto ni uno de dispositivo. */
+	@ParameterizedTest
+	@ValueSource(strings = {
+			".git./config",
+			".git.../x",
+			"a/.GIT./x",
+			".github./workflows/x.yml",
+			"a.",
+			"a./b",
+			"...",
+			"src/notas..",
+			"con",
+			"PRN",
+			"aux.c",
+			"src/Nul.tar.gz",
+			"com0",
+			"com1.txt",
+			"lpt9/x",
+	})
+	void lo_que_git_o_windows_no_aceptan_no_entra(String ruta) {
 		assertRechazada(ruta);
 	}
 

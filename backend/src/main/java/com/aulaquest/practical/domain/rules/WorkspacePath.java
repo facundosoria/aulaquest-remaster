@@ -1,6 +1,11 @@
 package com.aulaquest.practical.domain.rules;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /**
  * La ruta de un archivo que el alumno guarda o borra en su repositorio (spec, "Espacio de trabajo del alumno";
@@ -16,10 +21,14 @@ import java.util.List;
  *       está en la lista no entra: una barra invertida, dos puntos, un espacio, un carácter de control, un segmento
  *       vacío (la ruta absoluta, {@code a//b}, la barra final) o cualquier carácter que no sea ASCII. Como todo lo
  *       permitido es ASCII, los bytes de una ruta válida son sus caracteres.</li>
+ *   <li>Ningún segmento termina en punto ni es un nombre de dispositivo de Windows ({@code CON}, {@code PRN},
+ *       {@code AUX}, {@code NUL}, {@code COM0} a {@code COM9}, {@code LPT0} a {@code LPT9}), solo o con extensión y sin
+ *       distinguir mayúsculas. Windows no los guarda con ese nombre, y {@code .git.} es para él la carpeta de Git, que
+ *       Git tampoco acepta.</li>
  *   <li>El primer segmento no es {@code .github} (un alumno no agrega flujos de GitHub Actions a la cuenta de la
  *       organización) y ningún segmento es {@code .git}, comparados sin distinguir mayúsculas: en un disco que no las
  *       distingue, {@code .GitHub} es la misma carpeta. La spec pide rechazar {@code .git/} al principio; acá se
- *       rechaza en cualquier nivel, que es lo que Git mismo no acepta en un árbol.</li>
+ *       rechaza en cualquier nivel, porque Git no acepta esa parte en un árbol.</li>
  * </ul>
  *
  * <i>Cambia:</i> el viejo revisaba con la lista de lo prohibido: rechazaba la barra inicial, la letra de unidad y el
@@ -36,6 +45,10 @@ public record WorkspacePath(String value) {
 	private static final String ALLOWED_BESIDES_LETTERS_AND_DIGITS = "._-";
 	private static final String GIT_DIRECTORY = ".git";
 	private static final String GITHUB_DIRECTORY = ".github";
+	/** Los nombres que Windows reserva para dispositivos, también con una extensión. */
+	private static final Set<String> WINDOWS_DEVICES = Stream.concat(Stream.of("con", "prn", "aux", "nul"),
+			IntStream.rangeClosed(0, 9).boxed().flatMap(n -> Stream.of("com" + n, "lpt" + n)))
+			.collect(Collectors.toUnmodifiableSet());
 
 	/** @throws com.aulaquest.platform.spi.error.ProblemException 400 {@code validation-error} si no cumple */
 	public WorkspacePath {
@@ -95,6 +108,14 @@ public record WorkspacePath(String value) {
 		}
 		if (segment.equalsIgnoreCase(GIT_DIRECTORY)) {
 			throw Texts.invalid("La carpeta .git no se puede tocar.");
+		}
+		if (segment.endsWith(".")) {
+			throw Texts.invalid("Una parte de la ruta de un archivo no termina en punto.");
+		}
+		int dot = segment.indexOf('.');
+		String name = dot < 0 ? segment : segment.substring(0, dot);
+		if (WINDOWS_DEVICES.contains(name.toLowerCase(Locale.ROOT))) {
+			throw Texts.invalid("La ruta de un archivo no usa nombres reservados de Windows, como CON o NUL.");
 		}
 	}
 }
