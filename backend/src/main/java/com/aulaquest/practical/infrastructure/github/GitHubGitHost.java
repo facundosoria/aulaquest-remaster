@@ -25,6 +25,8 @@ import com.aulaquest.practical.domain.port.GitRepository;
 import com.aulaquest.practical.domain.rules.GitNames;
 import com.aulaquest.practical.domain.rules.SaveLimits;
 import com.aulaquest.practical.infrastructure.github.GitHubHttp.Reply;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -36,6 +38,8 @@ import tools.jackson.databind.JsonNode;
  * mover {@code main} sin forzar, que nadie escribió en el medio.
  */
 final class GitHubGitHost implements GitHost {
+
+	private static final Logger LOG = LoggerFactory.getLogger(GitHubGitHost.class);
 
 	/** El árbol recursivo de GitHub llega hasta 7 MB; lo que pasa de ahí viene con {@code truncated}. */
 	private static final int MAX_TREE_BYTES = 8 * 1024 * 1024;
@@ -85,12 +89,70 @@ final class GitHubGitHost implements GitHost {
 
 	@Override
 	public boolean userCanSeeInstallation(String code, long installationId) {
+		return userSeeing(code, installationId).isPresent();
+	}
+
+	@Override
+	public Optional<AdministeredOrganization> administeredOrganization(String code, long installationId) {
+		Optional<AdministeredOrganization> account = activeInstallation(installationId).flatMap(json -> json.read(body -> {
+			JsonNode owner = GitHubHttp.required(body, "account");
+			if (!GitHubHttp.text(owner, "type").equals("Organization")) {
+				return Optional.empty();
+			}
+			String login = GitHubHttp.text(owner, "login");
+			if (!GitNames.isAccount(login)) {
+				throw new IllegalArgumentException("No es una cuenta.");
+			}
+			return Optional.of(new AdministeredOrganization(GitHubHttp.number(owner, "id"), login));
+		}));
+		if (account.isEmpty()) {
+			return Optional.empty();
+		}
+		return userSeeing(code, installationId).filter(user -> administers(user, account.get()))
+				.flatMap(user -> account);
+	}
+
+	/** La respuesta de una instalación que existe, es de la App y no está suspendida. */
+	private Optional<Reply> activeInstallation(long installationId) {
+		GitToken jwt = app().jwt(clock.instant());
+		if (installationId <= 0) {
+			return Optional.empty();
+		}
+		Reply reply = http.api("leer la instalación", "GET", "/app/installations/" + installationId, jwt, null);
+		if (reply.status() == 404) {
+			return Optional.empty();
+		}
+		reply.expect(200);
+		return reply.read(json -> json.path("suspended_at").isMissingNode() || json.path("suspended_at").isNull())
+				? Optional.of(reply) : Optional.empty();
+	}
+
+	/** El token de la persona del {@code code}, si ve esa instalación. Se usa en memoria y se descarta. */
+	private Optional<GitToken> userSeeing(String code, long installationId) {
 		GitHubApp configured = app();
 		if (code == null || code.isBlank() || code.length() > MAX_CODE) {
+			return Optional.empty();
+		}
+		return exchange(configured, code).filter(user -> sees(user, installationId));
+	}
+
+	/**
+	 * Falla cerrado: 404 es que no es miembro, y 403 que GitHub no deja saberlo (sobre todo, la App sin el permiso
+	 * {@code members: read}). Solo un {@code admin} activo administra.
+	 */
+	private boolean administers(GitToken user, AdministeredOrganization organization) {
+		String operation = "comprobar quién administra la organización";
+		Reply reply = http.api(operation, "GET", "/user/memberships/orgs/" + organization.login(), user, null);
+		if (reply.status() == 403) {
+			LOG.warn("GitHub, {}: respondió 403. La App necesita el permiso de organización members: read.", operation);
 			return false;
 		}
-		Optional<GitToken> user = exchange(configured, code);
-		return user.isPresent() && sees(user.get(), installationId);
+		if (reply.status() == 404) {
+			return false;
+		}
+		return reply.expect(200).read(json -> GitHubHttp.text(json, "state").equals("active")
+				&& GitHubHttp.text(json, "role").equals("admin")
+				&& GitHubHttp.number(GitHubHttp.required(json, "organization"), "id") == organization.accountId());
 	}
 
 	/** Vacío si GitHub no acepta el {@code code}. Otro rechazo es de la App (su client secret) y es un error. */
@@ -133,15 +195,7 @@ final class GitHubGitHost implements GitHost {
 
 	@Override
 	public Optional<Installation> installation(long installationId) {
-		GitToken jwt = app().jwt(clock.instant());
-		if (installationId <= 0) {
-			return Optional.empty();
-		}
-		Reply reply = http.api("leer la instalación", "GET", "/app/installations/" + installationId, jwt, null);
-		if (reply.status() == 404) {
-			return Optional.empty();
-		}
-		return Optional.of(reply.expect(200).read(json -> {
+		return activeInstallation(installationId).map(reply -> reply.read(json -> {
 			JsonNode account = GitHubHttp.required(json, "account");
 			boolean organization = GitHubHttp.text(account, "type").equals("Organization");
 			String login = GitHubHttp.text(account, "login");

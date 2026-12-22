@@ -82,7 +82,11 @@ public final class FakeGitHub implements AutoCloseable {
 			Instant expiresAt) {
 	}
 
-	private record Installation(String login, String type) {
+	private record Installation(String login, String type, long accountId, boolean suspended) {
+	}
+
+	/** La persona de un {@code code}: las instalaciones que ve y su rol en cada organización. */
+	private record User(List<Long> installations, Map<String, String> roles) {
 	}
 
 	private record Entry(String mode, String sha) {
@@ -125,8 +129,9 @@ public final class FakeGitHub implements AutoCloseable {
 	private final String clientSecret = "cs_" + random();
 
 	private final Map<Long, Installation> installations = new ConcurrentHashMap<>();
-	private final Map<String, List<Long>> codes = new ConcurrentHashMap<>();
-	private final Map<String, List<Long>> userTokens = new ConcurrentHashMap<>();
+	private final Map<String, User> codes = new ConcurrentHashMap<>();
+	private final Map<String, User> userTokens = new ConcurrentHashMap<>();
+	private volatile boolean withoutMembersPermission;
 	private final Map<String, Issued> tokens = new ConcurrentHashMap<>();
 	private final List<String> secrets = new CopyOnWriteArrayList<>();
 	private final List<TokenRequest> tokenRequests = new CopyOnWriteArrayList<>();
@@ -201,13 +206,36 @@ public final class FakeGitHub implements AutoCloseable {
 
 	/** @param type {@code Organization} o {@code User} */
 	public void installation(long id, String login, String type) {
-		installations.put(id, new Installation(login, type));
+		installation(id, login, type, accountId(login));
+	}
+
+	/** Lo mismo con el id de la cuenta: para una que cambió de nombre, u otra que tomó el nombre viejo. */
+	public void installation(long id, String login, String type, long accountId) {
+		installations.put(id, new Installation(login, type, accountId, false));
+	}
+
+	/** El id de cuenta que se le pone a un nombre si no se dice otro. */
+	public static long accountId(String login) {
+		return 1 + (login.toLowerCase(Locale.ROOT).hashCode() & 0x7fffffffL);
+	}
+
+	public void suspend(long installationId) {
+		installations.computeIfPresent(installationId,
+				(id, found) -> new Installation(found.login(), found.type(), found.accountId(), true));
 	}
 
 	/** Un {@code code} de un solo uso, de una persona que ve esas instalaciones. */
 	public String code(Long... visibleInstallations) {
+		return code(Map.of(), visibleInstallations);
+	}
+
+	/**
+	 * Lo mismo, con su rol en cada organización de GitHub: {@code admin}, {@code member}, o con {@code pending:} delante
+	 * ({@code pending:admin}) para una invitación sin aceptar.
+	 */
+	public String code(Map<String, String> roles, Long... visibleInstallations) {
 		String code = "code_" + random();
-		codes.put(code, List.of(visibleInstallations));
+		codes.put(code, new User(List.of(visibleInstallations), Map.copyOf(roles)));
 		secrets.add(code);
 		return code;
 	}
@@ -298,6 +326,12 @@ public final class FakeGitHub implements AutoCloseable {
 		downloadLocation = null;
 		announcedExpiry = null;
 		truncatedTrees = false;
+		withoutMembersPermission = false;
+	}
+
+	/** La App sin el permiso de organización {@code members: read}: GitHub contesta 403 al preguntar por un miembro. */
+	public void withoutMembersPermission() {
+		withoutMembersPermission = true;
 	}
 
 	/** Los tokens emitidos dejan de servir, aunque no hayan vencido. */
@@ -385,6 +419,8 @@ public final class FakeGitHub implements AutoCloseable {
 			installationEndpoint(exchange, method, Long.parseLong(parts[2]), parts.length == 4, body);
 		} else if (path.equals("/user/installations")) {
 			listInstallations(exchange);
+		} else if (path.startsWith("/user/memberships/orgs/") && parts.length == 4) {
+			membership(exchange, parts[3]);
 		} else if (parts[0].equals("orgs") && parts.length == 3 && parts[2].equals("repos") && method.equals("POST")) {
 			createRepository(exchange, parts[1], JSON.readTree(body));
 		} else if (parts[0].equals("repos") && parts.length >= 3) {
@@ -405,27 +441,46 @@ public final class FakeGitHub implements AutoCloseable {
 			json(exchange, 200, Map.of("error", "incorrect_client_credentials"));
 			return;
 		}
-		List<Long> visible = codes.remove(fields.get("code"));
-		if (visible == null) {
+		User user = codes.remove(fields.get("code"));
+		if (user == null) {
 			json(exchange, 200, Map.of("error", "bad_verification_code", "error_description", "The code is incorrect."));
 			return;
 		}
 		String token = secret("ghu_" + random());
-		userTokens.put(token, visible);
+		userTokens.put(token, user);
 		json(exchange, 200, Map.of("access_token", token, "token_type", "bearer", "scope", ""));
 	}
 
 	private void listInstallations(HttpExchange exchange) throws IOException {
-		List<Long> visible = userTokens.get(bearer(exchange));
-		if (visible == null) {
-			throw new Refused(401);
-		}
+		List<Long> visible = user(exchange).installations();
 		Map<String, String> query = Arrays.stream(exchange.getRequestURI().getQuery().split("&"))
 				.map(field -> field.split("=", 2)).collect(Collectors.toMap(field -> field[0], field -> field[1]));
 		int size = Integer.parseInt(query.get("per_page"));
 		int page = Integer.parseInt(query.get("page"));
 		json(exchange, 200, Map.of("total_count", visible.size(), "installations", visible.stream()
 				.skip((long) (page - 1) * size).limit(size).map(id -> Map.of("id", id)).toList()));
+	}
+
+	private User user(HttpExchange exchange) {
+		User user = userTokens.get(bearer(exchange));
+		if (user == null) {
+			throw new Refused(401);
+		}
+		return user;
+	}
+
+	private void membership(HttpExchange exchange, String organization) throws IOException {
+		User user = user(exchange);
+		if (withoutMembersPermission) {
+			throw new Refused(403);
+		}
+		String role = found(user.roles().get(organization));
+		boolean pending = role.startsWith("pending:");
+		long accountId = installations.values().stream().filter(found -> found.login().equals(organization))
+				.map(Installation::accountId).findFirst().orElse(accountId(organization));
+		json(exchange, 200, Map.of("state", pending ? "pending" : "active",
+				"role", pending ? role.substring("pending:".length()) : role,
+				"organization", Map.of("login", organization, "id", accountId)));
 	}
 
 	private void installationEndpoint(HttpExchange exchange, String method, long id, boolean tokenRequested, byte[] body)
@@ -435,8 +490,13 @@ public final class FakeGitHub implements AutoCloseable {
 			throw new Refused(404);
 		}
 		if (!tokenRequested) {
-			json(exchange, 200, Map.of("id", id, "target_type", installation.type(),
-					"account", Map.of("login", installation.login(), "type", installation.type())));
+			Map<String, Object> found = new LinkedHashMap<>();
+			found.put("id", id);
+			found.put("target_type", installation.type());
+			found.put("account", Map.of("login", installation.login(), "type", installation.type(),
+					"id", installation.accountId()));
+			found.put("suspended_at", installation.suspended() ? clock.instant().toString() : null);
+			json(exchange, 200, found);
 			return;
 		}
 		if (!method.equals("POST")) {

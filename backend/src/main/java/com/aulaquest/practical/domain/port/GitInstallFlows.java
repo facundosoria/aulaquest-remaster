@@ -1,5 +1,6 @@
 package com.aulaquest.practical.domain.port;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -15,4 +16,7 @@ public interface GitInstallFlows {
 
 	/** Los pendientes (sin usar ni anular) de una organización, para anularlos al pedir otro. */
 	List<GitInstallFlow> findByOrganizationIdAndConsumedAtIsNull(UUID organizationId);
+
+	/** Los que vencen después de esa hora, gastados o no: los que un callback todavía puede estar terminando. */
+	List<GitInstallFlow> findByOrganizationIdAndExpiresAtAfter(UUID organizationId, Instant after);
 }

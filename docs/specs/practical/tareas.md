@@ -265,9 +265,98 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   configurada, 503 `git-not-configured`. Roturas a propósito: no mirar `GET /user/installations` (falla
   el 3) y no marcar el `state` como usado (falla el 2 al reusarlo).
 
+- **Entregado** (sonnet-5.6-medio, 2026-12-22): en `practical`, `PracticalProblem` (los ocho tipos), `PracticalAccess`
+  (la única regla: permisos por rol y qué se puede con cada papel) con `PracticalPermissionGrants`,
+  `GitConnectionService`, `GitConnectionController` y sus DTO; en `GitHost`, `userAdministersInstallation`, con su
+  implementación y `FakeGitHub`. Tests: `ConexionGitIT`, `PracticalAccessTest`, `SinGitHubAppTest`.
+  - **Falta un permiso de la App** (decisión del dueño): para comprobar que quien conecta administra la organización se
+    pide `GET /user/memberships/orgs/{org}` con su token, que necesita el permiso de **organización `members: read`**
+    (no está en los de `plan.md`, "GitHub"). Sin él GitHub contesta 403 y **no conecta nadie** (falla cerrado).
+    `https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps` lo lista bajo "Members",
+    `read`, token de usuario. Nada probado contra GitHub de verdad.
+  - **1** (`comprobado`): `pedir_la_conexion_deja_solo_el_hash_del_state_y_el_segundo_pedido_anula_el_primero`.
+    Roturas: no anular el pendiente; anular sin guardar antes de insertar.
+  - **2** (`comprobado`): `conecta_gasta_el_state_…`. Rotura: no marcar el `state` como usado.
+  - **3** (`comprobado`): `un_state_desconocido_vencido_o_que_no_vino_no_conecta`,
+    `quien_no_administra_la_cuenta_de_github_no_conecta`, `sin_el_permiso_members_…`,
+    `una_instalacion_que_no_existe_…`, `la_cuenta_de_un_usuario_…`, `una_instalacion_es_de_una_sola_organizacion`,
+    `quien_pidio_el_flujo_y_ya_no_administra_no_conecta`. Roturas: no mirar `GET /user/installations`; aceptar
+    `member`; aceptar una invitación pendiente; tomar el 403 como sí; no comprobar la administración; no mirar a quien
+    pidió; decir `not_organization` a quien no ve la instalación; no traducir el choque de instalación.
+  - **4** (`comprobado`): `conecta_gasta_el_state_…`, `solo_el_administrador_pide_ve_y_desconecta`,
+    `PracticalAccessTest`. Roturas: dar `git.manage` al docente; que el de solo lectura edite.
+  - **5** (`comprobado` la mitad de conexión; `no hecho` el 409 `git-not-connected` al abrir o guardar, que es de T7):
+    `desconectar_la_apaga_y_con_contenido_solo_vuelve_la_misma_cuenta`. La otra cuenta no es un 409 sino
+    `result=account_mismatch`: el callback es público y siempre redirige. Roturas: no mirar el contenido; desconectar
+    sin anular el flujo pendiente.
+  - **6** (`comprobado`): `SinGitHubAppTest` (rotura: no mirar `isConfigured`); a medias no arranca,
+    `GitHubAppPropertiesTest` (T4); con `curl` y la app en `local` sin la App, 503 `git-not-configured`.
+  - **32**, la conexión: `otra_organizacion_no_ve_ni_apaga_ni_anula_lo_de_esta`.
+  - Nada de GitHub afuera: `si_github_falla_…` (roturas: no atrapar la falla; loguear `state` y `code`). Ninguna llamada
+    a GitHub con transacción o conexión tomada: `ninguna_llamada_a_github_…` (rotura: envolver en una transacción).
+  - Qué se bloquea: pedir, ninguna fila (decide el índice de un pendiente; el que pierde recibe 409 `conflict`); el
+    callback, el flujo por el hash (ahí se gasta) y después la conexión; desconectar, la conexión. Ninguna transacción
+    abre otra. Carreras: `dos_pedidos_a_la_vez_…`, `el_mismo_state_dos_veces_…`, `un_state_que_vence_mientras_…`,
+    `una_desconexion_que_entra_…`, `desconectar_espera_…`, `una_conexion_hecha_mientras_…`, `los_bloqueos_releen_…`.
+    Roturas: sin el `@Lock` del flujo; sin el de la conexión; sin releer; la hora antes del bloqueo; pisar una conexión
+    posterior.
+  - Decisiones (`PLAN.md` §11 n.º 230 a 239): (1) el `state` se gasta al llegar, antes de hablar con GitHub, también si después falla. (2) Quien lo
+    pidió tiene que seguir activo y con `practical.git.manage`, y su organización activa. (3) Una desconexión u otra
+    conexión posteriores a gastar el `state` le ganan (`invalid_state`); desconectar anula además el pendiente.
+    (4) `userCanSeeInstallation` se conserva: decide si a una cuenta de usuario se le dice `not_organization`.
+    (5) La dirección del front es `aulaquest.identity.front-url`.
+  - **No se cumple del plan:** la redirección es `{front}/admin/git?result=…` y no `{front}/o/{slug}/admin/git`:
+    `identity.spi.OrganizationDirectory` solo da `activeIds()`, no el `slug`, y esta tarea no puede tocar `identity`.
+    Sin `state` válido, `{front}/git-error?result=invalid_state`.
+  - Conocido: al chocar una instalación ya conectada, Hibernate loguea su id (`Key (installation_id)=(…)`). No es un
+    secreto, y apagar ese logger en toda la aplicación perdería errores útiles de la base: se deja.
+  - Para las tareas que siguen: T6 tiene que bloquear la conexión al crear contenido (si no, se puede crear mientras se
+    conecta otra cuenta); T9 suma `members: read` a lo que se le pide a la App y la entrada del mapa.
+
+- **Corregido tras la revisión** (sonnet-5.6-medio, 2026-12-22). Migración nueva
+  `V202612220510__practical_conexion_cuenta_y_navegador.sql`. Cada rotura hizo fallar su test y se deshizo:
+  - **Enlace pasado a otra persona:** pedir la conexión deja la cookie `aq_git_flow` y el callback la exige; sin ella no
+    gasta el flujo ni habla con GitHub. `el_pedido_deja_una_cookie_propia_…`, `el_enlace_pasado_a_otra_persona_…`;
+    roturas: no exigirla; gastar antes de mirarla; `SameSite=Strict`; sin `HttpOnly`; borrarla siempre.
+  - **Desconectar gana siempre:** `desconectar_mientras_se_habla_con_github_gana_…`, `el_callback_espera_el_flujo_…`,
+    `pedir_otro_flujo_mientras_se_desconecta_…`; roturas: anular sin marcar la desconexión; no mirarla al escribir;
+    anular un pendiente sin releerlo.
+  - **La cuenta se compara por id:** `con_contenido_la_cuenta_renombrada_…`; rotura: comparar por nombre.
+  - **Permiso y organización activa, otra vez al escribir:** `si_deja_de_administrar_mientras_…`,
+    `quien_pidio_el_flujo_…`; roturas: no volver a mirar; no mirar la organización.
+  - **Suspendida y organización de la membresía:** `una_instalacion_suspendida_no_conecta`,
+    `administrar_otra_organizacion_con_el_mismo_nombre_…`; roturas: conectar suspendida; no comparar el id.
+  - Qué se bloquea ahora: pedir, los flujos pendientes que anula; el callback, el flujo (se gasta) y, al escribir, el
+    flujo y la conexión; desconectar, los flujos de la última hora y la conexión, en ese mismo orden.
+  - `GitHost`: `administeredOrganization` reemplaza a `userAdministersInstallation`; `installation` es vacío si está
+    suspendida. `GitConnection` y `GitInstallFlow` conservan los constructores sin el id y sin la cookie, que usan
+    los unitarios de T3: con ellos la fila no se puede guardar.
+  - **Conocidos, sin cambiar:** una conexión apagada retiene la instalación (otra organización recibe
+    `already_connected` hasta que la primera conecte otra o se reinstale la App); dos organizaciones cruzando dos
+    instalaciones a la vez pueden dar un interbloqueo en el índice único, que PostgreSQL corta (`failed`, sin nada a
+    medias; visto una vez por la revisión, bajo carga artificial).
+
+## T5b — Comprobación contra GitHub real (antes de T6)
+
+- **Depende de:** T5; que el dueño cree una App de prueba con los permisos de `plan.md` ("GitHub", con
+  `members: read`) y una organización de GitHub de prueba (nunca la de producción)
+- **Puede tocar:** este archivo y `plan.md`; si algo no anda, se avisa antes de tocar código
+- **Qué hacer:** con la app en `local` y el front en el host del callback, anotar lo que se ve, sin nombres de cuentas
+  ni tokens. **Nada de esto está comprobado** (la documentación leída el 2026-12-22 no lo dice):
+  - si, con "pedir autorización durante la instalación", el callback recibe `state`, `installation_id` y `code` juntos.
+    De `state` solo está documentado que se agrega a la URL de instalación y sirve para volver al mismo estado
+    (`https://docs.github.com/en/apps/sharing-github-apps/sharing-your-github-app`);
+  - qué pasa al reconectar con la App ya instalada (desconectar y volver a pedir): si GitHub vuelve al callback y con
+    qué parámetros;
+  - `GET /user/memberships/orgs/{org}` con el token de usuario de la App y `members: read`: que dé `role`, `state` y
+    `organization.id`, y el 403 sin el permiso;
+  - `suspended_at` en `GET /app/installations/{id}` de una instalación suspendida.
+- **Listo cuando:** cada punto anotado como visto o no visto. Si no llegan los tres parámetros o no se puede
+  reconectar, el flujo de conexión se rediseña antes de T6.
+
 ## T6 — Contenido de un desafío práctico
 
-- **Depende de:** T1, T5, `grading/T2`
+- **Depende de:** T1, T5, T5b, `grading/T2`
 - **Puede tocar:** `backend/**/practical/**` (menos `infrastructure/github`), tests de `practical`
 - **No puede tocar:** otros módulos
 - **Qué hacer:** `GET`, `PUT` y la verificación del contenido (GitHub fuera de transacción: leer y
