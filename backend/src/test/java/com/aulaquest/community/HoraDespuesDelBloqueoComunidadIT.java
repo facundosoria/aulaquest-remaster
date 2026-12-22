@@ -703,6 +703,10 @@ class HoraDespuesDelBloqueoComunidadIT {
 			if (!falta.isNegative()) {
 				Thread.sleep(falta.toMillis() + 20);
 			}
+			// Si el margen ya pasó, el reloj puede no haber avanzado un microsegundo: se espera a que avance.
+			while (!Instant.now().truncatedTo(ChronoUnit.MICROS).isAfter(trabadoA)) {
+				Thread.onSpinWait();
+			}
 			Instant soltado = Instant.now().truncatedTo(ChronoUnit.MICROS);
 			soltar.countDown();
 			bloqueo.get(10, TimeUnit.SECONDS);
