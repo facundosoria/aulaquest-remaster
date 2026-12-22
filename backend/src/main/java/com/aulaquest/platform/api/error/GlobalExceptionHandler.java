@@ -35,7 +35,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
  * llegó en el pedido: el detalle real va al log.
  */
 @RestControllerAdvice
-public class GlobalExceptionHandler extends UnstorableTextAdvice {
+public class GlobalExceptionHandler {
 
 	private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 	private static final String RETRY_AFTER_SECONDS = "retryAfterSeconds";

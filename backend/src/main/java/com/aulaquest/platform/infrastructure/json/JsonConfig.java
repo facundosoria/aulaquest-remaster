@@ -5,10 +5,14 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.function.ToIntFunction;
 
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.jackson.autoconfigure.JsonFactoryBuilderCustomizer;
 import org.springframework.boot.jackson.autoconfigure.JsonMapperBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import tools.jackson.core.JsonParser;
+import tools.jackson.core.json.JsonFactory;
+import tools.jackson.core.json.JsonFactoryBuilder;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.ValueDeserializer;
 import tools.jackson.databind.cfg.CoercionAction;
@@ -36,9 +40,19 @@ import tools.jackson.databind.type.LogicalType;
  *
  * <p>Y una fecha tiene que caer entre 1900 y 9999: una como {@code +999999999-12-31} se lee bien en Java y la base
  * no la puede guardar. Es ilegible y responde 400 ({@code PLAN.md} §11 n.º 222).
+ *
+ * <p>Y ningún texto puede traer U+0000 ({@link NulRejectingParser}, n.º 221).
  */
 @Configuration
 public class JsonConfig {
+
+	/** La de Boot, con sus mismos ajustes, y que además rechaza U+0000. */
+	@Bean
+	JsonFactory jsonFactory(ObjectProvider<JsonFactoryBuilderCustomizer> customizers) {
+		JsonFactoryBuilder builder = JsonFactory.builder();
+		customizers.orderedStream().forEach(customizer -> customizer.customize(builder));
+		return new NulRejectingJsonFactory(builder);
+	}
 
 	@Bean
 	JsonMapperBuilderCustomizer enumsByNameOnly() {
