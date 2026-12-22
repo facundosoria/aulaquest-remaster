@@ -73,6 +73,43 @@ Reglas rotas a propósito, una por vez:
 - **Listo cuando:** criterios 7 a 12 + gate en verde + en `local`: invitar, leer el correo en
   Mailpit, activar y entrar.
 
+**Evidencia (2026-12-22).**
+
+| Criterio | Estado | Test |
+|---|---|---|
+| 7 Antes de activar, 401 | comprobado | `ActivacionIT.activar_deja_entrar_sin_abrir_sesion_y_el_alumno_queda_pendiente_de_curso` |
+| 8 204, entra, `ACTIVE` o `PENDING_COURSE` (los cuatro roles), sin sesión | comprobado | el mismo |
+| 9 Usado, vencido, inventado, de clave, organización suspendida o invitación anulada: el mismo 400 | comprobado | `ActivacionIT.un_enlace_que_no_sirve_responde_siempre_lo_mismo` |
+| 10 Clave o dominio que no sirven: 400 y el enlace sigue | comprobado | `ActivacionIT.una_clave_o_un_dominio_que_no_sirven_no_gastan_el_enlace` |
+| 11 El mismo enlace dos veces a la vez: 204 y 400 | comprobado | `ActivacionIT.el_mismo_enlace_dos_veces_a_la_vez_activa_una_sola` |
+| 12 Vence esperando la fila (la de la cuenta y la del token) | comprobado | `ActivacionIT.un_enlace_que_vence_mientras_espera_la_fila_no_sirve` |
+| A mano en `local` con Mailpit: invitar, leer el correo, activar, entrar | comprobado | alumno y docente |
+
+Además: `el_bloqueo_de_la_cuenta_relee_una_entity_ya_cargada`, `ActivationRequestTest` y
+`AccountNameTest.el_apostrofo_que_deja_el_teclado_entra`. Que BCrypt corre fuera de la transacción **no tiene test**: se
+ve leyendo `InvitationService.activate`.
+
+`lockAccount` no usa una consulta con bloqueo como los demás de `RowLocks`: sobre una cuenta ya cargada que otro cambió,
+Hibernate falla por la versión antes de poder releerla. Usa `find` y `refresh` con bloqueo.
+
+A mano: antes de activar 401; clave corta 400 `validation-error`; activar 204 sin `Set-Cookie`; otra vez 400
+`invalid-link`; después entra (`PENDING_COURSE` el alumno, `ACTIVE` el docente); ni token ni clave en el log de la app.
+
+Reglas rotas a propósito, una por vez:
+
+| Rotura | Falló |
+|---|---|
+| Orden token y después cuenta | criterios 11 y 12 |
+| La hora antes del bloqueo | criterio 12 |
+| `lockAccount` sin releer | el test de la relectura, criterios 11 y 12 |
+| La cuenta sin bloqueo | criterios 11 y 12 |
+| Sin mirar la organización, el propósito o el estado de la cuenta (una por vez) | criterio 9 |
+| Sin revisar el dominio, la política de claves o el tope del token (una por vez) | criterio 10 |
+| Sin marcar el token usado | criterio 8 |
+| Token y clave en la salida | criterio 8 |
+| `toString` sin tapar | `ActivationRequestTest` |
+| Sin los apóstrofos nuevos | `AccountNameTest` |
+
 ## T3 — Reenviar, anular y recuperación de una pendiente (170 + 230)
 
 - **Depende de:** T2

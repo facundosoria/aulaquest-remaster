@@ -177,6 +177,7 @@ Lo que frena el gate no se anota acá: el gate ya lleva su propio registro.
 | 2026-12-22 | reporting/T7 | `comentario-que-miente` | La spec y la n.º 273 decían que lo anterior no se cargaba, y los aprobados y fallados sí aparecen enteros con el primer cambio de resultado | revision | corregido: spec y n.º 273. Se repite y sigue sin regla |
 | 2026-12-22 | identity-altas/T1 | `regla-con-huecos` | El correo se revisaba buscando espacios con `isWhitespace`: pasaban U+00A0, invisibles, controles y formas como `a@dominio(x)` | revision | corregido: lista de lo permitido en `Account.normalizeEmail` (n.º 285) |
 | 2026-12-22 | identity-altas/T1 | `entrada-sin-limite` | Nombres y apellidos solo tenían tope de largo: un salto de línea y un enlace llegaban al cuerpo del correo de invitación | revision | corregido: lista de lo permitido en `Account.requireName` (n.º 286) |
+| 2026-12-22 | identity-altas/T1 | `dato-real-rechazado` | La lista de lo permitido en nombres rechazaba `D´Angelo` (U+00B4) y `O‘Brien` (U+2018) | revision | corregido en T2 (`AccountNameTest.el_apostrofo_que_deja_el_teclado_entra`, `PLAN.md` §11 n.º 288) |
 
 **Después de la revisión de `community` y de la segunda corrección** (2026-12-21):
 
