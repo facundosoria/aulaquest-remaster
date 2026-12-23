@@ -895,6 +895,19 @@ mire el tiempo corría encima. **Arreglo:** `PreparaDocker` baja las imágenes y
 la primera prueba. En las mismas condiciones, 8 corridas seguidas en verde (105 a 131 s), con el bucle en 31,2 a
 31,5 s; en una, el contenedor de preparación tardó 32,5 s.
 
+- **T7g, 1 de 2** (sonnet-medio, 2026-12-23; `tarea/grader-t7g`): la imagen (`PLAN.md` §11 n.º 520) y los criterios
+  20 a 23 con `java21-junit`, de punta a punta: `JobCycle`, `JavaCorridor`, la imagen y un contenedor de verdad; el
+  monolito es de mentira. `GraderMain.corridor()` sigue vacío: el worker **no está habilitado**.
+
+  | Criterio | Resultado medido (Docker Desktop) | Test (`TrabajosHostilesJavaIT`) | Rotura (falla ese test) |
+  |---|---|---|---|
+  | 20, red | `COMPLETED`, 0 de 4: sin interfaz, `Network is unreachable` a una IP pública y al host, `UnknownHostException` | `sin_red_la_prueba_desaprueba` | `NetworkMode` `bridge` y sin `NetworkDisabled` |
+  | 21, memoria (heap y nativa) | `MEMORY_LIMIT` las dos, con 384 MB; el trabajo siguiente sale bien | `pasarse_de_memoria_es_memory_limit_...` | el cuádruple de memoria |
+  | 22, tiempo de la suite | `TIMEOUT`, suite de 5 s: 7 a 10 s en total | `un_bucle_infinito_se_corta_al_tiempo_de_la_suite` | |
+  | 22, plazo del trabajo | `TIMEOUT`, trabajo de 5 s: 35,4 a 36,3 s con crear y borrar (el plazo corta a los 35) | `un_bucle_infinito_se_mata_al_plazo_...` | margen de 60 s |
+  | 23, procesos | `COMPLETED` desaprobado: 49 procesos con un tope de 128 (cuenta también los hilos) | `una_bomba_de_procesos_no_pasa_del_tope` | sin `PidsLimit` |
+  | La consola, por SHA-256 | Con otro SHA-256 la imagen no se construye | `TrabajosHostilesJavaIT.build` | cambiar un dígito |
+
 ## T8 — Circuito completo y cierre
 
 - **Depende de:** T6, T7 y la tarea de `practical` que implementa `GradingSources` y encola
