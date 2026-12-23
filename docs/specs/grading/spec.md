@@ -290,6 +290,9 @@ administrador, y la cola cruda solo el administrador (el docente ve la nota en `
     y manda `REJECTED` con el motivo.
 28. **Entorno:** dado un código que lista sus variables de entorno, entonces no ve la credencial del
     worker ni nada más que `SUITE_HEAP_MB`.
+    Con la imagen `java21-junit`, en el entorno del contenedor están además las variables que ponen la imagen y Docker
+    (`HOME`, `HOSTNAME`, `PATH`, `JAVA_HOME`, `JAVA_VERSION`, `LANG`, `LANGUAGE`, `LC_ALL`), ninguna secreta; la suite
+    del alumno arranca sin ninguna.
 29. **Imagen y techo:** dado un perfil configurado en el worker con una imagen sin digest, entonces el
     worker no arranca; dado un trabajo con más memoria que el techo local del perfil, el worker lo
     devuelve `REJECTED` sin correrlo.

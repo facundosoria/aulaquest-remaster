@@ -6,8 +6,8 @@ CREATE TABLE identity_account_change (
     actor_id        uuid         REFERENCES identity_account (id),
     account_id      uuid         NOT NULL REFERENCES identity_account (id),
     action          varchar(30)  NOT NULL,
-    previous_value  varchar(30),
-    new_value       varchar(30),
+    previous_value  varchar(255),
+    new_value       varchar(255),
     created_at      timestamptz  NOT NULL
 );
 

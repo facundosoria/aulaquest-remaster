@@ -65,7 +65,7 @@ spec toma de `api` la cola, el reparto, los límites de los perfiles y el result
 
 | Endpoint | Entra | Sale |
 |---|---|---|
-| `POST /claims` | `{workerId, profiles}` | 200 `ClaimResponse`; 204 si no hay trabajo de esos perfiles |
+| `POST /claims` | `{workerId, profiles, contract?}` | 200 `ClaimResponse`; 204 si no hay trabajo de esos perfiles |
 | `GET /jobs/{jobId}/source` | `X-Grading-Lease` | 200 `application/x-tar`, en flujo |
 | `GET /jobs/{jobId}/tests` | `X-Grading-Lease` | 200 `application/x-tar`, en flujo |
 | `POST /jobs/{jobId}/result` | `X-Grading-Lease`, `ResultRequest` | 200; 409 `grading-job-closed` si el trabajo ya terminó con otro resultado |
@@ -73,10 +73,14 @@ spec toma de `api` la cola, el reparto, los límites de los perfiles y el result
 - `workerId`: hasta 100 caracteres `[A-Za-z0-9._-]`; `profiles`: de 1 a 10 claves de perfil sin
   repetir.
 - `ClaimResponse`: `{jobId, lease, leaseExpiresAt, profile, limits: {cpus, pids, timeoutSeconds,
-  memoryMb}, runPlan}`. No lleva alumno, organización ni quién encoló.
+  memoryMb}, runPlan, contract?}`. No lleva alumno, organización ni quién encoló. `contract` es la versión del
+  monolito (2) y va solo si el pedido declaró esa o una mayor.
+- `contract` del pedido: optativo, de 1 a 100; sin él, 1. Con `aulaquest.grading.min-worker-contract` (de 1 a 2; 1 si
+  no se configura) mayor que el declarado, 204 y un `WARN` con el `workerId` y las dos versiones.
 - `ResultRequest`: `{outcome, reason?, suites: [{suiteId, earned, max, passedTests, totalTests}],
   stdout?, stderr?, durationMs}`. `outcome`: `COMPLETED`, `TIMEOUT`, `MEMORY_LIMIT`, `REJECTED`;
-  `reason` (hasta 100, solo con `REJECTED`); `suiteId` hasta 100 caracteres.
+  `reason` (hasta 100, solo con `REJECTED`); `suiteId` hasta 100 caracteres. Optativos (`grading-confianza`): `image`
+  (`sha256:` y 64 hexadecimales en minúscula) y `suites[].reason` (`[A-Z_]{1,100}`); entran al hash solo si vienen.
 - Lease equivocado, de otro trabajo o vencido: 404, igual que un trabajo que no existe.
 
 ### API del personal (`/api/v1/grading`)

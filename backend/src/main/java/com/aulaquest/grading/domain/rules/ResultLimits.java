@@ -27,7 +27,13 @@ import com.aulaquest.platform.spi.error.ProblemType;
  *       medida ya normalizada: sin NUL (PostgreSQL no lo guarda en {@code text}; se saca) y con cada mitad suelta de
  *       un par sustituto cambiada por U+FFFD. Lo que se mide es lo que se guarda.</li>
  *   <li>Duración de 0 a 86.400.000 ms (un día).</li>
+ *   <li>La imagen, si viene: {@code sha256:} y 64 hexadecimales en minúscula.</li>
+ *   <li>El motivo de una suite, si viene: de 1 a 100 letras mayúsculas ASCII o {@code _}. Se mira la forma y no una
+ *       lista: un motivo nuevo del worker no puede hacer que se pierda una corrección.</li>
  * </ul>
+ *
+ * <p>La imagen y los motivos de suite entran al hash solo si vienen, marcados: un resultado sin ellos da el mismo hash
+ * que antes de que existieran.
  */
 public final class ResultLimits {
 
@@ -40,25 +46,42 @@ public final class ResultLimits {
 	public static final long MAX_DURATION_MS = 86_400_000L;
 	/** El cuerpo del resultado, en bytes, antes de leerlo: más es 413 ({@code sbx-props:150}). */
 	public static final int MAX_BODY_BYTES = 1024 * 1024;
+	private static final String IMAGE_PREFIX = "sha256:";
+	private static final int IMAGE_HEX = 64;
+	/** Marcas de los campos optativos en el hash: {@code Texts.add} solo escribe 0 o 1 al empezar un campo. */
+	private static final byte HASH_SUITE_REASON = 2;
+	private static final byte HASH_IMAGE = 3;
 
 	private ResultLimits() {
 	}
 
 	/** Una suite tal como llega; los números pueden venir nulos. */
-	public record SuiteInput(String suiteId, BigDecimal earned, BigDecimal max, Integer passedTests, Integer totalTests) {
+	public record SuiteInput(String suiteId, BigDecimal earned, BigDecimal max, Integer passedTests, Integer totalTests,
+			String reason) {
+
+		public SuiteInput(String suiteId, BigDecimal earned, BigDecimal max, Integer passedTests, Integer totalTests) {
+			this(suiteId, earned, max, passedTests, totalTests, null);
+		}
 	}
 
-	public record CheckedSuite(String suiteId, BigDecimal earned, BigDecimal max, int passedTests, int totalTests) {
+	public record CheckedSuite(String suiteId, BigDecimal earned, BigDecimal max, int passedTests, int totalTests,
+			String reason) {
 	}
 
 	/** El resultado revisado, con las salidas normalizadas y el hash de todo para reconocer el mismo resultado. */
 	public record CheckedResult(String reason, List<CheckedSuite> suites, String stdout, String stderr, long durationMs,
-			String hash) {
+			String image, String hash) {
 	}
 
 	/** @param outcome el nombre del resultado; entra al hash. Si es {@code REJECTED} lo dice {@code rejected} */
 	public static CheckedResult check(String outcome, boolean rejected, String reason, List<SuiteInput> suites,
 			String stdout, String stderr, Long durationMs) {
+		return check(outcome, rejected, reason, suites, stdout, stderr, durationMs, null);
+	}
+
+	/** Como el anterior, con el identificador de la imagen que corrió, que puede no venir. */
+	public static CheckedResult check(String outcome, boolean rejected, String reason, List<SuiteInput> suites,
+			String stdout, String stderr, Long durationMs, String image) {
 		if (outcome == null) {
 			throw invalid("Falta el resultado.");
 		}
@@ -84,6 +107,7 @@ public final class ResultLimits {
 		if (durationMs == null || durationMs < 0 || durationMs > MAX_DURATION_MS) {
 			throw invalid("La duración va de 0 a " + MAX_DURATION_MS + " ms.");
 		}
+		checkImage(image);
 		MessageDigest digest = Texts.sha256();
 		Texts.add(digest, outcome);
 		Texts.add(digest, checkedReason);
@@ -94,11 +118,19 @@ public final class ResultLimits {
 			Texts.add(digest, suite.max().stripTrailingZeros().toPlainString());
 			Texts.add(digest, Integer.toString(suite.passedTests()));
 			Texts.add(digest, Integer.toString(suite.totalTests()));
+			if (suite.reason() != null) {
+				digest.update(HASH_SUITE_REASON);
+				Texts.add(digest, suite.reason());
+			}
 		}
 		Texts.add(digest, out);
 		Texts.add(digest, err);
 		Texts.add(digest, Long.toString(durationMs));
-		return new CheckedResult(checkedReason, List.copyOf(checked), out, err, durationMs, Texts.hex(digest));
+		if (image != null) {
+			digest.update(HASH_IMAGE);
+			Texts.add(digest, image);
+		}
+		return new CheckedResult(checkedReason, List.copyOf(checked), out, err, durationMs, image, Texts.hex(digest));
 	}
 
 	/**
@@ -161,7 +193,29 @@ public final class ResultLimits {
 		if (passed == null || total == null || passed < 0 || passed > total || total > MAX_TESTS) {
 			throw invalid("En la suite " + id + ", 0 ≤ aprobadas ≤ totales ≤ " + MAX_TESTS + ".");
 		}
-		return new CheckedSuite(id, earned, max, passed, total);
+		return new CheckedSuite(id, earned, max, passed, total, suiteReason(suite.reason(), id));
+	}
+
+	private static String suiteReason(String reason, String suiteId) {
+		if (reason == null) {
+			return null;
+		}
+		if (reason.isEmpty() || reason.length() > MAX_REASON
+				|| !reason.chars().allMatch(c -> (c >= 'A' && c <= 'Z') || c == '_')) {
+			throw invalid("El motivo de la suite " + suiteId + " tiene de 1 a " + MAX_REASON + " letras mayúsculas o _.");
+		}
+		return reason;
+	}
+
+	private static void checkImage(String image) {
+		if (image == null) {
+			return;
+		}
+		if (image.length() != IMAGE_PREFIX.length() + IMAGE_HEX || !image.startsWith(IMAGE_PREFIX)
+				|| !image.substring(IMAGE_PREFIX.length()).chars()
+						.allMatch(c -> (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) {
+			throw invalid("La imagen es " + IMAGE_PREFIX + " y " + IMAGE_HEX + " hexadecimales en minúscula.");
+		}
 	}
 
 	private static BigDecimal points(BigDecimal value, String suiteId) {

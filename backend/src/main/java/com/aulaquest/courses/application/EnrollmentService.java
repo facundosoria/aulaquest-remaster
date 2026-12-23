@@ -42,8 +42,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Las inscripciones: el alumno se inscribe con el código y su legajo; un docente de la cohorte la
- * aprueba, la rechaza o la retira. Sin padrón, toda inscripción nace pendiente ({@code PLAN.md} §11
- * n.º 39).
+ * aprueba, la rechaza, la retira o deshace el retiro. Sin padrón, toda inscripción nace pendiente
+ * ({@code PLAN.md} §11 n.º 39).
  */
 @Service
 public class EnrollmentService {
@@ -95,10 +95,7 @@ public class EnrollmentService {
 		try {
 			Enrollment saved = enrollments.saveAndFlush(
 					Enrollment.pending(cohort.id(), user.accountId(), number, time.now()));
-			// Al final, con la inscripción ya escrita: un cambio de rol a la vez la ve, o se lo ve acá y no queda.
-			if (accountLocks.lockAll(List.of(user.accountId())).stream().noneMatch(AccountSummary::isStudent)) {
-				throw new ProblemException(ProblemType.CONFLICT, "Solo un alumno se inscribe.");
-			}
+			requireStillStudent(user.accountId());
 			return EnrollmentView.of(saved);
 		} catch (DataIntegrityViolationException e) {
 			if (!UniqueKeys.violated(e, "courses_enrollment_account_key")
@@ -116,13 +113,14 @@ public class EnrollmentService {
 				.toList();
 	}
 
-	/** Las sin retirar de la cohorte, en el orden en que llegaron. */
+	/** Las de la cohorte, sin retirar o (con {@code withdrawn}) las retiradas, en el orden en que llegaron. */
 	@Transactional(readOnly = true)
-	public Page<EnrollmentView> list(AuthenticatedUser user, UUID cohortId, EnrollmentStatus status, int page, int size) {
+	public Page<EnrollmentView> list(AuthenticatedUser user, UUID cohortId, EnrollmentStatus status, boolean withdrawn,
+			int page, int size) {
 		guard.require(cohortId, user, CohortAccess::canReadEnrollments);
 		Pageable pageable = Pages.request(page, size, OLDEST_FIRST);
-		Page<Enrollment> found = status == null ? enrollments.findByCohortIdAndActiveTrue(cohortId, pageable)
-				: enrollments.findByCohortIdAndActiveTrueAndStatus(cohortId, status, pageable);
+		Page<Enrollment> found = status == null ? enrollments.findByCohortIdAndActive(cohortId, !withdrawn, pageable)
+				: enrollments.findByCohortIdAndActiveAndStatus(cohortId, !withdrawn, status, pageable);
 		return found.map(EnrollmentView::of);
 	}
 
@@ -158,11 +156,8 @@ public class EnrollmentService {
 	 */
 	@Transactional
 	public EnrollmentView withdraw(AuthenticatedUser user, UUID enrollmentId, String reason) {
+		Cohort cohort = lockedCohortOf(user, enrollmentId);
 		Enrollment enrollment = find(enrollmentId);
-		Cohort cohort = guard.requireLocked(enrollment.cohortId(), user, CohortAccess::canWriteEnrollments).cohort();
-		if (cohort.status() == CohortStatus.ARCHIVED) {
-			throw new ProblemException(ProblemType.CONFLICT, "La cohorte está archivada: sus inscripciones no cambian.");
-		}
 		boolean wasStudying = enrollment.isValidatedAndActive();
 		Instant now = time.now();
 		EnrollmentWithdrawal withdrawal = enrollment.withdraw(reason, user.accountId(), now);
@@ -172,6 +167,66 @@ public class EnrollmentService {
 			events.publishEvent(new StudentUnenrolled(organization(), saved.cohortId(), saved.accountId(), saved.id(), now));
 		}
 		return EnrollmentView.of(saved);
+	}
+
+	/**
+	 * Deshace un retiro: la inscripción vuelve con el estado, el legajo y la condición final que tenía. Ocupa
+	 * lugar otra vez, así que una cohorte llena no la recibe; el período de inscripción no se mira (como el
+	 * sistema viejo). Si mientras tanto la cuenta se inscribió de nuevo, o el legajo lo tomó otro, 409. Solo la
+	 * validada se anuncia. Bloquea la cohorte, como inscribirse, retirar y archivar.
+	 */
+	@Transactional
+	public EnrollmentView reactivate(AuthenticatedUser user, UUID enrollmentId) {
+		Cohort cohort = lockedCohortOf(user, enrollmentId);
+		Enrollment enrollment = find(enrollmentId);
+		// Antes de cambiarla: las consultas de abajo no la tienen que contar.
+		if (enrollment.isActive()) {
+			throw new ProblemException(ProblemType.CONFLICT, "La inscripción ya está activa.");
+		}
+		if (enrollments.existsByCohortIdAndAccountIdAndActiveTrue(cohort.id(), enrollment.accountId())) {
+			throw new ProblemException(ProblemType.CONFLICT, "El alumno ya tiene otra inscripción en esta cohorte.");
+		}
+		if (enrollments.existsByCohortIdAndStudentNumberAndActiveTrueAndStatusIn(cohort.id(),
+				enrollment.studentNumber(), PLACE_HOLDING)) {
+			throw new ProblemException(ProblemType.CONFLICT, "Ese legajo ya lo usa otro alumno de esta cohorte.");
+		}
+		if (cohort.enrollmentRules().isFull(
+				enrollments.countByCohortIdAndActiveTrueAndStatusIn(cohort.id(), PLACE_HOLDING))) {
+			notOpen(EnrollmentRules.Closed.FULL);
+		}
+		Instant now = time.now();
+		enrollment.reactivate(user.accountId(), now);
+		Enrollment saved = enrollments.saveAndFlush(enrollment);
+		// Retirada no ataba el rol: pudo dejar de ser alumno mientras tanto.
+		requireStillStudent(saved.accountId());
+		if (saved.isValidatedAndActive()) {
+			events.publishEvent(new StudentEnrolled(organization(), saved.cohortId(), saved.accountId(), saved.id(), now));
+		}
+		return EnrollmentView.of(saved);
+	}
+
+	/**
+	 * Al final, con la inscripción ya escrita: toma la cuenta, así un cambio de rol a la vez la ve, o se lo ve acá y no
+	 * queda nada.
+	 */
+	private void requireStillStudent(UUID accountId) {
+		if (accountLocks.lockAll(List.of(accountId)).stream().noneMatch(AccountSummary::isStudent)) {
+			throw new ProblemException(ProblemType.CONFLICT, "La cuenta ya no es de un alumno: no puede quedar inscripta.");
+		}
+	}
+
+	/**
+	 * La cohorte de la inscripción, bloqueada, para quien puede resolverla y si no está archivada. Se pide solo el
+	 * id de la cohorte: la inscripción se lee después, con el bloqueo tomado, y así se ve lo que confirmó el que
+	 * lo tenía (un retiro o una reinscripción a la vez).
+	 */
+	private Cohort lockedCohortOf(AuthenticatedUser user, UUID enrollmentId) {
+		UUID cohortId = enrollments.findCohortIdOf(enrollmentId).orElseThrow(EnrollmentService::noSuchEnrollment);
+		Cohort cohort = guard.requireLocked(cohortId, user, CohortAccess::canWriteEnrollments).cohort();
+		if (cohort.status() == CohortStatus.ARCHIVED) {
+			throw new ProblemException(ProblemType.CONFLICT, "La cohorte está archivada: sus inscripciones no cambian.");
+		}
+		return cohort;
 	}
 
 	/**
@@ -216,8 +271,11 @@ public class EnrollmentService {
 	}
 
 	private Enrollment find(UUID enrollmentId) {
-		return enrollments.findById(enrollmentId)
-				.orElseThrow(() -> new ProblemException(ProblemType.NOT_FOUND, "No existe esa inscripción."));
+		return enrollments.findById(enrollmentId).orElseThrow(EnrollmentService::noSuchEnrollment);
+	}
+
+	private static ProblemException noSuchEnrollment() {
+		return new ProblemException(ProblemType.NOT_FOUND, "No existe esa inscripción.");
 	}
 
 	/**
