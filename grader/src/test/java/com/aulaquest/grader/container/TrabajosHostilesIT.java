@@ -108,7 +108,7 @@ class TrabajosHostilesIT {
 	// ---- Criterio 21
 
 	/**
-	 * Después de quedarse sin memoria el contenedor sigue vivo un momento, como con el corredor de verdad: si muere en
+	 * Después de quedarse sin memoria el contenedor sigue vivo un momento, como tiene que hacer el corredor: si muere en
 	 * el acto, Docker a veces pierde el aviso ({@code PLAN.md} §11 n.º 381).
 	 */
 	@Test
