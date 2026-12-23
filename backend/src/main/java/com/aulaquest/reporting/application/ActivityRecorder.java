@@ -27,12 +27,13 @@ import org.springframework.transaction.support.TransactionTemplate;
  * (intentos y desafíos resueltos) y de {@code economy} (vidas agotadas), dentro de la organización del
  * evento ({@code TenantScope}).
  *
- * <p>Un intento y unas vidas agotadas se cuentan una sola vez por su referencia (el intento, el
- * asiento): la constancia ({@link CountedFact}) se guarda en la misma transacción que la suma. Los
- * desafíos aprobados y fallados no se suman: se preguntan a {@code challenges} con la fila bloqueada.
- * Las llamadas sin referencia suman siempre; las usan los tests que arman un panel.
+ * <p>Los intentos y los desafíos aprobados y fallados no se suman: se preguntan a {@code challenges} con la
+ * fila bloqueada, así que un aviso perdido se corrige con el siguiente. Las vidas agotadas sí se suman, una
+ * sola vez por su asiento. El aviso de un intento corregido y el de unas vidas dejan constancia
+ * ({@link CountedFact}) en la misma transacción: repetido no cambia nada. Las llamadas sin referencia suman
+ * siempre; las usan los tests que arman un panel.
  *
- * <p>Crea la fila del alumno si no existe y suma; la última actividad nunca retrocede. Cada llamada
+ * <p>Crea la fila del alumno si no existe y la cambia; la última actividad nunca retrocede. Cada llamada
  * es su propia transacción y bloquea la fila: dos eventos del mismo alumno a la vez no se pisan. Si
  * dos crean la fila a la vez, el que pierde contra el índice único vuelve a intentar una vez y la
  * encuentra.
@@ -69,39 +70,43 @@ public class ActivityRecorder {
 	}
 
 	/**
-	 * Un intento que entregó el alumno, corregido: cuenta una sola vez y es actividad.
+	 * Un intento que entregó el alumno, corregido: es actividad, y los intentos pasan a ser los que dice
+	 * {@code challenges} ahora.
 	 *
-	 * @throws ProblemException 409 si ese intento ya se contó para otro alumno u otra cohorte
+	 * @throws ProblemException 409 si el aviso de ese intento ya llegó para otro alumno u otra cohorte
 	 */
 	public void attempted(UUID cohortId, UUID accountId, UUID attemptId, Instant at) {
 		recordOnce(CountedFact.Kind.ATTEMPT_GRADED, attemptId, cohortId, accountId, at,
-				activity -> activity.attempted(at, clock.instant()));
+				activity -> {
+					copyAttempts(activity);
+					activity.active(at, clock.instant());
+				});
 	}
 
 	/**
-	 * Un intento que cerró el vencimiento: cuenta igual, una sola vez, pero no mueve la última actividad. Si el
+	 * Un intento que cerró el vencimiento: está en el total igual, pero no mueve la última actividad. Si el
 	 * alumno todavía no tiene fila, la que nace toma {@code at}: la columna no admite vacío.
 	 */
 	public void expired(UUID cohortId, UUID accountId, UUID attemptId, Instant at) {
 		recordOnce(CountedFact.Kind.ATTEMPT_GRADED, attemptId, cohortId, accountId, at,
-				activity -> activity.countAttempt(clock.instant()));
+				this::copyAttempts);
 	}
 
-	/** Abrió el primer intento de un desafío: es actividad, y de paso se vuelven a preguntar sus resultados. */
+	/** Abrió el primer intento de un desafío: es actividad, y de paso se vuelven a preguntar intentos y resultados. */
 	public void challengeOpened(UUID cohortId, UUID accountId, Instant at) {
 		record(cohortId, accountId, at, activity -> {
-			copyResults(activity);
+			copyFromChallenges(activity);
 			activity.active(at, clock.instant());
 		});
 	}
 
 	/**
-	 * Cambió el resultado de algún desafío: los aprobados y fallados pasan a ser los que dice {@code challenges}
+	 * Cambió el resultado de algún desafío: los intentos, aprobados y fallados pasan a ser los que dice {@code challenges}
 	 * ahora. Repetirlo da lo mismo, y recupera lo que un aviso anterior no haya guardado. No mueve la última
 	 * actividad: el aviso no dice quién cerró el intento.
 	 */
 	public void resultsChanged(UUID cohortId, UUID accountId, Instant at) {
-		record(cohortId, accountId, at, this::copyResults);
+		record(cohortId, accountId, at, this::copyFromChallenges);
 	}
 
 	/** Resolvió un desafío: lo aprobó, o lo falló y no le quedan intentos. */
@@ -123,6 +128,15 @@ public class ActivityRecorder {
 	public void livesExhausted(UUID cohortId, UUID accountId, UUID entryId, Instant at) {
 		recordOnce(CountedFact.Kind.LIVES_EXHAUSTED, entryId, cohortId, accountId, at,
 				activity -> activity.countLivesExhausted(clock.instant()));
+	}
+
+	private void copyFromChallenges(StudentActivity activity) {
+		copyAttempts(activity);
+		copyResults(activity);
+	}
+
+	private void copyAttempts(StudentActivity activity) {
+		activity.attempts(results.gradedAttempts(activity.cohortId(), activity.accountId()), clock.instant());
 	}
 
 	private void copyResults(StudentActivity activity) {

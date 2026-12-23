@@ -15,7 +15,7 @@ con los motivos, y cómo va la cohorte entera.
 - `approvalRate`: aprobados sobre resueltos de toda la cohorte, en porcentaje con dos decimales;
   `null` si nadie resolvió nada.
 - La actividad llega sola por eventos (`ActivityEvents`, después del commit): abrir el primer
-  intento de un desafío mueve `lastActivityAt`; corregir un intento suma en `attempts` (el que cerró el vencimiento no mueve `lastActivityAt`); un cambio de
+  intento de un desafío mueve `lastActivityAt`; cada aviso de `challenges` deja en `attempts` el total de intentos corregidos que dice su `spi` (el que cerró el vencimiento no mueve `lastActivityAt`); un cambio de
   resultado deja `challengesPassed` y `challengesFailed` como los dice `challenges`; perder la
   última vida suma en `livesExhausted`. El mismo evento dos veces no suma dos. Qué se pierde si un
   oyente falla: `docs/specs/reporting/spec.md`, "Si un oyente falla".
