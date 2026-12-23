@@ -746,7 +746,7 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
   y `-Xmx` (dos lugares, cada archivo hasta 50 MiB en memoria).
 
 - **T7e entregado** (sonnet-medio, 2026-12-23): `grader/`, paquete `runner` (`Runner`, `Sandbox`, `Shadows`,
-  `Reserved`), `worker.JavaCorridor`, y en `container` el borrado de las pruebas y la salida más larga. Unas 730
+  `Reserved`), `worker.JavaCorridor`, y en `container` el borrado de las pruebas y la salida más larga. Unas 700
   líneas de código de producción sin comentarios ni `import` (300 estimadas). Después de la segunda revisión se
   entrega en cuatro ramas encadenadas: `tarea/grader-t7e-a` (borrado de las pruebas, barrido al arrancar y tests de
   T7d), `-b` (`Runner` y `Sandbox`), `-c` (`Shadows` y `Reserved`) y `-d` (lado del worker y pruebas con
