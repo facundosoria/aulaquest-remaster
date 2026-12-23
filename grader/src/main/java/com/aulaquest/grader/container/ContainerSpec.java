@@ -19,8 +19,14 @@ import tools.jackson.databind.node.ObjectNode;
  * @param image   solo por digest
  * @param command lo que va después del {@code ENTRYPOINT} de la imagen
  * @param input   la carpeta del proyecto, que se monta de solo lectura en {@code /input}; nula si no hay
+ * @param hidden  archivos que el worker borra cuando el contenedor escribe la línea {@value #COMPILED}
+ * @param stdoutBytes cuánto se guarda del final de la salida estándar
  */
-public record ContainerSpec(UUID jobId, String image, Job.Limits limits, List<String> command, Path input) {
+public record ContainerSpec(UUID jobId, String image, Job.Limits limits, List<String> command, Path input,
+		List<Path> hidden, int stdoutBytes) {
+
+	/** Lo que escribe el corredor cuando terminó de compilar ({@code runner.Runner}). */
+	public static final String COMPILED = "grader1 compiled";
 
 	/** La llevan todos los contenedores del worker: por ella se los reconoce. */
 	public static final String LABEL = "com.aulaquest.grader";
@@ -34,8 +40,18 @@ public record ContainerSpec(UUID jobId, String image, Job.Limits limits, List<St
 	private static final long MIN_SUITE_HEAP_MB = 16;
 	private static final String WORK_TMPFS = "rw,noexec,nosuid,nodev,size=64m,mode=0700,uid=1000,gid=1000";
 
+	/** Sin nada que borrar y con la salida que se guarda como evidencia. */
+	public ContainerSpec(UUID jobId, String image, Job.Limits limits, List<String> command, Path input) {
+		this(jobId, image, limits, command, input, List.of(), ContainerRunner.EVIDENCE_BYTES);
+	}
+
+	public ContainerSpec hiding(List<Path> files, int bytes) {
+		return new ContainerSpec(jobId, image, limits, command, input, files, bytes);
+	}
+
 	public ContainerSpec {
 		command = List.copyOf(command);
+		hidden = List.copyOf(hidden);
 		if (!GraderConfig.isPinned(image)) {
 			throw new IllegalArgumentException("La imagen no está fijada por digest.");
 		}

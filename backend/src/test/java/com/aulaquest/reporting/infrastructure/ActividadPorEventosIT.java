@@ -149,8 +149,15 @@ class ActividadPorEventosIT {
 	void un_intento_de_recuperacion_tambien_cuenta_como_intento() {
 		Desafios.Curso curso = Desafios.curso(organizations.create());
 
-		publicar(curso.escuela(), corregido(curso, UUID.randomUUID(), UUID.randomUUID(), curso.alumnoId(),
-				AttemptKind.RECOVERY));
+		UUID desafio = publicado(curso, contenido, Map.of(), 90);
+		UUID intento = UUID.fromString((String) intentar(curso.alumno(), desafio).get("id"));
+		jdbc.update("""
+				UPDATE challenges_attempt SET kind = 'RECOVERY', life_at_stake = false, reward_coins = 0, reward_xp_max = 0,
+				coins_awarded = 0, xp_awarded = 0 WHERE id = ?""", intento);
+		jdbc.update("DELETE FROM reporting_counted_fact WHERE reference_id = ?", intento);
+		jdbc.update("DELETE FROM reporting_student_activity WHERE cohort_id = ?", curso.cohorte().id());
+
+		publicar(curso.escuela(), corregido(curso, desafio, intento, curso.alumnoId(), AttemptKind.RECOVERY));
 
 		assertThat(actividad(curso)).containsEntry("attempts", 1);
 	}
@@ -184,10 +191,13 @@ class ActividadPorEventosIT {
 	/** Criterio 23, a la vez: cinco entregas del mismo intento de un alumno sin fila todavía. */
 	@Test
 	void el_mismo_intento_entregado_cinco_veces_a_la_vez_suma_uno() throws Exception {
-		TestOrganization escuela = organizations.create();
-		UUID cohorte = UUID.randomUUID();
-		UUID alumno = UUID.randomUUID();
-		UUID intento = UUID.randomUUID();
+		Desafios.Curso curso = Desafios.curso(organizations.create());
+		TestOrganization escuela = curso.escuela();
+		UUID cohorte = curso.cohorte().id();
+		UUID alumno = curso.alumnoId();
+		UUID intento = UUID.fromString((String) intentar(curso.alumno(), publicado(curso, contenido, Map.of())).get("id"));
+		jdbc.update("DELETE FROM reporting_counted_fact WHERE reference_id = ?", intento);
+		jdbc.update("DELETE FROM reporting_student_activity WHERE cohort_id = ?", cohorte);
 
 		ExecutorService pool = Executors.newFixedThreadPool(5);
 		try {

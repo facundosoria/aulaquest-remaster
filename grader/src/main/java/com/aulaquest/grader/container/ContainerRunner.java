@@ -1,7 +1,11 @@
 package com.aulaquest.grader.container;
 
+import java.io.IOException;
 import java.io.PrintStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -71,7 +75,7 @@ public final class ContainerRunner {
 			docker.create(name, body);
 			docker.start(name);
 			Duration deadline = Duration.ofSeconds(spec.limits().timeoutSeconds()).plus(allowance);
-			return await(name, System.nanoTime() + deadline.toNanos());
+			return await(name, spec, System.nanoTime() + deadline.toNanos());
 		} finally {
 			// Se borra por nombre, aunque la creación haya fallado a medias o nos hayan interrumpido.
 			try {
@@ -110,13 +114,19 @@ public final class ContainerRunner {
 		}
 	}
 
-	private ContainerRun await(String name, long deadline) throws ContainerException {
+	private ContainerRun await(String name, ContainerSpec spec, long deadline) throws ContainerException {
+		int bytes = spec.stdoutBytes();
+		boolean hiding = !spec.hidden().isEmpty();
 		JsonNode state = docker.state(name);
 		while (state.path("Running").asBoolean()) {
 			long left = deadline - System.nanoTime();
 			if (left <= 0) {
 				docker.kill(name);
-				return collect(name, Ending.TIMED_OUT, -1);
+				return collect(name, bytes, Ending.TIMED_OUT, -1);
+			}
+			if (hiding && compiled(name)) {
+				remove(spec.hidden());
+				hiding = false;
 			}
 			try {
 				Thread.sleep(Duration.ofNanos(Math.min(left, POLL.toNanos())));
@@ -132,11 +142,29 @@ public final class ContainerRunner {
 		int exitCode = state.path("ExitCode").asInt();
 		// La salida 0 gana: el corredor sobrevive a que una suite se quede sin memoria y deja sus resultados (:253-255).
 		boolean outOfMemory = exitCode != 0 && state.path("OOMKilled").asBoolean(false);
-		return collect(name, outOfMemory ? Ending.OOM_KILLED : Ending.EXITED, exitCode);
+		return collect(name, bytes, outOfMemory ? Ending.OOM_KILLED : Ending.EXITED, exitCode);
 	}
 
-	private ContainerRun collect(String name, Ending ending, int exitCode) throws ContainerException {
+	/** Antes de esa línea no corrió código del alumno: nadie más pudo escribirla. */
+	private boolean compiled(String name) throws ContainerException {
 		TailBuffer stdout = new TailBuffer(EVIDENCE_BYTES);
+		docker.logs(name, stdout, new TailBuffer(1));
+		return stdout.text().contains(ContainerSpec.COMPILED + "\n");
+	}
+
+	private static void remove(List<Path> files) throws ContainerException {
+		try {
+			for (Path file : files) {
+				Files.deleteIfExists(file);
+			}
+		} catch (IOException e) {
+			throw new ContainerException("No se pudieron sacar las pruebas del proyecto.", e);
+		}
+	}
+
+	private ContainerRun collect(String name, int bytesOfStdout, Ending ending, int exitCode)
+			throws ContainerException {
+		TailBuffer stdout = new TailBuffer(bytesOfStdout);
 		TailBuffer stderr = new TailBuffer(EVIDENCE_BYTES);
 		long bytes = docker.logs(name, stdout, stderr);
 		return new ContainerRun(ending, exitCode, stdout.text(), stderr.text(),
