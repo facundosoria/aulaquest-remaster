@@ -4,12 +4,17 @@
 
 ## Enfoque
 
+- **Primero lo que necesitan los prácticos.** La primera entrega (T1 a T3) es solo corregir. Trabaja sobre el intento de
+  `challenges`, que es igual para teóricos y prácticos: no espera a `practical` ni lo toca. Contesta la pregunta n.º 1 de
+  `docs/specs/grading-confianza/spec.md`.
+- **El corrector no pisa al docente.** `AttemptCompletion.complete` sobre un intento cerrado ya no hace nada; se fija
+  con un test. `practical` conserva la nota automática como dato suyo; la que vale se lee de `challenges`.
 - **La planilla se calcula al leer.** Sin tabla ni caché. Una regla pura (`CourseGrade`) recibe las celdas
   de un alumno y da nota y estado. Las lecturas van por lote: desafíos de la cohorte, resultados e intentos
   pendientes de los alumnos de la página.
 - **La nota guardada en el intento es la vigente**; lo anterior va a `challenges_grade_revision`, que solo
   se inserta. Así los lectores de hoy (`ofStudent`, `roadmap`) no cambian.
-- **Anular es una marca** (`annulled_at`, `annulled_by`) sobre un intento `GRADED`, no un estado nuevo del
+- **Anular (segunda entrega) es una marca** (`annulled_at`, `annulled_by`) sobre un intento `GRADED`, no un estado nuevo del
   `spi`. Un solo lugar define "intento válido" (corregido y sin anular) y lo usan el resultado, el
   presupuesto, "ya aprobó" y la planilla.
 - **Un solo servicio, `GradeCorrector`**, hace corregir y anular en una transacción:
@@ -43,6 +48,7 @@
   `id` es un UUID que pone quien llama. Motivo recortado, de 1 a 500 caracteres.
 - `CorrectionResponse`: `{attemptId, revision, scoreBefore, scoreAfter, passedBefore, passedAfter,
   coinsMoved, coinsNotRecovered, xpMoved, livesMoved, resultStatus, otherPassedAttempt, finalStatusLoaded}`.
+  `finalStatusLoaded` se suma con T8.
 - Con `?preview=true` valida y calcula lo mismo, y deshace la transacción: es lo que la pantalla muestra
   antes de confirmar. No publica eventos.
 - Celda: `{challengeId, status, countedScore, attemptId, attempts, gradingPending, corrected}`. Fila: datos
@@ -52,8 +58,8 @@
 
 ### Datos
 
-- `db/migration/challenges`: `challenges_attempt` suma `revision` (0), `annulled_at`, `annulled_by` y
-  `unrecovered_coins` (0, no negativo), con `CHECK` de que solo se anula lo corregido.
+- `db/migration/challenges`: `challenges_attempt` suma `revision` (0) y `unrecovered_coins` (0, no negativo); con la
+  segunda entrega, `annulled_at` y `annulled_by`, con `CHECK` de que solo se anula lo corregido.
   `challenges_grade_revision`: `id` (el del pedido), `organization_id`, `attempt_id`, `number`, `kind`
   (`CORRECTION`, `ANNULMENT`), `reason varchar(500)`, antes y después de nota, aprobado y experiencia,
   monedas y vidas movidas, monedas sin recuperar, `created_by`, `created_at`. Único
@@ -87,6 +93,11 @@
 
 ## Con qué choca
 
+- **`grading-confianza`** (rama `tarea/grading-confianza-spec`): no se cambia. Su lista de entregas para mirar es donde
+  el docente encuentra qué corregir. La corrección de acá tiene que estar **antes de usar prácticos que deciden una
+  aprobación**.
+- **`practical`** (sus entregas todavía no están en el código): cuando muestre la nota de una entrega tiene que decir que
+  es la automática y tomar de `challenges` la vigente. Va en la tarea de `practical` que haga esa pantalla.
 - **`theoretical-correccion`:** sin cambios. Con la clave visible solo al aprobar, una corrección puede
   mostrarla u ocultarla.
 - **`courses-padron-e-invitaciones` y `courses-contenidos`:** no comparten archivos salvo `courses.spi`,
@@ -103,6 +114,7 @@
 | 7 a 13 | `CorregirNotaIT`, `CorrectionRulesTest`, `AjusteDeLiquidacionIT` |
 | 14 a 17 | `AnularIntentoIT` |
 | 18, 19, 20 | `CorregirConcurrenteIT` (hilos y transacciones reales) |
+| 23, 24, 25 | `CorregirPracticoIT`, con el contenido `PRACTICAL` de prueba de `challenges` |
 | 21 | `AvisoDeCorreccionIT`, `ActividadPorEventosIT` |
 | 22 | `CondicionFinalEnPlanillaIT` |
 
@@ -119,4 +131,4 @@
 
 ## Decisiones
 
-`PLAN.md` §11 n.º 620 a 631.
+`PLAN.md` §11 n.º 620 a 631 y 657.

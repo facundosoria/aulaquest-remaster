@@ -691,8 +691,9 @@ Tomadas por el agente durante el piloto, sin consultar, por la opción más cons
 | 629 | `challenges`: la corrección publica `AttemptCorrected`, **no** otro `AttemptGraded`; el total de intentos corregidos puede bajar por una anulación | `reporting` y `notifications` cuentan `AttemptGraded` una vez por intento | Republicar `AttemptGraded` |
 | 630 | `challenges`: cada pedido trae su identificador y la **revisión que el docente estaba viendo**; si otro corrigió antes, 409 | Ordena a dos docentes y hace seguro repetir | Gana el último |
 | 631 | `challenges`: con la cohorte archivada o el alumno retirado **no se corrige ni se anula** (409) | La cuenta de `economy` está cerrada y no se podría acomodar el premio | Cambiar la nota sin tocar lo económico |
+| 657 | `challenges`: corregir vale igual para **teóricos y prácticos** y es la **primera entrega**, antes de usar prácticos que deciden una aprobación. La nota del docente no la pisa una corrección automática posterior | La nota automática de un práctico es orientativa (n.º 401; `docs/specs/grading-confianza/spec.md`, pregunta 1): sin esto el docente que mira el código no puede hacer nada | Empezar por la planilla; una corrección propia en `practical` |
 
-Las decisiones 620 a 631 son **propuestas** de `docs/specs/challenges-notas`, que define sus rutas abreviadas; valen cuando el dueño apruebe la spec.
+Las decisiones 620 a 631 y 657 son **propuestas** de `docs/specs/challenges-notas`, que define sus rutas abreviadas; valen cuando el dueño apruebe la spec.
 
 En las decisiones 86 a 129 (spec `economy`, ola B; de la 121 en adelante, de su revisión), `acc/`, `acc-mig/`, `acc-props` y `reg` son las
 rutas abreviadas del sistema viejo que define `docs/specs/economy/spec.md`.

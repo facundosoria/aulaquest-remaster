@@ -1,4 +1,4 @@
-# Challenges-notas: la planilla de la cohorte, corregir y anular una nota
+# Challenges-notas: corregir y anular una nota, y la planilla de la cohorte
 
 **Estado: propuesta, falta la aprobación del dueño.** Función n.º 5 de las que faltan. Sigue a
 `docs/specs/challenges/` y a `docs/specs/theoretical-correccion/`, que dejó afuera corregir una nota ya
@@ -15,6 +15,12 @@ Rutas del sistema viejo: `ec/`, `acc/` y `th/` son `src/main/java/ar/edu/utn/frc
 El docente ve los resultados de a un desafío. No tiene una pantalla con todos los alumnos y todas las
 notas, ni la nota final que usa para decidir la condición de cada uno. Y si una nota ya publicada está
 mal, no hay forma de cambiarla: lo único que puede hacer es ajustar monedas a mano.
+
+**Con los prácticos es más urgente.** Su nota automática es orientativa: un alumno decidido puede falsearla, y si
+de ella depende una aprobación el docente tiene que mirar el código (`docs/specs/grading-confianza/spec.md`, "Lo que
+esto no garantiza", todavía en la rama `tarea/grading-confianza-spec`; `PLAN.md` §11 n.º 401). Pero hoy, si lo mira
+y no está de acuerdo, no puede hacer nada, y esa aprobación ya pagó monedas y abrió el camino (misma spec,
+"Preguntas para el dueño" n.º 1). Lo que falta para eso es la primera entrega de esta spec.
 
 ## Qué hacía el viejo
 
@@ -64,12 +70,21 @@ mal, no hay forma de cambiarla: lo único que puede hacer es ajustar monedas a m
   `rm/services/AttemptReversalService.java:52-75`). Las dos eran del docente y del administrador
   (`reg:2244-2267`).
 
+- Eso valía para los teóricos. Un práctico esperando nota se corregía a mano en el motor
+  (`ec/attempts/service/ManualGradingService.java:99-153`), que no aceptaba teóricos.
+
 ## Qué se quiere lograr
+
+**Primera entrega: corregir la nota de un intento, teórico o práctico.** Es lo que hace falta **antes de usar un
+práctico que decida una aprobación**. No necesita la planilla: el docente llega desde los resultados del desafío.
+**Segunda:** anular, y que el alumno reciba el aviso. **Tercera:** la planilla.
 
 - **La planilla:** una fila por alumno que cursa, una columna por desafío, y al final la nota y el
   estado. El alumno ve su propia nota final.
-- **Corregir:** el docente cambia la nota de un intento ya corregido y escribe el motivo. Todo lo que
-  dependía de esa nota se acomoda en el mismo momento.
+- **Corregir:** el docente cambia la nota de un intento ya corregido, de cualquier tipo, y escribe el motivo. Todo lo
+  que dependía de esa nota se acomoda en el mismo momento.
+- En un práctico, lo que puso el corrector (puntos por suite) queda como estaba, a modo de antecedente. **La nota que
+  vale es la del docente, y ninguna corrección automática posterior la pisa.**
 - **Anular:** el intento deja de contar, como si no se hubiera rendido, y queda a la vista con su motivo.
 - Cada cambio queda en un historial que no se edita: quién, cuándo, por qué, y qué había antes y después.
 
@@ -102,6 +117,8 @@ sola: la respuesta lo avisa.
 3. Volver a repartir los puntos por pregunta: la corrección es de la nota total, y la revisión sigue
    mostrando los puntos originales.
 4. Anular un intento **abierto**: el docente espera a que se cierre. Desandar una anulación.
+   Tampoco se pone acá la nota de un práctico cuya corrección falló: sigue en corrección
+   (`docs/specs/practical/spec.md:315`) y volver a correrla es `practical-recorreccion`.
 5. Escala de 0 a 10, pesos por desafío, otra regla u otro umbral elegidos en el momento. El viejo dejaba
    al personal probar otra regla (`ec/progress/model/CourseGradePolicy.java:36-48`).
 6. Exportar a CSV: en el viejo lo armaba la pantalla
@@ -112,7 +129,7 @@ sola: la respuesta lo avisa.
 
 ## Criterios de aceptación
 
-**Planilla**
+**Planilla** (tercera entrega)
 
 1. Dada una cohorte con dos desafíos obligatorios (80 y 50) y uno optativo (100), entonces la nota final
    es 65.00 y el estado `APPROVED`.
@@ -126,7 +143,7 @@ sola: la respuesta lo avisa.
    organización, 404. El alumno ve solo la suya.
 6. La página trae hasta 100 alumnos y la cantidad de consultas no crece con los alumnos ni los desafíos.
 
-**Corregir**
+**Corregir** (primera entrega)
 
 7. Dado un 50 desaprobado sin vida en juego, cuando el docente lo corrige a 70 con motivo, entonces el
    resultado queda aprobado, se acreditan las monedas congeladas y la experiencia de 70, y se abre el nodo
@@ -143,7 +160,15 @@ sola: la respuesta lo avisa.
     que ya tiene, un intento abierto, en corrección, cancelado o anulado: 409.
 13. Con la cohorte archivada o el alumno retirado: 409 y no cambia nada.
 
-**Anular**
+**Prácticos** (primera entrega, junto con 7 a 13 y 18 a 20)
+
+23. Dado un práctico que el corrector aprobó con 100, cuando el docente lo corrige a 0 con motivo, entonces queda
+    desaprobado y pasa lo mismo que en el 8: monedas, experiencia, vida y camino.
+24. Dado ese práctico ya corregido, cuando llega tarde o repetido el resultado del corrector, entonces la nota sigue
+    siendo la del docente y no hay asientos ni avisos nuevos.
+25. Un práctico en corrección no se corrige a mano (409).
+
+**Anular** (segunda entrega)
 
 14. Dado el único intento, aprobado, cuando se anula, entonces deja de contar para la nota, el resultado,
     los intentos usados y la planilla; el premio se deshace como en el 8; el alumno puede abrir otro gratis.
@@ -171,7 +196,7 @@ sola: la respuesta lo avisa.
 
 1. **Monedas ya gastadas.** Recomiendo sacar solo lo que tenga y anotar el resto, sin deuda. Las otras
    opciones: no dejar corregir, o dejar el saldo negativo como el viejo, que hoy la base prohíbe.
-2. **Quién corrige y anula.** Recomiendo el docente y el gestor con papel en la cohorte, igual que la
+2. **Quién corrige y anula**, también los prácticos. Recomiendo el docente y el gestor con papel en la cohorte, igual que la
    corrección de abiertas, y no el administrador. En el viejo eran el docente y el administrador.
 3. **La nota final.** Recomiendo la regla del viejo: promedio de obligatorios, aprueba con 60, y lo no
    rendido no baja el promedio pero deja la cursada "en curso". ¿Es la que usa la cátedra?
