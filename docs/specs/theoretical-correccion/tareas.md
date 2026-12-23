@@ -22,6 +22,22 @@ que ese test atrapa. Los tests de integración usan la configuración canónica
 - **Evidencia:** test nuevo en `ActividadPorEventosIT` y la rotura (volver a `occurredAt`).
 - **Tamaño estimado:** 150 líneas.
 
+### Evidencia de T1
+
+| Criterio | Estado | Test (`ActividadPorEventosIT`) | Rotura que lo hace fallar |
+|---|---|---|---|
+| 17: entregó el día 1 y se corrige el día 5, queda la del día 1 | comprobado | `la_ultima_actividad_es_la_hora_de_la_entrega_y_no_la_de_la_correccion` | el oyente vuelve a `occurredAt`; `AttemptCloser` publica `now` como `studentActedAt` |
+| 17: algo del día 3 queda, la última actividad no retrocede (aviso fuera de orden) | comprobado | `la_correccion_no_hace_retroceder_lo_que_hizo_despues_de_entregar` | `StudentActivity.touched` asigna sin comparar |
+| 17: el cerrado por vencimiento no la mueve, tampoco si esperó | comprobado | `un_intento_vencido_que_esperaba_correccion_no_mueve_la_ultima_actividad` | el oyente sin la rama `EXPIRY` |
+| El constructor anterior deja `studentActedAt = occurredAt` | comprobado | `un_intento_de_recuperacion_tambien_cuenta_como_intento` (ya existía) | el constructor pasa `null` |
+| Gate en verde | comprobado con el recibo de `git gate --recibo` | — | — |
+
+- Productor único de `AttemptGraded`: `AttemptCloser.grade`. Oyentes: `reporting` (`ActivityEvents`) y
+  `notifications` (`ChallengeEvents`, no usa las horas y no cambia).
+- El aviso repetido ya no cambiaba nada (constancia del intento, `quedarse_sin_vidas_se_cuenta_una_vez_y_los_eventos_repetidos_no_suman`).
+- Contra la app levantada: **no pude comprobar**; hasta T3 ningún contenido real contesta `PENDING`.
+- Las tareas que quedan (T2 a T7) siguen valiendo.
+
 ## T2 — La pregunta abierta en el banco
 
 - **Depende de:** ninguna
