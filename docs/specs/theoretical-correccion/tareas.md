@@ -207,6 +207,42 @@ igual. Con la app levantada y `curl`: no hecho.
 - **Evidencia:** `RevisionAbiertasIT`; rotura: mandar la clave al alumno.
 - **Tamaño estimado:** 250 líneas.
 
+### Evidencia de T6
+
+Cada rotura se hizo de a una, falló el test (`RevisionAbiertasIT`) y se deshizo.
+
+| Criterio | Estado | Test | Rotura que atrapa |
+|---|---|---|---|
+| 6: en corrección, sin clave, puntos ni devolución; otro alumno, 404 | comprobado | `en_correccion_el_dueno_ve_…` | seguir con 409; mostrar puntos o devolución; que otro alumno la vea |
+| 16: devolución siempre, puntos según el desafío, rúbrica nunca | comprobado | `corregido_la_devolucion_…` | mandar la clave al alumno; la devolución sigue la regla; nunca sale |
+| Precisión de T4: otro docente ve lo guardado y lo publica | comprobado | `lo_guardado_sin_publicar_…` | el personal sin devolución |
+| Cancelado con nota guardada: el alumno no ve nada del docente | comprobado | `el_cancelado_con_la_nota_…` | devolución antes de `GRADED` |
+| El carácter cortado dice qué hacer | comprobado | `el_caracter_cortado_…` | nombrar el campo del JSON |
+
+El mensaje del carácter cortado vive en `domain/rules`, que T6 no toca: lo pidió la coordinación al revisar T4.
+
+### Con la app levantada (T4, T5 y T6; cubre el "no hecho" de arriba)
+
+Desde la rama de T6, perfil `local`, base nueva (`docker compose -p verificacion`), con `curl` y las cuentas de
+`LocalDemoData`, el 2026-12-23. Desafíos con un verdadero o falso (50) y una abierta (50), umbral 70.
+
+| Paso | Respuesta |
+|---|---|
+| El docente crea la cohorte, carga las dos preguntas, compone y publica | 200 y 201 |
+| El alumno entrega | `OPEN`, `gradingPending: true`, sin nota ni monedas |
+| Revisión del alumno en corrección; la de otro alumno | 200 sin clave, puntos ni devolución; 404 |
+| Lista: docente y administrador; alumno y docente sin papel; otra organización; sin sesión | 200 con la fila `PENDING`; 403; 404; 401 |
+| Corrige: alumno, administrador y docente sin papel; otra organización | 403; 404 |
+| El docente revisa | 200 con la rúbrica |
+| Guarda 40 de 50; repite; guarda otra cosa | 200 `GRADED`; 200 `GRADED`; 409 |
+| La lista después | vacía |
+| El alumno (`ON_PASS`, aprobado) | nota 90, 50 monedas (saldo 50, un solo asiento), 225 XP; puntos, clave de la automática y devolución; sin rúbrica |
+| Otro alumno desaprobado (`ON_PASS`) | nota 10, sin monedas; devolución, sin puntos ni clave ni rúbrica |
+| Aprobado con `NEVER` | nota 90, saldo 100; devolución, sin puntos ni clave ni rúbrica |
+| Respuesta con medio emoji | 400 "La respuesta tiene un carácter cortado (…)" |
+
+No se probó con `curl` la nota guardada sin publicar (pide romper la publicación): la cubren los tests.
+
 ## T7 — Aislamiento, mapa y punta a punta
 
 - **Depende de:** T1, T6
