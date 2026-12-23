@@ -8,7 +8,6 @@ public final class ProbeImage implements BeforeAllCallback {
 
 	@Override
 	public void beforeAll(ExtensionContext context) throws Exception {
-		TrabajosHostilesIT.connect();
-		TrabajosHostilesIT.disconnect();
+		PreparaDocker.once();
 	}
 }
