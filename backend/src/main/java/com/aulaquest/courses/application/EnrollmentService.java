@@ -24,6 +24,7 @@ import com.aulaquest.courses.domain.rules.InvitationCodes;
 import com.aulaquest.courses.spi.CohortStatus;
 import com.aulaquest.courses.spi.event.StudentEnrolled;
 import com.aulaquest.courses.spi.event.StudentUnenrolled;
+import com.aulaquest.identity.spi.CourseValidations;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
 import com.aulaquest.platform.spi.page.Pages;
@@ -56,15 +57,17 @@ public class EnrollmentService {
 	private final CohortGuard guard;
 	private final CoursesTime time;
 	private final ApplicationEventPublisher events;
+	private final CourseValidations courseValidations;
 
 	public EnrollmentService(Enrollments enrollments, EnrollmentWithdrawals withdrawals, Cohorts cohorts,
-			CohortGuard guard, CoursesTime time, ApplicationEventPublisher events) {
+			CohortGuard guard, CoursesTime time, ApplicationEventPublisher events, CourseValidations courseValidations) {
 		this.enrollments = enrollments;
 		this.withdrawals = withdrawals;
 		this.cohorts = cohorts;
 		this.guard = guard;
 		this.time = time;
 		this.events = events;
+		this.courseValidations = courseValidations;
 	}
 
 	/**
@@ -113,12 +116,18 @@ public class EnrollmentService {
 		return found.map(EnrollmentView::of);
 	}
 
+	/**
+	 * Aprobar es la única forma de que una inscripción quede validada. En la misma transacción la cuenta del alumno
+	 * deja de estar pendiente de curso; se bloquea al final, después de escribir la inscripción. Retirarlo no la
+	 * vuelve atrás.
+	 */
 	@Transactional
 	public EnrollmentView approve(AuthenticatedUser user, UUID enrollmentId, String reason) {
 		Enrollment enrollment = resolvable(user, enrollmentId);
 		Instant now = time.now();
 		enrollment.approve(reason, user.accountId(), now);
 		Enrollment saved = enrollments.saveAndFlush(enrollment);
+		courseValidations.studentValidated(saved.accountId());
 		events.publishEvent(new StudentEnrolled(organization(), saved.cohortId(), saved.accountId(), saved.id(), now));
 		return EnrollmentView.of(saved);
 	}
