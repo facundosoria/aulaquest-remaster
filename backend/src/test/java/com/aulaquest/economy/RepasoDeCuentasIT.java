@@ -1,5 +1,6 @@
 package com.aulaquest.economy;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -27,6 +28,8 @@ import com.aulaquest.testsupport.TestOrganizations;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.config.ScheduledTaskHolder;
 import org.springframework.test.web.servlet.client.RestTestClient;
@@ -256,10 +259,81 @@ class RepasoDeCuentasIT {
 		}
 	}
 
+	/** El disparador hace fallar solo el retiro: el archivo, si corriera, saldría bien. */
+	@Test
+	void si_un_retiro_falla_la_cohorte_archivada_se_archiva_otro_dia() {
+		Curso curso = curso();
+		Alumno retirado = alumno(curso, "2");
+		perderRetiro(retirado);
+		jdbc.update("UPDATE courses_cohort SET status = 'ARCHIVED' WHERE id = ?", curso.cohorte().id());
+		String nombre = "economy_test_" + retirado.id().toString().replace("-", "");
+		jdbc.execute("CREATE FUNCTION " + nombre + "() RETURNS trigger LANGUAGE plpgsql AS"
+				+ " $$ BEGIN RAISE EXCEPTION 'el retiro falla a propósito'; END $$");
+		try {
+			cambiarTabla("CREATE TRIGGER " + nombre + " BEFORE UPDATE ON economy_account FOR EACH ROW WHEN"
+					+ " (OLD.student_id = '" + retirado.id() + "' AND NEW.status = 'UNENROLLED')"
+					+ " EXECUTE FUNCTION " + nombre + "()");
+
+			assertThat(sweep.sweepOrganization(curso.escuela().id())).isZero();
+
+			assertThat(cuenta(curso, retirado.id())).containsEntry("status", "OPEN");
+			assertThat(cuenta(curso, curso.alumno().id())).containsEntry("status", "OPEN");
+		} finally {
+			cambiarTabla("DROP TRIGGER IF EXISTS " + nombre + " ON economy_account");
+			jdbc.execute("DROP FUNCTION " + nombre + "()");
+		}
+		assertThat(sweep.sweepOrganization(curso.escuela().id())).isEqualTo(3);
+		assertThat(cuenta(curso, retirado.id())).containsEntry("withdrawn_at_archive", true);
+	}
+
+	/** Más cuentas que una tanda, puestas con SQL: ninguna es de alguien que cursa. */
+	@Test
+	void recorre_todas_las_tandas() {
+		Curso curso = curso();
+		assertThat(jdbc.update("""
+				INSERT INTO economy_account (id, organization_id, cohort_id, student_id, balance, lives, status,
+				    created_at, updated_at)
+				SELECT gen_random_uuid(), organization_id, cohort_id, gen_random_uuid(), 0, 0, 'OPEN', now(), now()
+				FROM economy_account, generate_series(1, 250) WHERE cohort_id = ?""", curso.cohorte().id()))
+				.isEqualTo(250);
+
+		assertThat(sweep.sweepOrganization(curso.escuela().id())).isEqualTo(250);
+	}
+
+	@Test
+	void una_organizacion_que_falla_no_frena_a_las_demas() {
+		Curso curso = curso();
+		perderRetiro(curso.alumno());
+		// Una organización sin id: recorrerla lanza.
+		List<UUID> escuelas = Arrays.asList(null, curso.escuela().id());
+
+		assertThat(new AccountSweep(() -> escuelas, accounts, cohorts, roster, lifecycle).sweep()).isEqualTo(1);
+	}
+
 	@Test
 	void el_repaso_esta_programado_una_vez_por_dia() {
 		assertThat(schedulers.stream().flatMap(holder -> holder.getScheduledTasks().stream()).map(Object::toString))
 				.anyMatch(task -> task.contains("AccountSweepJob.closeLeftOpen"));
+	}
+
+	/**
+	 * Un cambio de la tabla mientras otros tests la usan: si no consigue el bloqueo enseguida, se retira y
+	 * reintenta. Esperarlo haría cola delante de quien, con una transacción abierta, pide otra conexión.
+	 */
+	private void cambiarTabla(String sql) {
+		for (int intento = 1;; intento++) {
+			try {
+				transaction.executeWithoutResult(tx -> {
+					jdbc.execute("SET LOCAL lock_timeout = '200ms'");
+					jdbc.execute(sql);
+				});
+				return;
+			} catch (ConcurrencyFailureException | QueryTimeoutException ocupada) {
+				if (intento == 50) {
+					throw ocupada;
+				}
+			}
+		}
 	}
 
 	private AccountSweep repaso(CohortDirectory conCohortes, CohortRoster conPadron) {

@@ -21,7 +21,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * aviso de {@code courses} que se perdió (no hay reintento entre módulos, {@code PLAN.md} §5) se corrige
  * la primera vez que se usa la cuenta.
  *
- * <p>Si la cuenta existe y está abierta o archivada, no hace nada. Si no existe, o está cerrada por
+ * <p>Si la cuenta existe y está archivada, no hace nada; si está abierta, tampoco, salvo desde el aviso de
+ * inscripción, que la vuelve a mirar bloqueada ({@link #ensureOnEnrollment}). Si no existe, o está cerrada por
  * retiro, pregunta a {@code courses} si el alumno cursa con {@code CohortMemberships.confirmStudying},
  * que deja la cohorte bloqueada para compartir hasta el final de la transacción de quien llama: un
  * retiro o un archivo que estaba en curso termina antes de la respuesta, y uno que empieza después

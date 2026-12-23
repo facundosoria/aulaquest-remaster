@@ -572,9 +572,9 @@ del bloqueo.
 ## Repaso diario de cuentas abiertas (`economy/cuentas`, 2026-12-23)
 
 Aprobada por el dueño. **Riesgo alto** (monedas y vidas): se lee entera. Puede tocar `economy`, sus
-tests y sus documentos; `courses.spi` no se tocó. Decisiones: `PLAN.md` §11 n.º 500 a 503.
+tests, sus documentos y `docs/fallos.md`; `courses.spi` no se tocó. Decisiones: `PLAN.md` §11 n.º 500 a 503.
 
-Todos los tests son de `economy.RepasoDeCuentasIT` (10, en verde). "Rotura" es el cambio a propósito
+Todos los tests son de `economy.RepasoDeCuentasIT` (13, en verde). "Rotura" es el cambio a propósito
 con el que ese test falló.
 
 | Listo cuando | Estado | Test | Rotura que atrapa |
@@ -591,12 +591,15 @@ con el que ese test falló.
 | Sin una consulta por cuenta a quien cursa | comprobado | `la_cuenta_de_quien_cursa_no_se_toca` | ignorar la lista de la cohorte |
 | Una que falla no frena a las demás | comprobado | `una_cuenta_que_falla_no_frena_a_las_demas` | sin el `try` por cuenta |
 | Organización por organización; la dada de baja no se toca | comprobado | `repasa_cada_organizacion_y_no_toca_una_cohorte_dada_de_baja` | solo la primera organización; no saltear la que no aparece |
+| Si un retiro falla, la cohorte archivada se archiva otro día | comprobado | `si_un_retiro_falla_la_cohorte_archivada_se_archiva_otro_dia` | sin `!failed &&` |
+| Recorre todas las tandas | comprobado | `recorre_todas_las_tandas` | una sola tanda |
+| Una organización que falla no frena a las demás | comprobado | `una_organizacion_que_falla_no_frena_a_las_demas` | sin el `try` por organización |
 | Programada una vez por día | comprobado | `el_repaso_esta_programado_una_vez_por_dia` | sin `@Scheduled` |
 | No repite avisos | comprobado | sin test: `Ledger.close` no publica ningún evento | — |
 | En el log, solo ids | no pude comprobar | sin test: los mensajes llevan ids; la traza es la de la excepción, como en las otras tareas | — |
 | Probado en la app levantada, a la hora programada | no hecho | la tarea no tiene endpoint; los tests usan la aplicación completa y PostgreSQL | — |
 
-**Sin test propio:** el orden de bloqueos (el repaso no toma ninguno de `courses`, n.º 503) y el corte
-en tandas de 200 (ningún test llega a la segunda tanda).
+**Sin test propio:** el orden de bloqueos (el repaso no toma ninguno de `courses`, n.º 503) y el `try` por
+cohorte con dos cohortes (solo lo cubre de costado `si_courses_falla_no_se_cierra_nada`, con una).
 
 Las tareas T1 a T9 siguen valiendo.

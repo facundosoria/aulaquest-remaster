@@ -83,7 +83,8 @@ public class AccountSweep {
 
 	/**
 	 * Primero los retiros y después el archivo, como habrían llegado los avisos: así el retirado de una cohorte
-	 * archivada deja de ver su cuenta. Si un retiro falla, la cohorte no se archiva hasta que salga.
+	 * archivada deja de ver su cuenta. Si un retiro falla, la cohorte no se archiva hasta que salga. Solo se
+	 * miran las abiertas: una cerrada por retiro cuya reinscripción perdió el aviso se archiva como retirada.
 	 */
 	private int sweepCohort(UUID cohortId) {
 		Optional<CohortSummary> cohort = cohorts.find(cohortId);
