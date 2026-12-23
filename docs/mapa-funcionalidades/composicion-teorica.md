@@ -16,7 +16,9 @@ cohorte: puntos, grupos que se sortean y si se mezcla el orden. Publicar el desa
   con un desvío de 0,005 por pregunta hasta 0,05.
 - Solo en borrador; publicado, 409. Un desafío que no es teórico, 409.
 - Para `challenges`: `TheoreticalContent` implementa `challenges.spi.ChallengeContent`
-  (`notReadyReason` → `NO_COMPOSITION`, `freeze`, `prepare`, `grade`).
+  (`notReadyReason` → `NO_COMPOSITION` u `OPEN_ANSWER_NOT_AVAILABLE`, `freeze`, `prepare`, `grade`).
+- Una pregunta abierta se puede componer, pero el desafío no se publica (409) hasta que exista la
+  corrección manual (`docs/specs/theoretical-correccion`, T4).
 
 ## Cómo se llega
 
@@ -36,7 +38,7 @@ curl -b docente.jar -X PUT -H 'Content-Type: application/json' \
 curl -b docente.jar -X POST http://localhost:8080/api/v1/challenges/challenges/<desafio>/publish
 ```
 
-Tests: `ComposicionIT`, `CompositionRulesTest`, `DrawTest`, `CompositionTest`.
+Tests: `ComposicionIT`, `AbiertasIT`, `CompositionRulesTest`, `DrawTest`, `CompositionTest`.
 
 ## Qué prueba que funciona
 

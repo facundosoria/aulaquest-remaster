@@ -1,6 +1,6 @@
 # Banco de preguntas teóricas
 
-Los docentes de una cohorte cargan, editan y borran preguntas de seis tipos, con la clave aparte de
+Los docentes de una cohorte cargan, editan y borran preguntas de siete tipos, con la clave aparte de
 lo que ve el alumno; cada edición es una versión nueva.
 
 ## Partes
@@ -8,7 +8,7 @@ lo que ve el alumno; cada edición es una versión nueva.
 - Listar: `GET /api/v1/theoretical/cohorts/{cohortId}/questions` (página; las borradas no salen).
 - Cargar: `POST .../cohorts/{cohortId}/questions` con `{type, statement, payload, answerKey}` (201,
   versión 1). Tipos: `MULTIPLE_CHOICE`, `TRUE_FALSE`, `SHORT_ANSWER`, `NUMERIC`, `MATCHING`,
-  `ORDERING`.
+  `ORDERING`, `OPEN_ANSWER`.
 - Ver: `GET /api/v1/theoretical/questions/{id}`, con la clave. Editar: `PUT` (versión siguiente; el
   tipo no cambia; las anteriores no cambian). Borrar: `DELETE` (204, lógico: las composiciones que
   ya la usan siguen con su versión).
@@ -23,6 +23,7 @@ lo que ve el alumno; cada edición es una versión nueva.
 | Numérica | `{unit}` optativo | `{value, tolerance}` |
 | Emparejar | `{left: [{id, text}], right: [{id, text}]}` | `{pairs: {izquierda: derecha}}` |
 | Ordenar | `{items: [{id, text}]}` | `{order: [ids]}` |
+| Abierta | `{instructions}` optativo | `{rubric}` optativo (el alumno no la ve nunca) |
 
 ## Cómo se llega
 
@@ -38,7 +39,7 @@ Topes (400): enunciado de 1 a 10.000 caracteres; de 2 a 20 opciones, elementos o
 1.000 caracteres; ids de 1 a 40 de `a-z0-9_-`, sin repetir; pesos de -100 a 100 con hasta cinco
 decimales y los positivos sumando 100 ± 0,05; `floor` 0 o -100; de 1 a 20 respuestas aceptadas de
 hasta 200; numérica con hasta seis decimales y tolerancia de 0 o más; `payload` y clave juntos hasta
-262.144. Cohorte archivada: 409.
+262.144; consigna y rúbrica de la abierta, hasta 5.000 cada una. Cohorte archivada: 409.
 
 Código: `backend/.../theoretical` (`QuestionController`, `QuestionService`, `TheoreticalGuard`,
 `TheoreticalAccess`; reglas en `domain/rules`: `QuestionShapes`).
