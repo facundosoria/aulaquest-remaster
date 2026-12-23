@@ -11,12 +11,14 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.parallel.ResourceLock;
 
 import tools.jackson.databind.JsonNode;
 
 /**
  * El barrido y la comprobación con un Docker de verdad, con la imagen de {@code TrabajosHostilesIT}.
  */
+@ResourceLock(ProbeImage.LOCK)
 @Timeout(120)
 @ExtendWith(ProbeImage.class)
 class BarridoIT {
