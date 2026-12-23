@@ -51,6 +51,19 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 - **Roturas mínimas:** validar el motivo contra una lista (falla el desconocido); meter los campos vacíos en
   el hash (falla el hash fijo de un resultado viejo); no meter la imagen (falla el 409); no mirar el
   contrato mínimo al dar un trabajo; no avisar en el registro cuando responde 204 por eso.
+- **Evidencia (2026-12-23), todo comprobado**; cada rotura se probó a mano y dio rojo ese test:
+
+| Criterio | Test | Rotura que atrapa |
+|---|---|---|
+| 1 | `WorkerApiIT.la_imagen_y_los_motivos_se_guardan_y_sin_ellos_quedan_vacios` | No guardar la imagen |
+| 2 | `ResultLimitsTest.la_imagen_es_sha256_y_64_hexadecimales_en_minuscula`, `.el_motivo_de_una_suite_llega_a_100_y_uno_desconocido_pasa`, `WorkerApiIT.una_imagen_o_un_motivo_mal_formados_son_400_y_el_trabajo_sigue` | Validar el motivo contra una lista |
+| 3 | `ResultLimitsTest.el_hash_de_un_resultado_sin_los_campos_nuevos_es_el_de_antes` | Meter los campos vacíos en el hash |
+| 3 | `ResultLimitsTest.la_imagen_y_el_motivo_cambian_el_hash`, `WorkerApiIT.repetido_es_repeated_y_con_otra_imagen_u_otro_motivo_es_409` | No meter la imagen en el hash |
+| 4 | `VersionMinimaDelWorkerIT.un_worker_anterior_recibe_204_no_gasta_la_entrega_y_queda_avisado` | No mirar el mínimo; no avisar en el registro |
+| 4, n.º 680 | `WorkerApiIT.el_worker_recibe_el_mas_viejo_de_sus_perfiles_sin_alumno_ni_organizacion` (ya existía) | Mandar `contract` siempre |
+| n.º 680 | `WorkerApiIT.el_worker_que_declara_la_version_2_o_una_mayor_recibe_la_del_monolito` | No mandarlo nunca; mandarlo al que declara 1 |
+| n.º 681 | `WorkerApiIT.una_version_del_contrato_fuera_de_rango_es_400_y_no_entrega_trabajo` | No revisar el rango |
+| n.º 682 | `WorkerCredentialTest.la_version_minima_del_worker_sale_de_la_configuracion_y_va_de_1_a_2` | (sin rotura probada) |
 
 ## T2 — Reglas de la comparación
 
