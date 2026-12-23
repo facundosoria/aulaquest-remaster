@@ -13,6 +13,7 @@ import com.aulaquest.identity.domain.RefreshToken;
 import com.aulaquest.identity.domain.Session;
 import com.aulaquest.identity.domain.port.RowLocks;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityNotFoundException;
 import jakarta.persistence.LockModeType;
 import org.springframework.stereotype.Component;
 
@@ -53,7 +54,12 @@ class IdentityRowLocking implements RowLocks {
 		// Sin consulta con bloqueo: sobre una cuenta ya cargada que otro cambió, Hibernate compara la versión y falla
 		// antes de poder releerla. find filtra por organización y refresh bloquea y trae lo que hay en la base.
 		Optional<Account> found = Optional.ofNullable(entityManager.find(Account.class, id));
-		found.ifPresent(account -> entityManager.refresh(account, LockModeType.PESSIMISTIC_WRITE));
+		try {
+			found.ifPresent(account -> entityManager.refresh(account, LockModeType.PESSIMISTIC_WRITE));
+		} catch (EntityNotFoundException e) {
+			// La borraron mientras se esperaba la fila: es lo mismo que no haberla encontrado.
+			return Optional.empty();
+		}
 		return found;
 	}
 

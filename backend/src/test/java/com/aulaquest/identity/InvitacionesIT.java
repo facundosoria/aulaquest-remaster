@@ -203,7 +203,7 @@ class InvitacionesIT {
 		expectInvalid(create(escuela.as(Role.ADMIN), email));
 	}
 
-	/** Hasta que se pueda reenviar la invitación, la recuperación de clave no toca una cuenta pendiente. */
+	/** La recuperación de clave le reenvía la invitación a una pendiente, y un enlace de clave no le sirve. */
 	@Test
 	void la_recuperacion_de_clave_no_sirve_para_una_cuenta_pendiente() {
 		TestOrganization escuela = organizations.create();
@@ -211,7 +211,8 @@ class InvitacionesIT {
 		invite(escuela.as(Role.ADMIN), email, "STUDENT").expectStatus().isCreated();
 
 		requestReset(escuela, email).expectStatus().isNoContent().expectBody().isEmpty();
-		assertThat(mails.countTo(email)).isEqualTo(1);
+		assertThat(mails.countTo(email)).isEqualTo(2);
+		assertThat(mails.lastLinkTo(email)).contains("/activate?token=");
 
 		// Un enlace de clave pedido cuando la cuenta no estaba pendiente tampoco sirve.
 		String alumno = escuela.user(Role.STUDENT).email();

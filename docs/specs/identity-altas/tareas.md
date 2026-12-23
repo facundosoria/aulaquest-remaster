@@ -127,6 +127,65 @@ Reglas rotas a propósito, una por vez:
   cuenta (`RowLocks.lockAccount`) y después el token.
 - **Listo cuando:** criterios 13 a 16 + gate en verde.
 
+**Evidencia (2026-12-22).**
+
+| Criterio | Estado | Test |
+|---|---|---|
+| 13 Reenviar: 204, correo nuevo, el anterior 400, 429 la cuarta, 409 activa, 404 otra organización, 403 gestor sobre administrador | comprobado | `ReenvioIT.reenviar_manda_un_enlace_nuevo_y_el_anterior_deja_de_servir`, `la_cuarta_vez_en_quince_minutos_es_429_y_al_cumplirse_se_puede_de_nuevo`, `reenviar_y_anular_solo_valen_sobre_una_pendiente_que_quien_pide_puede_invitar` |
+| 14 Anular: 204, enlace 400, correo libre, 409 activa, misma regla de rol y organización | comprobado | `ReenvioIT.anular_desactiva_la_cuenta_borra_su_enlace_y_libera_el_correo`, `reenviar_y_anular_solo_valen_...` |
+| 15 "Olvidé mi clave" de una pendiente manda la invitación, 204 igual que un correo que no existe, 429 el cuarto | comprobado | `ReenvioIT.olvide_mi_clave_de_una_pendiente_manda_la_invitacion_y_no_se_distingue`, `..._con_el_dominio_fuera_de_la_lista_responde_igual_y_no_manda` |
+| 16 Reenviar y anular contra activar, a la vez | comprobado, en los dos órdenes | `ReenvioIT.reenviar_contra_activar_queda_activada_o_con_el_enlace_nuevo`, `anular_contra_activar_queda_anulada_o_activada` |
+
+Además: dos reenvíos a la vez (`dos_reenvios_a_la_vez_...`), dos anulaciones (`dos_anulaciones_a_la_vez_...`), dos pedidos
+con un solo reenvío por gastar (`con_un_reenvio_por_gastar_...`), "olvidé mi clave" detrás de anular o activar
+(`olvide_mi_clave_que_llega_detras_...`), el dominio al reenviar (`reenviar_con_un_dominio_...`) y la cuenta borrada
+mientras se espera la fila (`una_cuenta_borrada_...`; hoy ningún código borra cuentas). Decisiones: `PLAN.md` §11 n.º 340 a 344.
+
+**Un test que ya existía cambió**, con permiso del coordinador de la tarea:
+`InvitacionesIT.la_recuperacion_de_clave_no_sirve_para_una_cuenta_pendiente`. Tenía el comportamiento provisorio de la
+n.º 284. Antes esperaba 1 correo después de "olvidé mi clave"; ahora espera 2 y que el último sea un enlace `/activate`.
+Cambió también su comentario. La mitad del enlace de clave quedó igual.
+
+A mano en `local` con Mailpit (base descartable): reenviar tres veces 204 y la cuarta 429; el primer enlace 400 y el
+último activa; anular 204, el enlace 400, anular otra vez 409 y el correo se puede invitar de nuevo; "olvidé mi clave"
+de una pendiente y de un correo inexistente, el mismo 204 sin cuerpo, llega la invitación, el enlace anterior 400 y el
+cuarto pedido 429; un docente recibe 403 al reenviar. Ninguno de los 5 tokens ni la clave elegida aparecen en el log.
+
+Reglas rotas a propósito, una por vez; en todas falló `ReenvioIT`:
+
+| Rotura | Falló |
+|---|---|
+| Reenviar sin borrar el enlace anterior | reenvío, dos reenvíos, contra activar, olvidé mi clave |
+| Reenviar o anular sin el permiso `identity.accounts.invite` (una por vez) | la regla de rol y organización |
+| Sin la tabla de roles con la fila tomada | la regla de rol y organización |
+| Contar antes de mirar quién pide | el cupo |
+| Sin mirar que la cuenta esté pendiente | regla, anular, los dos cruces |
+| Sin contador, cupo de 2 o de 4, ventana de 14 minutos, cupo por organización | el cupo, incluido el de dos a la vez |
+| El contador dentro de la transacción del reenvío | el dominio (el intento cuenta), dos reenvíos |
+| La cuenta sin bloqueo | los cruces, dos reenvíos, dos anulaciones, borrada |
+| El contador sin bloqueo | dos pedidos con un reenvío por gastar |
+| Anular: token antes que la cuenta | los cruces, dos anulaciones, borrada |
+| Anular sin borrar el enlace | anular, olvidé mi clave detrás de anular |
+| La hora antes del bloqueo, al anular y al reenviar (una por vez) | dos anulaciones; dos reenvíos |
+| Reenviar sin revisar el dominio | el dominio |
+| El token en la salida | reenvío |
+| "Olvidé mi clave" sin reenviar, sin mirar el estado o con el cupo de reenvío | olvidé mi clave |
+| "Olvidé mi clave" sin revisar el dominio, o fallando por él | olvidé mi clave con el dominio fuera de la lista |
+| Cuenta borrada: sin atrapar la excepción, o sin descartar la transacción | cuenta borrada |
+
+**Correcciones de la revisión (2026-12-22).** Sin cambios en el código de producción.
+
+`ReenvioIT.una_cuenta_que_no_esta_pendiente_no_se_reenvia_ni_se_anula_ni_recibe_otra_invitacion` recorre todos los estados
+menos `PENDING_EMAIL`: reenviar y anular dan 409, el estado no cambia y "olvidé mi clave" no manda una invitación.
+
+| Rotura | Falló |
+|---|---|
+| Reenviar y anular solo rechazan `ACTIVE` y `DEACTIVATED` | ese test (`PENDING_COURSE` y `SUSPENDED`) |
+| La invitación de "olvidé mi clave" solo excluye `ACTIVE` y `DEACTIVATED` | el mismo |
+| "Olvidé mi clave" trata como pendiente a un `PENDING_COURSE` | el mismo |
+
+Además: `PLAN.md` §11 n.º 340 (deuda por tiempo de respuesta) y 341 (alcance real del tope).
+
 ## T4 — Primer administrador (200 + 200)
 
 - **Depende de:** T2
