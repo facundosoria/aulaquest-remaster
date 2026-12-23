@@ -104,8 +104,10 @@ public final class GraderMain {
 					containers.sweep();
 				}
 			};
-			machine.check();
-			machine.sweep();
+			// Se barre antes de mirar lo demás: con la imagen o el disco faltando, el servicio se reinicia en ciclo y lo
+			// que dejó el proceso anterior seguiría corriendo sin plazo.
+			docker.verify(images, maxCpus, machine::sweep);
+			folders.check();
 			if (corridor.isEmpty()) {
 				// Tomar un trabajo sin con qué correrlo le gastaría sus dos intentos.
 				err.println("El worker no pide trabajos: todavía no está el corredor de Java (grading/T7e).");
