@@ -1,6 +1,6 @@
 # Plan: corrección manual de las preguntas abiertas
 
-**Propuesta, sin aprobar.** Rutas abreviadas como en `spec.md`.
+**Aprobado por el dueño el 2026-12-23.** Rutas abreviadas como en `spec.md`.
 
 ## Enfoque
 
@@ -103,7 +103,7 @@ queda en `develop` un intento que nadie pueda resolver.
 - **La lista filtra filas** cuyo intento ya no está abierto (un retirado que volvió a entregar): una
   página puede venir incompleta. Es raro y la fila desaparece al corregirla.
 
-## Decisiones propuestas (pasan a `PLAN.md` §11 cuando se apruebe)
+## Decisiones (aprobadas con la spec, `PLAN.md` §11 n.º 390)
 
 | Decisión | Por qué | Alternativa descartada |
 |---|---|---|

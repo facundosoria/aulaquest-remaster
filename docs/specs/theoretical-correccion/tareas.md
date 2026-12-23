@@ -1,6 +1,6 @@
 # Tareas: corrección manual de las preguntas abiertas
 
-**No se empiezan hasta que el dueño apruebe la spec.** Identificador para el gate:
+Spec aprobada por el dueño el 2026-12-23. Identificador para el gate:
 `theoretical-correccion/T<n>`. Cada tarea es un pull request de unas 400 líneas con sus tests, verde
 por sí sola. Orden: T1 (independiente, puede ir en paralelo) y T2 → T3 → T4 → T5 → T6 → T7. T7
 espera además a T1.
@@ -80,7 +80,7 @@ Con la app levantada y `curl`: no hecho (los endpoints se probaron con `Abiertas
 - **Qué hacer:** `GradingRules` (qué posiciones, topes, comparación de repetidos), el permiso
   `theoretical.attempts.grade` para gestor y docente, `canGrade` en `TheoreticalAccess`, el servicio
   de dos transacciones y `PUT /attempts/{attemptId}/grading`. Recién acá se saca el
-  `OPEN_ANSWER_NOT_AVAILABLE` y su test (de T2): nunca hay en `develop` un intento que nadie pueda corregir.
+  `OPEN_ANSWER_NOT_AVAILABLE` y sus dos tests (de T2: `no_se_publica…` y `una_abierta_que_entra…`): nunca hay en `develop` un intento que nadie pueda corregir.
 - **Listo cuando:** criterios 7 a 10, 11 (salvo la lista), 12, 13, 14 y 15 (lo de corregir) + gate en
   verde.
 - **Evidencia:** `GradingRulesTest`, `CorregirIT`, `CorregirConcurrenteIT` (rotura: quitar el
@@ -106,8 +106,8 @@ Con la app levantada y `curl`: no hecho (los endpoints se probaron con `Abiertas
 - **No puede tocar:** otros módulos, `domain/rules`
 - **Riesgo:** alto, qué ve el alumno
 - **Qué hacer:** el dueño puede revisar un intento en corrección (sin corrección ni devolución);
-  `gradingPending` y `feedback` en la respuesta. Si el dueño aceptó la recomendación de la pregunta
-  3, la devolución sale con el intento `GRADED` aunque la corrección no sea visible.
+  `gradingPending` y `feedback` en la respuesta. La
+  devolución sale con el intento `GRADED` aunque la corrección no sea visible.
 - **Listo cuando:** criterios 6 y 16 + gate en verde.
 - **Evidencia:** `RevisionAbiertasIT`; rotura: mandar la clave al alumno.
 - **Tamaño estimado:** 250 líneas.

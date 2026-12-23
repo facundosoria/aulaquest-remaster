@@ -1,8 +1,7 @@
 # Theoretical-correccion: el docente corrige las preguntas abiertas
 
-**Estado: propuesta, sin aprobar.** Segunda spec de `theoretical` (`docs/specs/theoretical/spec.md`,
-"Fuera de alcance" n.º 2). Se implementa cuando el dueño la apruebe y conteste "Para que decida el
-dueño".
+**Estado: aprobada por el dueño el 2026-12-23**, con las cuatro recomendaciones (PR 43). Segunda spec de `theoretical` (`docs/specs/theoretical/spec.md`,
+"Fuera de alcance" n.º 2).
 
 Rutas del sistema viejo: `th/` es
 `services/theoretical-challenge/src/main/java/ar/edu/utn/frc/tup/p4/`, `th-mig/` es
@@ -204,9 +203,10 @@ sugerencias, traspaso, recálculo, integridad) quedan **todas afuera** de esta s
 
 **Lo que ve el alumno después**
 
-- La devolución y los puntos de cada abierta siguen la regla de la corrección del desafío
-  (`ON_PASS`, `AFTER_DUE_DATE`, `NEVER`), como el resto de los puntos por pregunta
-  (`PLAN.md` §11 n.º 160) y como el viejo. **Ver la pregunta 3 para el dueño.**
+- Los puntos de cada abierta siguen la regla de la corrección del desafío (`ON_PASS`,
+  `AFTER_DUE_DATE`, `NEVER`), como el resto de los puntos por pregunta (`PLAN.md` §11 n.º 160).
+- La devolución se ve siempre que el intento esté corregido, también desaprobado (*cambia*: el viejo
+  la ocultaba con la corrección; pregunta 3).
 
 ## Efecto en los módulos vecinos
 
@@ -276,7 +276,7 @@ mostrar como inactivo a quien entregó. Se corrige solo al publicar.
 **Revisión y vecinos**
 
 16. Dado un intento corregido, con `ON_PASS` aprobado el alumno ve puntos y devolución, nunca la
-    rúbrica; desaprobado, o con `NEVER`, no ve puntos ni devolución. El personal ve todo, con la
+    rúbrica; desaprobado, o con `NEVER`, ve la devolución pero no los puntos. El personal ve todo, con la
     rúbrica.
 17. Dado un intento que el alumno entregó el día 1 y se corrige el día 5, la última actividad en
     `reporting` es la del día 1; uno cerrado por vencimiento no la mueve. Si el alumno hizo algo el
@@ -288,7 +288,10 @@ mostrar como inactivo a quien entregó. Se corrige solo al publicar.
     entrega y ve "en corrección", el docente lo encuentra en la lista y lo corrige, y el alumno ve su
     nota, sus monedas y la devolución.
 
-## Para que decida el dueño
+## Lo que decidió el dueño (2026-12-23)
+
+Aceptó las cuatro recomendaciones: sin plazo, la nota guardada no se cambia, la devolución se ve siempre
+y corrigen docente y gestor. Las preguntas quedan como se hicieron.
 
 1. **¿El docente tiene un plazo para corregir?**
    Recomiendo que **no** en esta primera versión; la lista muestra primero lo más viejo. El costo:
@@ -315,4 +318,4 @@ mostrar como inactivo a quien entregó. Se corrige solo al publicar.
 
 ## Dudas abiertas
 
-Las cuatro preguntas de arriba. Las demás decisiones están tomadas como **propuesta** en `plan.md`.
+Ninguna. Las demás decisiones están en `plan.md`.
