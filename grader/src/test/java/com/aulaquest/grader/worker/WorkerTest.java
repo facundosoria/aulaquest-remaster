@@ -359,7 +359,7 @@ class WorkerTest {
 				hang(release);
 			}
 		}, cycle, new Worker.Timing(Duration.ofMillis(5), Duration.ofMillis(5), Duration.ofMillis(100),
-				Duration.ofSeconds(2), Duration.ofMillis(500)), System::nanoTime, world.log);
+				Duration.ofSeconds(4), Duration.ofMillis(500)), System::nanoTime, world.log);
 		Thread main = Thread.ofPlatform().start(worker::run);
 		try {
 			assertThat(running.await(10, TimeUnit.SECONDS)).isTrue();
@@ -367,8 +367,8 @@ class WorkerTest {
 
 			Thread stop = Thread.ofPlatform().daemon().start(worker::stop);
 
-			// Gracia, un solo plazo de corte para los dos lugares y el último barrido: 2,6 s. Uno por lugar serían 4,6.
-			assertThat(stop.join(Duration.ofMillis(3800))).isTrue();
+			// Gracia, un solo plazo de corte para los dos lugares y el último barrido: 4,6 s. Uno por lugar serían 8,6.
+			assertThat(stop.join(Duration.ofMillis(7500))).isTrue();
 			assertThat(world.log()).contains("lugar-1 no terminó", "lugar-2 no terminó", "el barrido no terminó");
 		} finally {
 			release.countDown();
