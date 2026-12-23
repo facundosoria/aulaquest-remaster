@@ -879,6 +879,14 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
   - **Para `practical`:** un docente que apague una clase o una parametrizada deja esa suite en 0 para todos; lo vería
     al probar su solución, que hoy no existe (n.º 402).
 
+### Las pruebas con Docker del corrector, a la vez (antes de T7g, 2026-12-23)
+
+El paso `grader` del gate tardaba entre 203 y 216 s de 240. Ahora los `*IT` corren a la vez con un tope de 4
+pruebas (`grader/pom.xml`, perfil `docker`); las clases que usan la imagen de sondeo van de a una
+(`ProbeImage.LOCK`). Antes y después: 326 pruebas unitarias (1 salteada) y 47 de integración. `./mvnw clean verify
+-Pdocker` pasó de 182 s a 93, 100 y 113 s en tres corridas seguidas, con un máximo de 4 contenedores a la vez.
+En un corredor de 4 CPU (GitHub Actions): `no pude comprobar`.
+
 ## T8 — Circuito completo y cierre
 
 - **Depende de:** T6, T7 y la tarea de `practical` que implementa `GradingSources` y encola
