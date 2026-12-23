@@ -76,8 +76,8 @@
 | `docs/mapa-funcionalidades`, `e2e` | Entrada nueva y recorrido |
 
 Orden de entrega: T1 es independiente. Con T2 hay preguntas abiertas en el banco, pero no se puede
-publicar un desafío que las use. Con T3 quedan intentos en corrección que todavía nadie puede
-corregir (en `develop`, no en producción); con T4 se corrigen; con T5 se encuentran.
+publicar un desafío que las use. Sigue bloqueado hasta T4, cuando el docente ya puede corregir: así nunca
+queda en `develop` un intento que nadie pueda resolver.
 
 ## Cómo se verifica
 

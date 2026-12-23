@@ -33,7 +33,7 @@ que ese test atrapa. Los tests de integración usan la configuración canónica
   mide en el texto), `PublicView` (solo `instructions`) y un corrector que da 0 (lo exige
   `Correctors`). En la revisión, el alumno nunca recibe el `answerKey` de una abierta.
   `notReadyReason` contesta `OPEN_ANSWER_NOT_AVAILABLE` si la composición tiene una abierta, para que
-  no se publique antes de T3.
+  no se publique antes de T4.
 - **Listo cuando:** criterios 1 y 2 (lo del banco y los topes; lo del intento se prueba en las reglas)
   + un test de que publicar con una abierta es 409 + gate en verde.
 - **Evidencia:** `QuestionShapesTest`, `PublicViewTest`, `AbiertasIT`.
@@ -46,9 +46,9 @@ que ese test atrapa. Los tests de integración usan la configuración canónica
   migración de `theoretical_grading` y `feedback`, sus tests
 - **No puede tocar:** `theoretical/api`, otros módulos
 - **Riesgo:** alto, datos, vidas y monedas
-- **Qué hacer:** la entidad y su bloqueo; `startGrading` y `grade` según `plan.md`; sacar el
-  `OPEN_ANSWER_NOT_AVAILABLE` y su test (es de T2, de esta misma spec). Para probar el cierre, el
-  test escribe los puntos en la base y llama a `AttemptCompletion`.
+- **Qué hacer:** la entidad y su bloqueo; `startGrading` y `grade` según `plan.md`. Publicar
+  con una abierta sigue bloqueado: el test publica con otra pregunta y la cambia por una abierta en la
+  base. Para probar el cierre, escribe los puntos en la base y llama a `AttemptCompletion`.
 - **Listo cuando:** criterios 2 (por la API), 3, 4 y 5 (la lista se comprueba en T5) + gate en verde.
 - **Evidencia:** `EnCorreccionTeoricaIT`: estado guardado, cuenta de `economy` antes y después.
 - **Tamaño estimado:** 400 líneas.
@@ -61,7 +61,8 @@ que ese test atrapa. Los tests de integración usan la configuración canónica
 - **Riesgo:** alto, permisos, carreras, saldo y vidas
 - **Qué hacer:** `GradingRules` (qué posiciones, topes, comparación de repetidos), el permiso
   `theoretical.attempts.grade` para gestor y docente, `canGrade` en `TheoreticalAccess`, el servicio
-  de dos transacciones y `PUT /attempts/{attemptId}/grading`.
+  de dos transacciones y `PUT /attempts/{attemptId}/grading`. Recién acá se saca el
+  `OPEN_ANSWER_NOT_AVAILABLE` y su test (de T2): nunca hay en `develop` un intento que nadie pueda corregir.
 - **Listo cuando:** criterios 7 a 10, 11 (salvo la lista), 12, 13, 14 y 15 (lo de corregir) + gate en
   verde.
 - **Evidencia:** `GradingRulesTest`, `CorregirIT`, `CorregirConcurrenteIT` (rotura: quitar el
