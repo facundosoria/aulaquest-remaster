@@ -2,12 +2,15 @@ package com.aulaquest.grader.container;
 
 import java.io.PrintStream;
 import java.time.Duration;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 import com.aulaquest.grader.container.ContainerRun.Ending;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Corre un contenedor nuevo y siempre lo borra: crear, arrancar, esperar hasta el plazo, matar si hace falta, leer la
@@ -21,15 +24,27 @@ public final class ContainerRunner {
 	/** Lo más que se guarda de cada salida ({@code :36}). */
 	static final int EVIDENCE_BYTES = 64 * 1024;
 
+	/** De qué worker es cada contenedor ({@code worker.id}): el barrido borra solo los suyos. */
+	static final String OWNER_LABEL = "com.aulaquest.grader.worker";
+
 	private static final Duration POLL = Duration.ofMillis(100);
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	private final DockerApi docker;
 	final Duration allowance;
 	private final PrintStream warnings;
+	/** Los contenedores de las corridas en curso: el barrido no los toca. */
+	private final Set<String> active = ConcurrentHashMap.newKeySet();
+	private String owner;
 
 	public ContainerRunner(DockerApi docker, PrintStream warnings) {
 		this(docker, ALLOWANCE, warnings);
+	}
+
+	/** El de un worker: marca sus contenedores y puede barrer los que le quedaron. */
+	public ContainerRunner(DockerApi docker, String owner, PrintStream warnings) {
+		this(docker, ALLOWANCE, warnings);
+		this.owner = owner;
 	}
 
 	/** Con otro margen, para que un test llegue pronto al plazo. */
@@ -47,8 +62,13 @@ public final class ContainerRunner {
 	public ContainerRun run(ContainerSpec spec) throws ContainerException {
 		String name = "grader-" + spec.jobId().toString().substring(0, 8) + "-"
 				+ UUID.randomUUID().toString().substring(0, 8);
+		ObjectNode body = spec.body(JSON);
+		if (owner != null) {
+			body.withObjectProperty("Labels").put(OWNER_LABEL, owner);
+		}
+		active.add(name);
 		try {
-			docker.create(name, spec.body(JSON));
+			docker.create(name, body);
 			docker.start(name);
 			Duration deadline = Duration.ofSeconds(spec.limits().timeoutSeconds()).plus(allowance);
 			return await(name, System.nanoTime() + deadline.toNanos());
@@ -58,6 +78,34 @@ public final class ContainerRunner {
 				docker.remove(name);
 			} catch (ContainerException e) {
 				warnings.println("grader: no se pudo borrar el contenedor " + name + "; puede seguir ahí.");
+			}
+			active.remove(name);
+		}
+	}
+
+	/**
+	 * Borra los contenedores de este worker que no son de una corrida en curso, también los que siguen corriendo: el
+	 * plazo vive solo acá, así que uno que quedó de un proceso muerto no lo corta nadie más. El viejo borraba solo los
+	 * detenidos ({@code .../agent/run/OrphanSweep.java:29-32}). El que no se puede borrar se avisa y queda para el
+	 * barrido siguiente: no frena a los demás.
+	 *
+	 * @throws ContainerException no se pudo pedir la lista
+	 */
+	public void sweep() throws ContainerException {
+		if (owner == null) {
+			throw new IllegalStateException("Sin dueño no hay contenedores propios que barrer.");
+		}
+		for (JsonNode container : docker.containers(OWNER_LABEL, owner)) {
+			String id = container.path("Id").asString("");
+			String name = container.path("Names").path(0).asString("").replaceFirst("^/", "");
+			// La etiqueta se vuelve a mirar: no se borra nada porque el filtro haya traído de más.
+			if (owner.equals(container.path("Labels").path(OWNER_LABEL).asString("")) && !active.contains(name)) {
+				warnings.println("grader: se borra un contenedor que quedó: " + name + ".");
+				try {
+					docker.remove(id);
+				} catch (ContainerException e) {
+					warnings.println("grader: no se pudo borrar el contenedor " + name + ": " + e.getMessage());
+				}
 			}
 		}
 	}
