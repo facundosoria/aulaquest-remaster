@@ -123,6 +123,12 @@ porque la máquina puede causar lo mismo.
   mismo día y empezada hasta 60 minutos antes que la entrega, o después de ella. Si no la hay, se corre una
   (el **control**): nunca más de una a la vez por desafío, y sirve para todas las que esperan. Mientras
   tanto, la entrega sigue "en corrección".
+- Una corrida tiene día solo si **empezó y terminó el mismo día** (en UTC, con la hora del servidor). Una prueba de la
+  solución que cruza las 00:00 no se compara. Una entrega que las cruza **nunca queda en 0 por cantidad**: tiene la nota
+  de siempre si coincide entera con una prueba aprobada y, si no, se corre de nuevo, sin pedir control, dentro de sus 3
+  trabajos (a lo sumo 2 veces). Si la última también cruza, `FAILED` con `DAY_CHANGED_WHILE_RUNNING`: la ve el docente.
+- Coincidir alcanza aunque la prueba sea vieja: una entrega igual a la de ayer tiene la nota de siempre aunque el
+  control de hoy diga otra cantidad (favorece al alumno; §11 n.º 685).
 - Si el control salió con **otra imagen u otro día**, no sirve para comparar: se vuelve a correr **la entrega**, dentro
   de sus 3 trabajos. Agotados, `FAILED`. Así ninguna espera sin fin ni se compara con lo que no corresponde.
 - **Si el corredor muere** después de que el código del alumno empezó a correr, con una salida que no se cobra (n.º 484),
@@ -172,7 +178,8 @@ cola**, que se suma en cada corrida: con 100 delante y un solo worker, hasta una
 | Además cambia la imagen o el día | unas 3 horas, o más |
 
 Siempre termina: con nota o con `FAILED`. Mientras, ve "en corrección" y la hora en que entregó. El día de comparación
-cambia a las 21:00 de Argentina (0:00 UTC), hora de muchas entregas: solo cuesta corridas de más. Si el desafío vence
+cambia a las 21:00 de Argentina (0:00 UTC), hora de muchas entregas: cuesta corridas de más y, a una entrega cuyas
+corridas crucen todas ese momento (no se espera que pase), la deja para que la mire el docente. Si el desafío vence
 en la espera y el intento desaprueba, ya no puede abrir otro, como hoy con cualquier corrección lenta.
 
 | Qué cambió | Entregas en la cola o en corrección | Ya corregidas |
@@ -364,6 +371,11 @@ ver el contenido de `practical`, sin permisos nuevos.
     con la reciente más cercana; una suite de cada una, no.
 47. Dada una entrega que esperó un control aprobado, de la misma imagen y día, que empezó más de 60 minutos antes que ella,
     y que difiere, entonces no hay 0 ni se corre de nuevo la entrega: espera otro control.
+48. Dada una entrega que empezó a las 23:59:50 y terminó después de las 00:00 UTC, con 11 pruebas, y un control de las
+    23:30 con 10, entonces no hay 0 ni pide otro control: se corre de nuevo con el trabajo siguiente. Si coincide entera
+    con una prueba aprobada tiene la nota de siempre. Si sus 3 trabajos cruzan, `FAILED` con `DAY_CHANGED_WHILE_RUNNING`.
+49. Dado un control que cruza las 00:00 UTC, entonces no se compara con él (ni para coincidir, ni para el 0, ni para
+    decir que la cantidad varía) y quien lo esperaba espera otro, sin gastar un trabajo.
 
 **Destrabar un intento**
 

@@ -82,7 +82,8 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
   buena la que esperó sin mirar imagen ni día (falla 39); mirar variaciones de otro día (falla 27); cobrar una
   muerte del corredor (falla 41); no vaciar la prueba que esperó al correr de nuevo (39, a 61 minutos).
 - **Evidencia (2026-12-23).** Todo comprobado, en tests unitarios; cada rotura se probó a mano y dio rojo ese test. La
-  tabla tenía dos huecos (criterios 46 y 47, §11 n.º 685 y 686).
+  tabla tenía dos huecos (criterios 46 y 47, §11 n.º 685 y 686). La revisión encontró que una corrida que cruzaba las
+00:00 UTC podía dejar un 0 injusto (criterios 48 y 49, n.º 690).
 
 | Criterio | Test | Roturas que atrapa |
 |---|---|---|
@@ -97,9 +98,14 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 | 46 | `.coincidir_con_la_reciente_alcanza…` | Mirar solo la más cercana; aceptar una suite de cada una |
 | 47 | `.si_el_control_esperado_quedo_viejo…` | Correr de nuevo la entrega |
 | 14, 15 | `ReferenceVerdictTest` | Contar una salteada; no comparar las cantidades de las dos vueltas |
-| Todas las filas | `.todas_las_combinaciones_tienen_una_sola_fila…` | Las de arriba que cambian una fila |
+| 48 | `.una_entrega_que_cruza_la_medianoche…`, `.si_cruza_todas_las_veces…` | Tratarla como a cualquiera; pedir un control |
+| 49 | `.un_control_que_cruza_la_medianoche…` | Compararla igual; correr de nuevo la entrega en vez de esperar otro |
+| 26, "o después" | `.un_control_que_empieza_90_minutos_despues…` | Reciente hacia los dos lados |
+| Cantidad esperada | `.con_dos_a_la_misma_distancia…` | Que dependa del orden de la lista |
+| Suite repetida, máximo 0 | `.una_suite_repetida_o_sin_maximo…`, `ReferenceVerdictTest.una_suite_repetida…` | Quedarse con la última; contar la de máximo 0 |
+| Todas las filas | `.todas_las_combinaciones_tienen_una_sola_fila…` (con corridas que cruzan) | Las de arriba que cambian una fila |
 | Plan `schema` 1 y 2 | `RunPlanTest` | — |
-| Versión | `ContentVersionTest` | Juntar campos sin su largo |
+| Versión | `ContentVersionTest` | Juntar campos sin su largo; dejar el nombre de la plantilla fuera del hash |
 
   "No vaciar la prueba que esperó" es de T10: acá la decisión es `RunAgain`.
 
@@ -113,6 +119,8 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
   `lockReferenceRun`. Las transiciones viven en la entity y no se sale de un estado final.
 - **De T2:** `round` va de 1 a 3 (la 3 repite la primera cuando cambió la imagen; `SourceRef.ReferenceKey`, §11 n.º 689) y
   `run_started_at` se reescribe con cada trabajo: es la del que dio las cantidades (n.º 688).
+- **De T2 (n.º 690):** suma `run_finished_at`, el fin del trabajo que dio las cantidades, junto a `run_started_at` y
+  reescrito con cada uno.
 - **Listo cuando:** dos `QUEUED` del mismo desafío chocan y de dos organizaciones no; los valores más largos entran
   en sus columnas; cada transición inválida lanza + gate.
 - **Roturas mínimas:** único sin `organization_id`; dejar pasar de `SUPERSEDED` a `PASSED`.
@@ -160,6 +168,8 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
   `tests:` al que deja esta, no crea otro.
 - **De T2:** `ReferenceVerdict.round` lee cada trabajo, y `publish` y `control` deciden. Con `REPEAT_FIRST` la corrida
   nueva usa la vuelta 3. `run_started_at` es la del trabajo que dio las cantidades.
+- **De T2 (n.º 690):** `run_finished_at` sale del `finishedAt` de ese mismo trabajo (`GradingJobView`), no de la hora en que
+  se cierra la prueba.
 - **Listo cuando:** 12, 13, 14, 16 a 18, 38 y la segunda vuelta del 40 + gate.
 - **Roturas mínimas:** no bloquear el contenido al pedir (dos pruebas con dos hilos); poner al docente como alumno del
   trabajo; dar `reftests:` como código; que un `SUPERSEDED` se cierre como `PASSED`; oyente apagado (tiene que
@@ -204,6 +214,12 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
   `UsualGrade` y `Zero` traen la cantidad esperada para `suite_checks` (la de la fila 6 es la reciente más cercana).
   La prueba esperada entra solo terminada (`PASSED`, `NOT_PASSED` o `FAILED`): una `SUPERSEDED` no debería existir con
   el contenido congelado.
+- **De T2 (n.º 690):** `Run` y `Passed` llevan comienzo y fin: `startedAt` y `finishedAt` de `GradingJobView` (ya los expone
+  `grading.spi`) y `run_started_at` y `run_finished_at`. `RunAgain` llega también por una entrega que cruzó las 00:00, sin
+  control esperado; sin trabajos es `DAY_CHANGED_WHILE_RUNNING`. Suma a lo que hay que cumplir los criterios 48 y 49.
+- **De la revisión de T2:** con una suite repetida en el resultado, `CountCheck` contesta `UsualGrade` pero `Score.of` no
+  pone nota (devuelve vacío). Ese vacío es falla de la máquina: otro trabajo y, sin trabajos, `FAILED` con
+  `GRADER_FAILED`. Con su test.
 - **Listo cuando:** 24 a 32, 39 a 41, 46 y 47 + los tests de `practical/T8` sin cambiar lo que afirman + gate.
 - **Roturas mínimas:** poner la nota sin confirmar; pedir un control por entrega (20 a la vez con hilos); no saltear
   las que esperan en el barrido (150); corregir dos veces la misma; recalcular una nota ya puesta; pedir
