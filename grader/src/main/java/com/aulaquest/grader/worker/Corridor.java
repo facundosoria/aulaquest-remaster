@@ -1,13 +1,16 @@
 package com.aulaquest.grader.worker;
 
+import java.io.IOException;
 import java.util.List;
 
+import com.aulaquest.grader.archive.ProjectAssembler;
 import com.aulaquest.grader.container.ContainerRun;
+import com.aulaquest.grader.container.ContainerSpec;
 import com.aulaquest.grader.job.Job;
 import com.aulaquest.grader.job.Result;
 
 /**
- * Donde se enchufan el corredor de Java ({@code grading/T7e}) y la lectura de resultados ({@code grading/T7f}). El
+ * Donde se enchufan el corredor de Java ({@link JavaCorridor}) y la lectura de resultados ({@code grading/T7f}). El
  * ciclo pone la imagen, los límites y el proyecto; esto dice qué se corre y qué resultado dejó.
  */
 public interface Corridor {
@@ -18,6 +21,11 @@ public interface Corridor {
 	 * @throws PlanRejected el plan de corrida no se entiende: el trabajo se devuelve {@code REJECTED}
 	 */
 	List<String> command(Job job) throws PlanRejected;
+
+	/** Ajusta el proyecto y el contenedor, con el proyecto ya armado y antes de correr. */
+	default ContainerSpec prepare(Job job, ProjectAssembler.Project project, ContainerSpec spec) throws IOException {
+		return spec;
+	}
 
 	/**
 	 * El resultado de una corrida. Nada de lo que escriba el alumno lo puede hacer lanzar: sin resultado, el trabajo
