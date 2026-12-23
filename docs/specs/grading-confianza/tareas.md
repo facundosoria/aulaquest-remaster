@@ -49,7 +49,7 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 - **Listo cuando:** criterios 1 a 3 y la parte del monolito del 4 + los tests de `grading` sin cambios + gate en verde.
 - **Roturas mínimas:** validar el motivo contra una lista (falla el desconocido); meter los campos vacíos en
   el hash (falla el hash fijo de un resultado viejo); no meter la imagen (falla el 409); no mirar el
-  contrato mínimo al dar un trabajo.
+  contrato mínimo al dar un trabajo; no avisar en el registro cuando responde 204 por eso.
 
 ## T2 — Reglas de la comparación
 
@@ -63,8 +63,8 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
   + gate.
 - **Roturas mínimas:** comparar con "menos" en vez de "distinta" (falla 11 de 11); sacar "del mismo día" (falla
   23:50 y 00:05); dar 0 sin prueba reciente; contar una salteada como aprobada; usar pruebas de otra imagen; dar por
-  buena la que esperó sin mirar imagen ni día (falla 39); mirar variaciones de otro día (falla 27); cobrar una sola
-  muerte (falla 41).
+  buena la que esperó sin mirar imagen ni día (falla 39); mirar variaciones de otro día (falla 27); cobrar una
+  muerte del corredor (falla 41); no vaciar la prueba que esperó al correr de nuevo (39, a 61 minutos).
 
 ## T3 — La tabla de pruebas de la solución
 
@@ -103,9 +103,9 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
   clase, informe grande) + gate.
 - **Roturas mínimas:** mandar siempre los campos (falla 4 contra un monolito viejo); tomar la imagen de la
   configuración; perder un motivo de la tabla; informar `KILLED_AFTER_START`
-  sin `compiled`, con un 70 o contra un monolito viejo.
-- **Aviso:** cambia lo que la n.º 484 dice de 137 y 143. Los tests que afirman "no deja resultado" siguen valiendo sin
-  `contract: 2`; si alguno no se puede dejar como está, frenar y avisar.
+  sin `compiled`, con un 70 o un 255, o contra un monolito viejo.
+- **Aviso:** la n.º 484 no cambia: esas salidas siguen sin cobrarse, solo se dice el motivo. Los tests que afirman "no
+  deja resultado" siguen valiendo sin `contract: 2`; si alguno no se puede dejar como está, frenar y avisar.
 
 ## T7 — Correr la solución, sin pantalla
 
@@ -160,8 +160,8 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 - **Listo cuando:** 24 a 32 y 39 a 41 + los tests de `practical/T8` sin cambiar lo que afirman + gate.
 - **Roturas mínimas:** poner la nota sin confirmar; pedir un control por entrega (20 a la vez con hilos); no saltear
   las que esperan en el barrido (150); corregir dos veces la misma; recalcular una nota ya puesta; pedir
-  otro control en vez de correr la entrega (39 no termina); hacer heredar un control desaprobado (40); `FAILED` a la
-  tercera muerte sin mirar la solución (41).
+  otro control en vez de correr la entrega (39 no termina); hacer heredar un control desaprobado (40); poner
+  0 a la tercera muerte (41).
 - Si pasa de 400 líneas: primero comparar y esperar, después 39 a 41.
 
 ## T11 — Lo que ve cada uno
@@ -178,12 +178,13 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 ## T12 — Circuito completo y cierre
 
 - **Depende de:** T8, T11, T13, T14
-- **Puede tocar:** tests de `practical`, el valor de `grading.min-worker-contract`, `docs/mapa-funcionalidades`,
-  `docs/specs/grading/{plan,tareas}.md` ("Riesgos" y "Antes de habilitar el worker"), `docs/specs/practical/plan.md`
-  (huecos n.º 4)
+- **Puede tocar:** tests de `practical`, el valor de producción de `grading.min-worker-contract`,
+  `docs/mapa-funcionalidades`, `docs/specs/grading/{plan,tareas}.md` ("Riesgos" y "Antes de habilitar el worker"),
+  `docs/specs/practical/plan.md` (huecos n.º 4)
 - **No puede tocar:** clases de producción; si algo falla, avisa
 - **Qué hacer:** con la app en `local` y el worker real: verificar, probar la solución, publicar, una entrega buena, una
-  mala, una con menos pruebas y una que se mata sola. Fijar `grading.min-worker-contract` en 2. Pasar los puntos 3, 5,
+  mala, una con menos pruebas y una que se mata sola. Fijar `grading.min-worker-contract` en 2 solo
+  en la configuración de producción. Pasar los puntos 3, 5,
   6 y 7 de "Antes de habilitar el worker" a hechos, cada uno con su test, y escribir en "Riesgos" de `grading` lo que
   la spec dice que no garantiza.
 - **Listo cuando:** 18, 36 y 37 de punta a punta + la lista sin puntos abiertos + gate.
@@ -204,12 +205,13 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 
 - **Depende de:** T11
 - **Puede tocar:** `practical` (`api`, `application`, `Submission`, `SourceRef`, `PracticalAccess`, una migración para el
-  tope de 10 y quién la pidió), tests, `docs/mapa-funcionalidades`
+  tope de 9 y quién la pidió), tests, `docs/mapa-funcionalidades`
 - **No puede tocar:** `challenges`, `grading`, las 5 entregas del alumno
 - **Qué hacer:** "Destrabar un intento" del plan.
-- **Listo cuando:** 42 + después de cerrar, la cohorte se archiva + gate.
-- **Roturas mínimas:** no bloquear la entrega (dos con hilos); dejar repetir una con nota; que el alumno llegue a la
-  sexta; dejar pasar a un docente de solo lectura.
+- **Listo cuando:** 42 y 43 + gate.
+- **Roturas mínimas:** no bloquear el espacio (docente contra alumno, con hilos); elegir la última por número; dejar
+  repetir con otra en cola o con nota; que el alumno llegue a la sexta; llamar a `complete` con algo bloqueado; dejar
+  pasar a un docente de solo lectura.
 
 # Segunda entrega
 

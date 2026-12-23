@@ -20,8 +20,8 @@ n.º 4) dejaba para después.
 - **Dos entregas** (`spec.md`). La segunda no cambia nada de lo que decide la primera.
 - **El 0 necesita confirmación, el puntaje no.** Una cantidad igual alcanza. Una distinta espera a una prueba
   reciente de la solución: así la fecha, la imagen o una biblioteca no le cuestan puntos a nadie.
-- **Un `FAILED` no se puede provocar, y toda espera termina.** Cada vuelta de una entrega gasta uno de sus 3 trabajos o
-  termina; las únicas causas de `FAILED` son la máquina, la solución o la imagen, que el alumno no maneja.
+- **Toda espera termina, y provocar un `FAILED` no conviene.** Cada vuelta de una entrega gasta uno de sus 3 trabajos o
+  termina. El alumno solo puede provocar `KILLED_AFTER_START`, y con eso no edita, no abre otro intento ni salva la vida.
 - **(2.ª) Las notas del código salen del compilador**, dentro del contenedor, en un proceso aparte y antes de
   escribir `grader1 compiled`, o sea antes de que corra algo del alumno. No cambian ni la nota ni el resultado.
 
@@ -33,7 +33,7 @@ Se descartó:
 | Que el backend arme el `tar` con la solución encima | Suma un armador de archivos al monolito; el worker ya tiene uno con sus límites |
 | Poner 0 sin confirmar | La fecha o un cambio de imagen reprobarían a una cohorte entera |
 | Creerle a un solo control desaprobado | Una carga pasajera dejaría sin nota a todos los que esperan |
-| Cobrar siempre la salida 137 o 143 | La puede dar la máquina (n.º 484): por eso hacen falta dos y que la solución sí aprueba |
+| Poner 0 cuando muere el corredor | Lo puede causar la máquina, y ninguna confirmación lo descarta (n.º 617) |
 | Aceptar "hasta N pruebas menos" | N es justo lo que un alumno puede sacar |
 | Rechazar pruebas que usen `@MethodSource`, la hora o el azar | No se puede decidir leyendo el código, y prohíbe prácticos buenos |
 | Un interruptor por suite para no comparar | Volvería a abrir la n.º 487 sin que nadie lo note |
@@ -55,14 +55,17 @@ Compatible en los dos sentidos. **Primero se despliega el monolito.**
 | `ClaimRequest` | `contract: 2` | Optativo; sin él, 1. Un monolito anterior lo ignora |
 | `ResultRequest.suites[]` | `reason` | Optativo, `[A-Z_]{1,100}` |
 
-- `grading.min-worker-contract` (1 si no se configura): con 2, un worker que no lo manda recibe 204. **Desde T10 no se
-  puede volver atrás el worker solo**: sin imagen no hay con qué comparar. Con esa propiedad en 2, que fija T12, los
-  trabajos esperan en la cola en vez de gastarse y terminar todos en `FAILED`.
+- `grading.min-worker-contract` (1 si no se configura): con 2, un worker que no lo manda recibe 204, y el monolito lo
+  **avisa en el registro** (`WARN` con el `workerId` y las dos versiones): si no, el worker parece sano y la cola
+  crece callada. **Desde T10 no se puede volver atrás el worker solo**: sin imagen no hay con qué comparar. Con esa
+  propiedad en 2 (T12, **solo en la configuración de producción**: los workers de los tests de `grading` no mandan
+  `contract`), los trabajos esperan en la cola en vez de gastarse y terminar todos en `FAILED`.
 - Volver atrás el **monolito** no es inocuo del todo: el resultado de un trabajo ya dado con `contract: 2` recibe 400 y
   el trabajo se repite cuando vence su lease. Conviene apagar antes el worker y esperar a que termine.
-- **`REJECTED` con `KILLED_AFTER_START`**: con `contract: 2`, si el corredor salió con error después de `compiled` y no
-  es una salida que ya se cobra (n.º 484) ni el 70, el worker lo informa en vez de callar. Antes de `compiled`, o con un
-  monolito anterior, no manda nada, como hoy.
+- **`REJECTED` con `KILLED_AFTER_START`**: con `contract: 2`, si el corredor salió después de `compiled` con una de las
+  salidas que se midió que el alumno puede provocar y no se cobran (133, 137, 142, 143 y 152 a 192, n.º 484), el worker
+  lo informa en vez de callar. **Es solo un motivo: sigue sin cobrarse.** Con cualquier otra salida, antes de `compiled`,
+  o con un monolito anterior, no manda nada, como hoy.
 - `image` sale del campo `Image` de la inspección **del contenedor**. Según el almacén de Docker ese valor puede ser otro
   para la misma imagen: el worker exige el de containerd, como la construcción de `java21-junit`, y no arranca con otro.
   Todos los workers usan la misma imagen. No está comprobado: lo mide T5.
@@ -171,7 +174,7 @@ practical_reference_run (@TenantId)
 
 ### `practical`: comparar
 
-Columnas en `practical_submission`: `reference_run_id`, `waiting_run_id`, `killed_jobs` (0 a 3) y `suite_checks jsonb`
+Columnas en `practical_submission`: `reference_run_id`, `waiting_run_id` y `suite_checks jsonb`
 (`[{suiteId, totalTests, expectedTests, reason}]`, hasta 20). Con `waiting_run_id`, la entrega sigue `QUEUED`. El
 motivo de un `FAILED` va en la columna `reason`, que ya existe: hoy `Submission.fail(now)` la deja vacía, y T10 le suma
 `fail(reason, now)`.
@@ -182,7 +185,7 @@ Se evalúa en este orden:
 
 | # | Situación | Decisión |
 |---|---|---|
-| 0 | `KILLED_AFTER_START` | Suma uno a `killed_jobs` y corre otro trabajo. En el último: con menos de dos, `FAILED` (`GRADER_FAILED`); con dos o más, espera un control posterior con la misma imagen: `PASSED`, 0 con ese motivo; si no, como la fila 5 u 8 |
+| 0 | `REJECTED` con `KILLED_AFTER_START` | Como `INFRA_FAILED`: otro trabajo, hasta 3. Si el último es este, `FAILED` con ese motivo; si es de la máquina, `FAILED` con `GRADER_FAILED`. Nunca 0 |
 | 1 | No terminó `COMPLETED`, o no suma nada | Nota de siempre |
 | 2 | El resultado no trae imagen | Como `INFRA_FAILED`: otro trabajo, hasta 3 |
 | 3 | Coincide con la `PASSED` más cercana en el tiempo en todas las suites que sumarían | Nota de siempre |
@@ -190,8 +193,10 @@ Se evalúa en este orden:
 | 5 | La que esperó terminó `NOT_PASSED` (dos vueltas) / `FAILED` | `FAILED` con `REFERENCE_NOT_PASSING` / `REFERENCE_NOT_AVAILABLE` |
 | 6 | Hay una `PASSED` reciente y difiere | 0 en esas suites; nota con el resto |
 | 7 | No esperó ninguna | Esperar un `CONTROL` |
-| 8 | La que esperó es `PASSED` con otra imagen u otro día | Correr de nuevo **la entrega**, con el trabajo siguiente y sin esperar; sin trabajos, `FAILED` con `REFERENCE_NOT_COMPARABLE` |
+| 8 | La que esperó es `PASSED` con otra imagen u otro día | Correr de nuevo **la entrega**, con el trabajo siguiente, **y vaciar `waiting_run_id`**; sin trabajos, `FAILED` con `REFERENCE_NOT_COMPARABLE` |
 
+- Vaciar `waiting_run_id` en la fila 8 hace que la nueva corrida se evalúe desde el principio: si empezó a más de 60
+  minutos de ese control, cae en la 7 y pide otro. Termina igual: cada vuelta gasta un trabajo.
 - "Reciente": misma imagen, mismo día y empezada hasta 60 minutos antes que la entrega, o después. Haberla esperado no
   alcanza. El día, en la hora del contenedor (UTC: el worker no le pasa zona; lo comprueba T10).
 - La fila 4 es la versión más chica que evita un 0 injusto por azar: solo el mismo día y la misma imagen. Un cambio por
@@ -223,11 +228,16 @@ a las demás.
 
 ### `practical`: destrabar un intento
 
-- Solo con la última entrega `FAILED`; bloquea contenido y entrega y vuelve a mirar.
-- **Repetir** crea otra entrega del mismo commit. El alumno usa los números 1 a 5; el personal, 6 a 10: `SourceRef` y
-  el `CHECK` de la tabla pasan a 10, y `startGrading` sigue frenando al alumno en 5. Guarda quién la pidió.
-- **Cerrar** crea una entrega con 0 y `CLOSED_BY_STAFF`, y llama a `AttemptCompletion`. Es una nota como cualquier otra:
-  se cambia con `challenges-notas`, que devuelve la vida si pasa a aprobar.
+- **Repetir**, y nada más: crea otra entrega del mismo commit y guarda quién la pidió.
+- Bloquea **el espacio** (`practical_workspace`), el mismo que bloquea `startGrading`, y bajo ese bloqueo lee todas las
+  entregas del intento: la más nueva **por `created_at`** tiene que ser `FAILED`, y ninguna estar en cola o con nota.
+  `startGrading` pasa a mirar también la más nueva por hora. Orden: espacio, entrega, cola, como entregar.
+- El alumno usa los números 1 a 5 y el personal, 6 a 9: `RequestKey` lee un solo dígito, así no cambia su forma, solo
+  su tope y el `CHECK`. `startGrading` sigue frenando al alumno en 5.
+- **Alumno retirado:** no crea entrega ni mira el tope. Confirma lo suyo y, sin bloqueos, llama a
+  `AttemptCompletion.complete`, que antes de pedir la nota cancela el intento de quien no cursa y libera la vida
+  (`AttemptCloser.complete`). No cambia `challenges`.
+- Poner una nota a mano queda para `challenges-notas`.
 
 ### `challenges`: el aviso (T13)
 
@@ -244,8 +254,7 @@ a las demás.
 | `POST /challenges/{id}/content/reference-runs` | como el `PUT` del contenido | 202 `ReferenceRunResponse`; 200 con la que está en curso; 409 sin verificar; 429 `reference-busy` |
 | `GET /challenges/{id}/content/reference-runs` | como el `GET` del contenido | 200, las últimas 20 |
 | `GET /reference-runs/{id}/output` | igual | 200 `{stdout, stderr}`, de `GradingJobs.find` |
-| `POST /submissions/{id}/retry` | como el `PUT` del contenido | 202 `SubmissionResponse` de la nueva; 409 |
-| `POST /submissions/{id}/close` | igual | 200 `SubmissionResponse`; 409 |
+| `POST /attempts/{attemptId}/retry` | como el `PUT` del contenido | 202 `SubmissionResponse` de la nueva; 204 si el alumno no cursa y se canceló; 409 |
 | (2.ª) `GET /challenges/{id}/submissions?view=TO_REVIEW\|ALL&page=` | `practical.submissions.read` + papel, o `manage-all` | 200, páginas de 50, de la más nueva a la más vieja |
 
 - `ReferenceRunResponse`: `{id, purpose, status, current, reason, suites: [{suiteId, passedTests, totalTests, reason}],
@@ -255,8 +264,7 @@ a las demás.
   `counted` en cada `suitePoints`. Son dos tipos distintos, no uno con campos vaciados: un campo nuevo no se le escapa
   al alumno.
 - `counted` es falso si la suite trae `reason` o si no coincidió la cantidad.
-- Al alumno, el `reason` de cualquier entrega `FAILED` le llega como `GRADING_UNAVAILABLE`, y `KILLED_AFTER_START` como
-  está: es su programa, y así sabe qué mirar.
+- Al alumno, el `reason` de cualquier entrega `FAILED` le llega como `GRADING_UNAVAILABLE`.
 - Sin permisos nuevos. `reference-busy` (429) se suma a `PracticalProblem`.
 
 ## Qué se toca
@@ -291,7 +299,7 @@ test, sin pantalla ni GitHub real. **El worker no se habilita en producción has
 | 33, 34 | `AvisosIT` | T11 |
 | 35 (2.ª) | `ParaMirarIT` | T16 |
 | 36 | `AvisosIT` y, en `challenges`, `AvisoOrientativoIT` | T11, T13 |
-| 42 | `DestrabarIntentoIT` (con hilos) | T14 |
+| 42, 43 | `DestrabarIntentoIT` (42, con hilos: dos docentes, y docente contra alumno) | T14 |
 | 37 | `CircuitoIT` y a mano con el worker real | T12 |
 | 38 | `PruebaDeSolucionIT` | T7 |
 
@@ -312,8 +320,12 @@ test, sin pantalla ni GitHub real. **El worker no se habilita en producción has
 - **La imagen cambia de identificador en cada construcción** (rama `tarea/grader-t7g`, su n.º 520). Dos workers con
   imágenes construidas por separado harían correr un control por cada una. Antes de sumar un segundo worker, la imagen
   se publica y se usa por su identificador.
-- **Más entregas `FAILED`.** El alumno puede volver a entregar, hasta 5 por intento; si la solución está rota, no hay
-  salida hasta que el docente arme otro desafío.
+- **Más entregas `FAILED`.** El alumno puede volver a entregar, hasta 5 por intento, y el docente repetir, hasta 4. Si la
+  solución está rota para siempre, queda la salida de "Si se agotan las repeticiones" (`spec.md`).
+- **Un 0 por la máquina que ya existía.** Un `TIMEOUT` por carga da 0 en el primer trabajo, sin confirmar, y lo mismo
+  puede pasar si se agota la memoria de la máquina y Docker lo cuenta como del contenedor (no comprobado). Este diseño
+  no lo empeora. Al habilitar el worker, los límites de los trabajos simultáneos, sumados, tienen que entrar en la
+  memoria real.
 
 ## Huecos
 

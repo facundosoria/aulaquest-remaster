@@ -59,7 +59,7 @@ El código del alumno corre en la misma JVM que las pruebas (n.º 401). Hoy, ade
 - Una entrega que corre otra cantidad de pruebas no suma en esa suite. Si la culpa es de las pruebas
   (cambian solas, cambió la imagen), el alumno no paga con un 0.
 - Queda dicho, en todos los lugares donde el docente ve la nota de un práctico, que es orientativa.
-- Un intento cuya corrección falló no queda trabado: el docente puede repetirla o cerrarlo.
+- Un intento cuya corrección falló no queda trabado sin que nadie lo vea: el docente ve el motivo y puede repetirla.
 - (2.ª) El docente encuentra juntas las entregas que conviene mirar, con archivo y línea, y sin que el sistema
   acuse a nadie.
 
@@ -78,6 +78,12 @@ pide otra forma de escribir los prácticos. Queda descartado por ahora.
 
 Tampoco se cierra que las pruebas usen una clase de `main` que el alumno puede editar: lo que esa clase
 conteste lo decide él. Es del mismo tipo que "una prueba que hereda de una clase del alumno" (n.º 401).
+
+Un alumno también puede hacer que su programa mate al corredor y quedar **sin nota** en vez de con un 0 (n.º 484). No
+gana nada: el intento sigue en corrección, con la vida en juego; no puede editar ni abrir otro; solo puede entregar de
+nuevo el mismo commit; y el docente ve el motivo. Consigue más corridas de ese commit, que solo le sirven a un
+programa que juega al azar: es otra forma de la trampa que esta sección acepta, y más visible. No se le pone 0 solo,
+porque la máquina puede causar lo mismo.
 
 ## Fuera de alcance
 
@@ -118,15 +124,36 @@ conteste lo decide él. Es del mismo tipo que "una prueba que hereda de una clas
   tanto, la entrega sigue "en corrección".
 - Si el control salió con **otra imagen u otro día**, no sirve para comparar: se vuelve a correr **la entrega**, dentro
   de sus 3 trabajos. Agotados, `FAILED`. Así ninguna espera sin fin ni se compara con lo que no corresponde.
-- **Un programa que muere siempre no evita la nota.** Si en al menos dos de los 3 trabajos el corredor murió después de
-  que el código del alumno empezó a correr, y la solución sí aprueba después con la misma imagen, vale 0. Hoy el alumno
-  puede provocar esa muerte (salidas 137, 143 y otras, n.º 484) y quedar sin nota ni vida perdida.
+- **Si el corredor muere** después de que el código del alumno empezó a correr, con una salida que no se cobra (n.º 484),
+  se corre de nuevo, hasta los 3 trabajos. Si el último también muere así, `FAILED` con `KILLED_AFTER_START`: sin nota,
+  y decide el docente.
 - Si la que falla o cambia es la solución, la entrega queda `FAILED`, sin nota: es lo que `practical` ya
   hace cuando falla la máquina (`docs/specs/practical/spec.md`, "Entrega, corrección y nota").
 - Un intento con la entrega `FAILED` sigue abierto y frena el archivo del desafío y de la cohorte. Lo destraba el
   **alumno**, entregando otra vez el mismo commit (hasta 5 entregas, como en `practical`), o el **docente**, que puede
-  repetir la corrección (hasta 5 veces más) o cerrarlo con 0, para después ponerle la nota con `challenges-notas`.
+  repetir la corrección (hasta 4 veces más).
+- **Si se agotan las repeticiones**, el intento sigue en corrección y frenando el archivo. Hasta que el docente pueda
+  ponerle la nota (`challenges-notas`), la salida es la que ya existe para quien no cursa: retirar la inscripción del
+  alumno, con motivo, y pedir la repetición, que con el alumno retirado no corre nada y **cancela** el intento, sin nota
+  y con la vida liberada. Es para el cierre de la cursada: si tiene que seguir, se lo vuelve a inscribir. Por eso el
+  freno no es para siempre, pero es una salida incómoda, y otra razón para tener antes `challenges-notas`. Hoy esa spec
+  no corrige un intento en corrección (su criterio 25): tiene que sumar el caso de una entrega `FAILED`.
 - Una nota ya puesta no cambia nunca por esto.
+
+**Cuánto puede esperar el alumno.** Cuentas sobre los límites (120 s por trabajo), no mediciones, y **sin contar la
+cola**, que se suma en cada corrida: con 100 delante y un solo worker, hasta unas 4 horas.
+
+| Caso | Espera |
+|---|---|
+| La cantidad coincide | una corrida, como hoy |
+| Otra cantidad, y el control aprueba | unos 5 minutos |
+| El control no aprueba ninguna de las dos veces | hasta unos 30 minutos |
+| La máquina falla en todo | unas 2 horas |
+| Además cambia la imagen o el día | unas 3 horas, o más |
+
+Siempre termina: con nota o con `FAILED`. Mientras, ve "en corrección" y la hora en que entregó. El día de comparación
+cambia a las 21:00 de Argentina (0:00 UTC), hora de muchas entregas: solo cuesta corridas de más. Si el desafío vence
+en la espera y el intento desaprueba, ya no puede abrir otro, como hoy con cualquier corrección lenta.
 
 | Qué cambió | Entregas en la cola o en corrección | Ya corregidas |
 |---|---|---|
@@ -197,7 +224,7 @@ y no lo lleva.
 
 | Acción | Quién |
 |---|---|
-| Probar la solución, repetir una corrección fallida, cerrar un intento trabado | quien edita el contenido: papel de gestor o docente en la cohorte; o administrador |
+| Probar la solución, repetir una corrección fallida | quien edita el contenido: papel de gestor o docente en la cohorte; o administrador |
 | Ver las pruebas de la solución y su salida, las notas y las entregas para mirar | cualquier papel en la cohorte; o administrador |
 
 *Cambia:* en el viejo la pedía solo el docente y cada uno veía las suyas; acá sigue la regla de editar y
@@ -216,7 +243,7 @@ ver el contenido de `practical`, sin permisos nuevos.
    suite, 409. El hash de un resultado sin los campos nuevos es el mismo de antes.
 4. Dado un monolito que no dice `contract: 2` al dar un trabajo, entonces el worker manda el resultado sin
    los campos nuevos. Dado un monolito configurado para pedir `contract` 2, un worker anterior recibe 204: los trabajos
-   esperan en la cola y ninguna entrega se gasta.
+   esperan en la cola, ninguna entrega se gasta y el registro del monolito lo avisa, con el worker y las dos versiones.
 
 **Correr la solución en el worker**
 
@@ -299,26 +326,28 @@ ver el contenido de `practical`, sin permisos nuevos.
     sola vez cada una. 150 entregas esperando no frenan a las demás.
 31. Dada una entrega con nota, cuando después cambia la imagen o corre otro control, entonces su nota no
     cambia y sigue diciendo con qué prueba se comparó.
-32. Dada una entrega en 0, `TIMEOUT`, `MEMORY_LIMIT` o `REJECTED` (salvo el 41), entonces no se compara ni hace correr
+32. Dada una entrega en 0, `TIMEOUT`, `MEMORY_LIMIT` o `REJECTED`, entonces no se compara ni hace correr
     nada.
 39. Dada una entrega corregida con la imagen A y un control que salió con la B, entonces la entrega se vuelve a correr
-    y no se pide otro control por ella; si la nueva corrida sale con B, tiene su nota. Si sus 3 trabajos se agotan sin
-    poder compararla, `FAILED` con `REFERENCE_NOT_COMPARABLE`. Lo mismo con una entrega de las 23:59 y un control de
-    las 00:01.
+    sin quedar atada a ese control; si la nueva corrida sale con B, tiene su nota, también si empezó a más de 60
+    minutos de ese control (ahí pide otro). Si sus 3 trabajos se agotan sin poder compararla, `FAILED` con
+    `REFERENCE_NOT_COMPARABLE`. Lo mismo con una entrega de las 23:59 y un control de las 00:01.
 40. Dado un control que la primera vez no aprueba (por ejemplo, `TIMEOUT`) y a los 10 minutos aprueba, entonces se
     corrigen todas las que esperaban, sin ningún `FAILED`. Una entrega que llega después de un control desaprobado
     pide otro, no antes de 10 minutos, y no hereda el fallo.
-41. Dada una entrega cuyo corredor muere con 137 o 143 después de `compiled` en sus 3 trabajos, entonces: con un
-    control posterior aprobado (sea o no del mismo día), 0 con `KILLED_AFTER_START`, y el intento se cierra y pierde
-    la vida en juego; si el control tampoco se puede correr, `FAILED`. Con un solo trabajo así y los otros dos
-    fallidos por la máquina, `FAILED`. Muerto **antes** de `compiled`, falla de la máquina, como hoy.
+41. Dada una entrega cuyo corredor muere con 137 después de `compiled` en sus 3 trabajos, entonces queda `FAILED` con
+    `KILLED_AFTER_START`, sin nota y sin correr la solución. Después, el alumno recibe 409 al guardar; al abrir el
+    desafío le vuelve el mismo intento, en corrección; la vida sigue en juego, sin monedas ni XP; y al entregar otra
+    vez va el mismo commit. Muerto **antes** de `compiled`, o con una salida fuera de la lista, falla de la máquina.
 
 **Destrabar un intento**
 
-42. Dado un intento cuya última entrega es `FAILED`, cuando el docente la repite, entonces se corrige el mismo commit
-    como otra entrega, sin gastar las 5 del alumno, hasta 5 veces; cuando lo cierra, queda corregido con 0,
-    `CLOSED_BY_STAFF`, y la cohorte se puede archivar. Con la última en cola o con nota, 409; un docente de solo
-    lectura o un alumno, 403. Dos pedidos a la vez dejan una sola entrega.
+42. Dado un intento cuya entrega más nueva **por hora de creación** es `FAILED`, cuando el docente la repite, entonces se
+    corrige el mismo commit como otra entrega, sin gastar las 5 del alumno; la quinta repetición, 409. Con cualquiera en
+    cola o con nota, 409, también si el docente repitió primero y el alumno entregó después. Un docente de solo lectura
+    o un alumno, 403. Dos docentes a la vez, o un docente y el alumno a la vez, dejan **una sola** entrega en cola.
+43. Dado un intento sin repeticiones y su alumno retirado, cuando el docente pide repetir, entonces no corre nada, el
+    intento queda cancelado, sin nota y con la vida liberada, y la cohorte se puede archivar.
 
 **Lo que se ve**
 
