@@ -556,6 +556,10 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
   `IOException` no manda resultado. El worker no tiene que arrancar con un perfil que no sea `java21-junit`.
   El plan de corrida va fuera de la carpeta del proyecto. El proyecto puede traer
   `junit-platform.properties` o `META-INF/services` del alumno: T7e no los tiene que dejar actuar.
+- **Para T7e y T7f** (`PLAN.md` §11 n.º 381). Docker puede perder el aviso de falta de memoria si el contenedor muere
+  en el acto. El corredor mira `memory.events` después de cada suite y lo anota (T7e), y T7f arma `MEMORY_LIMIT` con
+  eso. Un 137 del contenedor entero sin aviso es ambiguo: ni falta de memoria ni falla del alumno. El criterio 21
+  de T7c vale solo si el contenedor sigue vivo después.
 - **Para T7e** (de la revisión de T7b). El proyecto armado puede traer cosas del alumno que el corredor tiene que
   anular:
   - `module-info.java` y las carpetas que empiezan con punto: no compilarlos, como el viejo

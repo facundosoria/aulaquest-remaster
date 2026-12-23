@@ -234,6 +234,9 @@ Lo que frena el gate no se anota acá: el gate ya lleva su propio registro.
 | 2026-12-23 | grading/T7d | `una-falla-frena-a-todos` | Un contenedor que no se podía borrar cortaba el barrido de los demás y el arranque (N4) | revision | corregido: `BarridoTest.un_contenedor_que_no_se_puede_borrar_...` |
 | 2026-12-23 | grading/T7d | `borrado-fuera-de-su-carpeta` | En Windows, borrar una carpeta de trabajo entraba en las junturas y borraba lo de afuera (N5) | revision | corregido: `FoldersTest`, `WorkFoldersTest` |
 | 2026-12-23 | grading/T7d | `plazo-sin-sumar` | El apagado sumaba un corte por lugar y los barridos sin plazo: pasaba del `TimeoutStopSec` que declaraba el mapa (N6) | revision | corregido: `WorkerTest.con_docker_colgado_...` |
+| 2026-12-23 | grading/T7c | `afirmacion-sin-medir` | Se daba por hecho que Docker avisa siempre la falta de memoria: si el contenedor muere en el acto, a veces el aviso se pierde. Lo encontró GitHub al correr las pruebas con contenedores, ya en `develop`. El primer arreglo (esperar 1 s) también se hizo sin medir y no servía | gate y revision | corregido: medido, `PLAN.md` §11 n.º 381; la detección pasa al corredor (T7e). Se repite |
+| 2026-12-23 | grading/T7d | `test-que-depende-del-orden` | `BarridoIT`, `CicloIT` y `ArranqueIT` suponían la imagen de sondeo ya bajada por `TrabajosHostilesIT`: en una máquina limpia fallan según el orden | gate | corregido: la baja `ProbeImage` |
+| 2026-12-23 | grading/T7d | `test-intermitente` | `WorkerTest.con_docker_colgado_el_apagado_no_se_estira` dejaba 1,2 s de margen y falló con la máquina cargada; entró solo a `develop` | gate | corregido: el corte pasa a 4 s y el margen a casi 3; sigue distinguiendo un plazo para los dos lugares de uno por lugar. Se repite: toca convertirla en regla, que decide el dueño |
 
 **Después de la revisión de `community` y de la segunda corrección** (2026-12-21):
 
