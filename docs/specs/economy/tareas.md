@@ -568,3 +568,38 @@ del bloqueo.
   con la cuenta del alumno tomada 3 s en `psql` y los dos pedidos esperando en `pg_stat_activity`, 10 a
   `[alumno]` y 20 a `[alumno, alumno2]` con el mismo id: 201 y 409; un solo asiento (10), el ajuste
   guardado con 10, el saldo de `alumno2` sin cambio y ninguna cuenta con saldo distinto de su libro.
+
+## Repaso diario de cuentas abiertas (`economy/cuentas`, 2026-12-23)
+
+Aprobada por el dueño. **Riesgo alto** (monedas y vidas): se lee entera. Puede tocar `economy`, sus
+tests, sus documentos y `docs/fallos.md`; `courses.spi` no se tocó. Decisiones: `PLAN.md` §11 n.º 500 a 503.
+
+Todos los tests son de `economy.RepasoDeCuentasIT` (13, en verde). "Rotura" es el cambio a propósito
+con el que ese test falló.
+
+| Listo cuando | Estado | Test | Rotura que atrapa |
+|---|---|---|---|
+| Cierra la cuenta de quien ya no cursa | comprobado | `cierra_la_cuenta_del_que_ya_no_cursa_y_libera_su_vida_una_sola_vez` | `closeIfNotStudying` no cierra |
+| Cierra las de una cohorte archivada, como el oyente | comprobado | `cierra_las_cuentas_de_una_cohorte_archivada_y_recuerda_quien_ya_estaba_retirado` | no llamar a `archived` |
+| Si `courses` falla, no cierra nada | comprobado | `si_courses_falla_no_se_cierra_nada` | tomar el fallo como "no cursa nadie" |
+| Reinscripción entre la lista y el cierre | comprobado | `quien_se_reinscribe_despues_de_la_lista_queda_con_la_cuenta_abierta` | no volver a preguntar |
+| Se decide con la cuenta bloqueada y releída | comprobado | `la_decision_se_toma_despues_de_bloquear_la_cuenta` | preguntar antes de bloquear |
+| Reinscripción mientras se cierra: termina abierta | comprobado | `quien_se_reinscribe_mientras_se_cierra_termina_con_la_cuenta_abierta` | el oyente del alta no mira la cuenta abierta |
+| Dos corridas dan lo mismo | comprobado | el primero (segunda corrida: 0 y la fila igual) | contar y releer las ya cerradas |
+| Libera la vida en juego, como el oyente; no mueve vidas de más | comprobado | el primero | cerrar sin pasar por el `Ledger` |
+| El suspendido no pierde la cuenta; el pendiente tras un retiro perdido, sí (n.º 501) | comprobado | el primero | la de "no cierra" y la del `Ledger`; para el suspendido no hay rotura propia |
+| Sin una consulta por cuenta a quien cursa | comprobado | `la_cuenta_de_quien_cursa_no_se_toca` | ignorar la lista de la cohorte |
+| Una que falla no frena a las demás | comprobado | `una_cuenta_que_falla_no_frena_a_las_demas` | sin el `try` por cuenta |
+| Organización por organización; la dada de baja no se toca | comprobado | `repasa_cada_organizacion_y_no_toca_una_cohorte_dada_de_baja` | solo la primera organización; no saltear la que no aparece |
+| Si un retiro falla, la cohorte archivada se archiva otro día | comprobado | `si_un_retiro_falla_la_cohorte_archivada_se_archiva_otro_dia` | sin `!failed &&` |
+| Recorre todas las tandas | comprobado | `recorre_todas_las_tandas` | una sola tanda |
+| Una organización que falla no frena a las demás | comprobado | `una_organizacion_que_falla_no_frena_a_las_demas` | sin el `try` por organización |
+| Programada una vez por día | comprobado | `el_repaso_esta_programado_una_vez_por_dia` | sin `@Scheduled` |
+| No repite avisos | comprobado | sin test: `Ledger.close` no publica ningún evento | — |
+| En el log, solo ids | no pude comprobar | sin test: los mensajes llevan ids; la traza es la de la excepción, como en las otras tareas | — |
+| Probado en la app levantada, a la hora programada | no hecho | la tarea no tiene endpoint; los tests usan la aplicación completa y PostgreSQL | — |
+
+**Sin test propio:** el orden de bloqueos (el repaso no toma ninguno de `courses`, n.º 503) y el `try` por
+cohorte con dos cohortes (solo lo cubre de costado `si_courses_falla_no_se_cierra_nada`, con una).
+
+Las tareas T1 a T9 siguen valiendo.

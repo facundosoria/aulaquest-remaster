@@ -8,6 +8,7 @@ import java.util.UUID;
 
 import com.aulaquest.economy.domain.Account;
 import com.aulaquest.economy.domain.AccountStatus;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
@@ -81,4 +82,13 @@ public interface Accounts {
 
 	@Query("select a.id from EconomyAccount a where a.cohortId = :cohortId")
 	List<UUID> findIdsByCohortId(UUID cohortId);
+
+	/** Las cohortes con alguna cuenta en otro estado que ese. */
+	@Query("select distinct a.cohortId from EconomyAccount a where a.status <> :status")
+	List<UUID> findCohortIdsWithStatusNot(AccountStatus status);
+
+	/** Una tanda de las cuentas de la cohorte en ese estado, en orden de id y después de {@code after}. */
+	@Query("select a.id as id, a.studentId as studentId from EconomyAccount a"
+			+ " where a.cohortId = :cohortId and a.status = :status and a.id > :after order by a.id")
+	List<AccountKey> findKeysByCohortIdAndStatusAfter(UUID cohortId, AccountStatus status, UUID after, Limit limit);
 }

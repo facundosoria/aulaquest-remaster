@@ -280,8 +280,10 @@ el valor.
   Hay que comprobar en T3 qué ve quien aprobó si el oyente lanza (no debería recibir un 500 por algo
   que ya quedó guardado) y que el oyente no lance con datos válidos. Desde T7 la cuenta se asegura
   al primer uso, así que un evento perdido de alta o de reinscripción se corrige solo. Un retiro o un
-  archivo perdido deja la cuenta abierta: no se corrige solo, pero tampoco se usa, porque `market` y
-  `challenges` preguntan a `courses.spi` si el alumno cursa antes de cobrar o pagar.
+  archivo perdido deja la cuenta abierta hasta el repaso diario (`AccountSweep`, `PLAN.md` §11
+  n.º 500 a 503), que corre a las 4:30; hasta entonces tampoco se usa, porque `market` y
+  `challenges` preguntan a `courses.spi` si el alumno cursa antes de cobrar o pagar. No cubre una
+  cohorte dada de baja, que no publica ningún aviso (n.º 65 y 501).
   **Comprobado en T3** (`CuentasEconomiaIT.un_oyente_que_lanza_no_rompe_la_aprobacion`): Spring
   registra la excepción (`TransactionSynchronization.afterCompletion threw exception`) y sigue; quien
   aprobó recibe 200 y los demás oyentes corren igual. **Desde la revisión** el oyente de `economy` no
