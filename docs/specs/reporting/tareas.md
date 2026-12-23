@@ -373,9 +373,8 @@ apagado, `durationMinutes: 30` y su cohorte; un `PUT` con `45.5`, 400; con otra 
   | Otra cohorte no suma | `el_total_es_de_la_organizacion_la_cohorte_y_el_alumno` | contar sin filtrar la cohorte |
 
   Otra organización tampoco suma (mismo test): lo hace `@TenantId` en el intento, sin rotura propia.
-- **Pendiente, lo decide el dueño:** dos tests de `ActividadPorEventosIT` fallan porque publican o
-  registran un intento que `challenges` no tiene
-  (`un_intento_de_recuperacion_tambien_cuenta_como_intento` y
-  `el_mismo_intento_entregado_cinco_veces_a_la_vez_suma_uno`). No se tocaron. El cambio propuesto
-  conserva nombres y aserciones y solo cambia la preparación (un intento real); con él la clase entera
-  queda en verde. Hasta entonces el gate está en rojo.
+- **Dos tests que ya existían, cambiados con el OK del dueño (2026-12-23):**
+  `un_intento_de_recuperacion_tambien_cuenta_como_intento` y
+  `el_mismo_intento_entregado_cinco_veces_a_la_vez_suma_uno` (`ActividadPorEventosIT`) publicaban o
+  registraban un intento que `challenges` no tiene. Conservan nombre y aserciones; solo cambia la
+  preparación, que ahora usa un intento real.
