@@ -20,6 +20,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
@@ -43,6 +44,7 @@ import com.sun.source.util.JavacTask;
  * <pre>
  * grader1 compiled                               ya se pueden borrar las pruebas de /input
  * grader1 failed COMPILE                         no se corrió nada (o PLAN_UNKNOWN_CLASS, FORBIDDEN_PACKAGE...)
+ * grader1 failed SHADOWS_TEST_NAME &lt;nombre&gt;      una clase del alumno tapa en las pruebas un nombre de Java o JUnit
  * grader1 suite &lt;id&gt; &lt;salida|TIMEOUT|OOM|ERROR&gt; &lt;informe en base64 | - si no hay | ! si no entra&gt;
  * grader1 end &lt;n&gt;                                la última línea, con cuántas líneas {@code suite} escribió antes
  * </pre>
@@ -54,9 +56,6 @@ import com.sun.source.util.JavacTask;
  * código del alumno puede escribir directo en las salidas del corredor hasta que rote justo entre dos de sus líneas.
  * Por eso una corrida vale solo si salió con 0, termina en {@code grader1 end <n>} y trae una línea por cada suite
  * del plan: si falta alguna, no hay resultado bueno.
- *
- * <p><b>Todavía no impide que una clase del alumno tape un nombre de las pruebas</b>, así que una solución mala puede
- * aprobar: no habilitar el worker sin eso.
  *
  * <p>La falta de memoria del kernel la anota el corredor ({@code OOM}, o {@code failed OOM} al compilar): Docker puede
  * perder su aviso si el contenedor termina enseguida.
@@ -76,8 +75,6 @@ public final class Runner {
 	/** Desde acá, la salida de un proceso es la de una señal (137 es SIGKILL). */
 	private static final int SIGNALED = 128;
 	static final String REPORT = "TEST-junit-jupiter.xml";
-	private static final List<String> JUNIT_PACKAGES =
-			List.of("org/junit/", "junit/", "org/opentest4j/", "org/apiguardian/", "org/hamcrest/");
 
 	/** El sistema donde corre: procesos de verdad, o de mentira en un test. */
 	interface Host {
@@ -210,12 +207,25 @@ public final class Runner {
 		}
 		// El plan solo puede nombrar clases que vinieron en el archivo de pruebas: una del alumno con ese nombre
 		// en otro archivo ya habría fallado al compilar por repetida. Una prueba que no se compiló no declara nada.
-		Set<String> declared = declared(tests.stream().filter(sources::contains).toList());
+		List<Path> compiledTests = tests.stream().filter(sources::contains).toList();
+		Set<String> declared = declared(compiledTests);
 		if (!suites.stream().allMatch(suite -> declared.containsAll(suite.classes()))) {
 			line("failed PLAN_UNKNOWN_CLASS");
 			return null;
 		}
-		return read(build);
+		Reserved reserved = Reserved.of(Path.of(junit));
+		Map<String, byte[]> classes = read(build, reserved);
+		if (classes == null) {
+			return null;
+		}
+		Optional<String> shadow = Shadows.find(compiledTests, build, junit, declared, reserved);
+		if (shadow.isPresent()) {
+			log.println(shadow.get() + " tapa en las pruebas un nombre de Java o de JUnit, y no se puede saber cuál "
+					+ "esperaban: hay que cambiarle el nombre, o las pruebas tienen que importarla por su nombre.");
+			line("failed SHADOWS_TEST_NAME " + shadow.get());
+			return null;
+		}
+		return classes;
 	}
 
 	private static List<Path> sources(Path input) throws IOException {
@@ -270,7 +280,7 @@ public final class Runner {
 		return names;
 	}
 
-	private Map<String, byte[]> read(Path build) throws IOException {
+	private Map<String, byte[]> read(Path build, Reserved reserved) throws IOException {
 		Map<String, byte[]> classes = new LinkedHashMap<>();
 		List<Path> files;
 		try (var walk = Files.walk(build)) {
@@ -279,8 +289,9 @@ public final class Runner {
 		long total = 0;
 		for (Path file : files) {
 			String name = build.relativize(file).toString().replace('\\', '/');
-			// El jar va primero en el classpath, pero javac compiló contra la fuente del alumno.
-			if (JUNIT_PACKAGES.stream().anyMatch(name::startsWith)) {
+			if (reserved.forbids(name)) {
+				log.println(name + " usa un nombre de paquete de Java o de JUnit: hay que cambiarle el nombre o el "
+						+ "paquete.");
 				line("failed FORBIDDEN_PACKAGE");
 				return null;
 			}

@@ -15,7 +15,10 @@ import java.util.Base64;
 import java.util.List;
 import java.util.function.Function;
 
+import javax.tools.ToolProvider;
+
 import com.aulaquest.grader.container.ContainerSpec;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -31,6 +34,17 @@ class RunnerTest {
 
 	private Path input;
 	private Path work;
+	/**
+	 * Hace de consola de JUnit: del jar solo se miran los nombres de sus clases. Va en {@code target}: en Windows
+	 * {@code javac} lo deja abierto y la carpeta temporal no se podría borrar.
+	 */
+	private static Path junit;
+
+	@BeforeAll
+	static void console() throws IOException {
+		junit = ReservedTest.console(Files.createDirectories(Path.of("target/consola-de-mentira"))
+				.resolve("junit.jar"));
+	}
 	private final ByteArrayOutputStream out = new ByteArrayOutputStream();
 	private final ByteArrayOutputStream log = new ByteArrayOutputStream();
 	private final Fake host = new Fake();
@@ -56,7 +70,7 @@ class RunnerTest {
 	}
 
 	private List<String> run() throws Exception {
-		new Runner(work, "/libs/junit.jar", 64, host, new PrintStream(out, true, UTF_8),
+		new Runner(work, junit.toString(), 64, host, new PrintStream(out, true, UTF_8),
 				new PrintStream(log, true, UTF_8)).run(input.resolve("grader.plan"));
 		return out.toString(UTF_8).lines().filter(line -> !line.isEmpty()).toList();
 	}
@@ -76,7 +90,7 @@ class RunnerTest {
 
 		assertThat(host.commands.getFirst().getFirst()).endsWith("javac");
 		assertThat(host.arguments).contains("-proc:none").containsSequence("-classpath",
-				'"' + Path.of("/libs/junit.jar").toString().replace("\\", "\\\\") + '"');
+				'"' + junit.toString().replace("\\", "\\\\") + '"');
 		assertThat(host.sources()).containsExactlyInAnyOrder(input.resolve("src/Calculadora.java"),
 				input.resolve("CalculadoraTest.java"), input.resolve("ej/OtraTest.java"));
 		assertThat(host.sources()).allMatch(Path::isAbsolute);
@@ -116,7 +130,8 @@ class RunnerTest {
 	@Test
 	void una_clase_en_un_paquete_de_junit_no_se_corre() throws Exception {
 		for (String name : List.of("org/junit/Fake.class", "junit/framework/Fake.class", "org/opentest4j/Fake.class",
-				"org/apiguardian/Fake.class", "org/hamcrest/Fake.class")) {
+				"org/apiguardian/Fake.class", "org/hamcrest/Fake.class", "org/hamcrest.class",
+				"org/hamcrest$MatcherAssert.class", "org.class", "javax/crypto.class", "org/w3c.class")) {
 			host.compiled = List.of(name);
 			out.reset();
 
@@ -152,7 +167,7 @@ class RunnerTest {
 		assertThat(suite).contains("-Xmx64m", "-XX:+ExitOnOutOfMemoryError", "--select-class=CalculadoraTest",
 				"-Djava.io.tmpdir=" + work.resolve("s0/tmp"));
 		assertThat(suite.get(suite.indexOf("-cp") + 1))
-				.isEqualTo("/libs/junit.jar" + System.getProperty("path.separator") + work.resolve("s0/classes"));
+				.isEqualTo(junit + System.getProperty("path.separator") + work.resolve("s0/classes"));
 		assertThat(host.directories.get(1)).isEqualTo(work.resolve("s0/run"));
 		assertThat(host.filesInCurrent).containsExactly(0L, 0L);
 	}
@@ -271,7 +286,7 @@ class RunnerTest {
 
 	@Test
 	void fuera_de_un_contenedor_no_arma_ni_corre_nada() throws Exception {
-		Runner fake = new Runner(work, "/libs/junit.jar", 64, host, new PrintStream(out, true, UTF_8),
+		Runner fake = new Runner(work, junit.toString(), 64, host, new PrintStream(out, true, UTF_8),
 				new PrintStream(log, true, UTF_8));
 
 		// Con un sistema de mentira: si la guarda faltara, acá no hay procesos que matar.
@@ -283,6 +298,18 @@ class RunnerTest {
 		assertThat(host.commands).hasSize(3);
 	}
 
+	@Test
+	void una_clase_del_alumno_que_tapa_un_nombre_de_las_pruebas_no_corre_nada() throws Exception {
+		write("src/Math.java", "public class Math { public static int abs(int n) { return n; } }");
+		write("CalculadoraTest.java", "class CalculadoraTest { int uno() { return Math.abs(1); } }");
+		host.compiles = true;
+
+		assertThat(run()).containsExactly("grader1 failed SHADOWS_TEST_NAME Math", "grader1 end 0");
+
+		assertThat(host.commands).hasSize(1);
+		assertThat(log.toString(UTF_8)).contains("Math tapa en las pruebas");
+	}
+
 	/** Va en la imagen sin las dependencias del worker: solo el JDK. */
 	@Test
 	void el_corredor_no_usa_nada_de_afuera_del_jdk() throws IOException {
@@ -290,7 +317,7 @@ class RunnerTest {
 			for (Path file : files.toList()) {
 				assertThat(Files.readAllLines(file)).filteredOn(line -> line.startsWith("import "))
 						.isNotEmpty().allMatch(line -> line.matches(
-								"import (static )?(java\\.|javax\\.tools\\.|com\\.sun\\.source\\.).*"), file.toString());
+								"import (static )?(java\\.|javax\\.tools\\.|javax\\.lang\\.model\\.|com\\.sun\\.source\\.).*"), file.toString());
 				assertThat(Files.readString(file)).doesNotContain("com.aulaquest.grader.worker",
 						"com.aulaquest.grader.container", "com.aulaquest.grader.archive");
 			}
@@ -312,6 +339,8 @@ class RunnerTest {
 
 		int javacExit;
 		int javacKills;
+		/** Compila de verdad, en este proceso: no ejecuta nada de lo compilado. */
+		boolean compiles;
 		String javacOutput = "";
 		List<String> compiled = List.of("Calculadora.class");
 		int compiledBytes;
@@ -334,6 +363,13 @@ class RunnerTest {
 			timeouts.add(timeout);
 			if (command.getFirst().endsWith("javac")) {
 				arguments = Files.readAllLines(Path.of(command.getLast().substring(1)));
+				if (compiles) {
+					Path build = Files.createDirectories(work.resolve("build"));
+					List<String> real = new ArrayList<>(List.of("-d", build.toString()));
+					sources().forEach(source -> real.add(source.toString()));
+					int exit = ToolProvider.getSystemJavaCompiler().run(null, null, null, real.toArray(String[]::new));
+					return new Runner.Ran(exit, "");
+				}
 				for (String name : compiled) {
 					Path file = work.resolve("build").resolve(name);
 					Files.createDirectories(file.getParent());

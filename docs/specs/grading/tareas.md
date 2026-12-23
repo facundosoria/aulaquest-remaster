@@ -757,6 +757,9 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
   un paquete** (una solución mala puede aprobar): eso es `Shadows` y `Reserved`, de la rama `-c`. No expone nada
   porque el worker no pide trabajos. Las pruebas con contenedores del corredor, incluida la del vaciado de `/work`
   con rutas hondas, llegan en la rama `-d`.
+- **T7e, rama `tarea/grader-t7e-c`** (3 de 4): ninguna clase del alumno se llama como un paquete de Java o de JUnit
+  (`runner.Reserved`, n.º 400) ni tapa un nombre de las pruebas (`runner.Shadows`, n.º 399). Es la parte que se lee
+  entera. Queda abierto lo de la n.º 401. La prueba con contenedor llega en la rama `-d`; el worker no pide trabajos.
 
 ## T8 — Circuito completo y cierre
 
