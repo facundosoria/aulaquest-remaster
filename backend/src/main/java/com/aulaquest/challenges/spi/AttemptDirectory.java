@@ -11,8 +11,8 @@ public interface AttemptDirectory {
 	Optional<AttemptView> find(UUID attemptId);
 
 	/**
-	 * Los de esos ids, sin orden. Uno que no existe o es de otra organización no viene. Con la colección vacía no
-	 * consulta la base.
+	 * Los de esos ids, sin orden. Los ids van sin repetir. Uno que no existe o es de otra organización no viene.
+	 * Con la colección vacía no consulta la base.
 	 */
 	List<AttemptView> findAll(Collection<UUID> attemptIds);
 
