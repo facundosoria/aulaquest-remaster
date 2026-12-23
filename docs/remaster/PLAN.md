@@ -710,6 +710,7 @@ Tomadas por el agente durante el piloto, sin consultar, por la opción más cons
 | 681 | `grading`: `contract` del pedido va de **1 a 100**; fuera de eso, 400 sin entregar trabajo. Una versión mayor que la del monolito se admite | Toda entrada de afuera tiene tope; un worker más nuevo que el monolito (una vuelta atrás) sigue recibiendo trabajo | Aceptar cualquier entero; rechazar las mayores que 2 |
 | 682 | `grading`: `aulaquest.grading.min-worker-contract` va de 1 a 2; con otro valor la aplicación **no arranca** | Un número de más frena a todos los workers y la cola crece sin que nada falle | Aceptar cualquier número |
 | 683 | `grading`: el aviso del worker con un contrato viejo sale **como mucho una vez cada 10 minutos por worker**, recordando hasta 100 en memoria | Un worker frenado pregunta cada 2 s: eran unas 43.000 líneas por día (revisión de T1). Sin tarea programada: se mira al pedir | Avisar en cada pedido; avisar una sola vez desde que arranca |
+| 684 | `grading`: además del freno por worker (n.º 683), **como mucho 20 avisos cada 10 minutos entre todos**, y una sola línea más que dice que hay otros | El freno por nombre se salteaba cambiando de nombre en cada pedido (revisión de T1, vuelta 2). Un despliegue tiene pocos workers | Un tope de 100 o más: con un pedido cada 2 s casi no frena |
 
 En las decisiones 86 a 129 (spec `economy`, ola B; de la 121 en adelante, de su revisión), `acc/`, `acc-mig/`, `acc-props` y `reg` son las
 rutas abreviadas del sistema viejo que define `docs/specs/economy/spec.md`.
