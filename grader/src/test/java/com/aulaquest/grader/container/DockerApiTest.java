@@ -13,6 +13,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
+import com.github.dockerjava.transport.DockerHttpClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -46,6 +47,15 @@ class DockerApiTest {
 		}
 	}
 
+	@Test
+	void cada_pedido_lleva_su_propio_cliente() throws Exception {
+		DockerApi docker = DockerApi.connect(name -> null);
+
+		try (DockerHttpClient one = docker.clients.get(); DockerHttpClient other = docker.clients.get()) {
+			assertThat(one).isNotSameAs(other);
+		}
+	}
+
 	/**
 	 * El transporte de verdad contra un demonio que se calla. Va por TCP en la propia máquina porque un test no puede
 	 * abrir una tubería de Windows; el worker no acepta TCP.
@@ -56,7 +66,7 @@ class DockerApiTest {
 		try (SilentDocker daemon = new SilentDocker()) {
 			URI host = URI.create("tcp://localhost:" + daemon.port());
 			// Un primer pedido con el plazo de verdad carga las clases del transporte: en frío tarda más que los 200 ms de
-			// abajo, y un cliente cerrado antes de abrir su conexión no la corta. Con 30 s eso no puede pasar.
+			// abajo, y un cliente cerrado antes de abrir su conexión no la corta.
 			daemon.answer(true);
 			new DockerApi(() -> DockerApi.client(host)).start("x");
 			daemon.answer(false);
@@ -66,8 +76,9 @@ class DockerApiTest {
 						.withMessageContaining("no contestó a tiempo");
 			}
 
+			// Con el plazo de verdad: en una máquina lenta, 200 ms pueden no alcanzar para una respuesta que sí llega.
 			daemon.answer(true);
-			docker.start("x");
+			new DockerApi(docker.clients).start("x");
 
 			long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
 			while (requestThreads() > 0 && System.nanoTime() < deadline) {

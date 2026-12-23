@@ -37,7 +37,7 @@ public final class DockerApi {
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	/** Un cliente nuevo por pedido: cerrarlo es lo único que suelta un pedido que Docker no contesta. */
-	private final Supplier<DockerHttpClient> clients;
+	final Supplier<DockerHttpClient> clients;
 	final Duration callTimeout;
 
 	DockerApi(Supplier<DockerHttpClient> clients) {

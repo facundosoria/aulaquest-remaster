@@ -628,7 +628,8 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
     cada pedido usa su cliente y lo cierra al terminar o vencer (n.º 332): `DockerApiTest.los_pedidos_vencidos_...`
     (25 vencidos contra un demonio de mentira y después contesta). Cerrar el cliente suelta al hilo que lee: visto
     con un demonio mudo por tubería de Windows y por socket unix en Linux (25 pedidos, ningún hilo vivo). Un
-    cliente cerrado antes de abrir su conexión no la corta; no pasa con 30 s de plazo y 5 s para conectar.
+    cliente cerrado antes de abrir su conexión no la corta; el plazo de 5 s para conectar no vale en
+    un socket unix. Con Docker de verdad no se acumula: la cola de conexiones pendientes es de miles y se abren enseguida.
   - Margen, salida y plazo de la API: `ContainerRunnerTest.el_margen_es_de_30_s_...` y
     `.de_cada_salida_quedan_64_kib`. `DOCKER_HOST` mal escrito: `DockerApiTest.un_docker_host_mal_escrito_...`.
   - Roturas, cada una atrapada: sin cerrar el cliente, margen de 3.000 s, salida de 16 MiB, plazo de 30 h y sin
