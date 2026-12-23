@@ -807,6 +807,16 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
     `Init` puesto por el worker (el corredor exige que su padre sea el proceso 1). Falta repetir 20 a 28 con ella, en
     Linux, con una bomba de procesos en Java y con memoria cerca del techo.
 
+- **T7f, 1 de 2** (sonnet-medio, 2026-12-23; `tarea/grader-t7f`): `worker.JunitReport`, el lector del informe XML
+  (`PLAN.md` §11 n.º 480). Nada lo usa todavía.
+
+  | Criterio | Estado | Test | Rotura (falla ese test) |
+  |---|---|---|---|
+  | El XML se lee sin DTD ni entidades externas | `comprobado` | `JunitReportTest.sin_dtd_ni_entidades` | sacar `disallow-doctype-decl` |
+  | Solo los elementos de la consola, cada uno en su lugar | `comprobado` | `.lo_que_no_es_como_el_de_la_consola_no_se_cuenta` | admitir cualquier elemento; no comparar totales; dos resultados en un caso |
+  | Una salteada no es aprobada | `comprobado` | `.cuenta_aprobadas_rotas_y_salteadas` | contarla como aprobada |
+  | Tope de pruebas | `comprobado` | `.hasta_cien_mil_pruebas` | sacar el tope |
+
 ## T8 — Circuito completo y cierre
 
 - **Depende de:** T6, T7 y la tarea de `practical` que implementa `GradingSources` y encola
