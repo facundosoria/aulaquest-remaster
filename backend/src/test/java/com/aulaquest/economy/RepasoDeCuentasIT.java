@@ -283,7 +283,7 @@ class RepasoDeCuentasIT {
 							+ " WHERE ? = ANY(pg_blocking_pids(pid))", Boolean.class, freno)).containsExactly(true);
 					assertThat(repaso.get(10, TimeUnit.SECONDS)).isZero();
 				} catch (InterruptedException | ExecutionException | TimeoutException e) {
-					throw new AssertionError("El repaso no terminó: siguió con el archivo tras el retiro fallido", e);
+					throw new AssertionError("El repaso no terminó bien (si es por tiempo, siguió con el archivo tras el retiro fallido)", e);
 				}
 			});
 		} finally {
@@ -379,6 +379,8 @@ class RepasoDeCuentasIT {
 	 */
 	private void esperarBloqueos(int freno, int cuantas, Future<?> trabajo) throws InterruptedException {
 		for (int i = 0; i < 200 && !trabajo.isDone(); i++) {
+			// Dentro de una transacción pg_stat_activity queda congelada: sin esto no aparece una conexión abierta después.
+			jdbc.execute("SELECT pg_stat_clear_snapshot()");
 			if (jdbc.queryForObject("""
 					WITH RECURSIVE esperan(pid) AS (
 					    SELECT pid FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))
