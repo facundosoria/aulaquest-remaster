@@ -651,6 +651,15 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
 - **Para T7g** (de T7c): justo después de rotar el registro (`max-file` 1) la evidencia puede traer menos de
   64 KiB, como en el viejo. Repetir 20 a 28 con la imagen de Java, y en Linux.
 
+- **Corrección de la revisión de T7d, comprobación y barrido** (sonnet-medio, 2026-12-23; `PLAN.md` §11 n.º 367).
+  Cada test falló al deshacer su corrección:
+
+    | Deshecho | Falla |
+    |---|---|
+    | La corrida se marca en curso después de arrancar | `BarridoTest.no_toca_un_contenedor_que_se_esta_creando_o_arrancando` |
+    | No mirar las CPU | `BarridoTest.con_menos_cpu_que_el_techo_del_worker_no_sirve` |
+    | El barrido corta en el primer borrado que falla | `BarridoTest.un_contenedor_que_no_se_puede_borrar_...` |
+
 ## T8 — Circuito completo y cierre
 
 - **Depende de:** T6, T7 y la tarea de `practical` que implementa `GradingSources` y encola
