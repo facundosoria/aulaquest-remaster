@@ -399,3 +399,6 @@ quedaron como regla en `AGENTS.md`, "Cómo se trabaja", n.º 9 y n.º 10):
 | 2026-12-23 | courses/T8 | `afirmacion-sin-medir` | La spec y la n.º 580 decían sin cita que el viejo listaba las retiradas junto con las demás, y no era así | revision | corregido |
 | 2026-12-23 | courses/T8 | `documento-atrasado` | La spec y el plan de `economy` seguían diciendo que el retiro cierra la cuenta sin preguntar | revision | corregido |
 | 2026-12-23 | courses/T8 | `rama-desactualizada` | La rama chocaba con `develop` en `PLAN.md` porque avanzó mientras se trabajaba | revision | corregido |
+| 2026-12-23 | grading-confianza/T1 | `recurso-compartido-sin-freno` | El aviso del worker viejo salía en cada pedido, unas 43.000 líneas por día y por worker (menor 1) | revision | corregido: `WarningThrottle` (n.º 683) |
+| 2026-12-23 | grading-confianza/T1 | `condicion-atada-a-la-version` | `contract` se contestaba si el worker declaraba la versión del monolito o más: al pasar a la 3, uno de la 2 lo perdía (menor 2) | revision | corregido: `WorkerContract` compara con 2, y anotado en T15 |
+| 2026-12-23 | grading-confianza/T1 | `documentos-que-no-coinciden` | El mapa de la corrección automática muestra el pedido sin `contract`, y la tarea no podía tocarlo (menor 3) | revision | anotado en T12, que sí puede |
