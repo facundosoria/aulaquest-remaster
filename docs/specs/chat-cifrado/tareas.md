@@ -9,7 +9,12 @@
 - **Riesgo:** alto (datos personales, arranque de la aplicación)
 - **Qué hacer:** puerto `MessageSeal`, AES-256-GCM, configuración y arranque que falla sin clave.
 - **Listo cuando:** criterios 2 a 5 + `git gate` en verde.
-- **Evidencia:**
+- **Evidencia:** criterios 2 a 5 `comprobado` con `AesGcmMessageSealTest`. Rotura y test que cae: nonce fijo
+  (`..._dos_veces`), sin datos autenticados (`con_otro_contexto_o_tocado_no_se_abre`), escribir con otra clave que la
+  activa (`el_mensaje_mas_largo...`), aceptar claves de texto fuera de `local`
+  (`una_clave_de_texto_solo_vale_en_local_y_en_los_tests`). Arranque real sin perfil, sin claves y con la de
+  desarrollo: no arranca, nombra `aulaquest.chat.encryption.keys` y la clave no sale en el log. Gate de `00c09af7`
+  verde (424 s).
 
 ## T2 — Los mensajes se guardan cifrados
 
@@ -20,4 +25,9 @@
 - **Riesgo:** alto (migración de datos)
 - **Qué hacer:** columna `body_sealed`, cifrar al insertar y descifrar al cargar.
 - **Listo cuando:** criterios 1, 2, 4, 6 y 7 + `git gate` en verde + la app en `local` con `curl` y la fila en la base.
-- **Evidencia:**
+- **Evidencia:** criterios 1, 2, 4, 6 y 7 `comprobado` con `CifradoChatIT` y `MessageSealingTest`. Rotura y test que
+  cae: guardar en claro (`en_la_base_no_queda_el_texto...`), atar solo el número (`un_valor_copiado...`,
+  `una_fila_movida...`), devolver el valor guardado al fallar (`..._no_disponible...`), comparar el reintento con el
+  aviso (`una_clave_que_no_esta...`), columna de 2.000 (`el_mensaje_mas_largo...`), leer en claro siempre
+  (`MessageSealingTest`). App en `local`: un mensaje mandado con `develop` se lee después de migrar; los nuevos quedan
+  como `v1:dev:...` con `body` nulo; el valor de una fila copiado a otra llega como "[mensaje no disponible]" con 200.
