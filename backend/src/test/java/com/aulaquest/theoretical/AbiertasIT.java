@@ -12,6 +12,7 @@ import java.util.concurrent.TimeUnit;
 import com.aulaquest.challenges.Desafios;
 import com.aulaquest.testsupport.IntegrationTest;
 import com.aulaquest.testsupport.TestOrganizations;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -155,6 +156,9 @@ class AbiertasIT {
 		String revisada = Teorico.crudo(revision(curso.alumno(), intento).expectStatus().isOk());
 		// La corrección es visible (la automática trae su clave) y aun así la rúbrica no sale.
 		assertThat(revisada).contains("\"correctionVisible\":true").contains("answerKey").doesNotContain(RUBRICA);
+		// Lo obtenido sigue la regla de las demás preguntas: de la abierta se ve (0 hasta que se corrija), sin clave.
+		assertThat((List<?>) body(revision(curso.alumno(), intento)).get("questions")).element(1)
+				.asInstanceOf(InstanceOfAssertFactories.MAP).containsEntry("earned", 0.0).doesNotContainKey("answerKey");
 		assertThat(Teorico.crudo(revision(curso.docente(), intento).expectStatus().isOk())).contains(RUBRICA);
 	}
 

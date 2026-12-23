@@ -308,9 +308,9 @@ y corrigen docente y gestor. Las preguntas quedan como se hicieron.
    Hay desafíos donde la corrección solo se muestra al aprobar. Recomiendo que **la devolución se vea
    siempre que el intento esté corregido**: el docente la escribe para que el alumno mejore, y es al
    desaprobar cuando más sirve. El riesgo es que el docente escriba ahí la respuesta correcta.
-   Si preferís como antes (se oculta junto con la corrección), no cambia nada del resto. La spec
-   está escrita así, con lo de antes, hasta que contestes; si aceptás la recomendación, cambian el
-   criterio 16 y la tarea T6.
+   Si preferís como antes (se oculta junto con la corrección), no cambia nada del resto.
+   *(Este era el texto de la pregunta. El dueño aceptó la recomendación: las reglas, el criterio 16 y
+   la tarea T6 ya dicen que la devolución se ve siempre que el intento esté corregido.)*
 4. **¿Quién puede corregir?**
    Recomiendo **docente y gestor** de la cohorte, igual que para armar el desafío. El sistema viejo
    dejaba solo al docente.

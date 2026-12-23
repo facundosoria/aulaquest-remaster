@@ -51,6 +51,7 @@ de a una, falló el test anotado y se deshizo.
 | 2: el alumno ve la consigna y nunca la rúbrica | comprobado | `PublicViewTest.de_la_abierta_sale_solo_la_consigna` | `PublicView` copia `rubric` |
 | 2: 5.000 con saltos y comillas pasa; 5.001, 400 | comprobado | `QuestionShapesTest.la_respuesta_abierta_llega_a_5000_caracteres_de_texto_y_no_a_5001` | el tope serializado también para la abierta; tope del texto en 100.000 |
 | La revisión no le da la clave al alumno | comprobado | `AbiertasIT.el_alumno_ve_la_consigna_guarda_hasta_5000_y_nunca_recibe_la_rubrica` | `withoutRubric` no saca la clave |
+| De una abierta el alumno sigue viendo lo obtenido (§11 n.º 412) | comprobado | `AbiertasIT.el_alumno_ve_la_consigna_guarda_hasta_5000_y_nunca_recibe_la_rubrica` | la revisión pasa `null` en vez de `view.earned()` |
 | La abierta sin corregir vale 0 | comprobado | el mismo (nota 50 con la automática bien) | el corrector da 1 |
 | Publicar con una abierta, 409 | comprobado | `AbiertasIT.no_se_publica_un_desafio_con_una_abierta_tampoco_dentro_de_un_grupo` | `notReadyReason` no la mira |
 | Publicar mientras otro la compone, 409 | comprobado | `AbiertasIT.una_abierta_que_entra_mientras_se_publica_tambien_frena_la_publicacion` | `notReadyReason` lee sin bloquear |
