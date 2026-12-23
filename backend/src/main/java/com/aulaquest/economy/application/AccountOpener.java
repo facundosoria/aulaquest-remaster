@@ -21,7 +21,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * aviso de {@code courses} que se perdió (no hay reintento entre módulos, {@code PLAN.md} §5) se corrige
  * la primera vez que se usa la cuenta.
  *
- * <p>Si la cuenta existe y está abierta o archivada, no hace nada. Si no existe, o está cerrada por
+ * <p>Si la cuenta existe y está archivada, no hace nada; si está abierta, tampoco, salvo desde el aviso de
+ * inscripción, que la vuelve a mirar bloqueada ({@link #ensureOnEnrollment}). Si no existe, o está cerrada por
  * retiro, pregunta a {@code courses} si el alumno cursa con {@code CohortMemberships.confirmStudying},
  * que deja la cohorte bloqueada para compartir hasta el final de la transacción de quien llama: un
  * retiro o un archivo que estaba en curso termina antes de la respuesta, y uno que empieza después
@@ -35,7 +36,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       esa cuenta (liberar una reserva y después mover): en una transacción propia se esperaría a sí
  *       misma.</li>
  * </ul>
- * Nunca cierra: cerrar es de los oyentes. La transacción de quien llama tiene que poder escribir.
+ * Nunca cierra: cerrar es de los oyentes y del repaso diario ({@link AccountSweep}). La transacción de quien
+ * llama tiene que poder escribir.
  *
  * <p>Abrir toma una segunda conexión mientras la de quien llama sigue tomada; pasa una vez por alumno y
  * cohorte. El oyente de {@code StudentEnrolled} corre después del commit, con la conexión del pedido todavía
@@ -78,6 +80,9 @@ public class AccountOpener {
 	 * Lo mismo para quien no tiene una transacción que sirva (el oyente de la inscripción): pregunta, bloquea y
 	 * escribe en una sola transacción propia, sin otra adentro. Si otro abrió la cuenta a la vez, esta pierde
 	 * contra el único, se deshace entera y la cuenta igual existe.
+	 *
+	 * <p>Con la cuenta abierta también la bloquea y la vuelve a mirar: si el repaso diario la está cerrando
+	 * porque se perdió el retiro anterior, espera y la reabre.
 	 */
 	void ensureOnEnrollment(UUID cohortId, UUID studentId, UUID enrollmentId) {
 		try {
@@ -93,7 +98,9 @@ public class AccountOpener {
 			throw new IllegalStateException("Sin organización en el hilo no se asegura una cuenta");
 		}
 		Optional<AccountStatus> status = accounts.findStatusByCohortIdAndStudentId(cohortId, studentId);
-		if (status.isPresent() && status.get() != AccountStatus.UNENROLLED) {
+		// Desde el aviso de inscripción una abierta se vuelve a mirar bloqueada: el repaso puede estar cerrándola.
+		boolean recheck = !openInOwnTransaction && status.filter(AccountStatus.OPEN::equals).isPresent();
+		if (status.isPresent() && status.get() != AccountStatus.UNENROLLED && !recheck) {
 			return true;
 		}
 		if (!memberships.confirmStudying(cohortId, studentId)) {

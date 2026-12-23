@@ -2,12 +2,14 @@ package com.aulaquest.theoretical.application;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import com.aulaquest.challenges.spi.AttemptDirectory;
 import com.aulaquest.challenges.spi.AttemptStatus;
+import com.aulaquest.challenges.spi.AttemptView;
 import com.aulaquest.challenges.spi.ChallengeDirectory;
 import com.aulaquest.challenges.spi.ChallengeSummary;
 import com.aulaquest.courses.spi.CohortRoster;
@@ -28,8 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
  * cancelaron sin que {@code theoretical} se enterara; esos no se muestran, y se sacan <b>antes</b> de paginar para
  * no achicar las páginas ni los totales.
  *
- * <p>Saber si un intento sigue abierto cuesta una consulta a {@code challenges} por intento, así que se pregunta solo
- * por los que pueden no estarlo. Un intento en corrección se cierra de dos maneras: con los puntos del docente (la
+ * <p>Las canceladas quedan para siempre, así que se pregunta a {@code challenges} una vez por pedido y por lote, y solo
+ * por los intentos que pueden no estar abiertos. Un intento en corrección se cierra de dos maneras: con los puntos del docente (la
  * fila ya los tiene) o cancelado porque el alumno dejó de cursar. Para dejar de cursar hay que retirarlo, y volver es
  * una inscripción nueva: quien cursa con una inscripción anterior a su entrega no dejó de cursar nunca, y su intento
  * sigue abierto.
@@ -59,11 +61,16 @@ public class PendingGradingService {
 		Pageable asked = Pages.request(page, size, Sort.unsorted());
 		Map<UUID, RosterStudent> studying = roster.validatedStudents(cohortId).stream()
 				.collect(Collectors.toMap(RosterStudent::accountId, Function.identity()));
-		List<ManualGrading> waiting = gradings.findByCohortIdAndDoneAtIsNullOrderBySubmittedAtAscIdAsc(cohortId)
+		List<ManualGrading> pending = gradings.findByCohortIdAndDoneAtIsNullOrderBySubmittedAtAscIdAsc(cohortId)
 				.stream()
 				.filter(row -> challengeId == null || row.challengeId().equals(challengeId))
-				.filter(row -> isOpen(row, studying.get(row.studentId())))
 				.toList();
+		Set<UUID> doubtful = pending.stream()
+				.filter(row -> !surelyOpen(row, studying.get(row.studentId())))
+				.map(ManualGrading::attemptId)
+				.collect(Collectors.toSet());
+		Set<UUID> closed = closed(doubtful);
+		List<ManualGrading> waiting = pending.stream().filter(row -> !closed.contains(row.attemptId())).toList();
 		Map<UUID, String> titles = challenges.inCohort(cohortId).stream()
 				.collect(Collectors.toMap(ChallengeSummary::id, ChallengeSummary::title));
 		List<PendingGrading> items = waiting.stream().skip(asked.getOffset()).limit(asked.getPageSize())
@@ -72,10 +79,17 @@ public class PendingGradingService {
 		return new PageResponse<>(items, page, size, waiting.size());
 	}
 
-	private boolean isOpen(ManualGrading row, RosterStudent student) {
-		boolean surelyOpen = !row.isGraded() && student != null && !student.enrolledAt().isAfter(row.submittedAt());
-		return surelyOpen
-				|| attempts.find(row.attemptId()).map(a -> a.status() == AttemptStatus.OPEN).orElse(false);
+	private static boolean surelyOpen(ManualGrading row, RosterStudent student) {
+		return !row.isGraded() && student != null && !student.enrolledAt().isAfter(row.submittedAt());
+	}
+
+	/** De esos, los que no siguen abiertos; uno que {@code challenges} no tiene tampoco. */
+	private Set<UUID> closed(Set<UUID> attemptIds) {
+		Set<UUID> open = attempts.findAll(attemptIds).stream()
+				.filter(a -> a.status() == AttemptStatus.OPEN)
+				.map(AttemptView::attemptId)
+				.collect(Collectors.toSet());
+		return attemptIds.stream().filter(id -> !open.contains(id)).collect(Collectors.toSet());
 	}
 
 	private static PendingGrading item(ManualGrading row, String title, RosterStudent student) {
