@@ -26,10 +26,12 @@ entrega; después ve la revisión (con la corrección si el desafío la libera).
   una entrada por cada abierta con texto (200 con `{attemptId, outcome}`: `GRADED` o `CANCELLED`).
   Docente o gestor de la cohorte (`theoretical.attempts.grade`). Publica la nota en el momento;
   repetir lo mismo es 200 y otra cosa, 409. Test: `CorregirIT`, `CorregirConcurrenteIT`.
-- Revisión: `GET .../attempts/{attemptId}/review` (`no-store`). El dueño, con el intento cerrado: sus
-  preguntas y respuestas, y `earned` y `answerKey` solo si la corrección es visible (`ON_PASS`,
-  `AFTER_DUE_DATE`, `NEVER`); abierto, 409. De una abierta el alumno nunca recibe `answerKey` (es la rúbrica). El personal con
-  papel (o el administrador): todo.
+- Revisión: `GET .../attempts/{attemptId}/review` (`no-store`). El dueño, con el intento cerrado o en
+  corrección (`gradingPending`): sus preguntas y respuestas, y `earned` y `answerKey` solo si la corrección es
+  visible (`ON_PASS`, `AFTER_DUE_DATE`, `NEVER`); abierto, 409. La devolución del docente (`feedback`) la ve con el
+  intento `GRADED`, se vea o no la corrección. De una abierta el alumno nunca recibe `answerKey` (es la rúbrica). El
+  personal con papel (o el administrador): todo, también lo guardado sin publicar. Test: `RevisionIT`,
+  `RevisionAbiertasIT`.
 
 | Tipo | Respuesta |
 |---|---|

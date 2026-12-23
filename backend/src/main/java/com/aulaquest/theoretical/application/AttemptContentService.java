@@ -65,7 +65,7 @@ public class AttemptContentService {
 	@Transactional
 	public List<AttemptQuestionView> questions(AuthenticatedUser user, UUID attemptId) {
 		attemptLocks.lockOpen(attemptId, user.accountId());
-		return views(attemptId, false);
+		return views(attemptId, false, false);
 	}
 
 	/** Guarda (o reemplaza) la respuesta de una pregunta. Primero el bloqueo del intento; después la escritura. */
@@ -88,35 +88,39 @@ public class AttemptContentService {
 	}
 
 	/**
-	 * La revisión. El dueño, con el intento cerrado: sus preguntas y respuestas, y la clave y lo obtenido solo si
-	 * {@code challenges} dice que la corrección es visible; abierto, 409. El personal con papel (o el
-	 * administrador): todo, con la clave. Otro alumno, 404.
+	 * La revisión. El dueño, con el intento cerrado: sus preguntas y respuestas, la clave y lo obtenido solo si
+	 * {@code challenges} dice que la corrección es visible, y la devolución del docente si quedó corregido, se vea o
+	 * no la corrección. En corrección: preguntas y respuestas, sin nada de eso. Abierto, 409. El personal con papel
+	 * (o el administrador): todo, con la clave y también lo guardado sin publicar. Otro alumno, 404.
 	 */
 	@Transactional(readOnly = true)
 	public Review review(AuthenticatedUser user, UUID attemptId) {
 		AttemptView attempt = attempts.find(attemptId).orElseThrow(AttemptContentService::notFound);
 		if (attempt.studentId().equals(user.accountId()) && user.has(TheoreticalPermissions.ATTEMPTS_SELF)) {
-			if (attempt.status() == AttemptStatus.OPEN) {
+			if (attempt.status() == AttemptStatus.OPEN && !attempt.gradingPending()) {
 				throw new ProblemException(ProblemType.CONFLICT, "La revisión se ve con el intento cerrado.");
 			}
 			boolean visible = attempts.correctionVisible(attemptId);
-			return new Review(attemptId, visible,
-					views(attemptId, visible).stream().map(AttemptContentService::withoutRubric).toList());
+			// Lo guardado y sin publicar es del personal: el alumno lo ve recién con el intento corregido.
+			boolean graded = attempt.status() == AttemptStatus.GRADED;
+			return new Review(attemptId, visible, attempt.gradingPending(), views(attemptId, visible, graded).stream()
+					.map(AttemptContentService::withoutRubric).toList());
 		}
 		if (user.has(TheoreticalPermissions.ATTEMPTS_SELF)) {
 			throw notFound();
 		}
 		guard.require(attempt.cohortId(), user, TheoreticalAccess::canReadAttempts);
-		return new Review(attemptId, true, views(attemptId, true));
+		return new Review(attemptId, true, attempt.gradingPending(), views(attemptId, true, true));
 	}
 
 	public record SavedAnswer(int position, Instant savedAt) {
 	}
 
-	public record Review(UUID attemptId, boolean correctionVisible, List<AttemptQuestionView> questions) {
+	public record Review(UUID attemptId, boolean correctionVisible, boolean gradingPending,
+			List<AttemptQuestionView> questions) {
 	}
 
-	private List<AttemptQuestionView> views(UUID attemptId, boolean withCorrection) {
+	private List<AttemptQuestionView> views(UUID attemptId, boolean withCorrection, boolean withFeedback) {
 		List<AttemptQuestion> asked = attemptQuestions.findByAttemptIdOrderByPosition(attemptId);
 		Map<UUID, QuestionVersion> byId = new HashMap<>();
 		versions.findByIdIn(asked.stream().map(AttemptQuestion::questionVersionId).toList())
@@ -127,7 +131,10 @@ public class AttemptContentService {
 			QuestionVersion version = byId.get(question.questionVersionId());
 			AttemptQuestionView view = AttemptQuestionView.forStudent(question, version.type(), version.statement(),
 					version.payload(), given.get(question.position()));
-			return withCorrection ? view.withCorrection(question.earned(), version.answerKey()) : view;
+			if (withCorrection) {
+				view = view.withCorrection(question.earned(), version.answerKey());
+			}
+			return withFeedback ? view.withFeedback(question.feedback()) : view;
 		}).toList();
 	}
 
@@ -137,7 +144,7 @@ public class AttemptContentService {
 			return view;
 		}
 		return new AttemptQuestionView(view.position(), view.type(), view.statement(), view.points(), view.payload(),
-				view.answer(), view.earned(), null);
+				view.answer(), view.earned(), null, view.feedback());
 	}
 
 	private static ProblemException notFound() {

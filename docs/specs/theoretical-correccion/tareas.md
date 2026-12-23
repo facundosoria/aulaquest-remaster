@@ -207,6 +207,20 @@ igual. Con la app levantada y `curl`: no hecho.
 - **Evidencia:** `RevisionAbiertasIT`; rotura: mandar la clave al alumno.
 - **Tamaño estimado:** 250 líneas.
 
+### Evidencia de T6
+
+Cada rotura se hizo de a una, falló el test (`RevisionAbiertasIT`) y se deshizo.
+
+| Criterio | Estado | Test | Rotura que atrapa |
+|---|---|---|---|
+| 6: en corrección, sin clave, puntos ni devolución; otro alumno, 404 | comprobado | `en_correccion_el_dueno_ve_…` | seguir con 409; mostrar puntos o devolución; que otro alumno la vea |
+| 16: devolución siempre, puntos según el desafío, rúbrica nunca | comprobado | `corregido_la_devolucion_…` | mandar la clave al alumno; la devolución sigue la regla; nunca sale |
+| Precisión de T4: otro docente ve lo guardado y lo publica | comprobado | `lo_guardado_sin_publicar_…` | el personal sin devolución |
+| Cancelado con nota guardada: el alumno no ve nada del docente | comprobado | `el_cancelado_con_la_nota_…` | devolución antes de `GRADED` |
+| El carácter cortado dice qué hacer | comprobado | `el_caracter_cortado_…` | nombrar el campo del JSON |
+
+El mensaje del carácter cortado vive en `domain/rules`, que T6 no toca: lo pidió la coordinación al revisar T4.
+
 ## T7 — Aislamiento, mapa y punta a punta
 
 - **Depende de:** T1, T6

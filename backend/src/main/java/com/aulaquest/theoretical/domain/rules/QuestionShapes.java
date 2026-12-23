@@ -133,7 +133,7 @@ public final class QuestionShapes {
 			}
 			case OPEN_ANSWER -> {
 				fields(exact, "answer", Set.of("text"), Set.of());
-				openText(exact.path("text"), "answer.text");
+				openText(exact.path("text"), "answer.text", "La respuesta");
 			}
 		}
 		return exact;
@@ -227,16 +227,17 @@ public final class QuestionShapes {
 	private static void openAnswer(JsonNode payload, JsonNode key) {
 		fields(payload, "payload", Set.of(), Set.of("instructions"));
 		if (payload.has("instructions")) {
-			openText(payload.path("instructions"), "payload.instructions");
+			openText(payload.path("instructions"), "payload.instructions", "La consigna");
 		}
 		fields(key, "answerKey", Set.of(), Set.of("rubric"));
 		if (key.has("rubric")) {
-			openText(key.path("rubric"), "answerKey.rubric");
+			openText(key.path("rubric"), "answerKey.rubric", "La rúbrica");
 		}
 	}
 
-	private static void openText(JsonNode node, String name) {
-		requireWellFormed(text(node, name, 0, MAX_OPEN_TEXT), name);
+	/** @param shown cómo se le nombra a quien escribió */
+	private static void openText(JsonNode node, String name, String shown) {
+		requireWellFormed(text(node, name, 0, MAX_OPEN_TEXT), shown);
 	}
 
 	/**
@@ -245,7 +246,8 @@ public final class QuestionShapes {
 	 */
 	static void requireWellFormed(String text, String name) {
 		if (text.codePoints().anyMatch(c -> c >= Character.MIN_SURROGATE && c <= Character.MAX_SURROGATE)) {
-			throw invalid(name + " trae un carácter cortado.");
+			throw invalid(name + " tiene un carácter cortado (por ejemplo, medio emoji). Borralo o escribilo de nuevo y "
+					+ "guardá otra vez.");
 		}
 	}
 
