@@ -8,10 +8,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.random.RandomGenerator;
-import java.util.stream.Collectors;
 
 import com.aulaquest.challenges.spi.AttemptDirectory;
 import com.aulaquest.challenges.spi.AttemptView;
@@ -219,12 +217,9 @@ public class TheoreticalContent implements ChallengeContent {
 	/** Cuántas abiertas del intento tienen texto. */
 	private int openAnswered(UUID attemptId) {
 		List<AttemptQuestion> asked = attemptQuestions.findByAttemptIdOrderByPosition(attemptId);
-		Set<UUID> open = versions.findByIdIn(asked.stream().map(AttemptQuestion::questionVersionId).toList()).stream()
-				.filter(v -> v.type() == QuestionType.OPEN_ANSWER).map(QuestionVersion::id).collect(Collectors.toSet());
-		Set<Integer> written = answers.findByAttemptId(attemptId).stream().filter(Answer::hasText).map(Answer::position)
-				.collect(Collectors.toSet());
-		return (int) asked.stream()
-				.filter(q -> open.contains(q.questionVersionId()) && written.contains(q.position())).count();
+		return OpenQuestions.answered(asked,
+				versions.findByIdIn(asked.stream().map(AttemptQuestion::questionVersionId).toList()),
+				answers.findByAttemptId(attemptId)).size();
 	}
 
 	/** El orden que va a ver el alumno: la derecha mezclada en emparejar; en ordenar, nunca el correcto. */

@@ -124,6 +124,24 @@ Con la app levantada: no hecho (todavía no se puede publicar un desafío con un
   bloqueo), y la llamada por `curl` con su respuesta.
 - **Tamaño estimado:** 450 líneas. Si pasa de 500, los criterios 11 a 13 van en un PR aparte.
 
+### Evidencia de T4 (primer PR: criterios 7 a 10, 14 y 15)
+
+Publicar con una abierta sigue bloqueado hasta el segundo PR: los tests publican con otra pregunta y la
+cambian en la base (`Corregibles`). Cada rotura se hizo de a una, falló el test y se deshizo.
+
+| Criterio | Estado | Test | Rotura que atrapa |
+|---|---|---|---|
+| 7: nota 87,50, monedas, XP, un `AttemptGraded` | comprobado | `CorregirIT.guardar_publica_la_nota_una_vez_…` | no llamar a `complete`; no anotar `done_at` |
+| 7: según el umbral, la vida | comprobado en T3 | `EnCorreccionTeoricaIT.con_una_abierta_respondida_…` | las de T3 |
+| 8: lo que no entra es 400 y no cambia nada | comprobado | `GradingRulesTest`, `CorregirIT.lo_que_no_cumple_…` | sin máximo; tres decimales; devolución sin tope; repetida; falta una |
+| 9: repetir es 200 sin mover nada; otra cosa, 409 | comprobado | `CorregirIT.guardar_publica_…` | repetir da 409; otro contenido da 200; no comparar la devolución |
+| 10: dos a la vez, 200 y 409 | comprobado | `CorregirConcurrenteIT.dos_guardados_distintos_…` | sin bloquear la corrección |
+| Guardado contra entrega, en los dos órdenes | comprobado | `CorregirConcurrenteIT.el_guardado_y_la_entrega_…` | corregida sigue `PENDING`; `challenges` sin bloqueos (rotura temporal) |
+| 14 (guardar): 403 | comprobado | `CorregirIT.sin_papel_de_escritura_…` | solo lectura corrige; sin control de acceso |
+| 15 (guardar): otra organización, 404 | comprobado | el mismo | sin control de acceso |
+| Fuera de corrección, 409 | comprobado | `CorregirIT.un_intento_que_no_esta_en_correccion_es_409` | sin el 409 (queda 500) |
+| Revisión: medio emoji es 400 y uno entero pasa | comprobado | `GradingRulesTest.medio_emoji_es_400_…` | sin el control en la devolución, la consigna, la rúbrica o la respuesta; rechazar todo par |
+
 ## T5 — La lista de pendientes
 
 - **Depende de:** T4
@@ -149,6 +167,9 @@ Con la app levantada: no hecho (todavía no se puede publicar un desafío con un
   `gradingPending` y `feedback` en la respuesta. La
   devolución sale con el intento `GRADED` aunque la corrección no sea visible.
 - **Listo cuando:** criterios 6 y 16 + gate en verde.
+- **Precisión (revisión de T4):** si una nota quedó guardada sin publicar, otro docente con papel tiene que
+  poder ver lo guardado, puntos y devoluciones, para repetirlo tal cual (hoy solo lo destraba una nueva
+  entrega del alumno). Con su test.
 - **Evidencia:** `RevisionAbiertasIT`; rotura: mandar la clave al alumno.
 - **Tamaño estimado:** 250 líneas.
 

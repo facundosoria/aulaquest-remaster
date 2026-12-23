@@ -73,6 +73,15 @@ public class ManualGrading {
 		return gradedAt != null;
 	}
 
+	/** El docente puso los puntos. Quien llama ya vio, con la fila bloqueada, que nadie lo había hecho. */
+	public void grade(UUID by, Instant now) {
+		if (isGraded()) {
+			throw new IllegalStateException("El intento " + attemptId + " ya se corrigió");
+		}
+		this.gradedBy = Objects.requireNonNull(by);
+		this.gradedAt = Objects.requireNonNull(now);
+	}
+
 	/** El intento se cerró. La primera hora queda. */
 	public void done(Instant now) {
 		if (doneAt == null) {
