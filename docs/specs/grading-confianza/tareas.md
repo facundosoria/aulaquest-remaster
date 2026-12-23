@@ -90,7 +90,7 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 | 26 | `.sin_prueba_reciente_se_espera_un_control` | Sacar "del mismo día"; dar 0 sin prueba reciente |
 | 27 | `.el_cambio_de_un_dia_a_otro…` | Mirar variaciones de otro día |
 | 28, 29 | `.una_imagen_sin_prueba_espera…` | Usar pruebas de otra imagen |
-| 32 | `.lo_que_no_suma_no_se_compara` | (sin rotura propia) |
+| 32 | `.lo_que_no_suma_no_se_compara` | Comparar una corrida cortada |
 | 39 | `.si_el_control_salio_con_otra_imagen_u_otro_dia…` | Dar por buena la esperada sin mirar imagen ni día |
 | 40 | `ReferenceVerdictTest.un_solo_control_desaprobado_no_decide` | Que decida la primera vuelta |
 | 41 | `.la_falla_de_la_maquina…` | Cobrar la muerte del corredor |
