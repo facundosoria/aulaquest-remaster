@@ -46,6 +46,7 @@ import com.sun.source.util.JavacTask;
  * grader1 failed COMPILE                         no se corrió nada (o PLAN_UNKNOWN_CLASS, FORBIDDEN_PACKAGE...)
  * grader1 failed SHADOWS_TEST_NAME &lt;nombre&gt;      una clase del alumno tapa en las pruebas un nombre de Java o JUnit
  * grader1 suite &lt;id&gt; &lt;salida|TIMEOUT|OOM|ERROR&gt; &lt;informe en base64 | - si no hay | ! si no entra&gt;
+ * grader1 whole &lt;id&gt;                             tras su suite: ningún contenedor de pruebas quedó sin terminar
  * grader1 end &lt;n&gt;                                la última línea, con cuántas líneas {@code suite} escribió antes
  * </pre>
  *
@@ -108,7 +109,12 @@ public final class Runner {
 	record Suite(String id, Duration timeout, List<String> classes) {
 	}
 
-	private record Outcome(String id, String exit, byte[] report) {
+	private record Outcome(String id, String exit, byte[] report, boolean whole) {
+
+		/** Sin informe que valga. */
+		Outcome(String id, String exit) {
+			this(id, exit, null, false);
+		}
 	}
 
 	private final Path work;
@@ -199,6 +205,9 @@ public final class Runner {
 				byte[] report = outcome.report();
 				line("suite " + outcome.id() + " " + outcome.exit() + " " + (report == null ? "-"
 						: report.length == 0 ? "!" : Base64.getEncoder().encodeToString(report)));
+				if (outcome.whole()) {
+					line("whole " + outcome.id());
+				}
 				reported++;
 			}
 		}
@@ -362,15 +371,16 @@ public final class Runner {
 			forward(ran.output());
 			// El informe de una suite cortada o sin memoria puede estar a medias: no se manda.
 			if (ran.exit() == null) {
-				return new Outcome(suite.id(), "TIMEOUT", null);
+				return new Outcome(suite.id(), "TIMEOUT");
 			}
 			if (ran.exit() >= SIGNALED && host.oomKills() > killed) {
-				return new Outcome(suite.id(), "OOM", null);
+				return new Outcome(suite.id(), "OOM");
 			}
-			return new Outcome(suite.id(), ran.exit().toString(), report(reports.resolve(REPORT), budget));
+			return new Outcome(suite.id(), ran.exit().toString(), report(reports.resolve(REPORT), budget),
+					ConsoleSummary.whole(ran.output()));
 		} catch (IOException | UncheckedIOException e) {
 			log.println("El corredor no pudo correr la suite " + suite.id() + ": " + e.getClass().getSimpleName());
-			return new Outcome(suite.id(), "ERROR", null);
+			return new Outcome(suite.id(), "ERROR");
 		}
 	}
 

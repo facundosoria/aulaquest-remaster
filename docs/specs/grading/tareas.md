@@ -792,6 +792,8 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
     4. Se repite en Linux nativo.
     5. Una prueba que usa una biblioteca que la imagen no trae no llega a corregir entregas (n.º 402). Falta decidir
        cómo; ninguna tarea lo recoge todavía.
+    6. Una solución que hace generar menos pruebas sin que nada falle no suma más de lo que merece (n.º 487). Falta
+       decidir cómo; ninguna tarea lo recoge todavía.
   - **Para T7f** (de T7e): extender `JavaCorridor` y enchufarlo en `GraderMain.corridor()`. La regla de lectura es
     la de `PLAN.md` §11 n.º 392 y la 398. **Tiene que exigir una línea por cada suite del plan** y `grader1 end <n>`
     con esa cantidad, con un test donde falta una: esa corrida no aprueba ni suma puntos, y como la puede causar el
@@ -854,6 +856,24 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
   | B2: un proyecto que voltea al corredor se dice | `comprobado` con un host de mentira; con un proyecto real, `no pude comprobar` | `RunnerTest.un_proyecto_que_no_entra_...` | no atraparlo |
   | M1: el motivo del informe que no entra | `comprobado` | `JavaResultsTest.el_docente_puede_saber_...` | sacar la nota |
   | M2: el tope de 3 MiB | `comprobado` | `.un_informe_de_3_mib_justos_se_lee` | bajarlo a 1 MiB |
+
+- **B1 de la revisión de T7f** (sonnet-medio, 2026-12-23; `tarea/grader-t7f-3`, `PLAN.md` §11 n.º 486 y 487). Cierra
+  lo que la entrada anterior dejaba sin proteger en la rama 2: `runner.ConsoleSummary` y la línea `grader1 whole`.
+
+  | Qué | Estado | Test | Rotura (falla ese test) |
+  |---|---|---|---|
+  | `@MethodSource` abortado o roto, por el alumno o por un error honesto | `comprobado` en contenedor (fallaba antes) | `CorredorIT.un_method_source_...` | |
+  | `@TestFactory`, contenedor dinámico, `@BeforeAll`, `@AfterAll`, contenedor salteado | `comprobado` en contenedor (fallaba antes) | `CorredorIT.una_fabrica_o_un_before_all_...` | |
+  | Las tres filas de la tabla tienen que ser 0 | `comprobado` | `ConsoleSummaryTest.un_contenedor_salteado_...` | ignorar salteados, abortados o fallidos |
+  | Una sola tabla, entera y en orden | `comprobado` (también en contenedor, con una falsa) | `.sin_la_tabla_entera_...`; `CorredorIT.un_resumen_falso_...` | aceptar dos; no mirar los nombres de las filas |
+  | El corredor escribe `whole` solo con la tabla sana | `comprobado` | `RunnerTest.detras_de_una_suite_entera_...` | no escribirlo; escribirlo siempre |
+  | El worker no suma sin `whole` en su lugar | `comprobado` | `JavaResultsTest.sin_constancia_...` | ignorarlo; aceptarlo en cualquier parte |
+  | Menos pruebas sin que nada falle | `no hecho` (n.º 487) | | |
+
+  - **Sigue abierto** (n.º 401): el alumno puede imprimir una tabla falsa y sacar la verdadera de los 16 KiB que se
+    guardan, igual que puede reescribir su informe.
+  - **Para `practical`:** un docente que apague una clase o una parametrizada deja esa suite en 0 para todos; lo vería
+    al probar su solución, que hoy no existe (n.º 402).
 
 ## T8 — Circuito completo y cierre
 

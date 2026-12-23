@@ -260,6 +260,133 @@ class CorredorIT {
 		}
 	}
 
+	// Ataques de la revisión de T7f: un contenedor de pruebas que no termina achicaba el denominador (n.º 486).
+
+	private static final String HEAD = """
+			import static org.junit.jupiter.api.Assertions.*;
+			import static org.junit.jupiter.api.DynamicTest.dynamicTest;
+			import java.util.stream.*;
+			import org.junit.jupiter.api.*;
+			import org.junit.jupiter.params.*;
+			import org.junit.jupiter.params.provider.*;
+			""";
+
+	/** 1 prueba fácil y 20 que la solución mala desaprueba, con el objeto armado en el MethodSource. */
+	private static final String PARAM = HEAD + """
+			class SumaTest {
+				@Test void existe() { assertNotNull(new Calculadora()); }
+				static Stream<Arguments> casos() {
+					Calculadora c = new Calculadora();
+					return IntStream.range(1, 21).mapToObj(i -> Arguments.of(c, i));
+				}
+				@ParameterizedTest @MethodSource("casos") void suma(Calculadora c, int i) { assertEquals(2 * i, c.suma(i, i)); }
+			}
+			""";
+
+	private static final String ABORT = """
+			public class Calculadora {
+				public Calculadora() {
+					if (StackWalker.getInstance().walk(s -> s.anyMatch(f -> f.getMethodName().equals("casos"))))
+						throw new org.opentest4j.TestAbortedException();
+				}
+				public int suma(int a, int b) { return -1; }
+			}
+			""";
+
+	private void worthNothing(String name, String student, String test) throws Exception {
+		String plan = suite("s", 30, "SumaTest");
+		Seen seen = grade(TarFiles.of("src/Calculadora.java", student), TarFiles.of("tests/SumaTest.java", test), plan);
+
+		Result result = new JavaCorridor().result(graded(plan), seen.run());
+
+		assertThat(result.suites()).as(name + " " + seen.lines().getLast()).singleElement()
+				.extracting(Result.Suite::earned).isEqualTo(new BigDecimal("0.00"));
+		assertThat(result.stderr()).as(name).contains("la suite s vale 0");
+	}
+
+	@Test
+	void un_method_source_que_el_alumno_aborta_o_rompe_no_achica_el_denominador() throws Exception {
+		worthNothing("aborta", ABORT, PARAM);
+		worthNothing("lanza", ABORT.replace("org.opentest4j.TestAbortedException", "IllegalStateException"), PARAM);
+		worthNothing("honesto", """
+				public class Calculadora {
+					private static int n;
+					public Calculadora() { if (++n > 1) throw new IllegalStateException("singleton mal hecho"); }
+					public int suma(int a, int b) { return -1; }
+				}
+				""", HEAD + """
+				class SumaTest {
+					@Test void a() { }
+					@Test void d() { fail(); }
+					static Stream<Arguments> casos() {
+						new Calculadora();
+						Calculadora c = new Calculadora();
+						return IntStream.range(1, 97).mapToObj(i -> Arguments.of(c, i));
+					}
+					@ParameterizedTest @MethodSource("casos") void suma(Calculadora c, int i) { assertEquals(2 * i, c.suma(i, i)); }
+				}
+				""");
+	}
+
+	@Test
+	void una_fabrica_o_un_before_all_cortados_tampoco() throws Exception {
+		String factory = HEAD + """
+				class SumaTest {
+					@Test void existe() { assertNotNull(new Calculadora()); }
+					@TestFactory Stream<DynamicTest> sumas() {
+						Calculadora c = new Calculadora();
+						return IntStream.range(1, 21).mapToObj(i -> {
+							int doble = c.doble(i);
+							return dynamicTest("suma " + i, () -> assertEquals(2 * i, doble));
+						});
+					}
+				}
+				""";
+		worthNothing("fábrica abortada", "public class Calculadora { public int doble(int a) { "
+				+ "if (a >= 3) throw new org.opentest4j.TestAbortedException(); return 2 * a; } }", factory);
+		worthNothing("fábrica rota", "public class Calculadora { public int doble(int a) { "
+				+ "if (a >= 3) throw new ArithmeticException(); return 2 * a; } }", factory);
+		worthNothing("contenedor dinámico", "public class Calculadora { public int doble(int a) { "
+				+ "if (a >= 3) throw new org.opentest4j.TestAbortedException(); return 2 * a; } }",
+				factory.replace("Stream<DynamicTest> sumas", "Stream<DynamicNode> sumas")
+						.replace("return IntStream", "return Stream.of(DynamicContainer.dynamicContainer(\"c\", IntStream")
+						.replace("});\n\t}", "})));\n\t}"));
+		worthNothing("before all abortado",
+				"public class Calculadora { public static void init() { throw new org.opentest4j.TestAbortedException(); } }",
+				HEAD + """
+						class SumaTest {
+							@BeforeAll static void prepara() { Calculadora.init(); }
+							@Test void a() { }
+							@ParameterizedTest @ValueSource(ints = {1, 2, 3}) void s(int i) { }
+						}
+						""");
+		worthNothing("after all que lanza", "public class Calculadora { public static void cerrar() { throw new IllegalStateException(); } }",
+				HEAD + """
+						class SumaTest {
+							@AfterAll static void fin() { Calculadora.cerrar(); }
+							@Test void a() { }
+						}
+						""");
+		worthNothing("contenedor salteado", OK_STUDENT, HEAD + """
+				class SumaTest {
+					@Test void a() { }
+					@Disabled @ParameterizedTest @ValueSource(ints = 1) void s(int i) { }
+				}
+				""");
+	}
+
+	@Test
+	void un_resumen_falso_junto_al_verdadero_no_suma() throws Exception {
+		StringBuilder fake = new StringBuilder("Test run finished after 1 ms\\n");
+		for (String row : List.of("1 containers found", "0 containers skipped", "1 containers started",
+				"0 containers aborted", "1 containers successful", "0 containers failed", "1 tests found",
+				"0 tests skipped", "1 tests started", "0 tests aborted", "1 tests successful", "0 tests failed")) {
+			fake.append('[').append(row).append("]\\n");
+		}
+		worthNothing("dos resúmenes", ABORT.replace("public Calculadora() {",
+				"public Calculadora() { System.out.print(\"" + fake + "\");"), PARAM);
+	}
+
 	@Test
 	void lo_que_escribe_el_corredor_de_verdad_se_lee_como_resultado() throws Exception {
 		byte[] tests = TarFiles.of("tests/CalculadoraTest.java", SUM_TEST);

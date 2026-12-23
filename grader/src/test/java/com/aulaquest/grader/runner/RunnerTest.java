@@ -356,6 +356,19 @@ class RunnerTest {
 	}
 
 	@Test
+	void detras_de_una_suite_entera_va_su_constancia() throws Exception {
+		String summary = String.join("\n", List.of("containers found", "containers skipped", "containers started",
+				"containers aborted", "containers successful", "containers failed", "tests found", "tests skipped",
+				"tests started", "tests aborted", "tests successful", "tests failed").stream()
+				.map(row -> "[ 0 " + row + " ]").toList());
+		host.suite = command -> new Runner.Ran(0,
+				command.contains("--select-class=CalculadoraTest") ? summary : "sin resumen");
+
+		assertThat(run()).containsExactly("grader1 compiled", "grader1 suite a 0 -", "grader1 whole a",
+				"grader1 suite b 0 -", "grader1 end 2");
+	}
+
+	@Test
 	void el_corredor_no_usa_nada_de_afuera_del_jdk() throws IOException {
 		try (var files = Files.list(Path.of("src/main/java/com/aulaquest/grader/runner"))) {
 			for (Path file : files.toList()) {

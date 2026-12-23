@@ -38,7 +38,12 @@ class JavaResultsTest {
 		return "{\"id\":\"" + id + "\",\"selectors\":[\"T\"],\"timeoutSeconds\":30,\"points\":" + points + "}";
 	}
 
+	/** La línea de una suite entera: con su "whole" detrás, como la escribe el corredor. */
 	private static String suite(String id, String status, String xml) {
+		return cut(id, status, xml) + "\n\ngrader1 whole " + id;
+	}
+
+	private static String cut(String id, String status, String xml) {
 		return "grader1 suite " + id + " " + status + " "
 				+ (xml == null ? "-" : Base64.getEncoder().encodeToString(xml.getBytes(UTF_8)));
 	}
@@ -227,14 +232,29 @@ class JavaResultsTest {
 		worthNothing("1", xml(PASS));
 		worthNothing("0", xml());
 		for (String encoded : List.of("!", "%%%", "QQ==QQ==")) {
-			Result result = read("grader1 suite uno 0 " + encoded, TWO, "grader1 end 2");
+			Result result = read("grader1 suite uno 0 " + encoded, "grader1 whole uno", TWO, "grader1 end 2");
 			assertThat(first(result).earned()).isEqualTo(points("0.00"));
 		}
 	}
 
 	@Test
+	void sin_constancia_de_que_la_suite_corrio_entera_vale_cero() throws Exception {
+		Result result = read(cut("uno", "0", xml(PASS, PASS)), TWO, "grader1 end 2");
+
+		assertThat(result.suites()).extracting(Result.Suite::earned).containsExactly(points("0.00"), points("3.00"));
+		assertThat(result.stderr()).contains("la suite uno vale 0", "contenedores").doesNotContain("la suite dos");
+		// Ni escrita antes del bloque, ni con el id de otra, ni fuera de su lugar.
+		String forged = "grader1 whole uno";
+		assertThat(first(read(forged, cut("uno", "0", xml(PASS)), TWO, "grader1 end 2")).earned())
+				.isEqualTo(points("0.00"));
+		approvesNothing(read(cut("uno", "0", xml(PASS)), "grader1 whole dos", TWO, "grader1 end 2"));
+		approvesNothing(read(ALL, forged, TWO, "grader1 end 2"));
+		approvesNothing(read(ALL, TWO, forged, "grader1 end 2"));
+	}
+
+	@Test
 	void el_docente_puede_saber_que_un_informe_no_entro() throws Exception {
-		Result big = read("grader1 suite uno 0 !", TWO, "grader1 end 2");
+		Result big = read("grader1 suite uno 0 !", "grader1 whole uno", TWO, "grader1 end 2");
 
 		assertThat(big.stderr()).startsWith("traza de la prueba").contains("la suite uno vale 0", "3 MiB")
 				.doesNotContain("la suite dos");

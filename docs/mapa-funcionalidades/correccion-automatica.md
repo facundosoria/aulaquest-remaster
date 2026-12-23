@@ -125,6 +125,8 @@ clase de las pruebas. Al contenedor entran solo `.java`; las fuentes de las prue
 informes salen al final por la salida estándar (`PLAN.md` §11 n.º 392): una corrida vale solo si trae una línea
 por cada suite del plan. `worker.JavaResults` lee ese bloque y `worker.JunitReport` cada informe (n.º 480 a 483):
 puntos en proporción a las pruebas aprobadas; lo incompleto es `REJECTED` `INCOMPLETE_OUTPUT`, sin puntos.
+Una suite con un contenedor de pruebas fallido, abortado o salteado vale 0 (`runner.ConsoleSummary`, n.º 486); menos
+pruebas sin que nada falle no se detecta todavía (n.º 487).
 Lo que imprimen las pruebas sale por la de error. La falta de memoria la anota el corredor
 (n.º 398). Una clase del alumno que tape en las pruebas un nombre de Java o de JUnit no corre nada
 (`SHADOWS_TEST_NAME`, `runner.Shadows`, n.º 399), y una que se llame como un paquete de Java o de JUnit, tampoco
