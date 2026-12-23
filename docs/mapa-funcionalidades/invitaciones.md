@@ -1,19 +1,20 @@
 # Invitaciones: dar de alta una cuenta por correo
 
 Un administrador o un gestor invita por correo; la cuenta nace pendiente y la persona la activa con
-el enlace.
+el enlace. Mientras no la activó, la invitación se puede reenviar o anular.
 
 ## Partes
 
 - Invitar: `POST /api/v1/accounts/invitations` con `{email, firstNames, lastNames, role}`.
 - Activar: `POST /api/v1/auth/activation` con `{token, password}`.
-- Reenviar, anular y el primer administrador todavía no están (spec
-  [`identity-altas`](../specs/identity-altas/spec.md), T3 y T4).
+- Reenviar: `POST /api/v1/accounts/{id}/invitation`. Anular: `DELETE /api/v1/accounts/{id}/invitation`.
+- La persona la vuelve a pedir con "olvidé mi clave" (ver [`clave.md`](clave.md)).
+- El primer administrador todavía no está (spec [`identity-altas`](../specs/identity-altas/spec.md), T4).
 
 ## Cómo se llega
 
-Solo backend. Invitar pide sesión y el permiso `identity.accounts.invite` (administrador y gestor);
-activar es público. El enlace del correo apunta al front; mientras no haya, el token se copia del correo.
+Solo backend. Invitar, reenviar y anular piden sesión y el permiso `identity.accounts.invite`
+(administrador y gestor); activar es público. El enlace del correo apunta al front; mientras no haya, el token se copia del correo.
 
 | Quien invita | Puede invitar |
 |---|---|
@@ -40,7 +41,14 @@ curl -i -X POST http://localhost:8080/api/v1/auth/activation -H 'Content-Type: a
   -d '{"token":"…","password":"una clave nueva y larga"}'
 ```
 
-Tests: `InvitacionesIT` y `ActivacionIT` (`./mvnw verify -Dmodulo=identity`), `InvitationMatrixTest`,
+Para reenviar o anular, con el `id` que devolvió invitar:
+
+```
+curl -i -b cookies.txt -X POST http://localhost:8080/api/v1/accounts/{id}/invitation
+curl -i -b cookies.txt -X DELETE http://localhost:8080/api/v1/accounts/{id}/invitation
+```
+
+Tests: `InvitacionesIT`, `ActivacionIT` y `ReenvioIT` (`./mvnw verify -Dmodulo=identity`), `InvitationMatrixTest`,
 `InvitationEmailTest` y `ActivationRequestTest`.
 
 ## Qué prueba que funciona
@@ -50,6 +58,8 @@ Tests: `InvitacionesIT` y `ActivacionIT` (`./mvnw verify -Dmodulo=identity`), `I
 - Antes de activar, entrar con esa cuenta responde 401 (`invalid-credentials`) con cualquier clave.
 - Activar responde 204 sin cookies; después se entra con la clave elegida. Un alumno queda
   `PENDING_COURSE` y el resto `ACTIVE`.
+- Reenviar responde 204, llega un correo nuevo y el enlace anterior da 400. Anular responde 204, el
+  enlace da 400, la cuenta queda `DEACTIVATED` y el correo se puede invitar de nuevo.
 
 ## Cuidados
 
@@ -66,5 +76,8 @@ Tests: `InvitacionesIT` y `ActivacionIT` (`./mvnw verify -Dmodulo=identity`), `I
   (`validation-error`) y **no** gasta el enlace.
 - El enlace vale 7 días y sirve una vez. Si el correo no sale en 15 minutos se descarta y la cuenta
   queda pendiente.
-- "Olvidé mi clave" de una cuenta pendiente responde 204 y no manda nada, hasta que exista el
-  reenvío.
+- Reenviar y anular siguen la misma tabla de roles (403). Sobre una cuenta que no está pendiente, 409;
+  sobre la de otra organización, 404.
+- Se reenvía hasta 3 veces cada 15 minutos por cuenta; la cuarta es 429. Ese cupo es aparte del de
+  "olvidé mi clave".
+- Reenviar con un dominio que dejó de estar en `PAR-26` es 400.
