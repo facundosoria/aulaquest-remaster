@@ -118,6 +118,9 @@ revisa contra su techo, baja el código y las pruebas, arma el proyecto, lo corr
 y manda el resultado. **Todavía no corre nada en serio**: faltan el corredor de Java (`grading/T7e`), la lectura
 de resultados (`T7f`) y la imagen (`T7g`); hasta entonces comprueba la máquina, barre y sale sin pedir trabajos.
 
+El corredor (`runner`) compila el proyecto y corre cada suite en su JVM; el worker todavía no lo usa y no impide que
+una clase del alumno tape un nombre de las pruebas.
+
 - Lo del trabajo (sobre el techo, plan o archivo que no se aceptan) vuelve como `REJECTED`. Lo de la máquina o la
   red no manda nada: vence el lease y el monolito lo reparte otra vez; la segunda queda `INFRA_FAILED`.
 - Después de una falla, o de un 404 o 409, espera 1 s que se duplica hasta 60. Antes de pedir (y al arrancar)

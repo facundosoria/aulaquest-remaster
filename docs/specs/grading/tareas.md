@@ -752,6 +752,11 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
   compiló (`container`), barre al arrancar antes de la comprobación entera (`PLAN.md` §11 n.º 391) y suma los tests
   de T7d (`BarridoAlArrancarTest`, `BarridoInesperadoTest`, `PisoDeDiscoTest`, `PruebasOcultasTest`). El corredor
   llega en las ramas siguientes; el worker no pide trabajos.
+- **T7e, rama `tarea/grader-t7e-b`** (2 de 4): el corredor (`runner.Runner` y `Sandbox`; `PLAN.md` §11 n.º 392,
+  393 y 396 a 398). **Esta rama no impide que una clase del alumno tape un nombre de las pruebas ni que se llame como
+  un paquete** (una solución mala puede aprobar): eso es `Shadows` y `Reserved`, de la rama `-c`. No expone nada
+  porque el worker no pide trabajos. Las pruebas con contenedores del corredor, incluida la del vaciado de `/work`
+  con rutas hondas, llegan en la rama `-d`.
 
 ## T8 — Circuito completo y cierre
 
