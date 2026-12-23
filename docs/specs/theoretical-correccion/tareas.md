@@ -140,6 +140,7 @@ cambian en la base (`Corregibles`). Cada rotura se hizo de a una, falló el test
 | 14 (guardar): 403 | comprobado | `CorregirIT.sin_papel_de_escritura_…` | solo lectura corrige; sin control de acceso |
 | 15 (guardar): otra organización, 404 | comprobado | el mismo | sin control de acceso |
 | Fuera de corrección, 409 | comprobado | `CorregirIT.un_intento_que_no_esta_en_correccion_es_409` | sin el 409 (queda 500) |
+| Revisión: medio emoji es 400 y uno entero pasa | comprobado | `GradingRulesTest.medio_emoji_es_400_…` | sin el control en la devolución, la consigna, la rúbrica o la respuesta; rechazar todo par |
 
 ## T5 — La lista de pendientes
 
@@ -166,6 +167,9 @@ cambian en la base (`Corregibles`). Cada rotura se hizo de a una, falló el test
   `gradingPending` y `feedback` en la respuesta. La
   devolución sale con el intento `GRADED` aunque la corrección no sea visible.
 - **Listo cuando:** criterios 6 y 16 + gate en verde.
+- **Precisión (revisión de T4):** si una nota quedó guardada sin publicar, otro docente con papel tiene que
+  poder ver lo guardado, puntos y devoluciones, para repetirlo tal cual (hoy solo lo destraba una nueva
+  entrega del alumno). Con su test.
 - **Evidencia:** `RevisionAbiertasIT`; rotura: mandar la clave al alumno.
 - **Tamaño estimado:** 250 líneas.
 

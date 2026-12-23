@@ -7,7 +7,9 @@ import java.util.Map;
 
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -43,6 +45,31 @@ class GradingRulesTest {
 			assertThatThrownBy(() -> GradingRules.check(malo, ABIERTAS)).isInstanceOfSatisfying(ProblemException.class,
 					e -> assertThat(e.type()).isEqualTo(ProblemType.VALIDATION_ERROR));
 		}
+	}
+
+	/** Medio emoji se guardaría como {@code ?}: el mismo guardado repetido daría 409. */
+	@Test
+	void medio_emoji_es_400_en_la_devolucion_y_en_los_textos_de_la_abierta_y_entero_pasa() {
+		assertThat(GradingRules.check(List.of(puntaje("2", "1", "bien 😀"), puntaje("3", "1", null)), ABIERTAS)
+				.get(2).feedback()).isEqualTo("bien 😀");
+		QuestionShapes.question(QuestionType.OPEN_ANSWER, "E", json("instructions", "c 😀"), json("rubric", "r 😀"));
+		QuestionShapes.answer(QuestionType.OPEN_ANSWER, Json.parse("{}"), json("text", "a 😀"));
+
+		for (String roto : List.of("bien \ud83d", "\ude00 bien", "\ude00\ud83d")) {
+			es400(() -> GradingRules.check(List.of(puntaje("2", "1", roto), puntaje("3", "1", null)), ABIERTAS));
+			es400(() -> QuestionShapes.question(QuestionType.OPEN_ANSWER, "E", json("instructions", roto), Json.parse("{}")));
+			es400(() -> QuestionShapes.question(QuestionType.OPEN_ANSWER, "E", Json.parse("{}"), json("rubric", roto)));
+			es400(() -> QuestionShapes.answer(QuestionType.OPEN_ANSWER, Json.parse("{}"), json("text", roto)));
+		}
+	}
+
+	private static JsonNode json(String campo, String texto) {
+		return Json.object().put(campo, texto);
+	}
+
+	private static void es400(ThrowingCallable accion) {
+		assertThatThrownBy(accion).isInstanceOfSatisfying(ProblemException.class,
+				e -> assertThat(e.type()).isEqualTo(ProblemType.VALIDATION_ERROR));
 	}
 
 	private static GradingRules.Score puntaje(String posicion, String puntos, String devolucion) {

@@ -18,7 +18,8 @@ import com.aulaquest.platform.spi.error.ProblemType;
  */
 public final class GradingRules {
 
-	public static final int MAX_SCORES = 100;
+	/** Uno por pregunta: con menos habría intentos que nadie puede corregir. */
+	public static final int MAX_SCORES = CompositionRules.MAX_ENTRIES;
 	public static final int MAX_FEEDBACK = 2_000;
 
 	private GradingRules() {
@@ -60,6 +61,7 @@ public final class GradingRules {
 			if (feedback.codePointCount(0, feedback.length()) > MAX_FEEDBACK) {
 				throw invalid("La devolución tiene como mucho " + MAX_FEEDBACK + " caracteres.");
 			}
+			QuestionShapes.requireWellFormed(feedback, "La devolución");
 			if (marks.put(position, new Mark(points.setScale(2, RoundingMode.UNNECESSARY),
 					feedback.isEmpty() ? null : feedback)) != null) {
 				throw invalid("La posición " + position + " está dos veces.");
