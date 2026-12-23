@@ -43,14 +43,15 @@ public class PasswordService {
 	private final RowLocks locks;
 	private final PasswordHasher passwordHasher;
 	private final AttemptGuard attempts;
+	private final InvitationService invitations;
 	private final MailSender mail;
 	private final IdentitySettings settings;
 	private final Clock clock;
 	private final TransactionTemplate write;
 
 	public PasswordService(Organizations organizations, Accounts accounts, Sessions sessions, OneTimeTokens tokens,
-			RowLocks locks, PasswordHasher passwordHasher, AttemptGuard attempts, MailSender mail, IdentitySettings settings,
-			Clock clock, PlatformTransactionManager transactions) {
+			RowLocks locks, PasswordHasher passwordHasher, AttemptGuard attempts,
+			InvitationService invitations, MailSender mail, IdentitySettings settings, Clock clock, PlatformTransactionManager transactions) {
 		this.organizations = organizations;
 		this.accounts = accounts;
 		this.sessions = sessions;
@@ -58,6 +59,7 @@ public class PasswordService {
 		this.locks = locks;
 		this.passwordHasher = passwordHasher;
 		this.attempts = attempts;
+		this.invitations = invitations;
 		this.mail = mail;
 		this.settings = settings;
 		this.clock = clock;
@@ -65,7 +67,8 @@ public class PasswordService {
 	}
 
 	/**
-	 * Manda el enlace para elegir una clave nueva, si el email tiene cuenta. No devuelve nada: quien
+	 * Manda el enlace para elegir una clave nueva, si el email tiene cuenta; a una cuenta pendiente, su invitación de
+	 * nuevo. No devuelve nada: quien
 	 * llama no tiene que poder saber si la cuenta existe.
 	 */
 	public void requestReset(String organizationSlug, String email) {
@@ -78,9 +81,12 @@ public class PasswordService {
 		TenantScope.run(organization.id(), () -> {
 			// La recibe también una cuenta suspendida: cambiar la clave no la habilita a entrar.
 			Optional<Account> found = accounts.findByEmailAndDeactivatedAtIsNull(lowercase(email));
-			// A una cuenta pendiente no se le manda el enlace de clave: todavía no tiene una y solo se activa con su
-			// invitación.
-			if (found.isEmpty() || found.get().status() == AccountStatus.PENDING_EMAIL) {
+			if (found.isEmpty()) {
+				return;
+			}
+			// Una cuenta pendiente todavía no tiene clave: solo se activa con su invitación.
+			if (found.get().status() == AccountStatus.PENDING_EMAIL) {
+				invitations.resendToOwner(organization, found.get().id());
 				return;
 			}
 			Account account = found.get();

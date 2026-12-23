@@ -35,7 +35,7 @@ public class Account {
 			+ "@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*");
 
 	/** Letras y marcas que no se ven (rellenos de hangul, selectores de variante y parecidos): no entran. */
-	private static final String INVISIBLE = "\\u034F\\u115F\\u1160\\u17B4\\u17B5\\u180B-\\u180F\\u3164"
+	static final String INVISIBLE = "\\u034F\\u115F\\u1160\\u17B4\\u17B5\\u180B-\\u180F\\u3164"
 			+ "\\uFE00-\\uFE0F\\uFFA0\\x{E0100}-\\x{E01EF}";
 	private static final String INITIAL = "[\\p{L}&&[^" + INVISIBLE + "]][\\p{M}&&[^" + INVISIBLE + "]]*";
 	/**

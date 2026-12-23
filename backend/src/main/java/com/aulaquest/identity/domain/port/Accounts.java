@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.aulaquest.identity.domain.Account;
+import com.aulaquest.identity.domain.Role;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -26,6 +27,9 @@ public interface Accounts {
 	Optional<Account> findByEmailAndDeactivatedAtIsNull(String email);
 
 	boolean existsByEmailAndDeactivatedAtIsNull(String email);
+
+	/** Las cuentas vivas de un rol, ordenadas para que bloquearlas sea siempre en el mismo orden. */
+	List<Account> findByRoleAndDeactivatedAtIsNullOrderById(Role role);
 
 	Page<Account> findAll(Pageable pageable);
 }
