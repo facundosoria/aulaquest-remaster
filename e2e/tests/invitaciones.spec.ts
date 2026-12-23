@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { NADIE, cliente, clientes, ok, rechaza, sinSesion, unico } from '../apoyo/api';
+import { NADIE, armarCurso, cliente, clientes, crear, inscribir, ok, rechaza, sinSesion, unico } from '../apoyo/api';
 import { delCorreo } from '../apoyo/correo';
 import { ORGANIZACION } from '../roles';
 
@@ -38,6 +38,29 @@ for (const [role, estado] of [['ADMIN', 'ACTIVE'], ['GESTOR', 'ACTIVE'], ['PROFE
     expect((await ok(admin.get(`/api/v1/accounts/${cuenta.id}`))).status).toBe(estado);
   });
 }
+
+test('el alumno invitado queda activo cuando el docente le aprueba la inscripción, y sigue activo si lo retira', async () => {
+  const c = await clientes('administrador', 'docente');
+  const email = correoNuevo();
+  const { id } = await ok(invitar(c.administrador, email, 'STUDENT'), 201);
+  const estado = async () => (await ok(c.administrador.get(`/api/v1/accounts/${id}`))).status;
+  const persona = await cliente();
+  await ok(activar(persona, await delCorreo(email, ENLACE)), 204);
+  await ok(entrar(persona, email));
+
+  const curso = await armarCurso(c.docente);
+  const rechazada = await crear(persona, '/api/v1/courses/enrollments', {
+    invitationCode: curso.codigo, studentNumber: unico('L').replace(' ', '-'),
+  });
+  await ok(c.docente.post(`/api/v1/courses/enrollments/${rechazada.id}/reject`, { data: { reason: 'no' } }));
+  expect(await estado()).toBe('PENDING_COURSE');
+
+  const otro = await armarCurso(c.docente);
+  const inscripcion = await inscribir(c.docente, persona, otro.codigo);
+  expect(await estado()).toBe('ACTIVE');
+  await ok(c.docente.post(`/api/v1/courses/enrollments/${inscripcion}/withdraw`, { data: { reason: 'se fue' } }));
+  expect(await estado()).toBe('ACTIVE');
+});
 
 test('reenviar: sirve el enlace nuevo y no el anterior; el cuarto reenvío se frena', async () => {
   const admin = await cliente('administrador');
