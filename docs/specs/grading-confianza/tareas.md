@@ -63,6 +63,8 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 | 4, n.º 680 | `WorkerApiIT.el_worker_recibe_el_mas_viejo_de_sus_perfiles_sin_alumno_ni_organizacion` (ya existía) | Mandar `contract` siempre |
 | n.º 680 | `WorkerApiIT.el_worker_que_declara_la_version_2_o_una_mayor_recibe_la_del_monolito` | No mandarlo nunca; mandarlo al que declara 1 |
 | n.º 681 | `WorkerApiIT.una_version_del_contrato_fuera_de_rango_es_400_y_no_entrega_trabajo` | No revisar el rango |
+| n.º 680 con la 3 | `WorkerContractTest.desde_la_2_se_contesta_la_version_del_monolito_aunque_sea_mayor` | Comparar con la versión del monolito |
+| n.º 683 | `WarningThrottleTest`, `VersionMinimaDelWorkerIT` | Avisar en cada pedido; no recordar un tope de workers |
 | n.º 682 | `WorkerCredentialTest.la_version_minima_del_worker_sale_de_la_configuracion_y_va_de_1_a_2` | No revisar el rango de la propiedad |
 
 ## T2 — Reglas de la comparación
@@ -200,6 +202,8 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
   mala, una con menos pruebas y una que se mata sola. Fijar `grading.min-worker-contract` en 2 en
   `application.yml` y en 1 en `application-test.yml`. Pasar los puntos 3, 5, 6 y 7 de "Antes de habilitar el worker" a hechos, cada uno con su test, y escribir en "Riesgos" de `grading` lo que
   la spec dice que no garantiza.
+- **Mapa atrasado desde T1:** `docs/mapa-funcionalidades/correccion-automatica.md:25` muestra `POST /claims` sin
+  `contract` (ni en el pedido ni en la respuesta), y su resultado (línea 29) sin `image` ni el motivo por suite.
 - **Listo cuando:** 18, 36 y 37 de punta a punta + la lista sin puntos abiertos + gate.
 - **Evidencia:** lo que respondió la API en cada paso, como alumno y como docente.
 
@@ -253,6 +257,9 @@ Después de T12. Se detallan al empezarlas; lo de abajo fija lo que no se puede 
 - **Puede tocar:** `grading` (el campo `notes`, `contract: 3`, su migración), `grader/client` y `job`, `practical`
   (guardar, restar las de la solución, mostrar al personal), sus tests
 - **Qué hacer:** `notes` del contrato, compatible como en T1, y `reviewNotes`. Dos PR: contrato y pantalla del docente.
+- **Al pasar a la versión 3:** `WorkerContract` contesta la versión del monolito a quien declaró **2 o más**, no a quien
+  declaró la del monolito: un worker de la 2 sigue recibiendo el campo. El worker nuevo compara "3 o más" para las notas.
+  `min-worker-contract` hoy admite de 1 a `WorkerSettings.CONTRACT`: subir la constante también lo abre hasta 3.
 - **Listo cuando:** el tope de 24 y la forma de cada campo, 34 completo, y el test de todos los campos del alumno sin
   cambios + gate.
 

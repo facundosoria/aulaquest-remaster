@@ -93,6 +93,10 @@ class VersionMinimaDelWorkerIT {
 			assertThat(aviso.getFormattedMessage()).contains("worker-viejo", "versión 1", "la 2");
 		});
 
+		// El mismo worker vuelve a preguntar: 204 otra vez, sin otro aviso.
+		assertThat(pedir("{\"workerId\":\"worker-viejo\",\"profiles\":[\"java21-junit\"]}").getStatus()).isEqualTo(204);
+		assertThat(avisos.list).hasSize(1);
+
 		MockHttpServletResponse nuevo =
 				pedir("{\"workerId\":\"worker-nuevo\",\"profiles\":[\"java21-junit\"],\"contract\":2}");
 		assertThat(nuevo.getStatus()).isEqualTo(200);

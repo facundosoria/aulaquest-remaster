@@ -23,6 +23,7 @@ import com.aulaquest.grading.domain.rules.Lease;
 import com.aulaquest.grading.domain.rules.ResultLimits;
 import com.aulaquest.grading.domain.rules.ResultLimits.CheckedResult;
 import com.aulaquest.grading.domain.rules.ResultLimits.SuiteInput;
+import com.aulaquest.grading.domain.rules.WarningThrottle;
 import com.aulaquest.grading.spi.GradingProfile;
 import com.aulaquest.grading.spi.GradingSources;
 import com.aulaquest.grading.spi.Outcome;
@@ -66,6 +67,7 @@ public class WorkerService {
 	private final TransactionTemplate transaction;
 	private final Clock clock;
 	private final int minContract;
+	private final WarningThrottle oldWorkers = new WarningThrottle();
 
 	public WorkerService(Jobs jobs, QueueEntries entries, RowLocks locks, SourcesDirectory sources,
 			ApplicationEventPublisher events, PlatformTransactionManager transactions, Clock clock,
@@ -114,8 +116,11 @@ public class WorkerService {
 					"La versión del contrato va de 1 a " + MAX_DECLARED_CONTRACT + ".");
 		}
 		if (declared < minContract) {
-			log.warn("El worker {} declara la versión {} del contrato y se pide la {}: no se le da trabajo",
-					checked.workerId(), declared, minContract);
+			// Un worker frenado pregunta cada 2 s: se avisa cada tanto.
+			if (oldWorkers.due(checked.workerId(), now())) {
+				log.warn("El worker {} declara la versión {} del contrato y se pide la {}: no se le da trabajo",
+						checked.workerId(), declared, minContract);
+			}
 			return Optional.empty();
 		}
 		Optional<UUID> organization = entries

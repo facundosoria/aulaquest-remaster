@@ -17,6 +17,7 @@ import com.aulaquest.grading.domain.rules.BoundedCopy;
 import com.aulaquest.grading.domain.rules.Lease;
 import com.aulaquest.grading.domain.rules.ResultLimits;
 import com.aulaquest.grading.domain.rules.ResultLimits.SuiteInput;
+import com.aulaquest.grading.domain.rules.WorkerContract;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
 import com.aulaquest.platform.spi.json.NulText;
@@ -78,8 +79,8 @@ class WorkerController {
 
 	/**
 	 * Sin alumno, organización ni quién encoló. El plan de corrida va tal como se encoló: un objeto JSON.
-	 * {@code contract} es la versión que habla el monolito, y solo va si el worker declaró esa o una mayor: a uno que
-	 * no la declara le llega la respuesta de siempre, sin el campo.
+	 * {@code contract} es la versión que habla el monolito, y solo va si el worker declaró 2 o más: a uno que no la
+	 * declara le llega la respuesta de siempre, sin el campo.
 	 */
 	record ClaimResponse(UUID jobId, String lease, Instant leaseExpiresAt, String profile, Limits limits,
 			@JsonRawValue String runPlan, @JsonInclude(JsonInclude.Include.NON_NULL) Integer contract) {
@@ -88,7 +89,7 @@ class WorkerController {
 			return new ClaimResponse(claim.jobId(), claim.lease(), claim.leaseExpiresAt(), claim.profile().key(),
 					new Limits(claim.profile().cpus(), claim.profile().pids(), claim.timeoutSeconds(), claim.memoryMb()),
 					claim.runPlan(),
-					declared != null && declared >= WorkerSettings.CONTRACT ? WorkerSettings.CONTRACT : null);
+					WorkerContract.answer(declared, WorkerSettings.CONTRACT));
 		}
 	}
 
