@@ -99,6 +99,20 @@ public final class DockerApi {
 	 * @param maxCpus el techo de CPU más alto de los perfiles del worker
 	 */
 	public void verify(Collection<String> images, double maxCpus) throws ContainerException {
+		verify(images, maxCpus, () -> {
+		});
+	}
+
+	/** Algo que hacer con Docker ya visto como aislante, antes de mirar lo demás. */
+	@FunctionalInterface
+	public interface Step {
+		void run() throws ContainerException;
+	}
+
+	/**
+	 * @param isolated corre cuando Docker tiene cgroup v2 y sus límites, aunque después falte CPU o una imagen
+	 */
+	public void verify(Collection<String> images, double maxCpus, Step isolated) throws ContainerException {
 		JsonNode info = read("info", "/info");
 		if (!"linux".equals(info.path("OSType").asString("")) || !"2".equals(info.path("CgroupVersion").asString(""))) {
 			throw new ContainerException("Docker tiene que correr contenedores de Linux con cgroup v2.");
@@ -108,6 +122,7 @@ public final class DockerApi {
 				throw new ContainerException("Docker no puede aplicar un límite: " + limit + " está apagado.");
 			}
 		}
+		isolated.run();
 		if (info.path("NCPU").asDouble(0) < maxCpus) {
 			throw new ContainerException("La máquina tiene menos CPU que el techo del worker (max-cpus).");
 		}

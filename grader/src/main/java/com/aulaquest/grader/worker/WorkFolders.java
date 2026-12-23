@@ -109,9 +109,14 @@ public final class WorkFolders implements AutoCloseable {
 			throw new IOException("No se puede escribir en la carpeta de trabajo (" + e.getClass().getSimpleName()
 					+ ").", e);
 		}
-		if (free.applyAsLong(root) < MIN_FREE_BYTES) {
+		if (freeBytes() < MIN_FREE_BYTES) {
 			throw new IOException("Falta lugar en el disco de la carpeta de trabajo.");
 		}
+	}
+
+	/** Lo libre en el disco de la carpeta, con la medida de esta instancia. */
+	long freeBytes() {
+		return free.applyAsLong(root);
 	}
 
 	Path create(UUID jobId) throws IOException {
