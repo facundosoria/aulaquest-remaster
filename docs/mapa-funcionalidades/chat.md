@@ -105,8 +105,10 @@ filas), `AislamientoChatIT` (dos organizaciones) y `DatosChatIT` (la base).
 
 ## Cuidados
 
-- **El texto está en claro en la base** hasta la spec `chat-cifrado`: no se sale a producción sin ella
-  (`docs/specs/chat/plan.md`, "Riesgos").
+- **El texto se guarda cifrado** (`chat_message.body_sealed`, AES-256-GCM; `docs/specs/chat-cifrado`). Hacen falta
+  `AULAQUEST_CHAT_ENCRYPTION_KEYS` y `AULAQUEST_CHAT_ENCRYPTION_ACTIVE_KEY` (en `local`, la de desarrollo ya está).
+  No se busca por texto desde la base. Un valor que no se descifra llega como "[mensaje no disponible]". El comentario
+  del reporte y las notas de moderación no se cifran.
 - **El front tiene que mostrar `body` como texto**, no con `[innerHTML]`: la lista de caracteres acepta `<` y `>`.
 - No hay tiempo real: la sala abierta pide `after=` cada pocos segundos y la lista pide `/unread`. Las salas sin
   mensajes y los directos sin cohorte en común siguen en la lista.
