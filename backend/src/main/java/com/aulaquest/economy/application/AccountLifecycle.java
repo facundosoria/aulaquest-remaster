@@ -41,16 +41,11 @@ public class AccountLifecycle {
 		opener.ensureOnEnrollment(cohortId, studentId, enrollmentId);
 	}
 
-	/** Lo retiraron: la cuenta se cierra y libera sus vidas en juego. */
-	@Transactional(propagation = Propagation.REQUIRES_NEW)
-	public void unenrolled(UUID cohortId, UUID studentId) {
-		ledger.lockIfPresent(cohortId, studentId).ifPresent(account -> ledger.close(account, AccountStatus.UNENROLLED));
-	}
-
 	/**
-	 * Lo mismo para quien no recibió el aviso: cierra solo una cuenta abierta de quien {@code courses} dice que
-	 * no cursa. Pregunta con la cuenta ya bloqueada: una reinscripción confirmada antes se ve; el aviso de una
-	 * que confirme después espera este bloqueo y la reabre ({@link AccountOpener#ensureOnEnrollment}). No
+	 * Lo retiraron (el aviso, o el repaso diario si se perdió): cierra la cuenta abierta y libera sus vidas en
+	 * juego, solo si {@code courses} dice que no cursa. El aviso del retiro puede llegar después de que lo
+	 * reinscribieron, así que no alcanza con lo que dice. Pregunta con la cuenta ya bloqueada: una
+	 * reinscripción confirmada antes se ve; el aviso de una que confirme después espera este bloqueo y la reabre ({@link AccountOpener#ensureOnEnrollment}). No
 	 * bloquea nada de {@code courses}, así que no puede trabarse con quien sí lo hace. Si la pregunta falla,
 	 * no se cierra nada.
 	 *
