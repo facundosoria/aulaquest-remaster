@@ -20,11 +20,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.ResourceLock;
 
 /**
  * El ciclo entero con un contenedor de verdad y un monolito de mentira. El corredor de este test solo lista el
  * entorno y el proyecto; la imagen de la configuración se cambia por la de sondeo.
  */
+@ResourceLock(ProbeImage.LOCK)
 @Timeout(120)
 @ExtendWith(ProbeImage.class)
 class CicloIT {
