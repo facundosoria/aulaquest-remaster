@@ -21,6 +21,7 @@ class ContentVersionTest {
 				.hasSize(64);
 		assertThat(Stream.of(
 				ContentVersion.planHash("otro", "plantilla", java, 60, 512, List.of(SUITE)),
+				ContentVersion.planHash("docente", "otra", java, 60, 512, List.of(SUITE)),
 				ContentVersion.planHash("docentep", "lantilla", java, 60, 512, List.of(SUITE)),
 				ContentVersion.planHash("docente", "plantilla", GradingProfile.NODE22_VITEST, 60, 512, List.of(SUITE)),
 				ContentVersion.planHash("docente", "plantilla", java, 61, 512, List.of(SUITE)),

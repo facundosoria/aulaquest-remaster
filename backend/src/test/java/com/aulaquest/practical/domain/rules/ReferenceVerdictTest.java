@@ -38,6 +38,11 @@ class ReferenceVerdictTest {
 	}
 
 	@Test
+	void una_suite_repetida_no_dice_nada_de_la_solucion() {
+		assertThat(corrida(suite(3, 3, null), suite(3, 3, null))).isEqualTo(new Round.MachineFailure());
+	}
+
+	@Test
 	void cortada_o_rechazada_no_aprueba_con_su_motivo() {
 		assertThat(ReferenceVerdict.round(JobStatus.DONE, Outcome.TIMEOUT, null, PLAN, List.of(), A))
 				.isEqualTo(new Round.NotApproved("TIMEOUT"));

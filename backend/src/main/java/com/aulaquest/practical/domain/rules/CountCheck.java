@@ -5,12 +5,14 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 
 import com.aulaquest.grading.spi.JobStatus;
 import com.aulaquest.grading.spi.Outcome;
@@ -24,6 +26,10 @@ import com.aulaquest.grading.spi.SuiteResult;
  * <p>El 0 necesita confirmación y el puntaje no: una cantidad igual alcanza; una distinta solo saca puntos con una
  * prueba de la solución <b>reciente</b> que difiera. Reciente: misma imagen, mismo día (en UTC, la hora del contenedor)
  * y empezada hasta {@link #RECENT} antes que la entrega, o después.
+ *
+ * <p>Una corrida tiene un día solo si empezó y terminó en el mismo: las pruebas corren en algún momento del medio, y si
+ * cambia el día no se sabe en cuál. Una prueba de la solución que lo cruza no se compara; una entrega que lo cruza nunca
+ * queda en 0 por cantidad: se corre de nuevo, y sin trabajos la mira el docente.
  */
 public final class CountCheck {
 
@@ -34,9 +40,12 @@ public final class CountCheck {
 	private CountCheck() {
 	}
 
-	/** El trabajo de la entrega que terminó. {@code startedAt} es cuando lo tomó el worker. */
+	/**
+	 * El trabajo de la entrega que terminó. {@code startedAt} es cuando lo tomó el worker y {@code finishedAt} cuando
+	 * terminó, las dos con la hora del servidor ({@code GradingJobView}), no con lo que diga el worker.
+	 */
 	public record Run(JobStatus status, Outcome outcome, String reason, List<SuiteResult> suites, String image,
-			Instant startedAt) {
+			Instant startedAt, Instant finishedAt) {
 
 		public Run {
 			suites = suites == null ? List.of() : List.copyOf(suites);
@@ -46,14 +55,16 @@ public final class CountCheck {
 	/**
 	 * Una prueba de la solución que aprobó, para la misma versión del contenido.
 	 *
-	 * @param startedAt cuando empezó la corrida que dio las cantidades
-	 * @param counts    cuántas pruebas hubo en cada suite
+	 * @param startedAt  cuando empezó el trabajo que dio las cantidades
+	 * @param finishedAt cuando terminó ese trabajo, con la hora del servidor
+	 * @param counts     cuántas pruebas hubo en cada suite
 	 */
-	public record Passed(String image, Instant startedAt, Map<String, Integer> counts) {
+	public record Passed(String image, Instant startedAt, Instant finishedAt, Map<String, Integer> counts) {
 
 		public Passed {
 			Objects.requireNonNull(image);
 			Objects.requireNonNull(startedAt);
+			Objects.requireNonNull(finishedAt);
 			counts = Map.copyOf(counts);
 		}
 	}
@@ -75,7 +86,9 @@ public final class CountCheck {
 
 	public enum FailReason {
 		KILLED_AFTER_START, GRADER_FAILED, UNSTABLE_TEST_COUNT, REFERENCE_NOT_PASSING, REFERENCE_NOT_AVAILABLE,
-		REFERENCE_NOT_COMPARABLE
+		REFERENCE_NOT_COMPARABLE,
+		/** Cada corrida de la entrega cruzó la medianoche UTC: la mira el docente. */
+		DAY_CHANGED_WHILE_RUNNING
 	}
 
 	public sealed interface Decision {
@@ -140,8 +153,11 @@ public final class CountCheck {
 		if (waited instanceof Waited.Approved approved) {
 			sameImage.add(approved.run());
 		}
-		sameImage.removeIf(p -> !p.image().equals(run.image()));
-		List<Passed> sameDay = sameImage.stream().filter(p -> day(p.startedAt()).equals(day(run.startedAt()))).toList();
+		sameImage.removeIf(p -> !p.image().equals(run.image()) || crossesDays(p.startedAt(), p.finishedAt()));
+		boolean crossed = crossesDays(run.startedAt(), run.finishedAt());
+		// Una entrega que cruza no tiene día: ninguna prueba es de su día, ni reciente.
+		List<Passed> sameDay = crossed ? List.of()
+				: sameImage.stream().filter(p -> day(p.startedAt()).equals(day(run.startedAt()))).toList();
 		List<Passed> recent = sameDay.stream()
 				.filter(p -> !p.startedAt().isBefore(run.startedAt().minus(RECENT))).toList();
 		List<Passed> nearest = nearest(sameImage, run.startedAt());
@@ -153,6 +169,10 @@ public final class CountCheck {
 					return new Decision.UsualGrade(candidate.counts());
 				}
 			}
+		}
+		// Fila 3b: la entrega cruzó el día y no coincide. Un control no sirve (nunca sería reciente): se corre de nuevo.
+		if (crossed) {
+			return jobsLeft ? new Decision.RunAgain() : new Decision.Fail(FailReason.DAY_CHANGED_WHILE_RUNNING);
 		}
 		if (!nearestRecent.isEmpty()) {
 			// Fila 4: una suite que difiere también varía entre las aprobadas de ese día.
@@ -174,12 +194,13 @@ public final class CountCheck {
 			Passed reference = nearestRecent.getFirst();
 			return new Decision.Zero(differing(summing, reference), reference.counts());
 		}
-		// Fila 7: no esperó ninguna, o la que esperó es de esta imagen y este día pero quedó vieja.
+		// Fila 7: no esperó ninguna, o la que esperó es de esta imagen y este día pero quedó vieja, o cruzó el día.
 		if (waited == null) {
 			return new Decision.WaitControl();
 		}
 		Passed approved = ((Waited.Approved) waited).run();
-		if (approved.image().equals(run.image()) && day(approved.startedAt()).equals(day(run.startedAt()))) {
+		if (approved.image().equals(run.image()) && (crossesDays(approved.startedAt(), approved.finishedAt())
+				|| day(approved.startedAt()).equals(day(run.startedAt())))) {
 			return new Decision.WaitControl();
 		}
 		// Fila 8: la que esperó es de otra imagen o de otro día.
@@ -226,11 +247,21 @@ public final class CountCheck {
 		return runs.stream().map(run -> run.counts().get(suite)).distinct().count() > 1;
 	}
 
-	/** Las que empezaron más cerca de ese momento: más de una si empatan. */
+	/**
+	 * Las que empezaron más cerca de ese momento: más de una si empatan. La primera es siempre la misma, venga como venga
+	 * la lista (la que empezó después; a igual hora, por sus cantidades): de ella sale la cantidad esperada.
+	 */
 	private static List<Passed> nearest(List<Passed> runs, Instant moment) {
 		Duration shortest = runs.stream().map(p -> Duration.between(p.startedAt(), moment).abs())
 				.min(Duration::compareTo).orElse(null);
-		return runs.stream().filter(p -> Duration.between(p.startedAt(), moment).abs().equals(shortest)).toList();
+		return runs.stream().filter(p -> Duration.between(p.startedAt(), moment).abs().equals(shortest))
+				.sorted(Comparator.comparing(Passed::startedAt, Comparator.reverseOrder())
+						.thenComparing(p -> new TreeMap<>(p.counts()).toString()))
+				.toList();
+	}
+
+	private static boolean crossesDays(Instant start, Instant end) {
+		return !day(start).equals(day(end));
 	}
 
 	private static LocalDate day(Instant moment) {
