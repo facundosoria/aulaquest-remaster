@@ -156,6 +156,8 @@ class PrimerAdministradorIT {
 					escuela.user(Role.PROFESSOR).id());
 		}
 		List<Map<String, Object>> before = snapshot(escuela.id());
+		// Las organizaciones de prueba repiten los emails: se compara, no se espera cero.
+		int sent = mails.countTo(email);
 
 		Run run = command(escuela.slug(), name, email);
 
@@ -168,7 +170,7 @@ class PrimerAdministradorIT {
 				"correo-de-docente", "Ese correo ya es de una cuenta",
 				"dominio", "El correo no es de un dominio permitido").get(reason));
 		assertThat(snapshot(escuela.id())).isEqualTo(before);
-		assertThat(mails.countTo(email)).isZero();
+		assertThat(mails.countTo(email)).isEqualTo(sent);
 	}
 
 	@Test
