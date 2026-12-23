@@ -35,7 +35,16 @@ Ramas encadenadas sobre `develop`. Todas de riesgo alto (login, sesiones, permis
 - **Riesgo:** alto.
 - **Qué hacer:** contrato del rol.
 - **Listo cuando:** criterios 9 a 12 y `git gate` en verde.
-- **Evidencia:**
+- **Evidencia:** `comprobado`. `CambiarRolIT` (la rotura que lo hace fallar):
+
+  | Criterio | Test | Rotura |
+  |---|---|---|
+  | 9 | `el_gestor_solo_mueve_...` | el gestor alcanza cualquier rol |
+  | 10 | `cambiar_el_rol_cierra_las_sesiones_...` | no cerrar; cerrar también con el mismo rol; sin constancia |
+  | 11 | `quien_da_una_cohorte_o_esta_inscripto_...`, `inscribirse_a_la_vez_...`, `asignar_un_docente_a_la_vez_...` | ignorar cohortes; ignorar inscripciones; inscribir o asignar sin tomar la cuenta |
+  | 12 | `un_alumno_sin_curso_...` | cambiar una sin activar; dejar pendiente de curso a quien deja de ser alumno |
+
+  A mano en `local` con `curl`: gestor que hace administrador 403; sesión vieja del que cambia de rol 401 y al entrar puede listar; docente con cohorte y alumno inscripto 409 con su motivo.
 
 ## T3 — Devolverle el acceso a un administrador
 

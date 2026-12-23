@@ -8,7 +8,7 @@ import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
 
 /**
- * Sobre qué cuentas actúa cada rol: suspender, reactivar, dar de baja. Como la baja del sistema viejo, el gestor
+ * Sobre qué cuentas actúa cada rol: suspender, reactivar, dar de baja y cambiar el rol (desde cuál y a cuál). Como la baja del sistema viejo, el gestor
  * solo llega a docentes y gestores. Lo que no está en la lista no se puede.
  */
 public final class AccountManagementPolicy {

@@ -91,6 +91,13 @@ public interface Cohorts {
 	@Query("select p from CohortProfessor p where p.accountId = :accountId and p.cohort.id in :cohortIds")
 	List<CohortProfessor> findProfessorships(UUID accountId, Collection<UUID> cohortIds);
 
+	/** Si la cuenta da alguna cohorte sin dar de baja y sin ese estado. */
+	@Query("""
+			select count(p) > 0 from CohortProfessor p
+			where p.accountId = :accountId and p.cohort.active = true and p.cohort.status <> :archived
+			""")
+	boolean teachesUnarchived(UUID accountId, CohortStatus archived);
+
 	@Query("select p.cohort.id from CohortProfessor p where p.accountId = :accountId and p.cohort.active = true")
 	Set<UUID> findIdsWhereStaff(UUID accountId);
 

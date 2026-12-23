@@ -9,6 +9,7 @@ Ver las cuentas de la organización propia, crear otro administrador y cortarle 
 - Crear un administrador con una clave inicial: `POST /api/v1/accounts` con
   `{email, firstNames, lastNames, password}`.
 
+- Cambiar el rol: `PUT /api/v1/accounts/{id}/role` con `{role}`.
 - Suspender y reactivar: `POST` y `DELETE /api/v1/accounts/{id}/suspension`.
 - Dar de baja: `POST /api/v1/accounts/{id}/deactivation` con `{currentPassword, email, challengeId?, code?}`. Con
   segundo factor, `challengeId` y `code` salen de un login propio (202).
@@ -23,7 +24,7 @@ Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
 |---|---|---|
 | Listar y ver | `identity.accounts.read` | Administrador y gestor |
 | Crear | `identity.accounts.create` | Administrador |
-| Suspender, reactivar, dar de baja | `identity.accounts.invite` | Administrador, sobre cualquiera; gestor, sobre docentes y gestores |
+| Suspender, reactivar, dar de baja, cambiar el rol | `identity.accounts.invite` | Administrador, sobre cualquiera; gestor, sobre docentes y gestores (y solo entre esos dos roles) |
 
 ## Cómo se prueba
 
@@ -34,11 +35,13 @@ curl -b cookies.txt 'http://localhost:8080/api/v1/accounts?size=2'
 curl -b cookies.txt -X POST http://localhost:8080/api/v1/accounts \
   -H 'Content-Type: application/json' \
   -d '{"email":"otra@demo.test","firstNames":"Otra","lastNames":"Admin","password":"una clave larga"}'
+curl -b cookies.txt -X PUT http://localhost:8080/api/v1/accounts/<id>/role \
+  -H 'Content-Type: application/json' -d '{"role":"GESTOR"}'
 curl -b cookies.txt -X POST http://localhost:8080/api/v1/accounts/<id>/suspension
 curl -b cookies.txt -X DELETE http://localhost:8080/api/v1/accounts/<id>/suspension
 ```
 
-Los tests que la recorren son `CuentasIT`, `EstadoDeCuentaIT` y `AislamientoIT`: desde `backend/`,
+Los tests que la recorren son `CuentasIT`, `EstadoDeCuentaIT`, `CambiarRolIT` y `AislamientoIT`: desde `backend/`,
 `./mvnw verify -Dmodulo=identity`.
 
 ## Qué prueba que funciona
@@ -54,6 +57,8 @@ Los tests que la recorren son `CuentasIT`, `EstadoDeCuentaIT` y `AislamientoIT`:
 ## Cuidados
 
 - Nadie actúa sobre su propia cuenta (409). Cada acción queda en `identity_account_change`.
+- Cambiar el rol cierra las sesiones. Quien da una cohorte sin archivar o está inscripto en una recibe 409: primero
+  se lo quita de la cohorte.
 - Solo se suspende una cuenta activa. La baja no se deshace, no borra datos y libera el correo.
 
 - El correo, los nombres y los apellidos solo aceptan lo de la lista (ver
