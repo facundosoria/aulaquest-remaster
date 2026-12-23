@@ -54,6 +54,9 @@ public class AttemptQuestion {
 	@Column(precision = 6, scale = 2)
 	private BigDecimal earned;
 
+	@Column(length = 2000)
+	private String feedback;
+
 	protected AttemptQuestion() {
 	}
 
@@ -77,6 +80,16 @@ public class AttemptQuestion {
 			throw new IllegalStateException("La pregunta " + position + " del intento ya se corrigió");
 		}
 		this.earned = Objects.requireNonNull(earned);
+	}
+
+	/** Lo que puso el docente a una abierta, una sola vez. */
+	public void mark(BigDecimal points, String feedback) {
+		grade(points);
+		this.feedback = feedback;
+	}
+
+	public String feedback() {
+		return feedback;
 	}
 
 	public UUID attemptId() {

@@ -1,7 +1,10 @@
 package com.aulaquest.reporting.infrastructure;
 
 import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +17,7 @@ import java.util.concurrent.TimeoutException;
 
 import com.aulaquest.challenges.Desafios;
 import com.aulaquest.challenges.DesafiosIT;
+import com.aulaquest.challenges.spi.AttemptCompletion;
 import com.aulaquest.challenges.spi.AttemptKind;
 import com.aulaquest.challenges.spi.ChallengeKind;
 import com.aulaquest.challenges.spi.ClosedBy;
@@ -54,6 +58,12 @@ class ActividadPorEventosIT {
 	private final ApplicationEventPublisher events;
 	private final JdbcTemplate jdbc;
 	private final TransactionTemplate transaction;
+
+	@Autowired
+	private AttemptCompletion completion;
+
+	@Autowired
+	private DesafiosIT.Oyente oyente;
 
 	@Autowired
 	ActividadPorEventosIT(TestOrganizations organizations, DesafiosIT.Contenido contenido, ActivityRecorder recorder,
@@ -143,6 +153,76 @@ class ActividadPorEventosIT {
 
 		assertThat(actividad(curso)).containsEntry("attempts", 4).containsEntry("lives_exhausted", 1)
 				.containsEntry("last_activity_at", entrega);
+	}
+
+	/** theoretical-correccion, criterio 17: entregó el día 1 y se corrige el día 5. */
+	@Test
+	void la_ultima_actividad_es_la_hora_de_la_entrega_y_no_la_de_la_correccion() {
+		Desafios.Curso curso = Desafios.curso(organizations.create());
+		UUID desafio = publicado(curso, contenido, Map.of(), 80);
+		contenido.programar(desafio).notaPendiente();
+		UUID intento = id(abrir(curso.alumno(), desafio).expectStatus().isCreated());
+		ultimaActividad(curso, hace(10));
+		entregar(curso.alumno(), intento).expectStatus().isOk();
+		Instant entrega = hace(4);
+		entregado(intento, entrega);
+
+		corregir(curso, intento);
+
+		assertThat(actividad(curso)).containsEntry("attempts", 1)
+				.containsEntry("last_activity_at", Timestamp.from(entrega));
+		assertThat(oyente.corregidos(intento)).singleElement().satisfies(e -> {
+			assertThat(e.studentActedAt()).isEqualTo(entrega);
+			assertThat(e.occurredAt()).isAfter(entrega.plus(Duration.ofDays(3)));
+		});
+	}
+
+	/**
+	 * Criterio 17: lo que hizo el día 3 queda; el aviso de la entrega del día 1 llega después y no la hace
+	 * retroceder. Acá lo cierra una segunda entrega, con la nota ya lista: vale la hora de la primera.
+	 */
+	@Test
+	void la_correccion_no_hace_retroceder_lo_que_hizo_despues_de_entregar() {
+		Desafios.Curso curso = Desafios.curso(organizations.create());
+		UUID desafio = publicado(curso, contenido, Map.of(), 80);
+		contenido.programar(desafio).notaPendiente();
+		UUID intento = id(abrir(curso.alumno(), desafio).expectStatus().isCreated());
+		entregar(curso.alumno(), intento).expectStatus().isOk();
+		Instant entrega = hace(4);
+		entregado(intento, entrega);
+		Instant despues = hace(2);
+		ultimaActividad(curso, despues);
+		contenido.programar(desafio).notaLista();
+
+		entregar(curso.alumno(), intento).expectStatus().isOk();
+
+		assertThat(actividad(curso)).containsEntry("attempts", 1)
+				.containsEntry("last_activity_at", Timestamp.from(despues));
+		assertThat(oyente.corregidos(intento)).singleElement()
+				.satisfies(e -> assertThat(e.studentActedAt()).isEqualTo(entrega));
+	}
+
+	/** Criterio 17: el que cerró el vencimiento tampoco la mueve cuando se corrige después. */
+	@Test
+	void un_intento_vencido_que_esperaba_correccion_no_mueve_la_ultima_actividad() {
+		Desafios.Curso curso = Desafios.curso(organizations.create());
+		UUID desafio = publicado(curso, contenido, Map.of("timeLimitMinutes", 1), 80);
+		contenido.programar(desafio).notaPendiente();
+		UUID intento = id(abrir(curso.alumno(), desafio).expectStatus().isCreated());
+		Instant apertura = hace(10);
+		ultimaActividad(curso, apertura);
+		jdbc.update("""
+				UPDATE challenges_attempt SET opened_at = now() - interval '2 minutes',
+				expires_at = now() - interval '1 minute' WHERE id = ?""", intento);
+		entregar(curso.alumno(), intento).expectStatus().isOk();
+		entregado(intento, hace(4));
+
+		corregir(curso, intento);
+
+		assertThat(actividad(curso)).containsEntry("attempts", 1)
+				.containsEntry("last_activity_at", Timestamp.from(apertura));
+		assertThat(oyente.corregidos(intento)).singleElement()
+				.satisfies(e -> assertThat(e.closedBy()).isEqualTo(ClosedBy.EXPIRY));
 	}
 
 	@Test
@@ -257,6 +337,26 @@ class ActividadPorEventosIT {
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM reporting_student_activity WHERE cohort_id = ?",
 				Integer.class, curso.cohorte().id())).isEqualTo(1);
 		assertThat(actividad(curso)).containsEntry("attempts", 1);
+	}
+
+	private static Instant hace(int dias) {
+		return Instant.now().minus(Duration.ofDays(dias)).truncatedTo(ChronoUnit.MICROS);
+	}
+
+	private void ultimaActividad(Desafios.Curso curso, Instant cuando) {
+		jdbc.update("UPDATE reporting_student_activity SET last_activity_at = ? WHERE cohort_id = ?",
+				Timestamp.from(cuando), curso.cohorte().id());
+	}
+
+	/** Corre hacia atrás la hora en que quedó esperando la corrección. */
+	private void entregado(UUID intento, Instant cuando) {
+		jdbc.update("UPDATE challenges_attempt SET grading_requested_at = ? WHERE id = ?", Timestamp.from(cuando),
+				intento);
+	}
+
+	/** El aviso del contenido de que la nota está. */
+	private void corregir(Desafios.Curso curso, UUID intento) {
+		TenantScope.run(curso.escuela().id(), () -> completion.complete(intento));
 	}
 
 	/** El intento ya venció: entregarlo lo cierra el vencimiento, no el alumno. */

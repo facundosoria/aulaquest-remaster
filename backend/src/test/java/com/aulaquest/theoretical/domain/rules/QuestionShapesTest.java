@@ -173,6 +173,33 @@ class QuestionShapesTest {
 		rechaza(() -> QuestionShapes.answer(QuestionType.SHORT_ANSWER, Json.parse("{}"), cincoMilUno));
 	}
 
+	@Test
+	void la_abierta_admite_solo_consigna_y_rubrica_de_hasta_5000_cada_una() {
+		pasa(QuestionType.OPEN_ANSWER, "{}", "{}");
+		pasa(QuestionType.OPEN_ANSWER, "{\"instructions\":\"" + "한".repeat(5_000) + "\"}",
+				"{\"rubric\":\"" + "한".repeat(5_000) + "\"}");
+		falla(QuestionType.OPEN_ANSWER, "{\"instructions\":\"" + "a".repeat(5_001) + "\"}", "{}");
+		falla(QuestionType.OPEN_ANSWER, "{}", "{\"rubric\":\"" + "a".repeat(5_001) + "\"}");
+		falla(QuestionType.OPEN_ANSWER, "{\"rubric\":\"x\"}", "{}");
+		falla(QuestionType.OPEN_ANSWER, "{}", "{\"value\":true}");
+		falla(QuestionType.OPEN_ANSWER, "{}", "{\"rubric\":1}");
+	}
+
+	/** El tope de la abierta se mide en el texto: con saltos de línea y comillas, el JSON pasa de 5.000. */
+	@Test
+	void la_respuesta_abierta_llega_a_5000_caracteres_de_texto_y_no_a_5001() {
+		JsonNode payload = Json.parse("{}");
+		JsonNode justa = Json.parse("{\"text\":\"" + "\\n\\\"".repeat(2_500) + "\"}");
+		assertThat(justa.path("text").stringValue()).hasSize(5_000);
+		assertThat(QuestionShapes.answer(QuestionType.OPEN_ANSWER, payload, justa)).isEqualTo(justa);
+		assertThat(QuestionShapes.answer(QuestionType.OPEN_ANSWER, payload,
+				Json.parse("{\"text\":\"" + "한".repeat(5_000) + "\"}"))).isNotNull();
+		for (String mala : new String[] { "{\"text\":\"" + "a".repeat(5_001) + "\"}", "{}", "{\"text\":1}",
+				"{\"text\":\"x\",\"points\":100}" }) {
+			rechaza(() -> QuestionShapes.answer(QuestionType.OPEN_ANSWER, payload, Json.parse(mala)));
+		}
+	}
+
 	private static String opciones(int cuantas, String texto) {
 		return "{\"options\":[" + IntStream.rangeClosed(1, cuantas)
 				.mapToObj(i -> "{\"id\":\"o" + i + "\",\"text\":\"" + texto + "\"}").collect(Collectors.joining(","))

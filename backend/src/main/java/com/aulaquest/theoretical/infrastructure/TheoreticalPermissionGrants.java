@@ -5,6 +5,7 @@ import java.util.Set;
 import com.aulaquest.platform.spi.security.PermissionGrants;
 import org.springframework.stereotype.Component;
 
+import static com.aulaquest.theoretical.domain.TheoreticalPermissions.ATTEMPTS_GRADE;
 import static com.aulaquest.theoretical.domain.TheoreticalPermissions.ATTEMPTS_READ;
 import static com.aulaquest.theoretical.domain.TheoreticalPermissions.ATTEMPTS_SELF;
 import static com.aulaquest.theoretical.domain.TheoreticalPermissions.COMPOSITIONS_READ;
@@ -26,7 +27,7 @@ class TheoreticalPermissionGrants implements PermissionGrants {
 		return switch (role) {
 			case "ADMIN" -> Set.of(COMPOSITIONS_READ_ALL);
 			case "GESTOR", "PROFESSOR" -> Set.of(QUESTIONS_READ, QUESTIONS_WRITE, COMPOSITIONS_READ, COMPOSITIONS_WRITE,
-					ATTEMPTS_READ);
+					ATTEMPTS_READ, ATTEMPTS_GRADE);
 			case "STUDENT" -> Set.of(ATTEMPTS_SELF);
 			default -> Set.of();
 		};

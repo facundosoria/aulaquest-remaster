@@ -24,13 +24,15 @@ import com.aulaquest.theoretical.domain.port.Answers;
 import com.aulaquest.theoretical.domain.port.AttemptQuestions;
 import com.aulaquest.theoretical.domain.port.QuestionVersions;
 import com.aulaquest.theoretical.domain.rules.QuestionShapes;
+import com.aulaquest.theoretical.domain.rules.QuestionType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
 /**
  * Lo que hace el alumno dentro de su intento: ver sus preguntas y guardar respuestas; y la revisión, del
- * alumno con el intento cerrado y del personal. El intento, su dueño y su estado los da {@code challenges}.
+ * alumno con el intento cerrado y del personal. El intento, su dueño y su estado los da {@code challenges}. De una
+ * pregunta abierta, la clave es la rúbrica: la ve el personal y el alumno nunca.
  *
  * <p><b>Orden de los bloqueos:</b> ver las preguntas y guardar una respuesta piden primero el intento con
  * {@code AttemptLocks.lockOpen} (bloquea su fila en {@code challenges} y revisa que esté abierto y en hora) y
@@ -98,7 +100,8 @@ public class AttemptContentService {
 				throw new ProblemException(ProblemType.CONFLICT, "La revisión se ve con el intento cerrado.");
 			}
 			boolean visible = attempts.correctionVisible(attemptId);
-			return new Review(attemptId, visible, views(attemptId, visible));
+			return new Review(attemptId, visible,
+					views(attemptId, visible).stream().map(AttemptContentService::withoutRubric).toList());
 		}
 		if (user.has(TheoreticalPermissions.ATTEMPTS_SELF)) {
 			throw notFound();
@@ -126,6 +129,15 @@ public class AttemptContentService {
 					version.payload(), given.get(question.position()));
 			return withCorrection ? view.withCorrection(question.earned(), version.answerKey()) : view;
 		}).toList();
+	}
+
+	/** Lo que sale hacia el alumno en la revisión: de una abierta, sin clave aunque la corrección sea visible. */
+	private static AttemptQuestionView withoutRubric(AttemptQuestionView view) {
+		if (view.type() != QuestionType.OPEN_ANSWER) {
+			return view;
+		}
+		return new AttemptQuestionView(view.position(), view.type(), view.statement(), view.points(), view.payload(),
+				view.answer(), view.earned(), null);
 	}
 
 	private static ProblemException notFound() {

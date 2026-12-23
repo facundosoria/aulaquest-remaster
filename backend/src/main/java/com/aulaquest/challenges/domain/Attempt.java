@@ -355,6 +355,11 @@ public class Attempt {
 		return lifeLost;
 	}
 
+	/** Cuándo se pidió la corrección; {@code null} si no está en corrección. */
+	public Instant gradingRequestedAt() {
+		return gradingRequestedAt;
+	}
+
 	/** Quién lo iba a cerrar cuando se pidió la corrección; {@code null} si no está en corrección. */
 	public ClosedBy gradingRequestedBy() {
 		return gradingRequestedBy;
