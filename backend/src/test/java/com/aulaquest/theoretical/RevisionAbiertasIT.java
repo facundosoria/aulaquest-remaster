@@ -117,6 +117,31 @@ class RevisionAbiertasIT {
 	}
 
 	@Test
+	void con_after_due_date_los_puntos_salen_recien_despues_del_vencimiento_y_la_devolucion_antes() {
+		Desafios.Curso curso = Desafios.curso(organizations.create());
+		UUID desafio = desafio(curso, "AFTER_DUE_DATE");
+		vencimiento(desafio, 1);
+		UUID intento = entregado(curso, desafio);
+		guardar(curso.docente(), intento, List.of(puntaje(2, 50, DEVOLUCION))).expectStatus().isOk();
+
+		String antes = Teorico.crudo(revision(curso.alumno(), intento).expectStatus().isOk());
+		vencimiento(desafio, -1);
+		String despues = Teorico.crudo(revision(curso.alumno(), intento).expectStatus().isOk());
+
+		assertThat(antes).contains(DEVOLUCION).doesNotContain("earned").doesNotContain("answerKey")
+				.doesNotContain(RUBRICA);
+		assertThat(despues).contains(DEVOLUCION).contains("earned").contains("answerKey").doesNotContain(RUBRICA);
+	}
+
+	/** Pone el vencimiento del desafío y de su versión a esos días de ahora. */
+	private void vencimiento(UUID desafio, int dias) {
+		java.sql.Timestamp hora = java.sql.Timestamp.from(java.time.Instant.now().plus(java.time.Duration.ofDays(dias)));
+		assertThat(jdbc.update("UPDATE challenges_challenge SET due_at = ? WHERE id = ?", hora, desafio)).isEqualTo(1);
+		assertThat(jdbc.update("UPDATE challenges_version SET due_at = ? WHERE challenge_id = ?", hora, desafio))
+				.isEqualTo(1);
+	}
+
+	@Test
 	void el_caracter_cortado_dice_que_hacer_sin_nombrar_el_campo() {
 		Desafios.Curso curso = Desafios.curso(organizations.create());
 		UUID intento = id(abrir(curso.alumno(), desafio(curso, "NEVER")).expectStatus().isCreated());

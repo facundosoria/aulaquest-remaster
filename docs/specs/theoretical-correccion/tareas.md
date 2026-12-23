@@ -256,3 +256,46 @@ No se probó con `curl` la nota guardada sin publicar (pide romper la publicaci�
   verde.
 - **Evidencia:** salida de Playwright y del gate.
 - **Tamaño estimado:** 200 líneas.
+
+### Evidencia de T7
+
+| Criterio | Estado | Test | Rotura que lo puso en rojo |
+|---|---|---|---|
+| 15: otra organización, 404 en la lista y al corregir, y la otra no cambia | comprobado | `AislamientoTeoricoIT.la_lista_y_la_correccion_de_otra_…` (con `CorregirIT`, `ColaCorreccionIT`) | la lista sin control de acceso |
+| 18: punta a punta por la API | comprobado | `e2e/tests/desafio-abierto.spec.ts` | el guardado no publica: fallan las dos pruebas |
+| El gestor corrige y el alumno recibe un solo aviso | comprobado | la segunda prueba del mismo archivo | la misma |
+
+Playwright, con la app en `local`, base nueva y la credencial del worker: 65 pasan y 1 se saltea
+(`tutor.spec.ts`: no se levantó el proveedor de IA de mentira). El recorrido nuevo se corrió dos veces seguidas
+sobre la misma base antes de la suite.
+
+## T8 — La lista de pendientes sin una consulta por cancelada
+
+- **Depende de:** T5
+- **Puede tocar:** `challenges` (`spi.AttemptDirectory`, su implementación y una consulta de solo lectura),
+  `theoretical` (`application`), sus tests
+- **No puede tocar:** otros módulos, `theoretical/domain/rules`, los tests existentes, el contrato HTTP
+- **Riesgo:** medio: cambia un `spi` y lo que se lee tiene que seguir siendo solo de la organización
+- **Qué pasa hoy:** `PendingGradingService` pregunta con `AttemptDirectory.find`, de a uno, por cada fila que puede
+  no estar abierta (§11 n.º 450). Las canceladas quedan sin `done_at` para siempre y suman una consulta cada una.
+  Medido en la revisión de T5 (PostgreSQL de Testcontainers, 5 pedidos, mediana):
+
+  | Cohorte | Consultas | Tiempo |
+  |---|---|---|
+  | 1 pendiente | 12 | 21 ms |
+  | 5.000 pendientes (páginas 0 y 249) | 12 | 33 a 49 ms |
+  | 5.000 pendientes y 5.000 canceladas | 5.013 | 2,6 s (también con `size=1`) |
+  | solo 5.000 canceladas (lista vacía) | 5.013 | 2,7 s |
+
+- **Qué hacer:** un método por lote en `challenges.spi.AttemptDirectory` (los intentos de una colección de ids, de
+  la organización del hilo) y que la lista lo use una vez por pedido.
+- **Listo cuando:**
+  - con 1 o con varias filas canceladas, la lista hace la misma cantidad de consultas, con su test (rotura: volver a
+    preguntar de a una);
+  - `ColaCorreccionIT` sigue en verde sin cambiarse: mismas filas, orden, totales y estados;
+  - el método no devuelve intentos de otra organización, con su test (rotura: una consulta sin ese filtro);
+  - con la colección vacía no consulta la base;
+  - gate en verde.
+- **Evidencia:** el conteo de consultas antes y después.
+- **Tamaño estimado:** 100 líneas.
+
