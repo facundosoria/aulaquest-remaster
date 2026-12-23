@@ -660,6 +660,13 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
     | No mirar las CPU | `BarridoTest.con_menos_cpu_que_el_techo_del_worker_no_sirve` |
     | El barrido corta en el primer borrado que falla | `BarridoTest.un_contenedor_que_no_se_puede_borrar_...` |
 
+- **Corrección de la revisión de T7d, ciclo de un trabajo** (n.º 368):
+
+    | Deshecho | Falla |
+    |---|---|
+    | No mirar que la carpeta exista; sin probar la escritura; sin mirar el lugar | `WorkFoldersTest.sin_poder_escribir_sin_lugar_o_sin_la_carpeta_no_sirve` |
+    | Borrar siguiendo junturas; `Files.walk` al borrar; carpeta raíz enlazada | `WorkFoldersTest.borrar_un_trabajo_...`, `.si_su_carpeta_es_un_enlace_...`, `FoldersTest` |
+
 ## T8 — Circuito completo y cierre
 
 - **Depende de:** T6, T7 y la tarea de `practical` que implementa `GradingSources` y encola

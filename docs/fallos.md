@@ -228,6 +228,8 @@ Lo que frena el gate no se anota acá: el gate ya lleva su propio registro.
 | 2026-12-22 | identity-altas/T4 | `dato-real-rechazado` | La regla del nombre de organización rechaza nombres reales con el punto pegado y el mensaje no decía cómo escribirlos | revision | corregido el mensaje, sin ampliar la regla; los rechazados en `PLAN.md` §11 n.º 345. Se repite: toca decidir si va a regla |
 | 2026-12-22 | identity-altas/T4 | `secreto-en-el-log` | Con `logging.level.root=DEBUG`, Hibernate escribe el correo de la bandeja entero, con el enlace | revision | descartado en T4: es anterior, de `platform`, y con el nivel de fábrica no pasa; queda para una tarea de `platform` |
 | 2026-12-23 | grading/T7d | `una-falla-frena-a-todos` | Un contenedor que no se podía borrar cortaba el barrido de los demás y el arranque (N4) | revision | corregido: `BarridoTest.un_contenedor_que_no_se_puede_borrar_...` |
+| 2026-12-23 | grading/T7d | `regla-con-huecos` | La comprobación previa no miraba la carpeta de trabajo, el disco ni las CPU: cualquiera gastaba un intento de cada trabajo (N2) | revision | corregido en parte (n.º 367 y 368, que dice qué queda afuera). Ya tiene regla (n.º 7) y se repite |
+| 2026-12-23 | grading/T7d | `borrado-fuera-de-su-carpeta` | En Windows, borrar una carpeta de trabajo entraba en las junturas y borraba lo de afuera (N5) | revision | corregido: `FoldersTest`, `WorkFoldersTest` |
 
 **Después de la revisión de `community` y de la segunda corrección** (2026-12-21):
 

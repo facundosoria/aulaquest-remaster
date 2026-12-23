@@ -24,7 +24,7 @@ public final class MonolithException extends Exception {
 
 	private final Kind kind;
 
-	MonolithException(Kind kind, String message) {
+	public MonolithException(Kind kind, String message) {
 		super(message);
 		this.kind = kind;
 	}
