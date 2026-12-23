@@ -86,6 +86,31 @@ class IntentosPorTotalIT {
 		assertThat(intentos(curso)).isEqualTo(2);
 	}
 
+	/** El de un alumno retirado con un intento abierto queda cancelado: al volver, no hubo intento. */
+	@Test
+	void un_intento_cancelado_no_cuenta() {
+		Desafios.Curso curso = Desafios.curso(organizations.create());
+		abrir(curso.alumno(), publicado(curso, contenido, Map.of())).expectStatus().isCreated();
+		jdbc.update("""
+				UPDATE challenges_attempt SET status = 'CANCELLED', closed_at = now(), closed_by = 'STUDENT'
+				WHERE cohort_id = ?""", curso.cohorte().id());
+
+		assertThat(total(curso.escuela().id(), curso.cohorte().id(), curso.alumnoId())).isZero();
+	}
+
+	/** Si se perdió el aviso del intento, el del cambio de resultado del mismo cierre trae el total. */
+	@Test
+	void un_cambio_de_resultado_tambien_recupera_los_intentos() {
+		Desafios.Curso curso = Desafios.curso(organizations.create());
+		intentar(curso.alumno(), publicado(curso, contenido, Map.of(), 10));
+		perderLosAvisos(curso);
+
+		TenantScope.run(curso.escuela().id(),
+				() -> recorder.resultsChanged(curso.cohorte().id(), curso.alumnoId(), Instant.now()));
+
+		assertThat(intentos(curso)).isEqualTo(1);
+	}
+
 	/** El intento pasa a ser del alumno mientras el aviso espera la fila: leer antes del bloqueo no lo ve. */
 	@Test
 	void el_total_se_lee_despues_de_esperar_la_fila() throws Exception {

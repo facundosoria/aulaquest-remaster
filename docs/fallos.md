@@ -225,6 +225,12 @@ Lo que frena el gate no se anota acá: el gate ya lleva su propio registro.
 | 2026-12-22 | identity-altas/T4 | `resultado-incompleto` | Al anular a un pendiente, el resultado del comando no decía qué correo | revision | corregido |
 | 2026-12-22 | identity-altas/T4 | `dato-real-rechazado` | La regla del nombre de organización rechaza nombres reales con el punto pegado y el mensaje no decía cómo escribirlos | revision | corregido el mensaje, sin ampliar la regla; los rechazados en `PLAN.md` §11 n.º 345. Se repite: toca decidir si va a regla |
 | 2026-12-22 | identity-altas/T4 | `secreto-en-el-log` | Con `logging.level.root=DEBUG`, Hibernate escribe el correo de la bandeja entero, con el enlace | revision | descartado en T4: es anterior, de `platform`, y con el nivel de fábrica no pasa; queda para una tarea de `platform` |
+| 2026-12-23 | reporting/intentos | `criterio-sin-test` | Contar los intentos cancelados (`status <> OPEN` en vez de `= GRADED`) no rompía ningún test; la tabla solo cubría el abierto | revision | corregido: `IntentosPorTotalIT.un_intento_cancelado_no_cuenta`. Regla existente (`AGENTS.md`, "Cómo se trabaja" n.º 10); se repite |
+| 2026-12-23 | reporting/intentos | `criterio-sin-test` | Que el cambio de resultado dejara de preguntar los intentos no rompía ningún test | revision | corregido: `IntentosPorTotalIT.un_cambio_de_resultado_tambien_recupera_los_intentos`. Regla existente (n.º 10); se repite |
+| 2026-12-23 | reporting/intentos | `criterio-sin-test` | El cambio propuesto para dos tests viejos borraba el de recuperación, y con él saltear la recuperación en el oyente no rompía nada | revision | corregido: el cambio propuesto conserva los dos; aplicarlo lo decide el dueño |
+| 2026-12-23 | reporting/intentos | `consulta-sin-indice` | La cuenta de intentos corre con la fila bloqueada y sin índice por cohorte y alumno | revision | descartado: hoy tarda 1,3 ms con 600.000 filas; medido en `PLAN.md` §11 n.º 385 |
+| 2026-12-23 | reporting/intentos | `documentos-que-no-coinciden` | `tareas.md` decía "n.º 385 a 389" y solo se agregó la 385 | revision | corregido |
+| 2026-12-23 | reporting/intentos | `documentos-que-no-coinciden` | Los hallazgos de la revisión no tenían fila en `docs/fallos.md` | revision | corregido |
 
 **Después de la revisión de `community` y de la segunda corrección** (2026-12-21):
 
