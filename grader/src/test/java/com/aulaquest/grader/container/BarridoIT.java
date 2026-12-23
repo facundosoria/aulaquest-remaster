@@ -10,6 +10,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import tools.jackson.databind.JsonNode;
 
@@ -17,6 +18,7 @@ import tools.jackson.databind.JsonNode;
  * El barrido y la comprobación con un Docker de verdad, con la imagen de {@code TrabajosHostilesIT}.
  */
 @Timeout(120)
+@ExtendWith(ProbeImage.class)
 class BarridoIT {
 
 	private final String mine = "it-" + UUID.randomUUID();

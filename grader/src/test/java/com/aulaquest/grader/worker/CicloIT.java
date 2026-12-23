@@ -13,10 +13,12 @@ import com.aulaquest.grader.container.ContainerRun;
 import com.aulaquest.grader.container.ContainerRunner;
 import com.aulaquest.grader.container.ContainerSpec;
 import com.aulaquest.grader.container.DockerApi;
+import com.aulaquest.grader.container.ProbeImage;
 import com.aulaquest.grader.job.Job;
 import com.aulaquest.grader.job.Result;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
@@ -24,6 +26,7 @@ import org.junit.jupiter.api.io.TempDir;
  * entorno y el proyecto; la imagen de la configuración se cambia por la de sondeo.
  */
 @Timeout(120)
+@ExtendWith(ProbeImage.class)
 class CicloIT {
 
 	private static final String IMAGE =
