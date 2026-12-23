@@ -9,7 +9,7 @@ el enlace. Mientras no la activó, la invitación se puede reenviar o anular.
 - Activar: `POST /api/v1/auth/activation` con `{token, password}`.
 - Reenviar: `POST /api/v1/accounts/{id}/invitation`. Anular: `DELETE /api/v1/accounts/{id}/invitation`.
 - La persona la vuelve a pedir con "olvidé mi clave" (ver [`clave.md`](clave.md)).
-- El primer administrador todavía no está (spec [`identity-altas`](../specs/identity-altas/spec.md), T4).
+- El primer administrador de una organización: ver [`primer-administrador.md`](primer-administrador.md).
 
 ## Cómo se llega
 
@@ -47,6 +47,8 @@ Para reenviar o anular, con el `id` que devolvió invitar:
 curl -i -b cookies.txt -X POST http://localhost:8080/api/v1/accounts/{id}/invitation
 curl -i -b cookies.txt -X DELETE http://localhost:8080/api/v1/accounts/{id}/invitation
 ```
+
+De punta a punta, con la app levantada: `e2e/tests/invitaciones.spec.ts`.
 
 Tests: `InvitacionesIT`, `ActivacionIT` y `ReenvioIT` (`./mvnw verify -Dmodulo=identity`), `InvitationMatrixTest`,
 `InvitationEmailTest` y `ActivationRequestTest`.
