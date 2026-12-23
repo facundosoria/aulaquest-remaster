@@ -1,0 +1,3 @@
+# Solo entran al contexto las fuentes del corredor.
+*
+!src/main/java/com/aulaquest/grader/runner/*.java

@@ -19,10 +19,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.api.parallel.ResourceLock;
 
 /** El arranque con un Docker de verdad, con la imagen de sondeo. */
-@ResourceLock(ProbeImage.LOCK)
 @Timeout(120)
 @ExtendWith(ProbeImage.class)
 class ArranqueIT {

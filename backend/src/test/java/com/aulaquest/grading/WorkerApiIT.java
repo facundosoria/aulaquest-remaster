@@ -24,6 +24,7 @@ import com.aulaquest.grading.spi.GradingQueue;
 import com.aulaquest.grading.spi.GradingTicket;
 import com.aulaquest.grading.spi.JobStatus;
 import com.aulaquest.grading.spi.Outcome;
+import com.aulaquest.grading.spi.SuiteResult;
 import com.aulaquest.grading.spi.event.GradingFinished;
 import com.aulaquest.platform.spi.tenant.TenantScope;
 import com.aulaquest.testsupport.IntegrationTest;
@@ -411,6 +412,106 @@ class WorkerApiIT {
 		assertThat(worker.mandar(ruta, tomado.lease(), credencial, HttpRequest.BodyPublishers.ofInputStream(
 				() -> new java.io.ByteArrayInputStream(justo.getBytes(StandardCharsets.UTF_8)))).status()).isEqualTo(200);
 		assertThat(estado(ticket.jobId())).isEqualTo("DONE");
+	}
+
+	// grading-confianza, criterios 1 a 4
+
+	private static final String IMAGEN = "sha256:" + "0123456789abcdef".repeat(4);
+
+	@Test
+	void la_imagen_y_los_motivos_se_guardan_y_sin_ellos_quedan_vacios() {
+		TestOrganization escuela = organizations.create();
+		UUID alumno = UUID.randomUUID();
+		GradingTicket nuevo = cola.encolar(escuela.id(), Cola.pedido("entrega-1", alumno));
+		GradingTicket viejo = cola.encolar(escuela.id(), Cola.pedido("entrega-2", alumno));
+		Tomado primero = worker.tomar("w1", "java21-junit");
+		Tomado segundo = worker.tomar("w1", "java21-junit");
+
+		assertThat(worker.mandar(primero.jobId(), primero.lease(), conImagenYMotivo(IMAGEN, "NOT_WHOLE")).status())
+				.isEqualTo(200);
+		assertThat(worker.mandar(segundo.jobId(), segundo.lease(),
+				Trabajador.completado("basicos", "10", "10", 3, 3)).status()).isEqualTo(200);
+
+		GradingJobView conCampos = ver(escuela, nuevo.jobId());
+		assertThat(conCampos.image()).isEqualTo(IMAGEN);
+		assertThat(conCampos.suites()).extracting(SuiteResult::reason).containsExactly("NOT_WHOLE");
+		GradingJobView sinCampos = ver(escuela, viejo.jobId());
+		assertThat(sinCampos.image()).isNull();
+		assertThat(sinCampos.suites()).extracting(SuiteResult::reason).containsExactly((String) null);
+	}
+
+	@Test
+	void una_imagen_o_un_motivo_mal_formados_son_400_y_el_trabajo_sigue() {
+		TestOrganization escuela = organizations.create();
+		GradingTicket ticket = cola.encolar(escuela.id(), Cola.pedido("entrega-1", UUID.randomUUID()));
+		Tomado tomado = worker.tomar("w1", "java21-junit");
+
+		for (String cuerpo : List.of(conImagenYMotivo("sha256:abc", "NOT_WHOLE"),
+				conImagenYMotivo(IMAGEN, "A".repeat(101)))) {
+			assertThat(worker.mandar(tomado.jobId(), tomado.lease(), cuerpo).status()).isEqualTo(400);
+		}
+		assertThat(estado(ticket.jobId())).isEqualTo("RUNNING");
+
+		assertThat(worker.mandar(tomado.jobId(), tomado.lease(), conImagenYMotivo(IMAGEN, "A".repeat(100))).status())
+				.isEqualTo(200);
+		assertThat(ver(escuela, ticket.jobId()).suites().getFirst().reason()).hasSize(100);
+	}
+
+	@Test
+	void repetido_es_repeated_y_con_otra_imagen_u_otro_motivo_es_409() {
+		TestOrganization escuela = organizations.create();
+		cola.encolar(escuela.id(), Cola.pedido("entrega-1", UUID.randomUUID()));
+		Tomado tomado = worker.tomar("w1", "java21-junit");
+		String resultado = conImagenYMotivo(IMAGEN, "NOT_WHOLE");
+
+		assertThat(worker.mandar(tomado.jobId(), tomado.lease(), resultado).status()).isEqualTo(200);
+		Respuesta repetido = worker.mandar(tomado.jobId(), tomado.lease(), resultado);
+		assertThat(repetido.status()).isEqualTo(200);
+		assertThat(repetido.json().path("repeated").asBoolean()).isTrue();
+		for (String otro : List.of(conImagenYMotivo("sha256:" + "f".repeat(64), "NOT_WHOLE"),
+				conImagenYMotivo(IMAGEN, "NO_TESTS"))) {
+			Respuesta respuesta = worker.mandar(tomado.jobId(), tomado.lease(), otro);
+			assertThat(respuesta.status()).isEqualTo(409);
+			assertThat(respuesta.tipo()).isEqualTo(PROBLEM + "grading-job-closed");
+		}
+	}
+
+	/** El que no declara versión recibe la respuesta de siempre: lo fija el test del criterio 8, más arriba. */
+	@Test
+	void el_worker_que_declara_la_version_2_o_una_mayor_recibe_la_del_monolito() {
+		TestOrganization escuela = organizations.create();
+		UUID alumno = UUID.randomUUID();
+		for (int i = 1; i <= 3; i++) {
+			cola.encolar(escuela.id(), Cola.pedido("entrega-" + i, alumno));
+		}
+
+		assertThat(pedirConVersion("2").json().path("contract").asInt()).isEqualTo(2);
+		assertThat(pedirConVersion("100").json().path("contract").asInt()).isEqualTo(2);
+		Respuesta anterior = pedirConVersion("1");
+		assertThat(anterior.status()).isEqualTo(200);
+		assertThat(anterior.json().has("contract")).isFalse();
+	}
+
+	@Test
+	void una_version_del_contrato_fuera_de_rango_es_400_y_no_entrega_trabajo() {
+		TestOrganization escuela = organizations.create();
+		GradingTicket ticket = cola.encolar(escuela.id(), Cola.pedido("entrega-1", UUID.randomUUID()));
+
+		for (String version : List.of("0", "-1", "101", "2.5", "\"dos\"")) {
+			assertThat(pedirConVersion(version).status()).as(version).isEqualTo(400);
+		}
+		assertThat(estado(ticket.jobId())).isEqualTo("QUEUED");
+	}
+
+	private Respuesta pedirConVersion(String version) {
+		return worker.pedirConCuerpo("{\"workerId\":\"w1\",\"profiles\":[\"java21-junit\"],\"contract\":" + version
+				+ "}", "Bearer " + Trabajador.CREDENCIAL);
+	}
+
+	private static String conImagenYMotivo(String imagen, String motivo) {
+		return Trabajador.completado("basicos", "0", "10", 3, 3)
+				.replace("\"totalTests\":3}", "\"totalTests\":3,\"reason\":\"" + motivo + "\"}")
+				.replace("\"durationMs\"", "\"image\":\"" + imagen + "\",\"durationMs\"");
 	}
 
 	private int llamar(String metodo, String camino, String lease, String autorizacion) {

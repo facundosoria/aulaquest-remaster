@@ -4,16 +4,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.IntStream;
-import java.util.stream.LongStream;
 
 import com.aulaquest.challenges.Desafios;
 import com.aulaquest.identity.application.AccountService;
 import com.aulaquest.identity.domain.Role;
+import com.aulaquest.testsupport.Consultas;
 import com.aulaquest.testsupport.IntegrationTest;
 import com.aulaquest.testsupport.TestOrganizations;
-import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.client.RestTestClient;
@@ -28,14 +25,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ColaCanceladasIT {
 
 	private final TestOrganizations organizations;
-	private final EntityManagerFactory entityManagers;
 	private final Desafios desafios;
 
 	@Autowired
-	ColaCanceladasIT(TestOrganizations organizations, EntityManagerFactory entityManagers, AccountService accounts,
+	ColaCanceladasIT(TestOrganizations organizations, AccountService accounts,
 			RestTestClient http) {
 		this.organizations = organizations;
-		this.entityManagers = entityManagers;
 		this.desafios = new Desafios(accounts, http);
 	}
 
@@ -69,19 +64,8 @@ class ColaCanceladasIT {
 		intentos.forEach(intento -> entregar(cuenta.client(), intento).expectStatus().isOk());
 	}
 
-	/** El mínimo de tres pedidos: una tarea de fondo puede sumar consultas, no restarlas. */
 	private long consultas(Desafios.Curso curso) {
-		Statistics statistics = entityManagers.unwrap(SessionFactory.class).getStatistics();
-		statistics.setStatisticsEnabled(true);
-		try {
-			return LongStream.range(0, 3).map(i -> {
-				long antes = statistics.getPrepareStatementCount();
-				lista(curso);
-				return statistics.getPrepareStatementCount() - antes;
-			}).min().orElseThrow();
-		} finally {
-			statistics.setStatisticsEnabled(false);
-		}
+		return Consultas.de(() -> lista(curso));
 	}
 
 	private static Map<String, Object> lista(Desafios.Curso curso) {

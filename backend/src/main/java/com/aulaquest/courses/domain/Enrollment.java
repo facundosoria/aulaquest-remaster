@@ -19,7 +19,7 @@ import org.hibernate.annotations.TenantId;
 /**
  * El pedido de un alumno para cursar una cohorte. Nace pendiente; un docente la aprueba o la
  * rechaza, siempre con un motivo. Retirarla la deja inactiva (deja de contar) y queda registrado en
- * {@link EnrollmentWithdrawal}.
+ * {@link EnrollmentWithdrawal}; el retiro se puede deshacer.
  *
  * <p>Que la cohorte esté activa, que haya lugar o que el legajo no lo use otro lo revisa quien guarda.
  */
@@ -128,6 +128,15 @@ public class Enrollment {
 		this.active = false;
 		touch(by, now);
 		return new EnrollmentWithdrawal(id, why, by, now);
+	}
+
+	/** Deshace el retiro: conserva estado, legajo y condición final. El registro del retiro queda. */
+	public void reactivate(UUID by, Instant now) {
+		if (active) {
+			throw new ProblemException(ProblemType.CONFLICT, "La inscripción ya está activa.");
+		}
+		this.active = true;
+		touch(by, now);
 	}
 
 	/** Solo de un alumno que cursa: validada y sin retirar. Cargarla de nuevo la reemplaza. */
