@@ -3,7 +3,9 @@ package com.aulaquest.identity.api;
 import java.time.Instant;
 
 import com.aulaquest.identity.api.dto.ActivationRequest;
+import com.aulaquest.identity.api.dto.AccountResponse;
 import com.aulaquest.identity.api.dto.AdminRecoveryRequest;
+import com.aulaquest.identity.api.dto.RenameRequest;
 import com.aulaquest.identity.api.dto.ChallengeResponse;
 import com.aulaquest.identity.api.dto.LoginRequest;
 import com.aulaquest.identity.api.dto.PasswordChangeRequest;
@@ -14,6 +16,7 @@ import com.aulaquest.identity.api.dto.ResendCodeRequest;
 import com.aulaquest.identity.api.dto.SessionResponse;
 import com.aulaquest.identity.api.dto.VerifyCodeRequest;
 import com.aulaquest.identity.application.AdminRecoveryService;
+import com.aulaquest.identity.application.OwnNameService;
 import com.aulaquest.identity.application.InvitationService;
 import com.aulaquest.identity.application.IssuedSession;
 import com.aulaquest.identity.application.LoginResult;
@@ -28,6 +31,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -44,9 +48,12 @@ public class AuthController {
 	private final InvitationService invitations;
 	private final SessionCookies cookies;
 	private final AdminRecoveryService recovery;
+	private final OwnNameService names;
 
 	public AuthController(SessionService sessions, SecondFactorService secondFactor, PasswordService passwords,
-			InvitationService invitations, SessionCookies cookies, AdminRecoveryService recovery) {
+			InvitationService invitations, SessionCookies cookies, AdminRecoveryService recovery,
+			OwnNameService names) {
+		this.names = names;
 		this.recovery = recovery;
 		this.sessions = sessions;
 		this.secondFactor = secondFactor;
@@ -141,6 +148,13 @@ public class AuthController {
 	@GetMapping("/me")
 	public SessionResponse me(@RequestAttribute(CookieRequestAuthenticator.ACCESS_EXPIRES_AT) Instant accessExpiresAt) {
 		return SessionResponse.of(sessions.current(CurrentUser.require()), accessExpiresAt);
+	}
+
+	/** Corregir el nombre propio. */
+	@Authenticated
+	@PatchMapping("/me")
+	public AccountResponse rename(@Valid @RequestBody RenameRequest request) {
+		return AccountResponse.of(names.rename(CurrentUser.require(), request.firstNames(), request.lastNames()));
 	}
 
 	private ResponseEntity<Object> signedIn(IssuedSession issued) {

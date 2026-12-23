@@ -73,4 +73,11 @@ Ramas encadenadas sobre `develop`. Todas de riesgo alto (login, sesiones, permis
 - **Riesgo:** alto (está en `identity`).
 - **Qué hacer:** contrato del nombre.
 - **Listo cuando:** criterio 16 y `git gate` en verde.
-- **Evidencia:**
+- **Evidencia:** `comprobado`. `CorregirNombreIT`:
+
+  | Criterio | Test | Rotura |
+  |---|---|---|
+  | 16 | `cambia_solo_el_nombre_propio_...`, `el_tope_se_mide_normalizado_...` | sin NFC; sin juntar espacios; sin validar; sin tope de entrada |
+
+  A mano en `local` con `curl`: un nombre descompuesto y con espacios de más queda compuesto y con uno solo, el `role`
+  mandado de más no cambia nada, y 101 caracteres dan 400.
