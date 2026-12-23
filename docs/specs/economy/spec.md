@@ -101,7 +101,7 @@ Desaparecen:
 - *Cambia:* `PAR-12` se lee de `administration.spi.Parameters`, el valor de la organización. El
   viejo lo pedía por cohorte a Cursos (`acc/services/impl/accounts/CourseLifeParametersClient.java:24-26`);
   el valor por cohorte llega con `courses-configuracion`.
-- **Retiro** (`StudentUnenrolled`): la cuenta se cierra y no admite movimientos
+- **Retiro** (`StudentUnenrolled`): la cuenta se cierra, si `courses` confirma que ya no cursa, y no admite movimientos
   (`acc/services/impl/accounts/AccountLifecycleServiceImpl.java:143`). Si el alumno vuelve a quedar
   validado, la misma cuenta se reabre con su saldo y sus vidas (`:117`).
 - **Archivo** (`CohortArchived`): todas las cuentas de la cohorte quedan cerradas para siempre; no se

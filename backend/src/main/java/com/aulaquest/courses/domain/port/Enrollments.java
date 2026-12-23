@@ -23,6 +23,10 @@ public interface Enrollments {
 
 	Optional<Enrollment> findById(UUID id);
 
+	/** Solo la cohorte, sin cargar la inscripción: para bloquear la cohorte antes de leerla. */
+	@Query("select e.cohortId from Enrollment e where e.id = :id")
+	Optional<UUID> findCohortIdOf(UUID id);
+
 	List<Enrollment> findByIdIn(Collection<UUID> ids);
 
 	/** Cualquier inscripción sin retirar de la cuenta en la cohorte, también una rechazada. */
@@ -47,9 +51,10 @@ public interface Enrollments {
 			""")
 	List<Enrollment> findMine(UUID accountId, Collection<EnrollmentStatus> statuses, Sort sort);
 
-	Page<Enrollment> findByCohortIdAndActiveTrue(UUID cohortId, Pageable pageable);
+	Page<Enrollment> findByCohortIdAndActive(UUID cohortId, boolean active, Pageable pageable);
 
-	Page<Enrollment> findByCohortIdAndActiveTrueAndStatus(UUID cohortId, EnrollmentStatus status, Pageable pageable);
+	Page<Enrollment> findByCohortIdAndActiveAndStatus(UUID cohortId, boolean active, EnrollmentStatus status,
+			Pageable pageable);
 
 	List<Enrollment> findByCohortIdAndActiveTrueAndStatus(UUID cohortId, EnrollmentStatus status);
 
