@@ -887,6 +887,14 @@ pruebas (`grader/pom.xml`, perfil `docker`); las clases que usan la imagen de so
 -Pdocker` pasó de 182 s a 93, 100 y 113 s en tres corridas seguidas, con un máximo de 4 contenedores a la vez.
 En un corredor de 4 CPU (GitHub Actions): `no pude comprobar`.
 
+**Falla intermitente** (la vio la revisión): con 4 CPU y sin imágenes bajadas fallaban el plazo del bucle infinito
+(tope 41 s) y el `create` de una prueba (30 s). **Causa:** en un Docker anidado con 4 CPU y nada corriendo, el primer
+`docker create` después de bajar `eclipse-temurin` tardó 11,8, 1,5, 8,4, 1,5 y 23,4 s, y en ese rato Docker atiende
+tarde lo demás. Pasa también sin el paralelo (17,7 s en una de 6 corridas de `develop`), pero ahí ninguna prueba que
+mire el tiempo corría encima. **Arreglo:** `PreparaDocker` baja las imágenes y crea un contenedor de cada una antes de
+la primera prueba. En las mismas condiciones, 8 corridas seguidas en verde (105 a 131 s), con el bucle en 31,2 a
+31,5 s; en una, el contenedor de preparación tardó 32,5 s.
+
 ## T8 — Circuito completo y cierre
 
 - **Depende de:** T6, T7 y la tarea de `practical` que implementa `GradingSources` y encola

@@ -156,8 +156,10 @@
 							<properties>
 								<!-- Los *IT que no dependen entre sí corren a la vez, con un tope de 4 pruebas (y por lo
 								     tanto de 4 contenedores de trabajo). saturate evita que el pool cree hilos de más
-								     cuando una prueba espera a Docker. Solo acá: los unitarios siguen de a uno. -->
+								     cuando una prueba espera a Docker. Solo acá: los unitarios siguen de a uno. La detección de extensiones
+								     es por PreparaDocker, que baja las imágenes antes de la primera prueba. -->
 								<configurationParameters>
+									junit.jupiter.extensions.autodetection.enabled = true
 									junit.jupiter.execution.parallel.enabled = true
 									junit.jupiter.execution.parallel.mode.default = concurrent
 									junit.jupiter.execution.parallel.config.strategy = fixed
