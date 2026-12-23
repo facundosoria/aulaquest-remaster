@@ -123,7 +123,7 @@ public class AdminRecoveryService {
 				.orElseThrow(AdminRecoveryService::invalidCode);
 		String newHash = passwordHasher.hash(password);
 
-		List<Mail> notices = TenantScope.call(presented.organizationId(), () -> write.execute(tx -> {
+		TenantScope.run(presented.organizationId(), () -> write.executeWithoutResult(tx -> {
 			Account account = locks.lockAccount(presented.accountId()).orElseThrow(AdminRecoveryService::invalidCode);
 			OneTimeToken token = locks.lockOneTimeToken(tokenHash).orElseThrow(AdminRecoveryService::invalidCode);
 			Instant now = clock.instant();
@@ -142,15 +142,15 @@ public class AdminRecoveryService {
 			challenges.deleteByAccountId(account.id());
 			locks.lockOpenSessionsOf(account.id());
 			sessions.revokeAllOf(account.id(), clock.instant(), CLOSED_BY_RECOVERY);
-			changes.save(new AccountChange(null, account.id(), AccountChange.Action.ACCESS_RECOVERY_USED, null, null,
-					clock.instant()));
-			return notices(account, previous);
+			changes.save(new AccountChange(null, account.id(), AccountChange.Action.ACCESS_RECOVERY_USED, previous,
+					account.email(), clock.instant()));
+			// Dentro de la transacción: quedan en la bandeja de salida junto con el cambio, o no queda ninguno.
+			notices(account, previous).forEach(mail::send);
 		}));
 		// Los intentos fallidos de antes no le cierran la puerta recién recuperada.
 		attempts.succeeded(presented.organizationId(), AttemptLimit.LOGIN, email);
 		attempts.succeeded(presented.organizationId(), AttemptLimit.SECOND_FACTOR_FAILURE,
 				presented.accountId().toString());
-		notices.forEach(mail::send);
 	}
 
 	/** Al correo anterior, al nuevo y a los demás administradores activos: si no corresponde, alguien se entera. */

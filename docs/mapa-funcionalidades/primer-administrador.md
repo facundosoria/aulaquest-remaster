@@ -43,7 +43,9 @@ Para un administrador **activo** que perdió su correo. Se corre como el anterio
 `--aulaquest.identity.recover-admin.organization` y `--aulaquest.identity.recover-admin.email` (el que la cuenta tiene
 hoy). Escribe un código en la salida (15 minutos, una vez; otro comando lo anula). Con él:
 `POST /api/v1/auth/admin-recovery` con `{token, email, password}` (el correo nuevo y la clave). Se cierran sus sesiones
-y se avisa al correo nuevo, al anterior y a los demás administradores. No tiene pantalla.
+y se avisa al correo nuevo, al anterior y a los demás administradores. No tiene pantalla. Cómo mandar el pedido sin
+dejar la clave en el historial: [`backend/README.md`](../../backend/README.md). Suspender, dar de baja o cambiar el rol
+anulan el código.
 
 - Quien tiene el código se queda con la cuenta: comprobar la identidad por otro medio antes de entregarlo.
-- Los tests son `RecuperarAdministradorIT` y `RecoverAdminCommandConfigTest`.
+- Los tests son `RecuperarAdministradorIT`, `ClaveQueCambiaIT` y `RecoverAdminCommandConfigTest`.
