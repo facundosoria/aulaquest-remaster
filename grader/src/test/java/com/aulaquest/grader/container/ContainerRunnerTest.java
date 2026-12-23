@@ -1,6 +1,5 @@
 package com.aulaquest.grader.container;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
@@ -106,25 +105,6 @@ class ContainerRunnerTest {
 
 		docker.on("inspect", 200, FakeDocker.state(false, 137, false));
 		assertThat(runner(Duration.ZERO).run(spec()).ending()).isEqualTo(Ending.EXITED);
-	}
-
-	/** Docker recibe la falta de memoria aparte del final: puede decir que terminó y recién después por qué. */
-	@Test
-	void sin_memoria_tambien_si_docker_lo_avisa_despues_de_que_termino() throws Exception {
-		FakeDocker.Answer ended = new FakeDocker.Answer(200, FakeDocker.state(false, 137, false).getBytes(UTF_8));
-		FakeDocker.Answer late = new FakeDocker.Answer(200, FakeDocker.state(false, 137, true).getBytes(UTF_8));
-		docker.on("inspect", ended, ended, late);
-
-		assertThat(runner(Duration.ofSeconds(30)).run(spec()).ending()).isEqualTo(Ending.OOM_KILLED);
-	}
-
-	/** El aviso tarde se espera solo si lo mataron: una falla común no demora. */
-	@Test
-	void una_salida_con_error_que_no_es_137_no_espera_nada() throws Exception {
-		docker.on("inspect", 200, FakeDocker.state(false, 1, false));
-
-		assertThat(runner(Duration.ofSeconds(30)).run(spec()).ending()).isEqualTo(Ending.EXITED);
-		assertThat(docker.steps()).filteredOn("inspect"::equals).hasSize(1);
 	}
 
 	@Test

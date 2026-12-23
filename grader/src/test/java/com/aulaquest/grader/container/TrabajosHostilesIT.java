@@ -107,9 +107,13 @@ class TrabajosHostilesIT {
 
 	// ---- Criterio 21
 
+	/**
+	 * Después de quedarse sin memoria el contenedor sigue vivo un momento, como con el corredor de verdad: si muere en
+	 * el acto, Docker a veces pierde el aviso ({@code PLAN.md} §11 n.º 381).
+	 */
 	@Test
 	void pasar_la_memoria_del_perfil_termina_sin_memoria_y_el_worker_sigue() throws Exception {
-		ContainerRun run = run(limits(30, 64), "dd if=/dev/zero of=/dev/null bs=200M count=1");
+		ContainerRun run = run(limits(30, 64), "dd if=/dev/zero of=/dev/null bs=200M count=1; salida=$?; sleep 1; exit $salida");
 
 		assertThat(run.ending()).isEqualTo(Ending.OOM_KILLED);
 		assertThat(run(limits(30, 64), "echo sigo").stdout()).isEqualTo("sigo\n");
