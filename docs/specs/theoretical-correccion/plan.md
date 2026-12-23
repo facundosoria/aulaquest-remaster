@@ -102,6 +102,9 @@ queda en `develop` un intento que nadie pueda resolver.
 - **Intentos olvidados** bloquean el archivo de la cohorte y nadie avisa. Depende de la pregunta 1.
 - **La lista filtra filas** cuyo intento ya no está abierto (un retirado que volvió a entregar): una
   página puede venir incompleta. Es raro y la fila desaparece al corregirla.
+- **Retirado y reinscripto antes de la corrección** no pierde la vida aunque desapruebe, porque el retiro
+  ya liberó la reserva (`ACCOUNT_CLOSED`); la espera al docente agranda la ventana. Es de `challenges` y
+  `economy`: lo decide el dueño (revisión de T3).
 
 ## Decisiones (aprobadas con la spec, `PLAN.md` §11 n.º 390)
 
