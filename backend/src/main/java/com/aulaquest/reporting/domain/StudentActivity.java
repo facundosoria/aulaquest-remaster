@@ -99,9 +99,12 @@ public class StudentActivity {
 		touched(at, now);
 	}
 
-	/** Un intento que se suma sin que el alumno haya hecho nada: el que cerró el vencimiento. */
-	public void countAttempt(Instant now) {
-		attempts = Math.addExact(attempts, 1);
+	/** Los intentos corregidos, como están ahora: reemplaza en vez de sumar. No mueve la última actividad. */
+	public void attempts(int total, Instant now) {
+		if (total < 0) {
+			throw new IllegalArgumentException("Los contadores de actividad no pueden ser negativos");
+		}
+		attempts = total;
 		updatedAt = Instants.micros(now);
 	}
 

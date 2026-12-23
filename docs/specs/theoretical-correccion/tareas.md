@@ -1,0 +1,109 @@
+# Tareas: corrección manual de las preguntas abiertas
+
+**No se empiezan hasta que el dueño apruebe la spec.** Identificador para el gate:
+`theoretical-correccion/T<n>`. Cada tarea es un pull request de unas 400 líneas con sus tests, verde
+por sí sola. Orden: T1 (independiente, puede ir en paralelo) y T2 → T3 → T4 → T5 → T6 → T7. T7
+espera además a T1.
+
+Todas pueden, además, anotar en `docs/remaster/PLAN.md` §11 y §12, en `docs/fallos.md` y en este
+archivo. Cada criterio de "Listo cuando" se entrega con el test que lo cubre y una rotura a propósito
+que ese test atrapa. Los tests de integración usan la configuración canónica
+(`SpringContextBudgetTest`). No se cambian tests que ya existen.
+
+## T1 — La última actividad es la hora de la entrega
+
+- **Depende de:** ninguna
+- **Puede tocar:** `challenges/spi/event/AttemptGraded`, `challenges/application/AttemptCloser`,
+  `challenges/domain/Attempt` (un lector), `reporting/infrastructure/ActivityEvents`, sus tests
+- **No puede tocar:** `theoretical`, el resto de `challenges` y de `reporting`
+- **Riesgo:** alto, cambia un evento que otros módulos ya escuchan
+- **Qué hacer:** `studentActedAt` como en `plan.md`, con el constructor de la forma anterior.
+- **Listo cuando:** criterio 17 (con el contenido de prueba que contesta `PENDING`) + gate en verde.
+- **Evidencia:** test nuevo en `ActividadPorEventosIT` y la rotura (volver a `occurredAt`).
+- **Tamaño estimado:** 150 líneas.
+
+## T2 — La pregunta abierta en el banco
+
+- **Depende de:** ninguna
+- **Puede tocar:** `theoretical` (`domain/rules`, `domain/grading`, `application/TheoreticalContent`,
+  `application/AttemptContentService`), su migración del `CHECK`, sus tests
+- **No puede tocar:** otros módulos
+- **Riesgo:** alto, migración y lo que ve el alumno
+- **Qué hacer:** `OPEN_ANSWER` en `QuestionType`, `QuestionShapes` (topes; el de la respuesta se
+  mide en el texto), `PublicView` (solo `instructions`) y un corrector que da 0 (lo exige
+  `Correctors`). En la revisión, el alumno nunca recibe el `answerKey` de una abierta.
+  `notReadyReason` contesta `OPEN_ANSWER_NOT_AVAILABLE` si la composición tiene una abierta, para que
+  no se publique antes de T4.
+- **Listo cuando:** criterios 1 y 2 (lo del banco y los topes; lo del intento se prueba en las reglas)
+  + un test de que publicar con una abierta es 409 + gate en verde.
+- **Evidencia:** `QuestionShapesTest`, `PublicViewTest`, `AbiertasIT`.
+- **Tamaño estimado:** 350 líneas.
+
+## T3 — El intento queda en corrección
+
+- **Depende de:** T2
+- **Puede tocar:** `theoretical` (`domain`, `infrastructure`, `application/TheoreticalContent`),
+  migración de `theoretical_grading` y `feedback`, sus tests
+- **No puede tocar:** `theoretical/api`, otros módulos
+- **Riesgo:** alto, datos, vidas y monedas
+- **Qué hacer:** la entidad y su bloqueo; `startGrading` y `grade` según `plan.md`. Publicar
+  con una abierta sigue bloqueado: el test publica con otra pregunta y la cambia por una abierta en la
+  base. Para probar el cierre, escribe los puntos en la base y llama a `AttemptCompletion`.
+- **Listo cuando:** criterios 2 (por la API), 3, 4 y 5 (la lista se comprueba en T5) + gate en verde.
+- **Evidencia:** `EnCorreccionTeoricaIT`: estado guardado, cuenta de `economy` antes y después.
+- **Tamaño estimado:** 400 líneas.
+
+## T4 — El docente corrige
+
+- **Depende de:** T3
+- **Puede tocar:** `theoretical`, sus tests
+- **No puede tocar:** otros módulos
+- **Riesgo:** alto, permisos, carreras, saldo y vidas
+- **Qué hacer:** `GradingRules` (qué posiciones, topes, comparación de repetidos), el permiso
+  `theoretical.attempts.grade` para gestor y docente, `canGrade` en `TheoreticalAccess`, el servicio
+  de dos transacciones y `PUT /attempts/{attemptId}/grading`. Recién acá se saca el
+  `OPEN_ANSWER_NOT_AVAILABLE` y su test (de T2): nunca hay en `develop` un intento que nadie pueda corregir.
+- **Listo cuando:** criterios 7 a 10, 11 (salvo la lista), 12, 13, 14 y 15 (lo de corregir) + gate en
+  verde.
+- **Evidencia:** `GradingRulesTest`, `CorregirIT`, `CorregirConcurrenteIT` (rotura: quitar el
+  bloqueo), y la llamada por `curl` con su respuesta.
+- **Tamaño estimado:** 450 líneas. Si pasa de 500, los criterios 11 a 13 van en un PR aparte.
+
+## T5 — La lista de pendientes
+
+- **Depende de:** T4
+- **Puede tocar:** `theoretical`, sus tests
+- **No puede tocar:** otros módulos
+- **Riesgo:** alto, aislamiento y permisos
+- **Qué hacer:** `GET /cohorts/{cohortId}/gradings`.
+- **Listo cuando:** orden, filtro, paginado y estados; lo de la lista de los criterios 5, 11, 13, 14
+  y 15 + gate en verde.
+- **Evidencia:** `ColaCorreccionIT` y la respuesta por `curl`.
+- **Tamaño estimado:** 300 líneas.
+
+## T6 — La revisión con abiertas
+
+- **Depende de:** T5
+- **Puede tocar:** `theoretical` (`application`, `api`), sus tests
+- **No puede tocar:** otros módulos, `domain/rules`
+- **Riesgo:** alto, qué ve el alumno
+- **Qué hacer:** el dueño puede revisar un intento en corrección (sin corrección ni devolución);
+  `gradingPending` y `feedback` en la respuesta. Si el dueño aceptó la recomendación de la pregunta
+  3, la devolución sale con el intento `GRADED` aunque la corrección no sea visible.
+- **Listo cuando:** criterios 6 y 16 + gate en verde.
+- **Evidencia:** `RevisionAbiertasIT`; rotura: mandar la clave al alumno.
+- **Tamaño estimado:** 250 líneas.
+
+## T7 — Aislamiento, mapa y punta a punta
+
+- **Depende de:** T1, T6
+- **Puede tocar:** tests de `theoretical`, `docs/mapa-funcionalidades`,
+  `e2e/tests/desafio-abierto.spec.ts`
+- **No puede tocar:** código de producción, otros archivos de `e2e`
+- **Riesgo:** bajo
+- **Qué hacer:** lo que falte del criterio 15; `correccion-manual.md` en el mapa y su fila; el
+  recorrido del criterio 18.
+- **Listo cuando:** criterios 15 y 18 + `npx playwright test` en verde con la app levantada + gate en
+  verde.
+- **Evidencia:** salida de Playwright y del gate.
+- **Tamaño estimado:** 200 líneas.

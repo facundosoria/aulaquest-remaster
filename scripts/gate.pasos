@@ -9,7 +9,7 @@
 #   5. nombres reales     ningún dato de la lista privada de datos reales
 #   6. agents-corto       AGENTS.md no pasa de su tope de líneas
 #   7. backend            ./mvnw clean verify de los módulos tocados, o completo
-#   8. grader             ./mvnw clean verify del worker, si cambió grader/
+#   8. grader             ./mvnw clean verify -Pdocker del worker, si cambió grader/
 
 # Carpetas del código viejo. Quedan como referencia hasta que su módulo nuevo esté revisado:
 # no se modifican ni se les agrega nada. Borrarlas sí se puede, cuando el dueño lo decida.
@@ -29,7 +29,9 @@ CONTROLES="^scripts/gate-|^backend/src/test/java/com/aulaquest/architecture/"
 # No está en el repo porque el repo es público: vive en la carpeta privada del gate.
 DATOS_REALES=datos-reales.txt
 
-REVISION=$(git rev-parse --git-common-dir)/agent-kit/revision
+# Una por worktree: la carpeta se borra y se vuelve a armar en cada corrida, y dos gates a la vez en la
+# misma se pisaban ("secretos" rojo sin ningún secreto).
+REVISION=$(git rev-parse --absolute-git-dir)/agent-kit/revision
 
 sin_tocar_lo_viejo() {
   patron="^($(echo "$VIEJO" | tr ' ' '|'))/"
@@ -58,9 +60,10 @@ backend() {
   ( cd backend && sh ./mvnw -B -q clean verify "$@" )
 }
 
-# El worker que corre el código de los alumnos: tiene su propio Maven. Lo que corre acá no necesita Docker.
+# El worker que corre el código de los alumnos: tiene su propio Maven. Con el perfil "docker" corren además
+# los trabajos hostiles en contenedores de verdad, que son los que prueban que el alumno no se sale.
 grader() {
-  ( cd grader && sh ./mvnw -B -q clean verify )
+  ( cd grader && sh ./mvnw -B -q clean verify -Pdocker )
 }
 
 # A estas ramas no se pushea: se llega por pull request (kit 0.4.0 y 0012). Corta antes de los pasos.

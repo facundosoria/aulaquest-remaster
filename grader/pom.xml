@@ -144,7 +144,7 @@
 	</build>
 
 	<profiles>
-		<!-- Las pruebas que corren contenedores de verdad (*IT): ./mvnw verify -Pdocker -->
+		<!-- Las pruebas que corren contenedores de verdad (*IT): ./mvnw verify -Pdocker. Es lo que corre el gate. -->
 		<profile>
 			<id>docker</id>
 			<build>
