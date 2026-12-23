@@ -115,8 +115,21 @@ recorrido entero (encolar, pedir, bajar, mandar, vencer) lo hacen los tests de i
 
 Un proceso Java aparte, en una máquina solo para él, con Docker. Cada uno de sus 2 lugares pide un trabajo, lo
 revisa contra su techo, baja el código y las pruebas, arma el proyecto, lo corre en un contenedor nuevo sin red
-y manda el resultado. **Todavía no corre nada en serio**: faltan el corredor de Java (`grading/T7e`), la lectura
-de resultados (`T7f`) y la imagen (`T7g`); hasta entonces comprueba la máquina, barre y sale sin pedir trabajos.
+y manda el resultado. **Todavía no corre nada en serio**: el corredor de Java está (`grading/T7e`), faltan la
+lectura de resultados (`T7f`) y la imagen (`T7g`); hasta entonces comprueba la máquina, barre y sale sin pedir
+trabajos.
+
+El corredor (`runner`, con `worker.JavaCorridor` del lado del worker) compila todo el `.java` del proyecto y corre
+cada suite del plan con la consola de JUnit 5 en su JVM, con su tiempo. Un selector es el nombre completo de una
+clase de las pruebas. Al contenedor entran solo `.java`; las fuentes de las pruebas se borran apenas compila. Los
+informes salen al final por la salida estándar (`PLAN.md` §11 n.º 392): una corrida vale solo si trae una línea
+por cada suite del plan. Lo que imprimen las pruebas sale por la de error. La falta de memoria la anota el corredor
+(n.º 398). Una clase del alumno que tape en las pruebas un nombre de Java o de JUnit no corre nada
+(`SHADOWS_TEST_NAME`, `runner.Shadows`, n.º 399), y una que se llame como un paquete de Java o de JUnit, tampoco
+(`FORBIDDEN_PACKAGE`, `runner.Reserved`, n.º 400). Que el alumno pueda falsear su informe desde la JVM de las pruebas
+es un riesgo abierto (n.º 401): el docente, si su dominio usa un nombre así, importa la clase por
+su nombre. Se prueba con `cd grader && ./mvnw verify -Pdocker` (`CorredorIT`; la primera vez baja `eclipse-temurin` 21 y
+la consola de Maven Central).
 
 - Lo del trabajo (sobre el techo, plan o archivo que no se aceptan) vuelve como `REJECTED`. Lo de la máquina o la
   red no manda nada: vence el lease y el monolito lo reparte otra vez; la segunda queda `INFRA_FAILED`.
@@ -158,4 +171,4 @@ socket local (`DOCKER_HOST` solo `unix://` o `npipe://`). Como servicio: `Restar
 y `./mvnw verify -Pdocker`.
 
 Código: `grader/src/main/java/com/aulaquest/grader`: `worker` (`Worker`, `JobCycle`, `WorkFolders`; `Corridor` es
-donde se enchufa el corredor), `container`, `archive`, `client`, `config`.
+donde se enchufa el corredor), `container`, `archive`, `client`, `config`, `runner` (lo que va dentro del contenedor).
