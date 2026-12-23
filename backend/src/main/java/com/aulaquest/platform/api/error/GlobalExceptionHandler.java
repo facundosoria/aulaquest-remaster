@@ -7,9 +7,12 @@ import com.aulaquest.platform.spi.error.DatabaseOutage;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemKind;
 import com.aulaquest.platform.spi.error.ProblemType;
-import org.slf4j.Logger;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.hibernate.JDBCException;
+import org.hibernate.exception.ConstraintViolationException;
+import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -105,11 +108,20 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(DataIntegrityViolationException.class)
 	public ProblemDetail handleDataIntegrity(DataIntegrityViolationException exception) {
 		if (isInvalidData(exception)) {
-			log.warn("La base rechazó un dato de la solicitud", exception);
+			log.warn("La base rechazó un dato de la solicitud: {}", describe(exception));
 			return problem(ProblemType.VALIDATION_ERROR, "Un dato de la solicitud no se puede guardar.");
 		}
-		log.warn("Violación de integridad al persistir", exception);
+		log.warn("Violación de integridad al persistir: {}", describe(exception));
 		return problem(ProblemType.CONFLICT, "La operación choca con un dato ya existente.");
+	}
+
+	/** Un parámetro que Tomcat no puede leer: es culpa del pedido, y su mensaje copia el nombre y el valor. */
+	@ExceptionHandler(InvalidParameterException.class)
+	public ResponseEntity<ProblemDetail> handleUnreadableParameter(InvalidParameterException exception) {
+		log.info("Parámetro ilegible: {}", exception.getClass().getName());
+		ProblemType type = typeForStatus(exception.getErrorCode());
+		return ResponseEntity.status(type.status())
+				.body(problem(type, "La solicitud no se puede procesar tal como fue enviada."));
 	}
 
 	@ExceptionHandler({CannotCreateTransactionException.class, DataAccessResourceFailureException.class})
@@ -141,13 +153,29 @@ public class GlobalExceptionHandler {
 	}
 
 	private static boolean isInvalidData(Throwable exception) {
+		String state = sqlState(exception);
+		return state != null && state.startsWith("22");
+	}
+
+	private static String sqlState(Throwable exception) {
 		for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
 			if (cause instanceof JDBCException database) {
-				String state = database.getSQLState();
-				return state != null && state.startsWith("22");
+				return database.getSQLState();
 			}
 		}
-		return false;
+		return null;
+	}
+
+	/** Solo nombres y códigos: el mensaje y la traza de estas excepciones pueden copiar los valores de la fila. */
+	private static String describe(Throwable exception) {
+		String constraint = null;
+		for (Throwable cause = exception; cause != null && constraint == null; cause = cause.getCause()) {
+			if (cause instanceof ConstraintViolationException violation) {
+				constraint = violation.getConstraintName();
+			}
+		}
+		return "restriccion=" + constraint + " sqlstate=" + sqlState(exception) + " causa="
+				+ NestedExceptionUtils.getMostSpecificCause(exception).getClass().getName();
 	}
 
 	private static ProblemType typeForStatus(int status) {
