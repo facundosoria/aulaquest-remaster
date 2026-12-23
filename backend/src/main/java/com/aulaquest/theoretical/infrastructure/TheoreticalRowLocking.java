@@ -4,6 +4,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.aulaquest.theoretical.domain.Composition;
+import com.aulaquest.theoretical.domain.ManualGrading;
 import com.aulaquest.theoretical.domain.Question;
 import com.aulaquest.theoretical.domain.port.TheoreticalLocks;
 import jakarta.persistence.EntityManager;
@@ -15,11 +16,14 @@ class TheoreticalRowLocking implements TheoreticalLocks {
 
 	private final QuestionRepository questions;
 	private final CompositionRepository compositions;
+	private final ManualGradingRepository gradings;
 	private final EntityManager entityManager;
 
-	TheoreticalRowLocking(QuestionRepository questions, CompositionRepository compositions, EntityManager entityManager) {
+	TheoreticalRowLocking(QuestionRepository questions, CompositionRepository compositions,
+			ManualGradingRepository gradings, EntityManager entityManager) {
 		this.questions = questions;
 		this.compositions = compositions;
+		this.gradings = gradings;
 		this.entityManager = entityManager;
 	}
 
@@ -31,6 +35,11 @@ class TheoreticalRowLocking implements TheoreticalLocks {
 	@Override
 	public Optional<Composition> lockComposition(UUID challengeId) {
 		return compositions.findForUpdateByChallengeId(challengeId).map(this::reread);
+	}
+
+	@Override
+	public Optional<ManualGrading> lockGrading(UUID attemptId) {
+		return gradings.findForUpdateByAttemptId(attemptId).map(this::reread);
 	}
 
 	private <T> T reread(T locked) {

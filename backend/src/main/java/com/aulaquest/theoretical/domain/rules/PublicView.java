@@ -46,6 +46,11 @@ public final class PublicView {
 				view.set("right", items(payload.path("right"), displayOrder));
 			}
 			case ORDERING -> view.set("items", items(payload.path("items"), displayOrder));
+			case OPEN_ANSWER -> {
+				if (payload.path("instructions").isString()) {
+					view.put("instructions", payload.path("instructions").stringValue());
+				}
+			}
 		}
 		return view;
 	}

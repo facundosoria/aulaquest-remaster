@@ -1,7 +1,7 @@
 package com.aulaquest.theoretical.domain;
 
 /**
- * Los permisos de este módulo (siete, en vez de los {@code theoretical-challenge.*} del viejo,
+ * Los permisos de este módulo (ocho, en vez de los {@code theoretical-challenge.*} del viejo,
  * {@code reg:1400-1501}). Qué rol trae cada uno lo dice {@code TheoreticalPermissionGrants}; en qué cohorte
  * vale, el papel ({@link TheoreticalAccess}).
  */
@@ -19,6 +19,8 @@ public final class TheoreticalPermissions {
 	public static final String COMPOSITIONS_WRITE = "theoretical.compositions.write";
 	/** Ver las respuestas de los intentos de una cohorte donde tiene papel ({@code correction.read}). */
 	public static final String ATTEMPTS_READ = "theoretical.attempts.read";
+	/** Corregir a mano las abiertas, donde tiene papel de escritura ({@code correction.write}, {@code reg:1443-1449}). */
+	public static final String ATTEMPTS_GRADE = "theoretical.attempts.grade";
 	/** Ver las preguntas de su intento, responder y ver su revisión (el alumno). */
 	public static final String ATTEMPTS_SELF = "theoretical.attempts.self";
 

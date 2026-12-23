@@ -77,9 +77,10 @@ Una sección por módulo: cada uno agrega sus filas solo en la suya.
 
 | Funcionalidad | Quién la usa | Archivo | Código |
 |---|---|---|---|
-| Banco de preguntas teóricas (seis tipos, versiones, borrado lógico) | Gestor y docente de la cohorte | [`banco-teorico.md`](banco-teorico.md) | `backend/.../theoretical` (`QuestionController`, `QuestionService`, `QuestionShapes`) |
+| Banco de preguntas teóricas (siete tipos, versiones, borrado lógico) | Gestor y docente de la cohorte | [`banco-teorico.md`](banco-teorico.md) | `backend/.../theoretical` (`QuestionController`, `QuestionService`, `QuestionShapes`) |
 | Composición de un desafío teórico (puntos, grupos, congelada al publicar) | Gestor y docente; el administrador ve | [`composicion-teorica.md`](composicion-teorica.md) | `backend/.../theoretical` (`CompositionController`, `CompositionService`, `TheoreticalContent`) |
 | Responder un desafío teórico (preguntas sin clave, respuestas, corrección, revisión) | Alumno; docentes de la cohorte | [`responder-desafio-teorico.md`](responder-desafio-teorico.md) | `backend/.../theoretical` (`AttemptContentController`, `AttemptContentService`, `PublicView`, correctores) |
+| Corrección manual de las abiertas (lista de pendientes, puntaje y devolución, publicar la nota) | Gestor y docente corrigen; de solo lectura y administrador ven la lista; el alumno ve su devolución | [`correccion-manual.md`](correccion-manual.md) | `backend/.../theoretical` (`ManualGradingController`, `ManualGradingService`, `PendingGradingService`) |
 
 ### `practical`
 

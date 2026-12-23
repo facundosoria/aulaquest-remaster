@@ -14,7 +14,7 @@ public final class Correctors {
 
 	private static final Map<QuestionType, Corrector> BY_TYPE = byType(List.of(new MultipleChoiceCorrector(),
 			new TrueFalseCorrector(), new ShortAnswerCorrector(), new NumericCorrector(), new MatchingCorrector(),
-			new OrderingCorrector()));
+			new OrderingCorrector(), new OpenAnswerCorrector()));
 
 	private Correctors() {
 	}
