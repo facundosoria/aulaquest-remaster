@@ -213,6 +213,15 @@ Lo que frena el gate no se anota acá: el gate ya lleva su propio registro.
 | 2026-12-22 | identity-altas/T3 | `afirmacion-sin-medir` | `PLAN.md` §11 n.º 341 prometía hasta 6 correos en 15 minutos; anular y volver a invitar da un cupo nuevo (25 y 25) (N1) | revision | corregido el texto, sin otro límite |
 | 2026-12-22 | identity-altas/T3 | `filtracion-por-tiempo` | "Olvidé mi clave" tarda distinto con una cuenta pendiente que con una inexistente (N2) | revision | descartado: la spec pide la misma respuesta y con una activa ya pasaba; anotado como deuda (n.º 340) |
 | 2026-12-22 | identity-altas/T3 | `documentos-que-no-coinciden` | El índice del mapa no nombraba reenviar ni anular (N3) | revision | corregido |
+| 2026-12-22 | identity-altas/T4 | `criterio-sin-test` | El criterio 18 solo se probaba con un administrador solo: con activo y pendiente, una rotura desactivaba al activo y todo seguía verde (B1) | revision | corregido: `PrimerAdministradorIT.con_un_administrador_activo_o_suspendido_y_otro_pendiente_no_cambia_nada`. Ya tiene regla (n.º 10) y se repite |
+| 2026-12-22 | identity-altas/T4 | `criterio-sin-test` | Nada fallaba si se anulaba solo al primer pendiente, si se aceptaba el correo de un gestor o de un alumno, o si el enlace salía por `log.debug` | revision | corregido (tests en `PrimerAdministradorIT`); se repite |
+| 2026-12-22 | identity-altas/T4 | `disparo-involuntario` | El comando se activaba con variables de entorno: una olvidada creaba un administrador o no dejaba levantar el servicio | revision | corregido: solo la línea de comandos (`PLAN.md` §11 n.º 346, `FirstAdminCommandConfigTest`) |
+| 2026-12-22 | identity-altas/T4 | `dijo-listo-sin-probar` | El paso de activar del README fallaba en Windows PowerShell 5.1 con una clave con `ñ` o tildes: se había probado con una clave sin ellas | revision | corregido (`charset=utf-8`), probado en 5.1 |
+| 2026-12-22 | identity-altas/T4 | `advertencia-que-falta` | El README no decía que el comando migra la base y manda correos pendientes, así que va con el mismo jar y configuración | revision | corregido |
+| 2026-12-22 | identity-altas/T4 | `documentos-que-no-coinciden` | `plan.md` seguía pidiendo `--server.port=0`, que ya no hacía falta | revision | corregido |
+| 2026-12-22 | identity-altas/T4 | `resultado-incompleto` | Al anular a un pendiente, el resultado del comando no decía qué correo | revision | corregido |
+| 2026-12-22 | identity-altas/T4 | `dato-real-rechazado` | La regla del nombre de organización rechaza nombres reales con el punto pegado y el mensaje no decía cómo escribirlos | revision | corregido el mensaje, sin ampliar la regla; los rechazados en `PLAN.md` §11 n.º 345. Se repite: toca decidir si va a regla |
+| 2026-12-22 | identity-altas/T4 | `secreto-en-el-log` | Con `logging.level.root=DEBUG`, Hibernate escribe el correo de la bandeja entero, con el enlace | revision | descartado en T4: es anterior, de `platform`, y con el nivel de fábrica no pasa; queda para una tarea de `platform` |
 
 **Después de la revisión de `community` y de la segunda corrección** (2026-12-21):
 
