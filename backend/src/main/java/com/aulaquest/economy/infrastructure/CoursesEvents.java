@@ -16,8 +16,8 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * ({@code AGENTS.md}, "Cómo se trabaja" n.º 10): si algo falla, lo registra con lo que identifica al
  * evento y sigue; la inscripción ya quedó guardada y quien la aprobó recibe su respuesta igual. Sin
  * reintento: una cuenta que no se abrió (o no se reabrió) se asegura la primera vez que se usa
- * ({@code AccountOpener}); un retiro o un archivo perdido deja la cuenta abierta
- * ({@code docs/specs/economy/plan.md}, "Riesgos"; {@code PLAN.md} §11 n.º 120).
+ * ({@code AccountOpener}); un retiro o un archivo perdido deja la cuenta abierta hasta el repaso diario
+ * ({@code AccountSweepJob}; {@code PLAN.md} §11 n.º 120 y 500).
  */
 @Component
 class CoursesEvents {
