@@ -13,7 +13,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Antes de la primera prueba con Docker: baja las imágenes y crea un contenedor de cada una. Después de bajar una
- * imagen grande, el primer {@code create} puede tardar más de 20 s (medido: hasta 25) y en ese rato Docker atiende
+ * imagen grande, el primer {@code create} puede tardar más de 20 s (medido: hasta 32,5) y en ese rato Docker atiende
  * tarde todo lo demás; con las clases a la vez, eso caía sobre las pruebas que miran el tiempo. Lo registra JUnit
  * solo en failsafe ({@code pom.xml}); las clases que llegan juntas esperan acá a la primera.
  */

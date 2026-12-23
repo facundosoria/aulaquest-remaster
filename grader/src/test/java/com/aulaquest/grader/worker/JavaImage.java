@@ -19,7 +19,9 @@ import tools.jackson.databind.json.JsonMapper;
  * La imagen de {@code images/java21-junit}, construida desde las fuentes con el {@code docker} de la máquina. No se
  * publica: queda en el almacén local, y para nombrarla por digest hace falta el almacén de imágenes de containerd
  * (el que trae Docker 29 en una instalación nueva). La etiqueta es propia de cada copia del repo, para que dos
- * corridas en dos carpetas no se la muevan; la imagen que deja de tener la etiqueta se borra.
+ * corridas en dos carpetas no se la muevan. Al moverla, la imagen que queda sin ninguna desaparece sola con
+ * containerd. No se borra por id: dos copias con las mismas fuentes comparten la imagen, y Docker la borra aunque
+ * la otra la tenga etiquetada.
  */
 public final class JavaImage {
 
@@ -37,7 +39,6 @@ public final class JavaImage {
 			return built;
 		}
 		String tag = NAME + ":it-" + worktree();
-		String previous = docker("image", "inspect", "--format", "{{.Id}}", tag).output();
 		Path metadata = Files.createTempFile("imagen", ".json");
 		try {
 			Ran build = docker("build", "--provenance=false", "--metadata-file", metadata.toString(), "--file",
@@ -50,10 +51,6 @@ public final class JavaImage {
 					.path("containerimage.digest").asString("");
 			if (!digest.startsWith("sha256:")) {
 				throw new IOException("docker build no dijo el digest de la imagen.");
-			}
-			if (previous.startsWith("sha256:") && !previous.equals(digest)) {
-				// Si otra copia la tiene etiquetada, Docker no la borra y queda.
-				docker("image", "rm", previous);
 			}
 			built = NAME + "@" + digest;
 			return built;
