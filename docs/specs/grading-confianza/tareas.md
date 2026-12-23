@@ -63,7 +63,7 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 | 4, n.º 680 | `WorkerApiIT.el_worker_recibe_el_mas_viejo_de_sus_perfiles_sin_alumno_ni_organizacion` (ya existía) | Mandar `contract` siempre |
 | n.º 680 | `WorkerApiIT.el_worker_que_declara_la_version_2_o_una_mayor_recibe_la_del_monolito` | No mandarlo nunca; mandarlo al que declara 1 |
 | n.º 681 | `WorkerApiIT.una_version_del_contrato_fuera_de_rango_es_400_y_no_entrega_trabajo` | No revisar el rango |
-| n.º 682 | `WorkerCredentialTest.la_version_minima_del_worker_sale_de_la_configuracion_y_va_de_1_a_2` | (sin rotura probada) |
+| n.º 682 | `WorkerCredentialTest.la_version_minima_del_worker_sale_de_la_configuracion_y_va_de_1_a_2` | No revisar el rango de la propiedad |
 
 ## T2 — Reglas de la comparación
 
