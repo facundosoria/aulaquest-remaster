@@ -14,6 +14,9 @@ public interface MessageSeal {
 	/** El texto, o vacío si no se puede: clave que no está, valor tocado o contexto que no es el suyo. */
 	Optional<String> open(String sealed, String context);
 
+	/** El id de la clave de un valor bien formado cuando esa clave no está configurada. */
+	Optional<String> missingKey(String sealed);
+
 	/** Si un texto guardado sin cifrar (una base de desarrollo anterior al cifrado) se da por bueno. */
 	boolean readsPlaintext();
 }

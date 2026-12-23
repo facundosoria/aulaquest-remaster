@@ -53,6 +53,21 @@ una que sea texto: una contraseña escrita a mano no sirve. Un id de clave **no 
 con la anterior dejaría de leerse. Con un nonce al azar, una clave sirve hasta 2^32 mensajes (NIST SP 800-38D); mucho
 antes de eso se rota.
 
+Para **retirar** una clave. Mientras su id esté anotado en la tabla `chat_key_use`, cada arranque sin ella avisa,
+también si se la sacó a propósito. Sacarla solo es seguro cuando no queda ningún mensaje cifrado con ella (hoy no hay
+herramienta que los reescriba con otra): esta consulta tiene que dar 0, con el id en lugar de `k1`.
+
+```sql
+SELECT count(*) FROM chat_message WHERE body_sealed LIKE 'v1:k1:%';
+```
+
+Con 0, y con otra clave como activa en todas las instancias: sacar `k1` de `AULAQUEST_CHAT_ENCRYPTION_KEYS`,
+reiniciar y borrar su fila. El id no se vuelve a usar.
+
+```sql
+DELETE FROM chat_key_use WHERE key_id = 'k1';
+```
+
 El código por correo al entrar está prendido salvo `aulaquest.identity.second-factor.email-enabled=false` (así está en `local` y en los tests).
 
 ## Primer administrador
