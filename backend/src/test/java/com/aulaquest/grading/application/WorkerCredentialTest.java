@@ -3,7 +3,11 @@ package com.aulaquest.grading.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.Map;
+
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 
 /**
  * La credencial del worker: una configurada que no sirve frena el arranque (Spring arma {@link WorkerSettings} al
@@ -50,6 +54,19 @@ class WorkerCredentialTest {
 		for (String mala : new String[] {null, "", TREINTA_Y_DOS, "bearer " + TREINTA_Y_DOS, "Bearer  " + TREINTA_Y_DOS,
 				"Bearer " + TREINTA_Y_DOS + "x", "Bearer " + TREINTA_Y_DOS.substring(1), "Basic " + TREINTA_Y_DOS}) {
 			assertThat(credencial.accepts(mala)).as(String.valueOf(mala)).isFalse();
+		}
+	}
+
+	/** La versión mínima del contrato: sin configurar es 1; una que frenaría a todos los workers no arranca. */
+	@Test
+	void la_version_minima_del_worker_sale_de_la_configuracion_y_va_de_1_a_2() {
+		assertThat(new WorkerSettings(TREINTA_Y_DOS).minWorkerContract()).isEqualTo(1);
+		var propiedades = new MapConfigurationPropertySource(Map.of("aulaquest.grading.min-worker-contract", "2"));
+		assertThat(new Binder(propiedades).bind("aulaquest.grading", WorkerSettings.class).get().minWorkerContract())
+				.isEqualTo(2);
+		for (int mala : new int[] {0, 3, -1}) {
+			assertThatThrownBy(() -> new WorkerSettings(null, mala)).isInstanceOf(IllegalArgumentException.class)
+					.hasMessageContaining("min-worker-contract");
 		}
 	}
 }

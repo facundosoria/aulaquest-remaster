@@ -50,9 +50,9 @@ Compatible en los dos sentidos. **Primero se despliega el monolito.**
 
 | Mensaje | Campo nuevo | Regla |
 |---|---|---|
-| `ClaimResponse` | `contract: 2` | Un worker anterior lo ignora. Uno nuevo que no lo ve manda el resultado viejo: el monolito anterior rechaza campos desconocidos |
+| `ClaimResponse` | `contract: 2` | Va **solo si el pedido declaró 2 o más**, y es la versión del monolito, no el eco (§11 n.º 680). A un worker anterior la respuesta le llega como siempre. Uno nuevo que no lo ve manda el resultado viejo: el monolito anterior rechaza campos desconocidos |
 | `ResultRequest` | `image` | Optativo. `sha256:` y 64 hexadecimales en minúscula: el identificador de la imagen que corrió, sin nombre ni registro |
-| `ClaimRequest` | `contract: 2` | Optativo; sin él, 1. Un monolito anterior lo ignora |
+| `ClaimRequest` | `contract: 2` | Optativo; sin él, 1. De 1 a 100: fuera de eso, 400 (§11 n.º 681). Un monolito anterior lo ignora |
 | `ResultRequest.suites[]` | `reason` | Optativo, `[A-Z_]{1,100}` |
 
 - `grading.min-worker-contract` (1 si no se configura): con 2, un worker que no lo manda recibe 204, y el monolito lo

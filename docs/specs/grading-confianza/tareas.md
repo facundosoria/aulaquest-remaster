@@ -51,6 +51,21 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 - **Roturas mínimas:** validar el motivo contra una lista (falla el desconocido); meter los campos vacíos en
   el hash (falla el hash fijo de un resultado viejo); no meter la imagen (falla el 409); no mirar el
   contrato mínimo al dar un trabajo; no avisar en el registro cuando responde 204 por eso.
+- **Evidencia (2026-12-23), todo comprobado**; cada rotura se probó a mano y dio rojo ese test:
+
+| Criterio | Test | Rotura que atrapa |
+|---|---|---|
+| 1 | `WorkerApiIT.la_imagen_y_los_motivos_se_guardan_y_sin_ellos_quedan_vacios` | No guardar la imagen |
+| 2 | `ResultLimitsTest.la_imagen_es_sha256_y_64_hexadecimales_en_minuscula`, `.el_motivo_de_una_suite_llega_a_100_y_uno_desconocido_pasa`, `WorkerApiIT.una_imagen_o_un_motivo_mal_formados_son_400_y_el_trabajo_sigue` | Validar el motivo contra una lista |
+| 3 | `ResultLimitsTest.el_hash_de_un_resultado_sin_los_campos_nuevos_es_el_de_antes` | Meter los campos vacíos en el hash |
+| 3 | `ResultLimitsTest.la_imagen_y_el_motivo_cambian_el_hash`, `WorkerApiIT.repetido_es_repeated_y_con_otra_imagen_u_otro_motivo_es_409` | No meter la imagen en el hash |
+| 4 | `VersionMinimaDelWorkerIT.un_worker_anterior_recibe_204_no_gasta_la_entrega_y_queda_avisado` | No mirar el mínimo; no avisar en el registro |
+| 4, n.º 680 | `WorkerApiIT.el_worker_recibe_el_mas_viejo_de_sus_perfiles_sin_alumno_ni_organizacion` (ya existía) | Mandar `contract` siempre |
+| n.º 680 | `WorkerApiIT.el_worker_que_declara_la_version_2_o_una_mayor_recibe_la_del_monolito` | No mandarlo nunca; mandarlo al que declara 1 |
+| n.º 681 | `WorkerApiIT.una_version_del_contrato_fuera_de_rango_es_400_y_no_entrega_trabajo` | No revisar el rango |
+| n.º 680 con la 3 | `WorkerContractTest.desde_la_2_se_contesta_la_version_del_monolito_aunque_sea_mayor` | Comparar con la versión del monolito |
+| n.º 683 | `WarningThrottleTest`, `VersionMinimaDelWorkerIT` | Avisar en cada pedido; no recordar un tope de workers |
+| n.º 682 | `WorkerCredentialTest.la_version_minima_del_worker_sale_de_la_configuracion_y_va_de_1_a_2` | No revisar el rango de la propiedad |
 
 ## T2 — Reglas de la comparación
 
@@ -187,6 +202,8 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
   mala, una con menos pruebas y una que se mata sola. Fijar `grading.min-worker-contract` en 2 en
   `application.yml` y en 1 en `application-test.yml`. Pasar los puntos 3, 5, 6 y 7 de "Antes de habilitar el worker" a hechos, cada uno con su test, y escribir en "Riesgos" de `grading` lo que
   la spec dice que no garantiza.
+- **Mapa atrasado desde T1:** `docs/mapa-funcionalidades/correccion-automatica.md:25` muestra `POST /claims` sin
+  `contract` (ni en el pedido ni en la respuesta), y su resultado (línea 29) sin `image` ni el motivo por suite.
 - **Listo cuando:** 18, 36 y 37 de punta a punta + la lista sin puntos abiertos + gate.
 - **Evidencia:** lo que respondió la API en cada paso, como alumno y como docente.
 
@@ -200,6 +217,17 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 - **Qué hacer:** "`challenges`: el aviso" del plan.
 - **Listo cuando:** 36 en las dos respuestas, con `ContenidoPractico` + los tests de `challenges` sin cambios + gate.
 - **Roturas mínimas:** no mirar el tipo (falla el teórico); mandárselo al alumno dueño; ponerlo sin nota.
+- **Evidencia (2026-12-23), criterio 36 en `challenges` comprobado** (por la API, en `AvisoOrientativoIT`); cada rotura se
+  probó a mano:
+
+| Criterio 36 | Test (`AvisoOrientativoIT`) | Rotura que atrapa |
+|---|---|---|
+| El personal lo ve en las dos respuestas | `el_personal_ve_el_aviso_junto_a_la_nota_de_un_practico` | No ponerlo nunca |
+| El alumno no recibe el campo | `el_alumno_no_recibe_el_campo_en_ninguna_respuesta` | Mandárselo al alumno dueño |
+| Un teórico no | `un_teorico_y_un_practico_sin_nota_no_lo_traen` | No mirar el tipo |
+| Un práctico sin nota no | `un_teorico_y_un_practico_sin_nota_no_lo_traen` | Ponerlo sin nota |
+
+  Las entregas de `practical` (la tercera respuesta del criterio) son de T11: hoy `practical` no tiene ese endpoint.
 
 ## T14 — Destrabar un intento
 
@@ -240,6 +268,9 @@ Después de T12. Se detallan al empezarlas; lo de abajo fija lo que no se puede 
 - **Puede tocar:** `grading` (el campo `notes`, `contract: 3`, su migración), `grader/client` y `job`, `practical`
   (guardar, restar las de la solución, mostrar al personal), sus tests
 - **Qué hacer:** `notes` del contrato, compatible como en T1, y `reviewNotes`. Dos PR: contrato y pantalla del docente.
+- **Al pasar a la versión 3:** `WorkerContract` contesta la versión del monolito a quien declaró **2 o más**, no a quien
+  declaró la del monolito: un worker de la 2 sigue recibiendo el campo. El worker nuevo compara "3 o más" para las notas.
+  `min-worker-contract` hoy admite de 1 a `WorkerSettings.CONTRACT`: subir la constante también lo abre hasta 3.
 - **Listo cuando:** el tope de 24 y la forma de cada campo, 34 completo, y el test de todos los campos del alumno sin
   cambios + gate.
 
