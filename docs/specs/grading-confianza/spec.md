@@ -82,13 +82,14 @@ conteste lo decide él. Es del mismo tipo que "una prueba que hereda de una clas
 Un alumno también puede hacer que su programa mate al corredor y quedar **sin nota** en vez de con un 0 (n.º 484). No
 gana nada: el intento sigue en corrección, con la vida en juego; no puede editar ni abrir otro; solo puede entregar de
 nuevo el mismo commit; y el docente ve el motivo. Consigue más corridas de ese commit, que solo le sirven a un
-programa que juega al azar: es otra forma de la trampa que esta sección acepta, y más visible. No se le pone 0 solo,
+programa que juega al azar: hasta 6 por su cuenta (dos entregas de 3 trabajos) y hasta 18 si el docente repite las 4
+veces; es otra forma de la trampa que esta sección acepta, y más visible. No se le pone 0 solo,
 porque la máquina puede causar lo mismo.
 
 ## Fuera de alcance
 
 - **Que el docente cambie la nota de un práctico**: es la primera entrega de `docs/specs/challenges-notas/` (rama
-  `tarea/spec-challenges-notas`, criterios 7 a 13 y 23 a 25; falta la aprobación del dueño). Esa nota no la pisa
+  `tarea/spec-challenges-notas`, criterios 7 a 13 y 23 a 29; falta la aprobación del dueño). Esa nota no la pisa
   ninguna corrección automática. Hace falta **antes** de usar prácticos que deciden una aprobación.
 - Volver a correr una entrega que **ya tiene nota** (`practical-recorreccion`). Repetir una que quedó sin nota sí
   está acá.
@@ -126,19 +127,38 @@ porque la máquina puede causar lo mismo.
   de sus 3 trabajos. Agotados, `FAILED`. Así ninguna espera sin fin ni se compara con lo que no corresponde.
 - **Si el corredor muere** después de que el código del alumno empezó a correr, con una salida que no se cobra (n.º 484),
   se corre de nuevo, hasta los 3 trabajos. Si el último también muere así, `FAILED` con `KILLED_AFTER_START`: sin nota,
-  y decide el docente.
+  y el docente lo ve y puede repetir. **Tras dos entregas seguidas así, solo puede repetir el docente.**
 - Si la que falla o cambia es la solución, la entrega queda `FAILED`, sin nota: es lo que `practical` ya
   hace cuando falla la máquina (`docs/specs/practical/spec.md`, "Entrega, corrección y nota").
 - Un intento con la entrega `FAILED` sigue abierto y frena el archivo del desafío y de la cohorte. Lo destraba el
-  **alumno**, entregando otra vez el mismo commit (hasta 5 entregas, como en `practical`), o el **docente**, que puede
-  repetir la corrección (hasta 4 veces más).
-- **Si se agotan las repeticiones**, el intento sigue en corrección y frenando el archivo. Hasta que el docente pueda
-  ponerle la nota (`challenges-notas`), la salida es la que ya existe para quien no cursa: retirar la inscripción del
-  alumno, con motivo, y pedir la repetición, que con el alumno retirado no corre nada y **cancela** el intento, sin nota
-  y con la vida liberada. Es para el cierre de la cursada: si tiene que seguir, se lo vuelve a inscribir. Por eso el
-  freno no es para siempre, pero es una salida incómoda, y otra razón para tener antes `challenges-notas`. Hoy esa spec
-  no corrige un intento en corrección (su criterio 25): tiene que sumar el caso de una entrega `FAILED`.
+  **alumno**, entregando otra vez el mismo commit (hasta 5 entregas, como en `practical`, salvo tras dos muertes
+  seguidas), o el **docente**, que puede repetir la corrección (hasta 4 veces más).
+- **Si se agotan las repeticiones**, el intento sigue en corrección y frenando el archivo. La salida buena es que el
+  docente ponga la nota: `challenges-notas`, T9 (su criterio 26). Hasta entonces, queda la de "Salida por retiro".
 - Una nota ya puesta no cambia nunca por esto.
+
+**Salida por retiro.** Usa lo que ya existe para quien no cursa, más "deshacer un retiro" de `courses` (rama
+`tarea/courses-reinscribir`, `1b3e2082`, en revisión; `PLAN.md` §11 n.º 580 a 583 en esa rama). La hace una sola persona
+con escritura en la cohorte, y **los cuatro primeros pasos van antes de archivar**:
+
+1. Retirar la inscripción, con motivo.
+2. Pedir la repetición: no corre nada y **cancela** el intento, sin nota.
+3. Deshacer el retiro. Lo hace el docente, sin que el alumno pida nada ni se mire el período de inscripción. Responde 409
+   si la cohorte está llena o si otro tomó el legajo.
+4. Mirar que la condición final esté cargada, y cargarla si falta.
+5. Archivar.
+
+Qué se pierde:
+
+- **La condición final, si se archiva con el alumno retirado**: queda fuera de la lista de quienes la necesitan y después
+  no se lo puede volver a sumar. Deshaciendo el retiro vuelve con la que tenía. Si en cambio el alumno se inscribe de
+  nuevo con el código, es otra inscripción y hay que cargarla otra vez.
+- **Las vidas en juego de todos sus intentos abiertos** en la cohorte se liberan y no vuelven a jugarse. Los otros
+  intentos se cancelan si se entregan, vencen o reciben la nota mientras está retirado.
+- **El intento cancelado gasta uno de los gratis**, aunque no cuenta como desaprobado.
+- Mientras está retirado no ve la cohorte. Las monedas y las vidas vuelven como estaban.
+
+Sin esa rama, el paso 3 es que el alumno se inscriba de nuevo, con la inscripción en fecha, y que el docente lo apruebe.
 
 **Cuánto puede esperar el alumno.** Cuentas sobre los límites (120 s por trabajo), no mediciones, y **sin contar la
 cola**, que se suma en cada corrida: con 100 delante y un solo worker, hasta unas 4 horas.
@@ -326,8 +346,8 @@ ver el contenido de `practical`, sin permisos nuevos.
     sola vez cada una. 150 entregas esperando no frenan a las demás.
 31. Dada una entrega con nota, cuando después cambia la imagen o corre otro control, entonces su nota no
     cambia y sigue diciendo con qué prueba se comparó.
-32. Dada una entrega en 0, `TIMEOUT`, `MEMORY_LIMIT` o `REJECTED`, entonces no se compara ni hace correr
-    nada.
+32. Dada una entrega en 0, `TIMEOUT`, `MEMORY_LIMIT` o `REJECTED` (salvo `KILLED_AFTER_START`, el 41),
+    entonces no se compara ni hace correr nada.
 39. Dada una entrega corregida con la imagen A y un control que salió con la B, entonces la entrega se vuelve a correr
     sin quedar atada a ese control; si la nueva corrida sale con B, tiene su nota, también si empezó a más de 60
     minutos de ese control (ahí pide otro). Si sus 3 trabajos se agotan sin poder compararla, `FAILED` con
@@ -347,7 +367,14 @@ ver el contenido de `practical`, sin permisos nuevos.
     cola o con nota, 409, también si el docente repitió primero y el alumno entregó después. Un docente de solo lectura
     o un alumno, 403. Dos docentes a la vez, o un docente y el alumno a la vez, dejan **una sola** entrega en cola.
 43. Dado un intento sin repeticiones y su alumno retirado, cuando el docente pide repetir, entonces no corre nada, el
-    intento queda cancelado, sin nota y con la vida liberada, y la cohorte se puede archivar.
+    intento queda cancelado, sin nota y con la vida liberada, y la cohorte se puede archivar. Si después se deshace el
+    retiro, el alumno vuelve con su condición final, el intento sigue cancelado y repetir es 409. Si vuelve a cursar justo
+    entre que se lo mira y se cancela, 409, sin cambiar nada, y no 500.
+44. Dadas dos entregas seguidas, por hora de creación, en `FAILED` con `KILLED_AFTER_START`, cuando el alumno entrega otra
+    vez, entonces no se crea otra ni corre nada, y el intento sigue en corrección; el docente sí la puede repetir. Con
+    una sola, o con una falla por otro motivo en el medio, el alumno puede.
+45. Dado un intento que se cierra mientras un docente pide repetir, entonces la repetición, con el espacio ya bloqueado, lo
+    ve cerrado: 409, sin entrega nueva ni trabajo en la cola.
 
 **Lo que se ve**
 

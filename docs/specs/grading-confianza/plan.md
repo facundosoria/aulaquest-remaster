@@ -58,8 +58,8 @@ Compatible en los dos sentidos. **Primero se despliega el monolito.**
 - `grading.min-worker-contract` (1 si no se configura): con 2, un worker que no lo manda recibe 204, y el monolito lo
   **avisa en el registro** (`WARN` con el `workerId` y las dos versiones): si no, el worker parece sano y la cola
   crece callada. **Desde T10 no se puede volver atrás el worker solo**: sin imagen no hay con qué comparar. Con esa
-  propiedad en 2 (T12, **solo en la configuración de producción**: los workers de los tests de `grading` no mandan
-  `contract`), los trabajos esperan en la cola en vez de gastarse y terminar todos en `FAILED`.
+  propiedad en 2 (T12: 2 en `application.yml` y 1 en `application-test.yml`, porque los workers de los tests de `grading`
+  no mandan `contract`), los trabajos esperan en la cola en vez de gastarse y terminar todos en `FAILED`.
 - Volver atrás el **monolito** no es inocuo del todo: el resultado de un trabajo ya dado con `contract: 2` recibe 400 y
   el trabajo se repite cuando vence su lease. Conviene apagar antes el worker y esperar a que termine.
 - **`REJECTED` con `KILLED_AFTER_START`**: con `contract: 2`, si el corredor salió después de `compiled` con una de las
@@ -232,11 +232,18 @@ a las demás.
 - Bloquea **el espacio** (`practical_workspace`), el mismo que bloquea `startGrading`, y bajo ese bloqueo lee todas las
   entregas del intento: la más nueva **por `created_at`** tiene que ser `FAILED`, y ninguna estar en cola o con nota.
   `startGrading` pasa a mirar también la más nueva por hora. Orden: espacio, entrega, cola, como entregar.
+- **Lo primero, con el espacio ya bloqueado, es mirar el intento** en `challenges.spi.AttemptDirectory`: si no está en
+  corrección, 409. En esa transacción no se lo lee antes: la segunda lectura podría traer lo viejo. Ordena la repetición
+  con quien cierra el intento con el espacio bloqueado, como la nota del docente (`challenges-notas`, T9).
+- **Dos muertes seguidas:** si las dos más nuevas por `created_at` son `FAILED` con `KILLED_AFTER_START`, sin importar
+  quién las pidió, `startGrading` contesta `PENDING` sin crear otra. No cambia `challenges`: es lo que ya hace cuando la
+  corrección no terminó. No frena al docente.
 - El alumno usa los números 1 a 5 y el personal, 6 a 9: `RequestKey` lee un solo dígito, así no cambia su forma, solo
   su tope y el `CHECK`. `startGrading` sigue frenando al alumno en 5.
 - **Alumno retirado:** no crea entrega ni mira el tope. Confirma lo suyo y, sin bloqueos, llama a
   `AttemptCompletion.complete`, que antes de pedir la nota cancela el intento de quien no cursa y libera la vida
-  (`AttemptCloser.complete`). No cambia `challenges`.
+  (`AttemptCloser.complete`). No cambia `challenges`. Si falla y el alumno volvió a cursar en el medio, es 409: `complete`
+  pidió una nota que no existe y su transacción se deshizo entera.
 - Poner una nota a mano queda para `challenges-notas`.
 
 ### `challenges`: el aviso (T13)
@@ -299,7 +306,7 @@ test, sin pantalla ni GitHub real. **El worker no se habilita en producción has
 | 33, 34 | `AvisosIT` | T11 |
 | 35 (2.ª) | `ParaMirarIT` | T16 |
 | 36 | `AvisosIT` y, en `challenges`, `AvisoOrientativoIT` | T11, T13 |
-| 42, 43 | `DestrabarIntentoIT` (42, con hilos: dos docentes, y docente contra alumno) | T14 |
+| 42 a 45 | `DestrabarIntentoIT` (con hilos: 42, dos docentes y docente contra alumno; 45, repetir contra quien cierra) | T14 |
 | 37 | `CircuitoIT` y a mano con el worker real | T12 |
 | 38 | `PruebaDeSolucionIT` | T7 |
 
@@ -320,7 +327,8 @@ test, sin pantalla ni GitHub real. **El worker no se habilita en producción has
 - **La imagen cambia de identificador en cada construcción** (rama `tarea/grader-t7g`, su n.º 520). Dos workers con
   imágenes construidas por separado harían correr un control por cada una. Antes de sumar un segundo worker, la imagen
   se publica y se usa por su identificador.
-- **Más entregas `FAILED`.** El alumno puede volver a entregar, hasta 5 por intento, y el docente repetir, hasta 4. Si la
+- **Más entregas `FAILED`.** El alumno puede volver a entregar, hasta 5 por intento (menos si
+  muere el corredor dos veces seguidas), y el docente repetir, hasta 4. Si la
   solución está rota para siempre, queda la salida de "Si se agotan las repeticiones" (`spec.md`).
 - **Un 0 por la máquina que ya existía.** Un `TIMEOUT` por carga da 0 en el primer trabajo, sin confirmar, y lo mismo
   puede pasar si se agota la memoria de la máquina y Docker lo cuenta como del contenedor (no comprobado). Este diseño

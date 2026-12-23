@@ -32,7 +32,8 @@ hasta cerrar T12**, y lo habilita el dueño. Hasta T9, `practical/T6` deja publi
 apagado nadie corrige, así que no hay notas en juego.
 
 **Antes de usar un práctico que decida una aprobación** hace falta, además, la primera entrega de
-`docs/specs/challenges-notas/` (rama `tarea/spec-challenges-notas`, sus T1 a T3): es como el docente cambia la nota.
+`docs/specs/challenges-notas/` (rama `tarea/spec-challenges-notas`, sus T1, T2, T3 y T9; falta la
+aprobación del dueño): es como el docente cambia la nota, o la pone si la corrección falló.
 T13 y esas tareas tocan `challenges`: no van en paralelo.
 
 # Primera entrega
@@ -178,14 +179,13 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 ## T12 — Circuito completo y cierre
 
 - **Depende de:** T8, T11, T13, T14
-- **Puede tocar:** tests de `practical`, el valor de producción de `grading.min-worker-contract`,
+- **Puede tocar:** tests de `practical`, `grading.min-worker-contract` en `application.yml` y `application-test.yml`,
   `docs/mapa-funcionalidades`, `docs/specs/grading/{plan,tareas}.md` ("Riesgos" y "Antes de habilitar el worker"),
   `docs/specs/practical/plan.md` (huecos n.º 4)
 - **No puede tocar:** clases de producción; si algo falla, avisa
 - **Qué hacer:** con la app en `local` y el worker real: verificar, probar la solución, publicar, una entrega buena, una
-  mala, una con menos pruebas y una que se mata sola. Fijar `grading.min-worker-contract` en 2 solo
-  en la configuración de producción. Pasar los puntos 3, 5,
-  6 y 7 de "Antes de habilitar el worker" a hechos, cada uno con su test, y escribir en "Riesgos" de `grading` lo que
+  mala, una con menos pruebas y una que se mata sola. Fijar `grading.min-worker-contract` en 2 en
+  `application.yml` y en 1 en `application-test.yml`. Pasar los puntos 3, 5, 6 y 7 de "Antes de habilitar el worker" a hechos, cada uno con su test, y escribir en "Riesgos" de `grading` lo que
   la spec dice que no garantiza.
 - **Listo cuando:** 18, 36 y 37 de punta a punta + la lista sin puntos abiertos + gate.
 - **Evidencia:** lo que respondió la API en cada paso, como alumno y como docente.
@@ -208,9 +208,11 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
   tope de 9 y quién la pidió), tests, `docs/mapa-funcionalidades`
 - **No puede tocar:** `challenges`, `grading`, las 5 entregas del alumno
 - **Qué hacer:** "Destrabar un intento" del plan.
-- **Listo cuando:** 42 y 43 + gate.
+- **Listo cuando:** 42 a 45 + gate. El 43 con el retiro deshecho espera a `courses/T8`; sin ella, se prueba hasta archivar y
+  se anota.
 - **Roturas mínimas:** no bloquear el espacio (docente contra alumno, con hilos); elegir la última por número; dejar
-  repetir con otra en cola o con nota; que el alumno llegue a la sexta; llamar a `complete` con algo bloqueado; dejar
+  repetir con otra en cola o con nota; que el alumno llegue a la sexta; llamar a `complete` con algo bloqueado; no
+  mirar el intento después del bloqueo (45); dejar entregar al alumno tras dos muertes (44); dejar
   pasar a un docente de solo lectura.
 
 # Segunda entrega
