@@ -11,14 +11,19 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.random.RandomGenerator;
 
+import com.aulaquest.challenges.spi.AttemptDirectory;
+import com.aulaquest.challenges.spi.AttemptView;
 import com.aulaquest.challenges.spi.ChallengeContent;
 import com.aulaquest.challenges.spi.ChallengeKind;
+import com.aulaquest.challenges.spi.ClosedBy;
+import com.aulaquest.challenges.spi.GradingStart;
 import com.aulaquest.challenges.spi.OpenAttempt;
 import com.aulaquest.theoretical.domain.Answer;
 import com.aulaquest.theoretical.domain.AttemptQuestion;
 import com.aulaquest.theoretical.domain.Composition;
 import com.aulaquest.theoretical.domain.CompositionEntry;
 import com.aulaquest.theoretical.domain.CompositionPool;
+import com.aulaquest.theoretical.domain.ManualGrading;
 import com.aulaquest.theoretical.domain.QuestionVersion;
 import com.aulaquest.theoretical.domain.grading.Correctors;
 import com.aulaquest.theoretical.domain.grading.Grade;
@@ -27,10 +32,12 @@ import com.aulaquest.theoretical.domain.port.AttemptQuestions;
 import com.aulaquest.theoretical.domain.port.CompositionEntries;
 import com.aulaquest.theoretical.domain.port.CompositionPools;
 import com.aulaquest.theoretical.domain.port.Compositions;
+import com.aulaquest.theoretical.domain.port.ManualGradings;
 import com.aulaquest.theoretical.domain.port.QuestionVersions;
 import com.aulaquest.theoretical.domain.port.TheoreticalLocks;
 import com.aulaquest.theoretical.domain.rules.Draw;
 import com.aulaquest.theoretical.domain.rules.QuestionShapes;
+import com.aulaquest.theoretical.domain.rules.QuestionType;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -45,8 +52,11 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>{@code freeze}: congela la composición, con la fila bloqueada (componer la bloquea igual).</li>
  *   <li>{@code prepare}: sortea los grupos, ordena (mezcla si corresponde) y guarda las preguntas del intento
  *       con su versión, sus puntos y el orden mostrado de emparejar y ordenar.</li>
+ *   <li>{@code startGrading}: {@code PENDING} si hay una abierta respondida que el docente todavía no corrigió; la
+ *       primera vez anota la corrección pendiente ({@link ManualGrading}). Si no, {@code READY}.</li>
  *   <li>{@code grade}: corrige cada pregunta con la versión que vio el alumno, guarda lo obtenido y devuelve la
- *       nota. {@code challenges} lo llama con el intento bloqueado: ninguna respuesta entra en el medio.</li>
+ *       nota; de una abierta respondida toma lo que puso el docente. {@code challenges} lo llama con el intento
+ *       bloqueado: ninguna respuesta entra en el medio.</li>
  * </ul>
  */
 @Service
@@ -61,11 +71,14 @@ public class TheoreticalContent implements ChallengeContent {
 	private final AttemptQuestions attemptQuestions;
 	private final Answers answers;
 	private final TheoreticalLocks locks;
+	private final ManualGradings gradings;
+	private final AttemptDirectory attempts;
 	private final RandomGenerator random;
 	private final Clock clock;
 
 	public TheoreticalContent(Compositions compositions, CompositionEntries entries, CompositionPools pools,
 			QuestionVersions versions, AttemptQuestions attemptQuestions, Answers answers, TheoreticalLocks locks,
+			ManualGradings gradings, AttemptDirectory attempts,
 			@Qualifier("theoreticalRandom") RandomGenerator random, Clock clock) {
 		this.compositions = compositions;
 		this.entries = entries;
@@ -74,6 +87,8 @@ public class TheoreticalContent implements ChallengeContent {
 		this.attemptQuestions = attemptQuestions;
 		this.answers = answers;
 		this.locks = locks;
+		this.gradings = gradings;
+		this.attempts = attempts;
 		this.random = random;
 		this.clock = clock;
 	}
@@ -129,6 +144,32 @@ public class TheoreticalContent implements ChallengeContent {
 		}
 	}
 
+	/**
+	 * No bloquea la fila de la corrección: {@code challenges} ya tiene el intento bloqueado, así que dos entregas no
+	 * la crean a la vez, y el docente la confirma junto con los puntos antes de avisar. Va en la transacción de
+	 * {@code challenges}: si se deshace, no queda nada.
+	 */
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public GradingStart startGrading(UUID attemptId, ClosedBy by) {
+		Optional<ManualGrading> found = gradings.findByAttemptId(attemptId);
+		if (found.isPresent()) {
+			if (!found.get().isGraded()) {
+				return GradingStart.PENDING;
+			}
+			found.get().done(clock.instant().truncatedTo(ChronoUnit.MICROS));
+			return GradingStart.READY;
+		}
+		int open = openAnswered(attemptId);
+		if (open == 0) {
+			return GradingStart.READY;
+		}
+		AttemptView attempt = attempts.find(attemptId).orElseThrow();
+		gradings.save(new ManualGrading(attemptId, attempt.cohortId(), attempt.challengeId(), attempt.studentId(), open,
+				clock.instant().truncatedTo(ChronoUnit.MICROS)));
+		return GradingStart.PENDING;
+	}
+
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
 	public BigDecimal grade(UUID attemptId) {
@@ -144,14 +185,31 @@ public class TheoreticalContent implements ChallengeContent {
 		for (AttemptQuestion question : asked) {
 			QuestionVersion version = byId.get(question.questionVersionId());
 			Answer answer = given.get(question.position());
-			BigDecimal fraction = Correctors.of(version.type()).score(version.answerKey(),
-					answer == null ? null : answer.answer());
-			BigDecimal points = Grade.earned(question.points(), fraction);
-			question.grade(points);
+			BigDecimal points;
+			if (version.type() == QuestionType.OPEN_ANSWER && answer != null && answer.hasText()) {
+				points = question.earned();
+				if (points == null) {
+					throw new IllegalStateException("Se corrige el intento " + attemptId + " sin los puntos del docente en la "
+							+ question.position());
+				}
+			} else {
+				BigDecimal fraction = Correctors.of(version.type()).score(version.answerKey(),
+						answer == null ? null : answer.answer());
+				points = Grade.earned(question.points(), fraction);
+				question.grade(points);
+			}
 			earned.add(points);
 			possible.add(question.points());
 		}
 		return Grade.of(earned, possible);
+	}
+
+	/** Cuántas abiertas del intento tienen texto. */
+	private int openAnswered(UUID attemptId) {
+		List<AttemptQuestion> asked = attemptQuestions.findByAttemptIdOrderByPosition(attemptId);
+		return OpenQuestions.answered(asked,
+				versions.findByIdIn(asked.stream().map(AttemptQuestion::questionVersionId).toList()),
+				answers.findByAttemptId(attemptId)).size();
 	}
 
 	/** El orden que va a ver el alumno: la derecha mezclada en emparejar; en ordenar, nunca el correcto. */

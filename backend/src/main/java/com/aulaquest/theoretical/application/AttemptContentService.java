@@ -24,13 +24,15 @@ import com.aulaquest.theoretical.domain.port.Answers;
 import com.aulaquest.theoretical.domain.port.AttemptQuestions;
 import com.aulaquest.theoretical.domain.port.QuestionVersions;
 import com.aulaquest.theoretical.domain.rules.QuestionShapes;
+import com.aulaquest.theoretical.domain.rules.QuestionType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
 /**
  * Lo que hace el alumno dentro de su intento: ver sus preguntas y guardar respuestas; y la revisión, del
- * alumno con el intento cerrado y del personal. El intento, su dueño y su estado los da {@code challenges}.
+ * alumno con el intento cerrado y del personal. El intento, su dueño y su estado los da {@code challenges}. De una
+ * pregunta abierta, la clave es la rúbrica: la ve el personal y el alumno nunca.
  *
  * <p><b>Orden de los bloqueos:</b> ver las preguntas y guardar una respuesta piden primero el intento con
  * {@code AttemptLocks.lockOpen} (bloquea su fila en {@code challenges} y revisa que esté abierto y en hora) y
@@ -63,7 +65,7 @@ public class AttemptContentService {
 	@Transactional
 	public List<AttemptQuestionView> questions(AuthenticatedUser user, UUID attemptId) {
 		attemptLocks.lockOpen(attemptId, user.accountId());
-		return views(attemptId, false);
+		return views(attemptId, false, false);
 	}
 
 	/** Guarda (o reemplaza) la respuesta de una pregunta. Primero el bloqueo del intento; después la escritura. */
@@ -86,34 +88,39 @@ public class AttemptContentService {
 	}
 
 	/**
-	 * La revisión. El dueño, con el intento cerrado: sus preguntas y respuestas, y la clave y lo obtenido solo si
-	 * {@code challenges} dice que la corrección es visible; abierto, 409. El personal con papel (o el
-	 * administrador): todo, con la clave. Otro alumno, 404.
+	 * La revisión. El dueño, con el intento cerrado: sus preguntas y respuestas, la clave y lo obtenido solo si
+	 * {@code challenges} dice que la corrección es visible, y la devolución del docente si quedó corregido, se vea o
+	 * no la corrección. En corrección: preguntas y respuestas, sin nada de eso. Abierto, 409. El personal con papel
+	 * (o el administrador): todo, con la clave y también lo guardado sin publicar. Otro alumno, 404.
 	 */
 	@Transactional(readOnly = true)
 	public Review review(AuthenticatedUser user, UUID attemptId) {
 		AttemptView attempt = attempts.find(attemptId).orElseThrow(AttemptContentService::notFound);
 		if (attempt.studentId().equals(user.accountId()) && user.has(TheoreticalPermissions.ATTEMPTS_SELF)) {
-			if (attempt.status() == AttemptStatus.OPEN) {
+			if (attempt.status() == AttemptStatus.OPEN && !attempt.gradingPending()) {
 				throw new ProblemException(ProblemType.CONFLICT, "La revisión se ve con el intento cerrado.");
 			}
 			boolean visible = attempts.correctionVisible(attemptId);
-			return new Review(attemptId, visible, views(attemptId, visible));
+			// Lo guardado y sin publicar es del personal: el alumno lo ve recién con el intento corregido.
+			boolean graded = attempt.status() == AttemptStatus.GRADED;
+			return new Review(attemptId, visible, attempt.gradingPending(), views(attemptId, visible, graded).stream()
+					.map(AttemptContentService::withoutRubric).toList());
 		}
 		if (user.has(TheoreticalPermissions.ATTEMPTS_SELF)) {
 			throw notFound();
 		}
 		guard.require(attempt.cohortId(), user, TheoreticalAccess::canReadAttempts);
-		return new Review(attemptId, true, views(attemptId, true));
+		return new Review(attemptId, true, attempt.gradingPending(), views(attemptId, true, true));
 	}
 
 	public record SavedAnswer(int position, Instant savedAt) {
 	}
 
-	public record Review(UUID attemptId, boolean correctionVisible, List<AttemptQuestionView> questions) {
+	public record Review(UUID attemptId, boolean correctionVisible, boolean gradingPending,
+			List<AttemptQuestionView> questions) {
 	}
 
-	private List<AttemptQuestionView> views(UUID attemptId, boolean withCorrection) {
+	private List<AttemptQuestionView> views(UUID attemptId, boolean withCorrection, boolean withFeedback) {
 		List<AttemptQuestion> asked = attemptQuestions.findByAttemptIdOrderByPosition(attemptId);
 		Map<UUID, QuestionVersion> byId = new HashMap<>();
 		versions.findByIdIn(asked.stream().map(AttemptQuestion::questionVersionId).toList())
@@ -124,8 +131,20 @@ public class AttemptContentService {
 			QuestionVersion version = byId.get(question.questionVersionId());
 			AttemptQuestionView view = AttemptQuestionView.forStudent(question, version.type(), version.statement(),
 					version.payload(), given.get(question.position()));
-			return withCorrection ? view.withCorrection(question.earned(), version.answerKey()) : view;
+			if (withCorrection) {
+				view = view.withCorrection(question.earned(), version.answerKey());
+			}
+			return withFeedback ? view.withFeedback(question.feedback()) : view;
 		}).toList();
+	}
+
+	/** Lo que sale hacia el alumno en la revisión: de una abierta, sin clave aunque la corrección sea visible. */
+	private static AttemptQuestionView withoutRubric(AttemptQuestionView view) {
+		if (view.type() != QuestionType.OPEN_ANSWER) {
+			return view;
+		}
+		return new AttemptQuestionView(view.position(), view.type(), view.statement(), view.points(), view.payload(),
+				view.answer(), view.earned(), null, view.feedback());
 	}
 
 	private static ProblemException notFound() {

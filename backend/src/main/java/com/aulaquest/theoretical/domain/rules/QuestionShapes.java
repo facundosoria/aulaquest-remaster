@@ -28,6 +28,10 @@ import tools.jackson.databind.JsonNode;
  * opciones, elementos y pares de 1 a 1.000 caracteres; de 1 a 20 respuestas aceptadas de hasta 200
  * ({@code PLAN.md} §11 n.º 154).
  *
+ * <p>La abierta tiene sus topes: consigna, rúbrica y respuesta de hasta 5.000 caracteres cada una, contados en el
+ * texto; el tope de la respuesta serializada no le corre, porque saltos de línea y comillas lo pasarían
+ * ({@code PLAN.md} §11 n.º 410).
+ *
  * <p>Los textos se cuentan en caracteres (puntos de código) y los JSON, serializados.
  */
 public final class QuestionShapes {
@@ -42,6 +46,7 @@ public final class QuestionShapes {
 	public static final int MAX_ACCEPTED_TEXT = 200;
 	public static final int MAX_SHORT_ANSWER = 500;
 	public static final int MAX_UNIT = 20;
+	public static final int MAX_OPEN_TEXT = 5_000;
 	public static final Pattern ID = Pattern.compile("[a-z0-9_-]{1,40}");
 
 	private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
@@ -72,6 +77,7 @@ public final class QuestionShapes {
 			case NUMERIC -> numeric(exactPayload, exactKey);
 			case MATCHING -> matching(exactPayload, exactKey);
 			case ORDERING -> ordering(exactPayload, exactKey);
+			case OPEN_ANSWER -> openAnswer(exactPayload, exactKey);
 		}
 		if ((long) Json.length(exactPayload) + Json.length(exactKey) > MAX_QUESTION_JSON) {
 			throw invalid("El payload y la clave juntos tienen como mucho " + MAX_QUESTION_JSON + " caracteres.");
@@ -97,7 +103,9 @@ public final class QuestionShapes {
 	 */
 	public static JsonNode answer(QuestionType type, JsonNode payload, JsonNode answer) {
 		JsonNode exact = Json.exact(present(answer, "answer"));
-		requireAnswerSize(exact);
+		if (type != QuestionType.OPEN_ANSWER) {
+			requireAnswerSize(exact);
+		}
 		switch (type) {
 			case MULTIPLE_CHOICE -> {
 				fields(exact, "answer", Set.of("selected"), Set.of());
@@ -123,11 +131,15 @@ public final class QuestionShapes {
 				fields(exact, "answer", Set.of("order"), Set.of());
 				distinctIdsWithin(exact.path("order"), "answer.order", ids(payload.path("items")), false);
 			}
+			case OPEN_ANSWER -> {
+				fields(exact, "answer", Set.of("text"), Set.of());
+				openText(exact.path("text"), "answer.text", "La respuesta");
+			}
 		}
 		return exact;
 	}
 
-	/** El tope general de una respuesta, antes de mirar su forma: 5.000 caracteres serializada. */
+	/** El tope general de una respuesta (todos los tipos menos la abierta), antes de mirar su forma: 5.000 caracteres serializada. */
 	static void requireAnswerSize(JsonNode answer) {
 		if (Json.length(answer) > MAX_ANSWER_JSON) {
 			throw invalid("La respuesta tiene como mucho " + MAX_ANSWER_JSON + " caracteres.");
@@ -209,6 +221,34 @@ public final class QuestionShapes {
 		Set<String> items = items(payload.path("items"), "payload.items");
 		fields(key, "answerKey", Set.of("order"), Set.of());
 		distinctIdsWithin(key.path("order"), "answerKey.order", items, true);
+	}
+
+	/** La consigna (la ve el alumno) y la rúbrica (nunca) son texto plano y optativos. */
+	private static void openAnswer(JsonNode payload, JsonNode key) {
+		fields(payload, "payload", Set.of(), Set.of("instructions"));
+		if (payload.has("instructions")) {
+			openText(payload.path("instructions"), "payload.instructions", "La consigna");
+		}
+		fields(key, "answerKey", Set.of(), Set.of("rubric"));
+		if (key.has("rubric")) {
+			openText(key.path("rubric"), "answerKey.rubric", "La rúbrica");
+		}
+	}
+
+	/** @param shown cómo se le nombra a quien escribió */
+	private static void openText(JsonNode node, String name, String shown) {
+		requireWellFormed(text(node, name, 0, MAX_OPEN_TEXT), shown);
+	}
+
+	/**
+	 * Sin medio par sustituto suelto (medio emoji): al pasar a UTF-8 se guardaría {@code ?}, o sea otra cosa que la
+	 * que llegó.
+	 */
+	static void requireWellFormed(String text, String name) {
+		if (text.codePoints().anyMatch(c -> c >= Character.MIN_SURROGATE && c <= Character.MAX_SURROGATE)) {
+			throw invalid(name + " tiene un carácter cortado (por ejemplo, medio emoji). Borralo o escribilo de nuevo y "
+					+ "guardá otra vez.");
+		}
 	}
 
 	/** Exactamente esos campos: los obligatorios están y no hay ninguno fuera de la lista. */

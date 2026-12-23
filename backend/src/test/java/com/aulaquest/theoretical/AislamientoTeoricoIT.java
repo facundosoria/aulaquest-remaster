@@ -11,9 +11,11 @@ import com.aulaquest.testsupport.TestOrganization;
 import com.aulaquest.testsupport.TestOrganizations;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 import static com.aulaquest.challenges.Desafios.abrir;
+import static com.aulaquest.challenges.Desafios.body;
 import static com.aulaquest.challenges.Desafios.get;
 import static com.aulaquest.challenges.Desafios.id;
 import static com.aulaquest.challenges.Desafios.problema;
@@ -25,6 +27,9 @@ import static com.aulaquest.theoretical.Teorico.entrada;
 import static com.aulaquest.theoretical.Teorico.preguntas;
 import static com.aulaquest.theoretical.Teorico.responder;
 import static com.aulaquest.theoretical.Teorico.revision;
+import static com.aulaquest.theoretical.Corregibles.foto;
+import static com.aulaquest.theoretical.Corregibles.guardar;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /** Criterio 20: lo de una organización no existe para otra. */
 @IntegrationTest
@@ -32,9 +37,12 @@ class AislamientoTeoricoIT {
 
 	private final TestOrganizations organizations;
 
+	private final JdbcTemplate jdbc;
+
 	@Autowired
-	AislamientoTeoricoIT(TestOrganizations organizations) {
+	AislamientoTeoricoIT(TestOrganizations organizations, JdbcTemplate jdbc) {
 		this.organizations = organizations;
+		this.jdbc = jdbc;
 	}
 
 	@Test
@@ -67,5 +75,28 @@ class AislamientoTeoricoIT {
 		// Componer lo suyo con una pregunta de la otra: 400, como una de otra cohorte.
 		UUID propio = Desafios.crear(docente, suyo.cohorte().id(), Map.of());
 		problema(componerCon(docente, propio, entrada(pregunta, 100)), 400, "validation-error");
+	}
+
+	/** Criterio 15 de {@code theoretical-correccion}: ni la lista ni la corrección, y la otra no cambia. */
+	@Test
+	void la_lista_y_la_correccion_de_otra_organizacion_dan_404_y_no_cambian_nada() {
+		Desafios.Curso curso = Desafios.curso(organizations.create());
+		UUID intento = Corregibles.enCorreccion(curso, Map.of());
+		String antes = foto(jdbc, intento);
+		TestOrganization otra = organizations.create();
+		Desafios.Curso suyo = Desafios.curso(otra);
+		String desafio = jdbc.queryForObject("SELECT challenge_id FROM theoretical_grading WHERE attempt_id = ?",
+				String.class, intento);
+
+		for (RestTestClient quien : List.of(suyo.docente(), otra.as(Role.ADMIN), otra.as(Role.GESTOR))) {
+			problema(get(quien, BASE + "/cohorts/{id}/gradings", curso.cohorte().id()), 404, "not-found");
+		}
+		for (RestTestClient quien : List.of(suyo.docente(), otra.as(Role.GESTOR))) {
+			problema(guardar(quien, intento, 25, 25), 404, "not-found");
+		}
+		// Con el desafío ajeno como filtro en la cohorte propia: nada.
+		assertThat(body(get(suyo.docente(), BASE + "/cohorts/{id}/gradings?challengeId={c}", suyo.cohorte().id(), desafio)
+				.expectStatus().isOk())).containsEntry("totalItems", 0);
+		assertThat(foto(jdbc, intento)).isEqualTo(antes);
 	}
 }

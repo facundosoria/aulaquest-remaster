@@ -36,7 +36,7 @@ curl -b docente.jar -X PUT -H 'Content-Type: application/json' \
 curl -b docente.jar -X POST http://localhost:8080/api/v1/challenges/challenges/<desafio>/publish
 ```
 
-Tests: `ComposicionIT`, `CompositionRulesTest`, `DrawTest`, `CompositionTest`.
+Tests: `ComposicionIT`, `AbiertasIT`, `CompositionRulesTest`, `DrawTest`, `CompositionTest`.
 
 ## Qué prueba que funciona
 
