@@ -19,6 +19,9 @@ entrega; después ve la revisión (con la corrección si el desafío la libera).
   `gradingPending`, sin nota ni premio, con la vida reservada, y se anota en `theoretical_grading`
   (`startGrading`). Sin texto en ninguna, se cierra en el momento y las abiertas valen 0.
   Test: `EnCorreccionTeoricaIT`.
+- Pendientes: `GET .../cohorts/{cohortId}/gradings?challengeId=&page=&size=` (`PendingGradingService`), del que
+  se entregó primero al último, `PENDING` o `UNPUBLISHED`; la ve el personal con papel o el administrador.
+  Test: `ColaCorreccionIT`.
 - Corregir: `PUT .../attempts/{attemptId}/grading` con `{scores: [{position, points, feedback}]}`,
   una entrada por cada abierta con texto (200 con `{attemptId, outcome}`: `GRADED` o `CANCELLED`).
   Docente o gestor de la cohorte (`theoretical.attempts.grade`). Publica la nota en el momento;

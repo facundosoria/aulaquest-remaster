@@ -174,6 +174,23 @@ por el estado del intento. Con la app levantada y `curl`: no hecho.
   totales, con su test. Nadie la puede corregir, así que no sale sola de la tabla.
 - **Tamaño estimado:** 300 líneas.
 
+### Evidencia de T5
+
+Cada rotura se hizo de a una, falló el test (`ColaCorreccionIT`) y se deshizo.
+
+| Criterio | Estado | Test | Rotura que atrapa |
+|---|---|---|---|
+| Orden, también a igual hora; filtro; paginado y tope | comprobado | `cada_fila_sale_del_mas_viejo_…` | desempate al revés; sin filtro por desafío; sin tope |
+| 5: el vencido aparece y al corregirlo cierra con `EXPIRY` | comprobado | `el_vencido_aparece_…` | un vencido no deja fila |
+| 11: `UNPUBLISHED`, y sale al repetir o al reentregar | comprobado | `la_guardada_sin_publicar_…` | siempre `PENDING`; no preguntar por las guardadas |
+| 13 y precisión de T3: la cancelada no se muestra ni achica | comprobado | `el_cancelado_no_se_muestra_…` | mostrarlas; filtrar después de paginar; no mirar la reinscripción |
+| 14 (lista) | comprobado | `la_ven_el_personal_…` | solo quien escribe; sin control de acceso |
+| 15 (lista): otra organización, 404 | comprobado | el mismo | sin control de acceso |
+| Sin una consulta por fila | comprobado | `mas_filas_no_son_mas_consultas` | preguntar el estado de todas |
+
+Sacar el desempate del orden deja el test en verde: la consulta usa el índice `(…, submitted_at, id)` y sale
+igual. Con la app levantada y `curl`: no hecho.
+
 ## T6 — La revisión con abiertas
 
 - **Depende de:** T5
