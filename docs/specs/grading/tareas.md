@@ -901,11 +901,12 @@ la primera prueba. En las mismas condiciones, 8 corridas seguidas en verde (105 
 
   | Criterio | Resultado medido (Docker Desktop) | Test (`TrabajosHostilesJavaIT`) | Rotura (falla ese test) |
   |---|---|---|---|
-  | 20, red | `COMPLETED`, 0 de 4: sin interfaz, `Network is unreachable` a una IP pública y al host, `UnknownHostException` | `sin_red_la_prueba_desaprueba` | `NetworkMode` `bridge` y sin `NetworkDisabled` |
-  | 21, memoria (heap y nativa) | `MEMORY_LIMIT` las dos, con 384 MB; el trabajo siguiente sale bien | `pasarse_de_memoria_es_memory_limit_...` | el cuádruple de memoria |
-  | 22, tiempo de la suite | `TIMEOUT`, suite de 5 s: 7 a 10 s en total | `un_bucle_infinito_se_corta_al_tiempo_de_la_suite` | |
+  | 20, red | `COMPLETED`, 0 de 4: sin interfaz, `Network is unreachable` a 192.0.2.1 (reservada para documentación: hace de IP pública) y al host, `UnknownHostException` | `sin_red_la_prueba_desaprueba` | `NetworkMode` `bridge` y sin `NetworkDisabled` |
+  | 21, memoria (heap y nativa) | `MEMORY_LIMIT` las dos, con 384 MB; el trabajo siguiente sale bien | `pasarse_de_memoria_es_memory_limit_...` | nativa: el cuádruple de memoria; heap: sin `-XX:+ExitOnOutOfMemoryError` |
+  | 22, tiempo de la suite | `TIMEOUT`, suite de 5 s: 7 a 10 s en total | `un_bucle_infinito_se_corta_al_tiempo_de_la_suite` | límite de la suite por 6 (30 s) |
   | 22, plazo del trabajo | `TIMEOUT`, trabajo de 5 s: 35,4 a 36,3 s con crear y borrar (el plazo corta a los 35) | `un_bucle_infinito_se_mata_al_plazo_...` | margen de 60 s |
   | 23, procesos | `COMPLETED` desaprobado: 49 procesos con un tope de 128 (cuenta también los hilos) | `una_bomba_de_procesos_no_pasa_del_tope` | sin `PidsLimit` |
+  | Sin programas setuid ni setgid en la imagen (n.º 520) | `COMPLETED` aprobado | `la_imagen_no_trae_programas_que_cambien_de_usuario` | sin el `chmod a-s` |
   | La consola, por SHA-256 | Con otro SHA-256 la imagen no se construye | `TrabajosHostilesJavaIT.build` | cambiar un dígito |
 
 ## T8 — Circuito completo y cierre

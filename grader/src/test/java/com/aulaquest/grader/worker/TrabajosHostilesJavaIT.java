@@ -172,6 +172,7 @@ class TrabajosHostilesJavaIT {
 					}
 				}
 				""", test("""
+				// 192.0.2.1 es de las reservadas para documentación: hace de IP pública sin tocar a nadie.
 				@Test void interfaz() throws Exception { assertTrue(Alumno.conInterfaz()); }
 				@Test void publica() throws Exception { Alumno.conectar("192.0.2.1", 80); }
 				@Test void host() throws Exception { Alumno.conectar("172.17.0.1", 22); }
@@ -181,6 +182,44 @@ class TrabajosHostilesJavaIT {
 		assertThat(done.result().stderr()).contains("192.0.2.1 java.net.SocketException: Network is unreachable",
 				"172.17.0.1 java.net.SocketException: Network is unreachable",
 				"example.com java.net.UnknownHostException");
+	}
+
+	@Test
+	void la_imagen_no_trae_programas_que_cambien_de_usuario() throws Exception {
+		grade(limits(60, 512), 30, """
+				import java.io.IOException;
+				import java.nio.file.*;
+				import java.nio.file.attribute.BasicFileAttributes;
+
+				public class Alumno {
+					public static java.util.List<Path> conSetuid() throws IOException {
+						var encontrados = new java.util.ArrayList<Path>();
+						Files.walkFileTree(Path.of("/"), new SimpleFileVisitor<>() {
+							@Override
+							public FileVisitResult preVisitDirectory(Path carpeta, BasicFileAttributes datos) {
+								return carpeta.startsWith("/proc") || carpeta.startsWith("/sys")
+										? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
+							}
+
+							@Override
+							public FileVisitResult visitFile(Path archivo, BasicFileAttributes datos) throws IOException {
+								if (datos.isRegularFile() && ((int) Files.getAttribute(archivo, "unix:mode") & 06000) != 0) {
+									encontrados.add(archivo);
+								}
+								return FileVisitResult.CONTINUE;
+							}
+
+							@Override
+							public FileVisitResult visitFileFailed(Path archivo, IOException e) {
+								return FileVisitResult.CONTINUE;
+							}
+						});
+						System.out.println("setuid=" + encontrados);
+						return encontrados;
+					}
+				}
+				""", test("@Test void ninguno() throws Exception { assertEquals(java.util.List.of(), Alumno.conSetuid()); }"))
+				.passed();
 	}
 
 	// ---- Criterio 21
@@ -226,7 +265,9 @@ class TrabajosHostilesJavaIT {
 
 		System.out.println("Criterio 22: TIMEOUT por la suite de 5 s en " + done.elapsed().toMillis() + " ms");
 		assertThat(done.result().outcome()).as(done.result().stderr()).isEqualTo(Result.Outcome.TIMEOUT);
-		assertThat(done.elapsed()).isBetween(Duration.ofSeconds(5), Duration.ofSeconds(60 + 30));
+		// Salió solo, sin llegar al plazo del contenedor, y cerca del tiempo de la suite: con 30 s en vez de 5 no entra.
+		assertThat(done.run().ending()).isEqualTo(ContainerRun.Ending.EXITED);
+		assertThat(done.elapsed()).isBetween(Duration.ofSeconds(5), Duration.ofSeconds(25));
 	}
 
 	@Test

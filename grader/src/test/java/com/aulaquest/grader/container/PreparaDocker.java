@@ -30,7 +30,7 @@ public final class PreparaDocker implements BeforeAllCallback {
 		once();
 	}
 
-	private static synchronized void once() throws IOException, ContainerException {
+	static synchronized void once() throws IOException, ContainerException {
 		if (done) {
 			return;
 		}
