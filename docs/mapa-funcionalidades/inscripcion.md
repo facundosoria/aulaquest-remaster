@@ -1,14 +1,16 @@
 # Inscripción
 
 El alumno se inscribe a una cohorte con su código y su legajo; un docente de la cohorte aprueba,
-rechaza o retira la inscripción y, al final, carga la condición final de cada alumno.
+rechaza o retira la inscripción (y puede deshacer el retiro) y, al final, carga la condición final de cada alumno.
 
 ## Partes
 
 - Inscribirse: `POST /api/v1/courses/enrollments` con `{invitationCode, studentNumber}`. Queda
   `PENDING`.
 - Ver las propias (pendientes y validadas): `GET …/enrollments/me`.
-- Ver las de una cohorte (`?status=`): `GET …/cohorts/{id}/enrollments`.
+- Ver las de una cohorte (`?status=`; las retiradas, con `?withdrawn=true`):
+  `GET …/cohorts/{id}/enrollments`.
+- Reinscribir a un retirado, sin cuerpo: `POST …/enrollments/{id}/reactivate`.
 - Aprobar, rechazar y retirar, siempre con `{reason}`: `POST …/enrollments/{id}/approve`,
   `…/reject` y `…/withdraw`.
 - Condición final por lote: `PUT …/cohorts/{id}/final-statuses` con
@@ -23,7 +25,7 @@ Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
 |---|---|---|
 | Inscribirse y ver las propias | `courses.enrollments.self` | Alumno y administrador |
 | Ver las de una cohorte | `courses.enrollments.read` | Quien tiene papel en la cohorte (también el de solo lectura); el administrador en cualquiera |
-| Aprobar, rechazar, retirar, condición final | `courses.enrollments.write` | Papel `GESTOR` o `PROFESSOR` en la cohorte; el administrador en cualquiera |
+| Aprobar, rechazar, retirar, reinscribir, condición final | `courses.enrollments.write` | Papel `GESTOR` o `PROFESSOR` en la cohorte; el administrador en cualquiera |
 
 Código: `backend/.../courses` (`EnrollmentController`, `EnrollmentService`, `Enrollment`, reglas en
 `domain/rules/EnrollmentRules` y `domain/FinalStatusBatch`). Aprobar llama a `identity.spi.CourseValidations`
@@ -45,7 +47,7 @@ curl -b docente.jar -X PUT -H 'Content-Type: application/json' \
   http://localhost:8080/api/v1/courses/cohorts/<cohorte>/final-statuses
 ```
 
-Los tests que la recorren son `InscripcionIT`, `ArchivoIT`, `EnrollmentTest`,
+Los tests que la recorren son `InscripcionIT`, `ReinscripcionIT`, `ReinscripcionCuentaIT`, `ArchivoIT`, `EnrollmentTest`,
 `EnrollmentRulesTest`, `FinalStatusBatchTest`, `ActivarAlumnoIT` y `CourseValidationTest`: desde `backend/`, `./mvnw verify -Dmodulo=courses`.
 
 ## Qué prueba que funciona
@@ -58,6 +60,10 @@ Los tests que la recorren son `InscripcionIT`, `ArchivoIT`, `EnrollmentTest`,
   `reason` `NOT_ACTIVE`, `CLOSED` o `FULL`; con un código que no existe, 404.
 - Retirar deja la inscripción con `active: false` y una fila en `courses_enrollment_withdrawal`
   con el motivo y quién.
+- Reinscribir responde 200 con `active: true` y el estado, legajo y condición final de antes; si
+  estaba validada, su cuenta de monedas y vidas se reabre como estaba. Ya activa, con otra
+  inscripción de la cuenta, con el legajo tomado, sin lugar (`reason: FULL`) o con la cohorte
+  archivada, 409.
 - La condición final responde 200 con las inscripciones del lote y su `finalStatus`; si un ítem no
   es una validada y sin retirar de esa cohorte, 409 con `enrollmentId` y no cambia ninguna.
 
@@ -74,5 +80,6 @@ Los tests que la recorren son `InscripcionIT`, `ArchivoIT`, `EnrollmentTest`,
   ve ni las resuelve.
 - Retirar bloquea la fila de la cohorte, como archivar y la condición final: si el archivo entra a
   la vez, el retiro espera y responde 409.
-- Solo se anuncian la aprobación (`StudentEnrolled`) y el retiro de una validada
-  (`StudentUnenrolled`).
+- Solo se anuncian la aprobación y la reinscripción de una validada (`StudentEnrolled`) y el retiro
+  de una validada (`StudentUnenrolled`).
+- La vida que estaba en juego al retirarlo no vuelve a jugarse al reinscribirlo.
