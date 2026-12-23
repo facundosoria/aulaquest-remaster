@@ -817,6 +817,44 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
   | Una salteada no es aprobada | `comprobado` | `.cuenta_aprobadas_rotas_y_salteadas` | contarla como aprobada |
   | Tope de pruebas | `comprobado` | `.hasta_cien_mil_pruebas` | sacar el tope |
 
+- **T7f, 2 de 2** (sonnet-medio, 2026-12-23; `tarea/grader-t7f-2`): `worker.JavaResults` y `JavaCorridor.result`
+  (`PLAN.md` §11 n.º 481 a 483). `JavaCorridor` ya no es abstracto; **no está enchufado**.
+
+  | Criterio | Estado | Test (`JavaResultsTest`) | Rotura (falla ese test) |
+  |---|---|---|---|
+  | Una línea por cada suite del plan y `grader1 end <n>`; si falta, no suma nada | `comprobado` | `si_falta_la_linea_de_una_suite_no_suma_ninguna`; `en_el_ciclo_lo_incompleto_...` | no exigir `end <n>`; sumar las que estén |
+  | Lo repetido, desordenado, de más o mal formado no mejora | `comprobado` | `lo_que_sobra_se_repite_o_llega_desordenado_no_mejora` | no mirar el id, la forma o el estado |
+  | Sin salida 0 no hay resultado bueno (ver n.º 484) | `comprobado` | `con_las_clases_andando_estas_salidas_son_del_alumno`; `las_demas_salidas_...` | cobrar cualquier salida |
+  | 137 o 143 sin `OOMKilled` no se informa | `comprobado` | `las_demas_salidas_no_dejan_resultado`; `en_el_ciclo_...` | sumar 137 a la lista del alumno |
+  | `TIMEOUT` y `MEMORY_LIMIT` | `comprobado` con corridas armadas | `el_plazo_y_el_aviso_de_docker`; `como_termino_cada_suite` | plazo como `COMPLETED`; ignorar el aviso; 3 sin memoria; `TIMEOUT` pisando a memoria |
+  | `REJECTED` con su motivo; no compilar en 0 | `comprobado` | `por_que_no_se_corrio_nada` | copiar cualquier motivo; no mirar el prefijo; compilar como rechazo; nombre sin revisar |
+  | Puntos y parciales | `comprobado` | `puntos_en_proporcion_...`; `casi_todas_no_redondea_a_todas` | redondear la mitad hacia arriba |
+  | Informe que no coincide con la salida, ilegible o sobre el tope: 0 | `comprobado` | `sin_un_informe_que_coincida_...`; `como_termino_cada_suite`; `los_informes_tienen_tope_entre_todos` | leer el informe con cualquier estado; no cruzar salida e informe; sin tope |
+  | La salida cruda y las pruebas no van en `stdout` | `comprobado` | `puntos_en_proporcion_...` | mandar la salida cruda |
+  | Formato del contrato contra el monolito | `no pude comprobar` | Los nombres son los de `job.Result` (`MonolithClientTest`); no se mandó a un monolito levantado | |
+  | La salida del corredor de verdad se lee | `comprobado` en Docker Desktop (una suite a medias y una que no compila) | `CorredorIT.lo_que_escribe_el_corredor_de_verdad_...` | |
+  | `TIMEOUT` y `MEMORY_LIMIT` en contenedor, y Linux nativo | `no pude comprobar` acá: T7g | | |
+
+  - **De "Antes de habilitar el worker":** la 2 queda hecha. Siguen la 3 (n.º 401), la 4 (Linux) y la 5 (n.º 402).
+  - **Para T7g:** enchufar `new JavaCorridor()` en `GraderMain.corridor()` sigue pendiente y depende de esa lista.
+  - **Para `practical`:** `INCOMPLETE_OUTPUT` es un `REJECTED` que puede ver el alumno; `stderr` no se le muestra.
+
+- **Corrección de la revisión de T7f** (sonnet-medio, 2026-12-23; informe en `D:\dev-cache\tmp\grader-t7f\revision.md`,
+  dos bloqueantes en la rama 2). En `tarea/grader-t7f-2`: B2 y los menores M1 y M2 (`PLAN.md` §11 n.º 484 y 485).
+  **B1 no está protegido en esta rama**: si falla, se aborta o se saltea un contenedor de pruebas (`@MethodSource`,
+  `@TestFactory`, `@BeforeAll`), los puntos se reparten sobre las pruebas que quedaron y se puede sumar casi todo con
+  una solución mala. Se cierra en `tarea/grader-t7f-3`; no se habilita el worker sin ella.
+
+  | Qué | Estado | Test | Rotura (falla ese test) |
+  |---|---|---|---|
+  | B2: imagen sin corredor o sin consola, y `javac` muerto, no dejan resultado | `comprobado` en contenedor | `CorredorIT.*no_deja_resultado` (los tres fallaban antes) | mirar la consola después de `javac` (`RunnerTest.sin_la_consola_...`) |
+  | B2: solo se cobran las salidas de la lista y con "compiled" | `comprobado` | `JavaResultsTest.las_demas_salidas_...`, `.con_las_clases_andando_...` | cobrar todo; no mirar "compiled"; sumar 137; sacar el 1 |
+  | B2: sin las pruebas sacadas, salida 70 | `comprobado` | `RunnerTest.si_no_le_sacan_las_pruebas_...` | salir con 1 |
+  | B2: el alumno que mata al corredor no lo disfraza (INT, HUP) | `comprobado` en contenedor | `CorredorIT.el_alumno_que_mata_al_corredor_...` | |
+  | B2: un proyecto que voltea al corredor se dice | `comprobado` con un host de mentira; con un proyecto real, `no pude comprobar` | `RunnerTest.un_proyecto_que_no_entra_...` | no atraparlo |
+  | M1: el motivo del informe que no entra | `comprobado` | `JavaResultsTest.el_docente_puede_saber_...` | sacar la nota |
+  | M2: el tope de 3 MiB | `comprobado` | `.un_informe_de_3_mib_justos_se_lee` | bajarlo a 1 MiB |
+
 ## T8 — Circuito completo y cierre
 
 - **Depende de:** T6, T7 y la tarea de `practical` que implementa `GradingSources` y encola

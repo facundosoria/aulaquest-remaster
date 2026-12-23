@@ -75,6 +75,18 @@ public final class Runner {
 	/** Desde acá, la salida de un proceso es la de una señal (137 es SIGKILL). */
 	private static final int SIGNALED = 128;
 	static final String REPORT = "TEST-junit-jupiter.xml";
+	/** Falló la máquina con las clases ya compiladas y sin haber corrido nada del alumno: él no puede dar esta salida. */
+	static final int MACHINE_EXIT = 70;
+
+	/** El worker no sacó las pruebas. */
+	private static final class NotRemoved extends IOException {
+
+		private static final long serialVersionUID = 1L;
+
+		NotRemoved(IOException cause) {
+			super(cause.getMessage(), cause);
+		}
+	}
 
 	/** El sistema donde corre: procesos de verdad, o de mentira en un test. */
 	interface Host {
@@ -133,7 +145,12 @@ public final class Runner {
 			System.err.println("El corredor solo corre dentro de su contenedor.");
 			return 64;
 		}
-		runner.get().run(plan);
+		try {
+			runner.get().run(plan);
+		} catch (NotRemoved e) {
+			System.err.println(e.getMessage());
+			return MACHINE_EXIT;
+		}
 		return 0;
 	}
 
@@ -151,14 +168,26 @@ public final class Runner {
 				default -> throw new IOException("Línea del plan que no se entiende.");
 			}
 		}
-		Map<String, byte[]> classes = compile(input, suites, tests);
+		Map<String, byte[]> classes;
+		try {
+			classes = compile(input, suites, tests);
+		} catch (OutOfMemoryError | StackOverflowError e) {
+			// Lo que no entra en el corredor lo trajo el proyecto: se dice, para que no pase por falla de la máquina.
+			log.println("El corredor no puede con este proyecto: " + e.getClass().getSimpleName());
+			classes = null;
+			line("failed CLASSES_TOO_LARGE");
+		}
 		int reported = 0;
 		if (classes != null) {
 			List<Path> hidden = new ArrayList<>(tests);
 			hidden.add(plan.toAbsolutePath());
 			line("compiled");
 			// Recién acá corre código del alumno: las fuentes de las pruebas ya no tienen que estar.
-			host.awaitRemoval(hidden);
+			try {
+				host.awaitRemoval(hidden);
+			} catch (IOException e) {
+				throw new NotRemoved(e);
+			}
 			List<Outcome> outcomes = new ArrayList<>();
 			int budget = MAX_REPORT_BYTES;
 			for (int i = 0; i < suites.size(); i++) {
@@ -185,6 +214,8 @@ public final class Runner {
 	/** @return las clases compiladas; nulo si ya se dijo por qué no se corre nada */
 	private Map<String, byte[]> compile(Path input, List<Suite> suites, List<Path> tests)
 			throws IOException, InterruptedException {
+		// Antes que nada: sin la consola, javac diría que las pruebas no compilan y sería una nota en cero.
+		Reserved reserved = Reserved.of(Path.of(junit));
 		List<Path> sources = sources(input);
 		Path build = Files.createDirectories(work.resolve("build"));
 		Path temporary = Files.createDirectories(work.resolve("tmp"));
@@ -213,7 +244,6 @@ public final class Runner {
 			line("failed PLAN_UNKNOWN_CLASS");
 			return null;
 		}
-		Reserved reserved = Reserved.of(Path.of(junit));
 		Map<String, byte[]> classes = read(build, reserved);
 		if (classes == null) {
 			return null;
