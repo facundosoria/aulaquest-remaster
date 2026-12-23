@@ -167,6 +167,12 @@ public class Account {
 		this.mustChangePassword = false;
 	}
 
+	/** El administrador que perdió su correo elige otro, junto con su clave. */
+	public void recoverAccess(String newEmail, String newPasswordHash) {
+		this.email = normalizeEmail(newEmail);
+		changePassword(newPasswordHash);
+	}
+
 	private void become(AccountStatus next) {
 		if (!status.canBecome(next)) {
 			throw new ProblemException(ProblemType.CONFLICT, "La cuenta no puede pasar de " + status + " a " + next + ".");

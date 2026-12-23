@@ -54,7 +54,16 @@ Ramas encadenadas sobre `develop`. Todas de riesgo alto (login, sesiones, permis
 - **Riesgo:** alto.
 - **Qué hacer:** el comando y el endpoint que usa el código.
 - **Listo cuando:** criterios 13 a 15 y `git gate` en verde.
-- **Evidencia:**
+- **Evidencia:** `comprobado`. `RecuperarAdministradorIT` y `RecoverAdminCommandConfigTest` (la rotura que los hace
+  fallar):
+
+  | Criterio | Test | Rotura |
+  |---|---|---|
+  | 13 | `solo_un_administrador_activo_...`, `un_codigo_nuevo_anula_...` | dar código a cualquiera; no anular el anterior; que dure horas |
+  | 14 | `el_codigo_solo_sale_por_la_salida_...` | código al log; no cerrar sesiones; sin avisos; sin constancia |
+  | 15 | los anteriores, `lo_rechazado_no_gasta_...`, `un_enlace_de_otra_cosa_...`, `un_codigo_que_vence_mientras_...` | no gastar el código; aceptar otro propósito; hora antes del bloqueo; sin dominio; correo ocupado |
+
+  A mano en `local`: el comando sale con 0 y el código no está en el log de la app; usarlo 204 y repetirlo 400; la sesión anterior 401 y se entra con lo nuevo; dos filas en `identity_account_change` y el aviso en Mailpit a los dos correos.
 
 ## T4 — Corregir el nombre propio
 

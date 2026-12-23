@@ -3,6 +3,7 @@ package com.aulaquest.identity.api;
 import java.time.Instant;
 
 import com.aulaquest.identity.api.dto.ActivationRequest;
+import com.aulaquest.identity.api.dto.AdminRecoveryRequest;
 import com.aulaquest.identity.api.dto.ChallengeResponse;
 import com.aulaquest.identity.api.dto.LoginRequest;
 import com.aulaquest.identity.api.dto.PasswordChangeRequest;
@@ -12,6 +13,7 @@ import com.aulaquest.identity.api.dto.RefreshResponse;
 import com.aulaquest.identity.api.dto.ResendCodeRequest;
 import com.aulaquest.identity.api.dto.SessionResponse;
 import com.aulaquest.identity.api.dto.VerifyCodeRequest;
+import com.aulaquest.identity.application.AdminRecoveryService;
 import com.aulaquest.identity.application.InvitationService;
 import com.aulaquest.identity.application.IssuedSession;
 import com.aulaquest.identity.application.LoginResult;
@@ -41,9 +43,11 @@ public class AuthController {
 	private final PasswordService passwords;
 	private final InvitationService invitations;
 	private final SessionCookies cookies;
+	private final AdminRecoveryService recovery;
 
 	public AuthController(SessionService sessions, SecondFactorService secondFactor, PasswordService passwords,
-			InvitationService invitations, SessionCookies cookies) {
+			InvitationService invitations, SessionCookies cookies, AdminRecoveryService recovery) {
+		this.recovery = recovery;
 		this.sessions = sessions;
 		this.secondFactor = secondFactor;
 		this.passwords = passwords;
@@ -94,6 +98,14 @@ public class AuthController {
 	@PostMapping("/activation")
 	public ResponseEntity<Void> activate(@Valid @RequestBody ActivationRequest request) {
 		invitations.activate(request.token(), request.password());
+		return ResponseEntity.noContent().build();
+	}
+
+	/** Con el código que emite el comando del servidor: el administrador elige correo y clave nuevos. */
+	@PublicEndpoint
+	@PostMapping("/admin-recovery")
+	public ResponseEntity<Void> recoverAdmin(@Valid @RequestBody AdminRecoveryRequest request) {
+		recovery.redeem(request.token(), request.email(), request.password());
 		return ResponseEntity.noContent().build();
 	}
 

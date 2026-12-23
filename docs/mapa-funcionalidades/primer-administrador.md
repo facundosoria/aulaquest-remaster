@@ -36,3 +36,14 @@ Los tests son `PrimerAdministradorIT`, `FirstAdminCommandConfigTest` y `Organiza
 - Solo lo activan los parámetros de la línea de comandos: variables de entorno y archivos de configuración no.
 - Correrlo con el mismo jar y la misma configuración que la aplicación: migra la base y puede mandar correos
   pendientes.
+
+## Recuperar a un administrador
+
+Para un administrador **activo** que perdió su correo. Se corre como el anterior, con
+`--aulaquest.identity.recover-admin.organization` y `--aulaquest.identity.recover-admin.email` (el que la cuenta tiene
+hoy). Escribe un código en la salida (15 minutos, una vez; otro comando lo anula). Con él:
+`POST /api/v1/auth/admin-recovery` con `{token, email, password}` (el correo nuevo y la clave). Se cierran sus sesiones
+y se avisa al correo nuevo, al anterior y a los demás administradores. No tiene pantalla.
+
+- Quien tiene el código se queda con la cuenta: comprobar la identidad por otro medio antes de entregarlo.
+- Los tests son `RecuperarAdministradorIT` y `RecoverAdminCommandConfigTest`.

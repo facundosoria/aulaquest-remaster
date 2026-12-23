@@ -86,6 +86,19 @@ Invoke-WebRequest -UseBasicParsing -Method Post -Uri http://localhost:8080/api/v
   -ContentType "application/json; charset=utf-8" -Body $cuerpo
 ```
 
+### Si un administrador perdió su correo
+
+Con el mismo jar y las mismas variables:
+
+```powershell
+java -jar (Get-Item target\aulaquest-backend-*.jar) `
+  "--aulaquest.identity.recover-admin.organization=escuela-demo" `
+  "--aulaquest.identity.recover-admin.email=el-que-tiene-hoy@escuela.test"
+```
+
+Imprime un código que vale 15 minutos y sirve una vez. Con él se eligen el correo y la clave nuevos:
+`POST /api/v1/auth/admin-recovery` con `{token, email, password}`. No redirijas la salida a un archivo.
+
 ## Módulos
 
 `platform`, `identity`, `administration`, `reporting`, `courses`, `challenges`, `theoretical`, `practical`, `grading`, `economy`, `market`, `roadmap`, `community`, `notifications`, `chat`, `ai`. Cada uno tiene cinco paquetes bajo `com.aulaquest.<modulo>`:
