@@ -26,6 +26,25 @@ public class Organization {
 	/** El nombre corto va en la dirección de entrada de la organización y no cambia nunca. */
 	private static final Pattern SLUG = Pattern.compile("^[a-z0-9][a-z0-9-]{2,39}$");
 	private static final int MAX_NAME = 160;
+	/**
+	 * Lo único que puede tener el nombre, que va en el cuerpo de los correos: letras y marcas de cualquier alfabeto
+	 * (no las invisibles), números 0 a 9, el espacio común y estos signos. Los dos puntos, solo antes de un espacio o
+	 * al final ({@code http://} no entra); sin {@code @} y sin saltos de línea.
+	 */
+	private static final Pattern NAME = Pattern.compile("(?:[[\\p{L}\\p{M}0-9 .,;'’‘´ʼ\"“”«»\\-‐–—()&/°№·+]&&[^"
+			+ Account.INVISIBLE + "]]|:(?= |$))+");
+	/** Las partes del nombre donde puede haber un punto: lo demás las separa. */
+	private static final Pattern NAME_PARTS = Pattern.compile("[^\\p{L}\\p{M}0-9.]+");
+	/**
+	 * Lo que puede ser cada parte: una palabra con o sin punto al final, iniciales de una letra ({@code U.T.N.},
+	 * {@code N.º}), una inicial y un número ({@code N.12}), un ordinal ({@code 1.º}) o un punto suelto. Así no se
+	 * arma un dominio ni una dirección IP, que un programa de correo vuelve enlace.
+	 */
+	private static final Pattern NAME_PART = Pattern.compile("[\\p{L}\\p{M}0-9]+\\.?"
+			+ "|\\p{L}\\p{M}*(?:\\.\\p{L}\\p{M}*)*\\.?"
+			+ "|\\p{L}\\p{M}*\\.[0-9]+\\.?"
+			+ "|[0-9]+\\.[ºª]\\.?"
+			+ "|\\.");
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.UUID)
@@ -59,14 +78,25 @@ public class Organization {
 			throw new ProblemException(ProblemType.VALIDATION_ERROR, "El nombre corto de la organización lleva de 3 a 40 "
 					+ "caracteres: minúsculas, números y guiones, sin empezar con guion.");
 		}
-		if (name == null || name.isBlank() || name.strip().length() > MAX_NAME) {
+		this.slug = slug;
+		this.name = requireName(name);
+		this.status = OrganizationStatus.ACTIVE;
+		this.createdAt = now;
+	}
+
+	private static String requireName(String value) {
+		String name = value == null ? "" : value.strip();
+		if (name.isEmpty() || name.length() > MAX_NAME) {
 			throw new ProblemException(ProblemType.VALIDATION_ERROR,
 					"El nombre de la organización es obligatorio y lleva hasta " + MAX_NAME + " caracteres.");
 		}
-		this.slug = slug;
-		this.name = name.strip();
-		this.status = OrganizationStatus.ACTIVE;
-		this.createdAt = now;
+		if (!NAME.matcher(name).matches() || !NAME_PARTS.splitAsStream(name)
+				.allMatch(part -> part.isEmpty() || NAME_PART.matcher(part).matches())) {
+			throw new ProblemException(ProblemType.VALIDATION_ERROR, "El nombre de la organización lleva letras, "
+					+ "números, espacios y signos de puntuación comunes, sin @ ni direcciones; un punto va al final de "
+					+ "una palabra o entre iniciales (N.º 4, U.T.N.).");
+		}
+		return name;
 	}
 
 	public void suspend() {

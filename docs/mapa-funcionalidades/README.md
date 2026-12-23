@@ -20,6 +20,7 @@ Una sección por módulo: cada uno agrega sus filas solo en la suya.
 | Clave (recuperarla, cambiarla, clave inicial, bloqueo por intentos) | Todos los roles | [`clave.md`](clave.md) | `backend/.../identity` (`AuthController`, `PasswordService`, `AttemptGuard`) |
 | Cuentas (listar, ver, crear un administrador) | Administrador y gestor | [`cuentas.md`](cuentas.md) | `backend/.../identity` (`AccountController`, `AccountService`) |
 | Invitaciones (dar de alta por correo una cuenta de cualquier rol y activarla; reenviar y anular) | Administrador y gestor; activa la persona invitada | [`invitaciones.md`](invitaciones.md) | `backend/.../identity` (`AccountController`, `AuthController`, `InvitationService`, `InvitationPolicy`) |
+| Primer administrador (crear una organización y su primer administrador con un comando del servidor) | Quien opera la instalación | [`primer-administrador.md`](primer-administrador.md) | `backend/.../identity` (`FirstAdminCommand`, `FirstAdminService`) |
 
 ### `ai`
 

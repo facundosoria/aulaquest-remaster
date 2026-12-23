@@ -9,6 +9,7 @@ import com.aulaquest.identity.domain.AttemptCounter;
 import com.aulaquest.identity.domain.AttemptLimit;
 import com.aulaquest.identity.domain.LoginChallenge;
 import com.aulaquest.identity.domain.OneTimeToken;
+import com.aulaquest.identity.domain.Organization;
 import com.aulaquest.identity.domain.RefreshToken;
 import com.aulaquest.identity.domain.Session;
 import com.aulaquest.identity.domain.port.RowLocks;
@@ -47,6 +48,15 @@ class IdentityRowLocking implements RowLocks {
 	@Override
 	public Optional<AttemptCounter> lockCounter(UUID organizationId, AttemptLimit bucket, String keyHash) {
 		return counters.findForUpdate(organizationId, bucket, keyHash).map(this::reread);
+	}
+
+	@Override
+	public Optional<Organization> lockOrganization(UUID id) {
+		// Como lockAccount: tiene versión. El bloqueo de PostgreSQL es FOR NO KEY UPDATE, que no frena a quien
+		// inserta filas de la organización.
+		Optional<Organization> found = Optional.ofNullable(entityManager.find(Organization.class, id));
+		found.ifPresent(organization -> entityManager.refresh(organization, LockModeType.PESSIMISTIC_WRITE));
+		return found;
 	}
 
 	@Override

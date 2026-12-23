@@ -90,15 +90,17 @@ public class InvitationService {
 		String normalizedEmail = Account.normalizeEmail(email);
 		requireAllowedDomain(normalizedEmail);
 		Instant now = clock.instant();
-		Account account = new Account(normalizedEmail, firstNames, lastNames, role, AccountStatus.PENDING_EMAIL,
-				unusableHash, false, now);
+		Account account = pendingAccount(normalizedEmail, firstNames, lastNames, role, now);
 		accounts.findByEmailAndDeactivatedAtIsNull(normalizedEmail).ifPresent(existing -> {
 			throw alreadyExists(existing.status() == AccountStatus.PENDING_EMAIL);
 		});
-		save(account);
-
-		sendLink(organizations.findById(inviter.organizationId()).orElseThrow(), account, now);
+		invitePending(organizations.findById(inviter.organizationId()).orElseThrow(), account, now);
 		return AccountView.of(account);
+	}
+
+	/** Una cuenta pendiente sin guardar. Rechaza el correo o los nombres que no pasan la lista. */
+	Account pendingAccount(String email, String firstNames, String lastNames, Role role, Instant now) {
+		return new Account(email, firstNames, lastNames, role, AccountStatus.PENDING_EMAIL, unusableHash, false, now);
 	}
 
 	/**
@@ -121,9 +123,7 @@ public class InvitationService {
 	/** Desactiva una cuenta pendiente, con lo que libera su correo, y borra sus enlaces. */
 	@Transactional
 	public void cancel(AuthenticatedUser inviter, UUID accountId) {
-		Account account = lockPending(inviter, accountId);
-		account.deactivate(clock.instant());
-		tokens.deleteByAccountIdAndPurpose(account.id(), OneTimeToken.Purpose.ACTIVATION);
+		deactivatePending(lockPending(inviter, accountId));
 	}
 
 	/**
@@ -150,18 +150,32 @@ public class InvitationService {
 		return account;
 	}
 
-	/** Con la cuenta tomada: un solo enlace vivo, y la hora es la de después del bloqueo. */
-	private void replaceLink(Organization organization, Account account) {
+	/** Con la cuenta tomada. */
+	void deactivatePending(Account account) {
+		account.deactivate(clock.instant());
 		tokens.deleteByAccountIdAndPurpose(account.id(), OneTimeToken.Purpose.ACTIVATION);
-		sendLink(organization, account, clock.instant());
 	}
 
-	private void sendLink(Organization organization, Account account, Instant now) {
+	/** Con la cuenta tomada: un solo enlace vivo, y la hora es la de después del bloqueo. */
+	String replaceLink(Organization organization, Account account) {
+		tokens.deleteByAccountIdAndPurpose(account.id(), OneTimeToken.Purpose.ACTIVATION);
+		return sendLink(organization, account, clock.instant());
+	}
+
+	/** Guarda la cuenta pendiente y le manda su enlace, dentro de la transacción de quien llama. */
+	String invitePending(Organization organization, Account account, Instant now) {
+		save(account);
+		return sendLink(organization, account, now);
+	}
+
+	/** Devuelve el enlace: solo el comando del primer administrador lo muestra. */
+	private String sendLink(Organization organization, Account account, Instant now) {
 		String token = SecretToken.newValue();
 		tokens.save(new OneTimeToken(organization.id(), account.id(), OneTimeToken.Purpose.ACTIVATION, token, now));
 		// El enlace abre el front, no la API: un antivirus que visita los enlaces del correo no lo gasta.
-		mail.send(IdentityMails.invitation(account, organization.name(),
-				settings.frontUrl() + "/o/" + organization.slug() + "/activate?token=" + token));
+		String link = settings.frontUrl() + "/o/" + organization.slug() + "/activate?token=" + token;
+		mail.send(IdentityMails.invitation(account, organization.name(), link));
+		return link;
 	}
 
 	/**
@@ -211,8 +225,8 @@ public class InvitationService {
 		return InvitationPolicy.isAllowedDomain(parameters.effective(ParameterKeys.EMAIL_DOMAINS, List.class), email);
 	}
 
-	/** La regla de dominios para invitar, reenviar y activar. */
-	private void requireAllowedDomain(String email) {
+	/** La regla de dominios para invitar, reenviar, activar y el primer administrador. */
+	void requireAllowedDomain(String email) {
 		if (!isAllowedDomain(email)) {
 			throw new ProblemException(ProblemType.VALIDATION_ERROR,
 					"El correo no es de un dominio permitido por la organización.");

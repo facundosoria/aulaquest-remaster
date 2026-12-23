@@ -40,6 +40,46 @@ Fuera de `local` hacen falta, además de las tres variables de la base (`AULAQUE
 
 El código por correo al entrar está prendido salvo `aulaquest.identity.second-factor.email-enabled=false` (así está en `local` y en los tests).
 
+## Primer administrador
+
+En una instalación nueva no hay ninguna cuenta. La organización y su primer administrador se crean con un comando, en
+el servidor. No lleva ninguna clave: la persona elige la suya con un enlace.
+
+Hacen falta el jar (`.\mvnw.cmd package "-DskipTests"`), PostgreSQL y, para que el correo salga, el servidor de correo.
+En la misma ventana de PowerShell, primero las variables de la tabla de arriba y las tres de la base
+(`$env:AULAQUEST_DB_URL = "..."`), y después:
+
+```powershell
+java -jar target\aulaquest-backend-0.1.0-SNAPSHOT.jar `
+  "--aulaquest.identity.first-admin.organization=escuela-demo" `
+  '--aulaquest.identity.first-admin.name=Escuela Técnica N.º 4 \"José Peña\"' `
+  "--aulaquest.identity.first-admin.email=direccion@escuela.test" `
+  "--aulaquest.identity.first-admin.first-names=María Inés" `
+  "--aulaquest.identity.first-admin.last-names=Núñez D'Angelo"
+$LASTEXITCODE
+```
+
+- Cada parámetro va entre comillas. Si el valor lleva comillas dobles, se escriben `\"` (Windows PowerShell las
+  pierde si no). `organization` es el nombre corto: de 3 a 40 minúsculas, números y guiones.
+- Imprime qué hizo y **el enlace**, y termina. `$LASTEXITCODE` es 0 si quedó un administrador pendiente y 1 si no (el
+  motivo está en la salida). No abre ningún puerto: se puede correr con la aplicación en marcha.
+- El enlace también va por correo. Si sale "No se pudo mandar el correo", lo reintenta la aplicación en marcha durante
+  15 minutos; el enlace impreso sirve igual. No redirigir la salida a un archivo que quede.
+- Se puede repetir mientras no haya un administrador activo: con el mismo correo da un enlace nuevo; con otro (correo
+  mal escrito), anula al anterior.
+- Si la aplicación queda levantada en vez de terminar, está mal escrito `first-admin.organization`: cortarla y
+  revisar.
+- Estos parámetros van solo en este comando, nunca en el servicio ni en variables de entorno.
+
+El enlace abre el front. Mientras no haya pantallas, se activa contra la API, con la aplicación en marcha y el texto
+que sigue a `token=`:
+
+```powershell
+$cuerpo = @{ token = "<token del enlace>"; password = "<la clave elegida, 12 caracteres o más>" } | ConvertTo-Json
+Invoke-WebRequest -UseBasicParsing -Method Post -Uri http://localhost:8080/api/v1/auth/activation `
+  -ContentType "application/json" -Body $cuerpo
+```
+
 ## Módulos
 
 `platform`, `identity`, `administration`, `reporting`, `courses`, `challenges`, `theoretical`, `practical`, `grading`, `economy`, `market`, `roadmap`, `community`, `notifications`, `chat`, `ai`. Cada uno tiene cinco paquetes bajo `com.aulaquest.<modulo>`:

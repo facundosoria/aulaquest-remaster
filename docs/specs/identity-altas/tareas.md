@@ -193,4 +193,48 @@ Además: `PLAN.md` §11 n.º 340 (deuda por tiempo de respuesta) y 341 (alcance 
 - **Qué hacer:** servicio, bloqueo de la organización y el `ApplicationRunner` del comando.
 - **Listo cuando:** criterios 17 a 21 + gate en verde.
 
+**Evidencia (2026-12-22).**
+
+| Criterio | Estado | Test |
+|---|---|---|
+| 17 El alta crea organización, cuenta pendiente y enlace; activa y entra como administrador | comprobado | `PrimerAdministradorIT.el_comando_crea_organizacion_y_administrador_y_el_enlace_solo_va_a_la_salida` |
+| 18 Con administrador activo o suspendido, organización suspendida, otro nombre, correo de un no administrador o dominio: falla y no cambia nada | comprobado | `PrimerAdministradorIT.cuando_no_corresponde_falla_y_no_cambia_nada` |
+| 19 Repetir con el mismo correo anula el enlace; con otro, anula al pendiente | comprobado | `PrimerAdministradorIT.repetir_con_el_mismo_correo_renueva_el_enlace_y_con_otro_anula_al_pendiente` |
+| 20 Dos a la vez: una organización, un administrador no desactivado, un enlace vivo | comprobado | `PrimerAdministradorIT.dos_altas_a_la_vez_de_una_organizacion_nueva_dejan_una_sola`, `..._que_ya_esta_se_deciden_de_a_una` |
+| 21 El comando real imprime el enlace, no lo escribe en el log y termina; sin parámetros arranca como siempre | comprobado a mano (abajo) | además `FirstAdminCommandConfigTest`, `PrimerAdministradorIT.en_la_aplicacion_levantada_no_esta_el_comando` |
+
+Además: activar mientras el comando espera (`si_el_pendiente_se_activa_...`), sin abrazo mortal con "olvidé mi clave"
+(`no_se_traba_con_la_persona_que_pide_su_enlace_a_la_vez`), códigos de salida y entradas rechazadas sin crear nada
+(`sin_los_parametros_o_con_uno_rechazado_...`), topes (`el_nombre_mas_largo_y_el_correo_mas_largo_entran`) y el nombre de
+la organización (`OrganizationNameTest`). Decisiones: `PLAN.md` §11 n.º 345 a 349.
+
+A mano con el jar, sin perfil (como una instalación), base vacía y Mailpit, desde Windows PowerShell 5.1:
+
+- Sobre la base vacía aplica las migraciones, imprime el enlace y sale con 0, sin puerto HTTP. El nombre con tildes,
+  `N.º`, comillas y paréntesis quedó igual en la base.
+- Con el correo andando, sale **antes** de que termine el proceso (llegó a Mailpit y la bandeja quedó vacía). Sin
+  `mail.smtp.localhost`, JavaMail tarda unos 10 segundos en Windows: el comando los espera al cerrar.
+- Con Mailpit parado: avisa "No se pudo mandar el correo", sale con 0, la fila queda en la bandeja y la aplicación en
+  marcha la mandó al volver el correo.
+- Con la aplicación en el 8080: el comando no choca. Error de tipeo y corrección; dos procesos a la vez sobre una
+  organización nueva (un administrador pendiente, el otro anulado; con correos distintos, el enlace que imprimió el
+  primero queda muerto). Activar 204, entrar con código por correo, y repetir sale con 1. El token no está en el log de
+  la aplicación.
+
+Reglas rotas a propósito, una por vez, corriendo solo la clase que la tiene que atrapar:
+
+| Rotura | Falló |
+|---|---|
+| Nombre sin lista de caracteres, sin regla del punto, con invisibles o con `:` libre | `OrganizationNameTest.lo_que_puede_formar_un_enlace_...` |
+| Tope de 161, o contado antes de sacar los bordes | `OrganizationNameTest.el_tope_es_de_160_...` |
+| El comando sin la condición, sin cerrar el puerto o perdiendo contra `server.port` | `FirstAdminCommandConfigTest` |
+| El enlace al log; el enlace en el `toString` | criterio 17; el de repetir |
+| Salir con 0 al fallar; no exigir los parámetros; validar el correo después de crear la organización | códigos de salida (y criterio 18 en la primera) |
+| Sin mirar el administrador activo, el suspendido, la organización suspendida, el nombre, el dominio o el correo de un no administrador | criterio 18 |
+| No anular al pendiente; no borrar el enlace anterior | criterios 19 y 20 |
+| Sin atrapar el choque al crear la organización | criterio 20 y el nombre de otra organización |
+| La organización sin bloqueo | criterio 20 |
+| La organización con `FOR UPDATE` | `no_se_traba_con_la_persona_que_pide_su_enlace_a_la_vez` |
+| Las cuentas sin bloqueo | `si_el_pendiente_se_activa_mientras_tanto_el_comando_no_lo_anula` |
+
 Si T3 y T4 van a la vez chocan en `identity`: una después de la otra.
