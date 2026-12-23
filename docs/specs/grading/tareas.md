@@ -576,6 +576,81 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
   corta el monolito: el cliente lo ve como `UNAVAILABLE`, reintenta y recibe `NOT_FOUND`, y el ciclo descarta
   el trabajo sin tratarlo como falla. Para `http` a la propia máquina, evaluar fijar `NO_PROXY` en el cliente.
 
+- **T7c entregado** (sonnet-medio, 2026-12-22): `grader/`, paquete `container`: `ContainerSpec` (los límites y
+  el pedido de creación), `DockerApi` (solo socket local), `ContainerRunner` (crear, arrancar, esperar, matar,
+  leer la salida y borrar). Dependencia nueva: solo el transporte de docker-java (`PLAN.md` §11 n.º 330).
+  512 líneas de producción con comentarios e imports (336 de código), sobre 450 estimadas y apenas sobre el
+  corte de unas 500. Probado en Windows con Docker Desktop 29.8 y cgroup v2. Según la revisión, `verify -Pdocker`
+  pasó también desde un contenedor de Linux sobre WSL2 (181 y 13 tests, del commit `e9208d16`); en una máquina
+  Linux aparte y en GitHub, `no pude comprobar`.
+  - Las pruebas con Docker (`TrabajosHostilesIT`, 13, imagen `alpine` por digest) corren solo con
+    `cd grader && ./mvnw verify -Pdocker`. **El gate no las corre** (`PLAN.md` §6); sí corre los unitarios,
+    que comparan entero el pedido de creación y prueban el ciclo contra un demonio de mentira.
+  - Parte del contenedor de cada criterio, en `TrabajosHostilesIT`:
+
+    | Criterio | Estado | Test y lo que se vio |
+    |---|---|---|
+    | 20 red | `comprobado` | `sin_red`: sin rutas; `192.0.2.1` y `172.17.0.1` dan `Network unreachable`; no resuelve |
+    | 21 memoria | `comprobado` | `pasar_la_memoria_del_perfil_...` (`OOM_KILLED` y el siguiente corre); `los_topes_...` (`memory.swap.max` 0) |
+    | 22 tiempo | pendiente de T7e; `comprobado` solo el corte del contenedor | `un_bucle_infinito_...`: `TIMED_OUT`; con 1 s de tiempo el plazo es 31 s y la corrida vuelve entre 31,4 y 32,4 s: el contenedor muere **al** cumplirse tiempo + 30, no antes. Cortar la suite a su tiempo es de T7e |
+    | 23 procesos | `comprobado` | `no_pasa_del_tope_de_procesos`: `can't fork` con menos de 32 |
+    | 24 archivos | `comprobado` | `solo_se_puede_escribir_en_work`, `work_tiene_64_mb_...` (33 MiB cortado en 32), `un_binario_copiado_a_work_...` (126), `el_proyecto_entra_de_solo_lectura` |
+    | 25 privilegios | `comprobado` | `usuario_1000_sin_capacidades_...`: `uid=1000 gid=1000`, `CapEff`, `CapPrm`, `CapBnd`, `CapInh` y `CapAmb` en cero, `NoNewPrivs: 1`, PID 1 `docker-init` |
+    | 26 salida | `comprobado` | `de_10_mb_de_salida_...`: 64 KiB de cada flujo y menos de 8 MiB en el registro |
+    | 28 entorno | `comprobado` en el contenedor | `el_entorno_solo_suma_el_heap_...`: `PATH` (de la imagen), `HOSTNAME`, `HOME` (de Docker) y `SUITE_HEAP_MB`. Con la credencial cargada en el worker, T7d |
+
+    Además, `interrumpido_a_mitad_de_camino_no_deja_el_contenedor`. 27 y 29 no son de esta parte.
+  - `docker ps -a --filter label=com.aulaquest.grader` vacío después de la corrida.
+  - Tiempos: 181 unitarios antes de la corrección de la revisión (1 salteado, el de POSIX); `TrabajosHostilesIT` 39 a 43 s; `verify -Pdocker` 50 a 63 s.
+  - Roturas, de a una, todas revertidas. "Pedido" es `ContainerSpecTest.el_pedido_de_creacion_lleva_todos_...`:
+
+    | Rotura | La atrapa |
+    |---|---|
+    | Sin `NetworkMode("none")` ni `NetworkDisabled` | Pedido, `sin_red` |
+    | Sin `NetworkMode("none")` solo | Solo Pedido: `NetworkDisabled` (copiado del viejo) deja igual sin red |
+    | Sin `PidsLimit` | Pedido, `no_pasa_del_tope_de_procesos`, `los_topes_...` |
+    | Raíz con escritura; sin `IpcMode none` | Pedido, `solo_se_puede_escribir_en_work` |
+    | Sin `Memory` y `MemorySwap`; sin `MemorySwap`; sin `NanoCpus` | Pedido, `los_topes_...` (la primera, además, `pasar_la_memoria_...`) |
+    | Sin `CapDrop`, `no-new-privileges`, `Init` o usuario 1000 | Pedido, `usuario_1000_...` |
+    | tmpfs con `exec`; sin tope; sin `fsize`; registro sin tope | Pedido y, en orden, `un_binario_...`, `work_tiene_64_mb_...` (dos), `de_10_mb_...` |
+    | Proyecto montado con escritura | `ContainerSpecTest.la_carpeta_del_proyecto_...`, `el_proyecto_entra_...` |
+    | Una variable más en el entorno | Pedido, `el_entorno_...` |
+    | Imagen sin digest o límite 0 aceptados | `ContainerSpecTest.una_imagen_sin_digest_...`, `.sin_alguno_de_los_limites_...` |
+    | Borrar solo si sale bien; borrar otro nombre | `ContainerRunnerTest` (cinco) e `interrumpido_...`; los 13 de `TrabajosHostilesIT` |
+    | Al plazo no matar; la salida 0 no gana | `ContainerRunnerTest.pasado_el_plazo_...`, `.sin_memoria_solo_si_...` |
+    | Salida sin recortar a 64 KiB | `de_10_mb_...` |
+    | El pedido en el hilo de quien llama | `ContainerRunnerTest.el_pedido_a_docker_no_corre_...`, `interrumpido_...` |
+    | El pedido sin plazo | `ContainerRunnerTest.un_pedido_que_docker_no_contesta_...` |
+    | Aceptar TCP | `DockerApiTest.solo_un_socket_de_esta_maquina` |
+- **Corrección de la revisión de T7c** (sonnet-medio, 2026-12-22; informe en
+  `D:\dev-cache\tmp\grader-t7c\revision.md`, aprobada sin bloqueantes).
+  - Un pedido vencido a Docker dejaba tomados un hilo y una conexión, y a los 20 el worker no llegaba más. Ahora
+    cada pedido usa su cliente y lo cierra al terminar o vencer (n.º 332): `DockerApiTest.los_pedidos_vencidos_...`
+    (25 vencidos contra un demonio de mentira y después contesta). Cerrar el cliente suelta al hilo que lee: visto
+    con un demonio mudo por tubería de Windows y por socket unix en Linux (25 pedidos, ningún hilo vivo). Un
+    cliente cerrado antes de abrir su conexión no la corta; el plazo de 5 s para conectar no vale en
+    un socket unix. Con Docker de verdad no se acumula: la cola de conexiones pendientes es de miles y se abren enseguida.
+  - Margen, salida y plazo de la API: `ContainerRunnerTest.el_margen_es_de_30_s_...` y
+    `.de_cada_salida_quedan_64_kib`. `DOCKER_HOST` mal escrito: `DockerApiTest.un_docker_host_mal_escrito_...`.
+  - Roturas, cada una atrapada: sin cerrar el cliente, margen de 3.000 s, salida de 16 MiB, plazo de 30 h y sin
+    atrapar el `DOCKER_HOST` mal escrito.
+  - `./mvnw test`: 185 en Windows (1 salteado) y 185 en Linux (un contenedor con JDK 21, ninguno salteado).
+  - Sin corregir: con muchas líneas vacías el registro rota a mitad de la salida y la evidencia puede traer
+    menos de 64 KiB (la revisión midió de 12 a 24 KB). T7g no puede sacar los resultados de la salida estándar.
+- **Para T7d** (de T7c): se usa `DockerApi.connect(entorno)` y `ContainerRunner.run(ContainerSpec)`; un
+  `ContainerException` no manda resultado. El barrido busca la etiqueta `com.aulaquest.grader` (si un pedido de
+  creación vence, el contenedor puede aparecer después del borrado y queda para el barrido). **El barrido borra también los contenedores que siguen
+  corriendo**: el plazo vive solo en el worker, y si muere (o el borrado falla) el contenedor sigue sin plazo. Lo
+  corre al arrancar y cada tanto, y el servicio se tiene que reiniciar solo. Comprobar al
+  arrancar que el demonio usa cgroup v2 y que la imagen está: el worker no la baja. Docker Desktop crea la
+  carpeta de un montaje que no existe.
+- **Para T7e** (de T7c): el proyecto entra de solo lectura en `/input` y **no hay `/output`**. El viejo montaba
+  además una carpeta con escritura (`RunnerSpec.java:104-108`): el alumno puede llenar el disco del worker (solo
+  topa cada archivo, a 32 MiB) y es escribir fuera de `/work` (criterio 24). T7e decide cómo salen los informes.
+  `/tmp` es de solo lectura: la JVM necesita `-Djava.io.tmpdir=/work`.
+- **Para T7g** (de T7c): justo después de rotar el registro (`max-file` 1) la evidencia puede traer menos de
+  64 KiB, como en el viejo. Repetir 20 a 28 con la imagen de Java, y en Linux.
+
 ## T8 — Circuito completo y cierre
 
 - **Depende de:** T6, T7 y la tarea de `practical` que implementa `GradingSources` y encola
