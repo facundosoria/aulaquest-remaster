@@ -2,6 +2,9 @@ package com.aulaquest.challenges.application;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -26,6 +29,9 @@ import static com.aulaquest.challenges.application.ChallengesSpiService.requireT
 /** Lo que {@code challenges} ofrece a otros módulos sobre los intentos: leerlos y bloquear uno abierto. */
 @Service
 public class AttemptsSpiService implements AttemptLocks, AttemptDirectory {
+
+	/** Cada id es un parámetro de la consulta, y PostgreSQL no admite más de 65.535 en una. */
+	private static final int IDS_PER_QUERY = 10_000;
 
 	private final Challenges challenges;
 	private final Attempts attempts;
@@ -61,9 +67,20 @@ public class AttemptsSpiService implements AttemptLocks, AttemptDirectory {
 	@Transactional(readOnly = true)
 	public Optional<AttemptView> find(UUID attemptId) {
 		requireTenant();
-		return attempts.findById(attemptId).map(attempt -> new AttemptView(attempt.id(), attempt.challengeId(),
-				attempt.cohortId(), attempt.studentId(), attempt.status(), attempt.closedAt(), attempt.passed(),
-				attempt.isGradingPending()));
+		return attempts.findById(attemptId).map(AttemptsSpiService::view);
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public List<AttemptView> findAll(Collection<UUID> attemptIds) {
+		requireTenant();
+		List<UUID> ids = List.copyOf(attemptIds);
+		List<AttemptView> found = new ArrayList<>();
+		for (int from = 0; from < ids.size(); from += IDS_PER_QUERY) {
+			attempts.findByIdIn(ids.subList(from, Math.min(from + IDS_PER_QUERY, ids.size())))
+					.forEach(attempt -> found.add(view(attempt)));
+		}
+		return found;
 	}
 
 	@Override
@@ -82,6 +99,11 @@ public class AttemptsSpiService implements AttemptLocks, AttemptDirectory {
 			case AFTER_DUE_DATE -> dueAt != null && !clock.instant().isBefore(dueAt);
 			case NEVER -> false;
 		};
+	}
+
+	private static AttemptView view(Attempt attempt) {
+		return new AttemptView(attempt.id(), attempt.challengeId(), attempt.cohortId(), attempt.studentId(),
+				attempt.status(), attempt.closedAt(), attempt.passed(), attempt.isGradingPending());
 	}
 
 	static OpenAttempt open(Attempt attempt) {

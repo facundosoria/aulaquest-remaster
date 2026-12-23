@@ -928,7 +928,7 @@ la primera prueba. En las mismas condiciones, 8 corridas seguidas en verde (105 
 
   - **No comprobado:** Linux nativo (la "Antes de habilitar" 4) y GitHub Actions; la memoria al tope se repitió con
     384 MB, no con 1.024.
-  - **Siguen abiertas** las n.º 401, 402 y 487 y la lista "Antes de habilitar el worker" (3 a 7): el worker no se
+  - **Siguen sin implementar** las n.º 401 y 487 (decididas el 2026-12-23, `docs/specs/grading-confianza/`) y abierta la 402, y la lista "Antes de habilitar el worker" (3 a 7): el worker no se
     habilita y la imagen no se publica.
 
 ## T8 — Circuito completo y cierre
