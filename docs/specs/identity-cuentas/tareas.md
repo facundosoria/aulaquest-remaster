@@ -49,6 +49,9 @@ Ramas encadenadas sobre `develop`. Todas de riesgo alto (login, sesiones, permis
 
   A mano en `local` con `curl`: gestor que hace administrador 403; sesión vieja del que cambia de rol 401 y al entrar puede listar; docente con cohorte y alumno inscripto 409 con su motivo.
 
+Al juntar la reinscripción de `courses` (ya en `develop`): `CambiarRolIT.no_se_deshace_el_retiro_de_quien_dejo_de_ser_alumno_tampoco_a_la_vez`,
+que falla sin la llamada en `reactivate`.
+
 ## T3 — Devolverle el acceso a un administrador
 
 - **Depende de:** T1

@@ -95,10 +95,7 @@ public class EnrollmentService {
 		try {
 			Enrollment saved = enrollments.saveAndFlush(
 					Enrollment.pending(cohort.id(), user.accountId(), number, time.now()));
-			// Al final, con la inscripción ya escrita: un cambio de rol a la vez la ve, o se lo ve acá y no queda.
-			if (accountLocks.lockAll(List.of(user.accountId())).stream().noneMatch(AccountSummary::isStudent)) {
-				throw new ProblemException(ProblemType.CONFLICT, "Solo un alumno se inscribe.");
-			}
+			requireStillStudent(user.accountId());
 			return EnrollmentView.of(saved);
 		} catch (DataIntegrityViolationException e) {
 			if (!UniqueKeys.violated(e, "courses_enrollment_account_key")
@@ -200,10 +197,22 @@ public class EnrollmentService {
 		Instant now = time.now();
 		enrollment.reactivate(user.accountId(), now);
 		Enrollment saved = enrollments.saveAndFlush(enrollment);
+		// Retirada no ataba el rol: pudo dejar de ser alumno mientras tanto.
+		requireStillStudent(saved.accountId());
 		if (saved.isValidatedAndActive()) {
 			events.publishEvent(new StudentEnrolled(organization(), saved.cohortId(), saved.accountId(), saved.id(), now));
 		}
 		return EnrollmentView.of(saved);
+	}
+
+	/**
+	 * Al final, con la inscripción ya escrita: toma la cuenta, así un cambio de rol a la vez la ve, o se lo ve acá y no
+	 * queda nada.
+	 */
+	private void requireStillStudent(UUID accountId) {
+		if (accountLocks.lockAll(List.of(accountId)).stream().noneMatch(AccountSummary::isStudent)) {
+			throw new ProblemException(ProblemType.CONFLICT, "La cuenta ya no es de un alumno: no puede quedar inscripta.");
+		}
 	}
 
 	/**
