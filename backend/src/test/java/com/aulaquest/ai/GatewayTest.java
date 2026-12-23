@@ -40,17 +40,14 @@ import com.aulaquest.ai.spi.AiRequest;
 import com.aulaquest.ai.spi.AiTurn;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.tenant.TenantScope;
+import com.aulaquest.testsupport.HeardLog;
 import com.aulaquest.testsupport.ScriptedModelProvider;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
 
 /** Lo de la puerta que no necesita la base: el pedido mal armado, sin proveedor, el tope a la vez y el log. */
-@ExtendWith(OutputCaptureExtension.class)
 class GatewayTest {
 
 	private static final UUID ORGANIZATION = UUID.randomUUID();
@@ -312,7 +309,7 @@ class GatewayTest {
 
 	/** El pedido, la respuesta y el mensaje de una excepción del adaptador pueden traer la clave o datos. */
 	@Test
-	void ni_el_pedido_ni_la_respuesta_ni_el_error_del_adaptador_van_al_log(CapturedOutput output) {
+	void ni_el_pedido_ni_la_respuesta_ni_el_error_del_adaptador_van_al_log() {
 		ScriptedModelProvider broken = new ScriptedModelProvider() {
 			@Override
 			public ModelAnswer complete(ModelPrompt prompt, Duration timeout) {
@@ -321,9 +318,14 @@ class GatewayTest {
 		};
 		Gateway gateway = gateway(broken, 1);
 
-		rechaza(gateway);
+		String log;
+		try (HeardLog heard = new HeardLog()) {
+			rechaza(gateway);
+			log = heard.text();
+		}
 
-		assertThat(output.getAll()).contains("IllegalStateException").doesNotContain("clave-inventada-xyz")
+		assertThat(log).contains("El adaptador del proveedor lanzó java.lang.IllegalStateException")
+				.doesNotContain("clave-inventada-xyz")
 				.doesNotContain("¿Cómo recorro la lista?");
 		assertThat(records).hasSize(1);
 		assertThat(Puerta.pregunta("un texto privado").toString()).doesNotContain("un texto privado");
