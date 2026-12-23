@@ -14,12 +14,15 @@ import com.aulaquest.grader.config.Configs;
 import com.aulaquest.grader.config.GraderConfig;
 import com.aulaquest.grader.container.DockerApi;
 import com.aulaquest.grader.container.Orphans;
+import com.aulaquest.grader.container.ProbeImage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 /** El arranque con un Docker de verdad, con la imagen de sondeo. */
 @Timeout(120)
+@ExtendWith(ProbeImage.class)
 class ArranqueIT {
 
 	@TempDir
