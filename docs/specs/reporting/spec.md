@@ -136,8 +136,10 @@ ola B (`challenges`, `economy`) necesita saber dónde avisar lo que pasa.
 
 **Actividad que llega por eventos** (T7)
 
-- Un intento corregido (`challenges.spi.event.AttemptGraded`) suma un intento, también el de
-  recuperación y el que cerró el vencimiento.
+- Los intentos **no se suman**: en cada aviso de `challenges` se pregunta a
+  `challenges.spi.ChallengeResults.gradedAttempts` cuántos intentos corregidos tiene el alumno en la
+  cohorte, con su fila bloqueada. Cuentan el de recuperación y el que cerró el vencimiento; no el
+  abierto ni el cancelado (*cambia*, `PLAN.md` §11 n.º 385).
 - **El que cerró el vencimiento no mueve la última actividad** (decidido por el dueño el
   2026-12-22): cuenta como intento, pero la inactividad se sigue midiendo desde lo último que hizo
   el alumno. Tampoco la mueven las vidas que se agoten con él. Abrir el primer intento de un desafío
@@ -154,16 +156,17 @@ ola B (`challenges`, `economy`) necesita saber dónde avisar lo que pasa.
 **Si un oyente falla** (queda en el log con los ids; no hay reintento y quien causó el hecho recibe
 su respuesta igual)
 
-- `AttemptGraded`: ese intento no se cuenta, no mueve la última actividad y **no se reconstruye** (`challenges.spi` no dice cuántos
-  intentos hay).
+- `AttemptGraded`: los intentos quedan atrasados hasta el siguiente aviso de `challenges` del alumno
+  en la cohorte, que pregunta el total. La última actividad de esa entrega **no se reconstruye**: la
+  mueve recién lo próximo que haga.
 - `ChallengeResultChanged`: aprobados y fallados quedan atrasados hasta el siguiente cambio de
-  resultado del alumno en la cohorte, que los pregunta de nuevo enteros.
+  resultado o apertura de un desafío del alumno en la cohorte, que los pregunta de nuevo enteros.
 - `LivesExhausted`: esas vidas agotadas no se cuentan y no se reconstruyen. Hoy el factor está
   apagado, así que el riesgo no cambia.
 - Lo mismo si el proceso se cae entre el commit y el oyente.
-- Los intentos y las vidas agotadas anteriores a T7 no se cargan hacia atrás. Los aprobados y
-  fallados anteriores sí aparecen, enteros, con el primer cambio de resultado del alumno en la
-  cohorte; hasta entonces no. Por eso un alumno puede mostrar más aprobados que intentos.
+- Las vidas agotadas anteriores a T7 no se cargan hacia atrás. Los intentos, aprobados y fallados
+  anteriores aparecen, enteros, con el primer aviso de `challenges` del alumno en la cohorte; hasta
+  entonces no.
 
 ## Criterios de aceptación
 
@@ -240,7 +243,7 @@ Ninguna que frene. Tomadas por la opción más conservadora; para la lista de `P
   cambio más grande respecto del sistema viejo y el que borra la ingesta. *Descartado:* mantener
   una copia alimentada por eventos de `courses`.
 - **La actividad por alumno sí se guarda en `reporting`**, alimentada por eventos de los módulos
-  de la ola B. Sumar intentos en el momento obligaría a `reporting` a recorrer los datos de
+  de la ola B. Contar intentos al leer el panel obligaría a `reporting` a recorrer los datos de
   `challenges`. *Descartado:* preguntar todo a `challenges` al leer. Se revisa en la ola B.
 - **El riesgo se calcula al leer** (ver reglas). Se pierde el "nivel anterior" que guardaba el
   sistema viejo, que solo servía para avisar cambios de nivel (fuera de alcance).
