@@ -7,7 +7,7 @@
  * <ul>
  *   <li>{@link com.aulaquest.challenges.spi.ChallengeDirectory}: un desafío por id
  *       ({@link com.aulaquest.challenges.spi.ChallengeSummary}): cohorte, tipo, estado.</li>
- *   <li>{@link com.aulaquest.challenges.spi.AttemptDirectory}: un intento
+ *   <li>{@link com.aulaquest.challenges.spi.AttemptDirectory}: intentos, de a uno o por lote
  *       ({@link com.aulaquest.challenges.spi.AttemptView}) y si su alumno ya ve la corrección.</li>
  *   <li>{@link com.aulaquest.challenges.spi.AttemptLocks}: bloquear un intento abierto para escribir en
  *       él (una respuesta). Lanza {@code not-found} y {@code attempt-closed}, también para uno en corrección;

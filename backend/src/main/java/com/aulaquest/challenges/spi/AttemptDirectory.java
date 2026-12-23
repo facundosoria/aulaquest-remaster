@@ -1,5 +1,7 @@
 package com.aulaquest.challenges.spi;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -7,6 +9,12 @@ import java.util.UUID;
 public interface AttemptDirectory {
 
 	Optional<AttemptView> find(UUID attemptId);
+
+	/**
+	 * Los de esos ids, sin orden. Uno que no existe o es de otra organización no viene. Con la colección vacía no
+	 * consulta la base.
+	 */
+	List<AttemptView> findAll(Collection<UUID> attemptIds);
 
 	/**
 	 * Si el alumno ya puede ver la corrección completa de ese intento, según el desafío: falso si no está

@@ -1,6 +1,7 @@
 package com.aulaquest.challenges.domain.port;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -18,6 +19,9 @@ public interface Attempts {
 	Attempt saveAndFlush(Attempt attempt);
 
 	Optional<Attempt> findById(UUID id);
+
+	/** Para {@code AttemptDirectory.findAll}. */
+	List<Attempt> findByIdIn(Collection<UUID> ids);
 
 	/** Los del alumno en el desafío, el más nuevo primero. */
 	List<Attempt> findByChallengeIdAndStudentIdOrderByNumberDesc(UUID challengeId, UUID studentId);
