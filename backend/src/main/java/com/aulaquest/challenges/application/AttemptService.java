@@ -21,11 +21,13 @@ import com.aulaquest.challenges.domain.port.RowLocks;
 import com.aulaquest.challenges.domain.rules.AttemptBudget;
 import com.aulaquest.challenges.domain.rules.AttemptExpiry;
 import com.aulaquest.challenges.domain.rules.ChallengeSettings;
+import com.aulaquest.challenges.domain.rules.GradeNotice;
 import com.aulaquest.challenges.domain.rules.Rewards;
 import com.aulaquest.challenges.spi.AttemptKind;
 import com.aulaquest.challenges.spi.AttemptOpeningCondition;
 import com.aulaquest.challenges.spi.AttemptStatus;
 import com.aulaquest.challenges.spi.ChallengeContent;
+import com.aulaquest.challenges.spi.ChallengeKind;
 import com.aulaquest.challenges.spi.ChallengeResultStatus;
 import com.aulaquest.challenges.spi.ChallengeStatus;
 import com.aulaquest.challenges.spi.ClosedBy;
@@ -152,7 +154,9 @@ public class AttemptService {
 		if (!readOnly.execute(status -> guard.of(attempt.cohortId(), user).access().canSeeResults())) {
 			throw notFound();
 		}
-		return AttemptDetails.of(attempt);
+		ChallengeKind kind = readOnly.execute(status -> challenges.findById(attempt.challengeId())
+				.orElseThrow(ChallengeService::notFound).kind());
+		return AttemptDetails.of(attempt, GradeNotice.of(kind, attempt.score(), true));
 	}
 
 	private OpenedAttempt openLocked(AuthenticatedUser user, UUID challengeId) {

@@ -14,8 +14,9 @@ final class JobViews {
 		return new GradingJobView(job.id(), job.requester(), job.requestKey(), job.studentId(), job.profile(),
 				job.status(), job.outcome(), job.reason(),
 				job.suites().stream()
-						.map(s -> new SuiteResult(s.suiteId(), s.earned(), s.max(), s.passedTests(), s.totalTests()))
+						.map(s -> new SuiteResult(s.suiteId(), s.earned(), s.max(), s.passedTests(), s.totalTests(),
+								s.reason()))
 						.toList(),
-				job.stdout(), job.stderr(), job.attempts(), job.queuedAt(), job.startedAt(), job.finishedAt());
+				job.stdout(), job.stderr(), job.attempts(), job.queuedAt(), job.startedAt(), job.finishedAt(), job.image());
 	}
 }
