@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 import com.aulaquest.administration.spi.OrganizationSettings;
 import com.aulaquest.courses.spi.CohortDirectory;
@@ -20,12 +22,13 @@ import com.aulaquest.platform.spi.tenant.TenantScope;
 import com.aulaquest.testsupport.IntegrationTest;
 import com.aulaquest.testsupport.TestOrganization;
 import com.aulaquest.testsupport.TestOrganizations;
-import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
+import jakarta.persistence.EntityManager;
+import org.hibernate.Session;
+import org.hibernate.SessionEventListener;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static com.aulaquest.courses.Cursos.id;
 import static com.aulaquest.courses.Cursos.materia;
@@ -43,18 +46,36 @@ class CursosSpiIT {
 	private final CohortDirectory directory;
 	private final CohortRoster roster;
 	private final CohortMemberships memberships;
-	private final EntityManagerFactory entityManagerFactory;
+	private final EntityManager entityManager;
+	private final TransactionTemplate transaction;
 
 	@Autowired
 	CursosSpiIT(TestOrganizations organizations, AccountService accounts, OrganizationSettings settings,
 			RestTestClient http, CohortDirectory directory, CohortRoster roster, CohortMemberships memberships,
-			EntityManagerFactory entityManagerFactory) {
+			EntityManager entityManager, TransactionTemplate transaction) {
 		this.organizations = organizations;
 		this.cursos = new Cursos(accounts, settings, http);
 		this.directory = directory;
 		this.roster = roster;
 		this.memberships = memberships;
-		this.entityManagerFactory = entityManagerFactory;
+		this.entityManager = entityManager;
+		this.transaction = transaction;
+	}
+
+	/**
+	 * Cuenta solo las consultas de esta llamada, en su propia sesión. Las estadísticas de Hibernate son de toda la
+	 * aplicación y sumaban las de los barridos programados que cayeran en ese momento.
+	 */
+	private <T> T counting(AtomicInteger queries, TestOrganization organization, Supplier<T> call) {
+		return TenantScope.call(organization.id(), () -> transaction.execute(status -> {
+			entityManager.unwrap(Session.class).addEventListeners(new SessionEventListener() {
+				@Override
+				public void jdbcPrepareStatementStart() {
+					queries.incrementAndGet();
+				}
+			});
+			return call.get();
+		}));
 	}
 
 	@Test
@@ -194,16 +215,14 @@ class CursosSpiIT {
 		// Un alumno inscripto no es personal, y un papel en otra cohorte no cuenta.
 		Cursos.Cuenta alumno = cursos.cuenta(escuela, Role.STUDENT, "Alumno");
 		UUID deAlumno = enroll(alumno, activa, "A-1");
-		Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-		statistics.setStatisticsEnabled(true);
+		AtomicInteger queries = new AtomicInteger();
 
-		statistics.clear();
-		List<StaffMember> staff = TenantScope.call(escuela.id(), () -> memberships.staff(activa.id()));
+		List<StaffMember> staff = counting(queries, escuela, () -> memberships.staff(activa.id()));
 
 		assertThat(staff).containsExactly(new StaffMember(docenteId, StaffRole.PROFESSOR),
 				new StaffMember(gestor.id(), StaffRole.GESTOR),
 				new StaffMember(lector.id(), StaffRole.PROFESSOR_READ_ONLY));
-		assertThat(statistics.getPrepareStatementCount()).as("una consulta, no una por cuenta").isEqualTo(1);
+		assertThat(queries).as("una consulta, no una por cuenta").hasValue(1);
 		assertThat(TenantScope.call(escuela.id(), () -> memberships.staff(borrador)))
 				.containsExactly(new StaffMember(docenteId, StaffRole.PROFESSOR));
 		assertThat(TenantScope.call(escuela.id(), () -> memberships.staff(UUID.randomUUID()))).isEmpty();
@@ -245,14 +264,12 @@ class CursosSpiIT {
 		archivar(docente, archivada.id(), enArchivada);
 		docente.delete().uri(Cursos.BASE + "/cohorts/{id}", dadaDeBaja.id()).exchange().expectStatus()
 				.is2xxSuccessful();
-		Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-		statistics.setStatisticsEnabled(true);
+		AtomicInteger queries = new AtomicInteger();
 
-		statistics.clear();
-		Set<UUID> cursa = TenantScope.call(escuela.id(), () -> memberships.cohortsWhereStudent(ana.id()));
+		Set<UUID> cursa = counting(queries, escuela, () -> memberships.cohortsWhereStudent(ana.id()));
 
 		assertThat(cursa).containsExactlyInAnyOrder(validada.id(), archivada.id());
-		assertThat(statistics.getPrepareStatementCount()).as("una consulta, no una por cohorte").isEqualTo(1);
+		assertThat(queries).as("una consulta, no una por cohorte").hasValue(1);
 		assertThat(TenantScope.call(escuela.id(), () -> memberships.cohortsWhereStudent(UUID.randomUUID()))).isEmpty();
 		TestOrganization otra = organizations.create();
 		assertThat(TenantScope.call(otra.id(), () -> memberships.cohortsWhereStudent(ana.id()))).isEmpty();
