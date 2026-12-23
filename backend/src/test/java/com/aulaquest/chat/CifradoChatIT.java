@@ -1,22 +1,31 @@
 package com.aulaquest.chat;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 import com.aulaquest.identity.application.AccountService;
 import com.aulaquest.testsupport.IntegrationTest;
 import com.aulaquest.testsupport.TestOrganizations;
+import io.micrometer.core.instrument.MeterRegistry;
 
 import static com.aulaquest.chat.Chat.*;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Lo que queda en la base de un mensaje, y lo que pasa cuando alguien toca esa fila. */
 @IntegrationTest
+@ExtendWith(OutputCaptureExtension.class)
 class CifradoChatIT {
 
 	private static final String NO_DISPONIBLE = "[mensaje no disponible]";
@@ -24,12 +33,15 @@ class CifradoChatIT {
 	private final TestOrganizations organizations;
 	private final Chat chat;
 	private final JdbcTemplate jdbc;
+	private final MeterRegistry meters;
 
 	@Autowired
-	CifradoChatIT(TestOrganizations organizations, AccountService accounts, RestTestClient http, JdbcTemplate jdbc) {
+	CifradoChatIT(TestOrganizations organizations, AccountService accounts, RestTestClient http, JdbcTemplate jdbc,
+			MeterRegistry meters) {
 		this.organizations = organizations;
 		this.chat = new Chat(accounts, http);
 		this.jdbc = jdbc;
+		this.meters = meters;
 	}
 
 	private String sellado(UUID mensaje) {
@@ -113,6 +125,66 @@ class CifradoChatIT {
 		ocultar(curso.docente(), mensaje, "revisar").expectStatus().isOk();
 		assertThat(sellado(mensaje)).isEqualTo(valor);
 		assertThat(textos(curso.docente(), sala)).containsExactly("con otra clave");
+	}
+
+	@Test
+	void una_lectura_con_varios_ilegibles_deja_una_sola_linea_con_el_motivo_y_la_cuenta(CapturedOutput salida) {
+		Curso curso = Chat.curso(organizations.create());
+		UUID sala = salaId(curso.alumno(), curso.cohorte().id());
+		UUID sinClave = mandarId(curso.alumno(), sala, "texto secreto uno");
+		UUID tocado = mandarId(curso.alumno(), sala, "texto secreto dos");
+		UUID movido = mandarId(curso.alumno(), sala, "texto secreto tres");
+		sellar(sinClave, sellado(sinClave).replaceFirst("v1:test:", "v1:retirada-7:"));
+		String valor = sellado(tocado);
+		sellar(tocado, "v1:test:" + "A".repeat(60));
+		sellar(movido, valor);
+		double faltaClave = fallos("missing_key");
+		double noAutentico = fallos("not_authentic");
+
+		assertThat(textos(curso.alumno(), sala)).containsExactly(NO_DISPONIBLE, NO_DISPONIBLE, NO_DISPONIBLE);
+
+		List<String> lineas = salida.getAll().lines().filter(linea -> linea.contains(sinClave.toString())).toList();
+		assertThat(lineas).singleElement().asString().contains("3 mensajes", "1 con una clave", "[retirada-7]",
+				"2 que no se autentican", "0 sin cifrar", tocado.toString(), movido.toString())
+				.doesNotContain("secreto", "v1:", valor.substring(8, 40));
+		// Hay otros tests corriendo a la vez: la métrica sube al menos lo de este.
+		assertThat(fallos("missing_key") - faltaClave).isGreaterThanOrEqualTo(1);
+		assertThat(fallos("not_authentic") - noAutentico).isGreaterThanOrEqualTo(2);
+	}
+
+	private double fallos(String motivo) {
+		return meters.counter("chat.encryption.decrypt.failures", "reason", motivo).count();
+	}
+
+	@Test
+	void la_base_exige_una_de_las_dos_columnas_y_solo_una() {
+		Curso curso = Chat.curso(organizations.create());
+		UUID sala = salaId(curso.alumno(), curso.cohorte().id());
+		UUID mensaje = mandarId(curso.alumno(), sala, "uno");
+
+		assertThatThrownBy(() -> jdbc.update("UPDATE chat_message SET body = 'en claro' WHERE id = ?", mensaje))
+				.isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("chat_message_text_check");
+		assertThatThrownBy(() -> sellar(mensaje, null)).isInstanceOf(DataIntegrityViolationException.class)
+				.hasMessageContaining("chat_message_text_check");
+	}
+
+	/** Solo cambia la organización: sala, id, número y autor quedan como se cifraron. */
+	@Test
+	void un_directo_pasado_entero_a_otra_organizacion_no_se_lee_alli() {
+		Curso origen = Chat.curso(organizations.create());
+		UUID otro = chat.alumno(origen, "Beta").id();
+		UUID sala = directo(origen.alumno(), otro);
+		UUID mensaje = mandarId(origen.alumno(), sala, "entre nosotros");
+		Curso destino = Chat.curso(organizations.create());
+		var lector = chat.alumno(destino, "Gamma");
+		// El par va ordenado como los uuid de PostgreSQL, que es el orden de su texto.
+		List<UUID> par = Stream.of(destino.alumnoId(), lector.id()).sorted(Comparator.comparing(UUID::toString)).toList();
+
+		jdbc.update("UPDATE chat_room SET organization_id = ?, account_low = ?, account_high = ? WHERE id = ?",
+				destino.escuela().id(), par.get(0), par.get(1), sala);
+		jdbc.update("UPDATE chat_message SET organization_id = ? WHERE id = ?", destino.escuela().id(), mensaje);
+
+		assertThat(textos(lector.client(), sala)).containsExactly(NO_DISPONIBLE);
 	}
 
 	@Test

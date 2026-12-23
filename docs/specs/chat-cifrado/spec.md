@@ -16,6 +16,8 @@ Lo que hacía el viejo:
   `services/notifications/notificaciones/src/main/resources/application.yml:333-339`).
 - El valor atado a su mensaje: id y canal como datos autenticados (`cht/message/crypto/MessageContentEncryption.java:79-81`).
 - Lo que no se puede descifrar se lee "[mensaje no disponible]" y no rompe la consulta (`MessageContentEncryption.java:36`, `:107-124`).
+- Cada fallo se anotaba con el id y la causa y se contaba en `chat.encryption.decrypt.failures`
+  (`MessageContentEncryption.java:27`, `:55-56`, `:115-118`).
 - Un valor sin el prefijo es texto de antes y se devuelve como está (`MessageCipher.java:35-36`).
 - Al arrancar reescribía lo que no estuviera con la clave activa (`cht/message/crypto/MessageEncryptionBackfill.java:89`).
 
@@ -32,7 +34,7 @@ nota. La API del chat no cambia.
 | Comentario del reporte, notas de la resolución y motivo de ocultar (`chat_report.comment`, `resolution_notes`, `chat_moderation_action.reason`) | No. No copian el mensaje (apuntan a él por id): son lo que escribe quien reporta o modera. Puede citar el mensaje a mano: pregunta para el dueño. El viejo cifraba el contenido del mensaje (`MessageContentEncryption.java:97`) |
 | Vistas previas, avisos, eventos | No hay: la lista de salas no trae texto y `chat.spi` está vacío |
 | Auditoría de moderación | Guarda acción, motivo, actor e ids; nunca el texto |
-| Logs | No llevan el texto ni la clave: un descifrado fallido anota solo el id del mensaje |
+| Logs | En INFO, los de la aplicación no llevan el texto ni la clave: un descifrado fallido anota ids y motivos. **Con `org.springframework.web` en DEBUG sí sale el texto** que se manda (`Read ... to [SendMessageRequest[..., body=...]]`), como antes del cifrado: no se prende en producción |
 | `client_message_id` | No: es un identificador del cliente, no texto del mensaje |
 
 ## Qué se pierde y qué no protege
@@ -41,12 +43,30 @@ nota. La API del chat no cambia.
   busca texto; una búsqueda futura se hace en la aplicación, descifrando.
 - **No protege** de quien tiene el servidor, la memoria del proceso, las variables de entorno o la clave; ni de quien
   usa la API con una sesión que puede leer la sala.
+- **No protege quién puede leer.** Quien escribe en la base puede cambiar las dos cuentas de un directo
+  (`chat_room.account_low` y `account_high`) por otra, y esa cuenta lee el texto descifrado por la API. Lo mismo vale
+  para cualquier dato que decide el acceso.
 - **No oculta** quién escribió a quién, cuándo, cuántas veces ni el largo aproximado del texto.
-- Quien puede escribir en la base puede **borrar** filas, ocultarlas o volver a poner un valor anterior de la misma
-  fila; el cifrado no lo detecta. No puede leer, inventar ni mover un mensaje sin que se note.
+- Quien puede escribir en la base puede **borrar** filas, ocultarlas o mostrarlas (`hidden`), cambiar la hora
+  (`sent_at`) o volver a poner un valor anterior de la misma fila; el cifrado no lo detecta. No puede descifrar el
+  valor mirando la base, inventar un texto ni mover uno de fila sin que se note.
+- **Volver atrás el código cuesta caro.** El anterior arranca igual sobre la base migrada: los mensajes cifrados le
+  llegan con `body` nulo (que en el contrato es "oculto"), reintentar uno de ellos da 500 y lo nuevo se guarda **en
+  claro**; al volver a subir, fuera de `local` eso queda como no disponible y no hay herramienta para recuperarlo. Lo
+  mismo con las dos versiones andando a la vez.
 - **Perder una clave** es perder para siempre lo escrito con ella.
 - Con un nonce al azar, una clave sirve hasta 2^32 mensajes (NIST SP 800-38D): mucho antes se rota. Un id de clave no
   se reusa con otra clave.
+
+## Cómo se entera el operador
+
+- Cada transacción que encuentra mensajes ilegibles deja **una** línea de error, con la cantidad por motivo (falta la
+  clave, y su id; no se autentica; sin cifrar) y hasta 10 ids de mensaje.
+- La métrica `chat.encryption.decrypt.failures`, etiquetada por motivo. Hoy no se ve desde afuera: actuator solo
+  publica `health`, que no cambia (un mensaje tocado no tiene que marcar caída a la aplicación).
+- Al arrancar, un aviso si hubo escritura con una clave que ya no está configurada. Sale de `chat_key_use` (los ids de
+  las claves que estuvieron activas), no de recorrer los mensajes: eso sería leer la tabla entera, de todas las
+  organizaciones, con SQL nativo. Puede avisar de una clave que estuvo activa sin que se escribiera con ella.
 
 ## Fuera de alcance
 
@@ -71,6 +91,8 @@ nota. La API del chat no cambia.
    "[mensaje no disponible]", nunca el valor guardado.
 7. Dado un mensaje guardado en claro antes de esta spec, entonces en `local` y `test` se lee igual; fuera de ellos, se
    lee como no disponible.
+8. Dada una lectura con mensajes ilegibles, entonces queda una línea con la cantidad y el motivo, sin texto ni clave,
+   y sube la métrica; al arrancar sin una clave que se usó, queda un aviso con su id.
 
 ## Dudas abiertas
 

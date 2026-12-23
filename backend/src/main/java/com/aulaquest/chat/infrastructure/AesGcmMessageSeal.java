@@ -10,6 +10,7 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import javax.crypto.Cipher;
@@ -123,6 +124,22 @@ final class AesGcmMessageSeal implements MessageSeal {
 		catch (GeneralSecurityException tampered) {
 			return Optional.empty();
 		}
+	}
+
+	@Override
+	public Optional<String> missingKey(String sealed) {
+		String[] parts = sealed.split(":", 3);
+		// El id sale de la base: solo se repite si tiene la forma de un id, así no se copia cualquier cosa al log.
+		return parts.length == 3 && VERSION.equals(parts[0]) && KEY_ID.matcher(parts[1]).matches()
+				&& !keys.containsKey(parts[1]) ? Optional.of(parts[1]) : Optional.empty();
+	}
+
+	Set<String> keyIds() {
+		return keys.keySet();
+	}
+
+	String activeKey() {
+		return activeKey;
 	}
 
 	@Override

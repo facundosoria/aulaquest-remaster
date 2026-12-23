@@ -31,3 +31,18 @@
   aviso (`una_clave_que_no_esta...`), columna de 2.000 (`el_mensaje_mas_largo...`), leer en claro siempre
   (`MessageSealingTest`). App en `local`: un mensaje mandado con `develop` se lee después de migrar; los nuevos quedan
   como `v1:dev:...` con `body` nulo; el valor de una fila copiado a otra llega como "[mensaje no disponible]" con 200.
+  Correcciones de la revisión (criterio 8 y menores 5 y 6) `comprobado`: sin la línea, una por mensaje, sin métrica,
+  sin la restricción de las columnas o sin la organización en el contexto cae un test de `CifradoChatIT`; sin el aviso
+  de arranque, sin anotar la clave o si la revisión frenara el arranque, uno de `ClavesUsadasIT`. App en `local`
+  reiniciada con otra clave: avisa `[dev]` al arrancar, la lectura deja una línea y `health` sigue `UP`.
+
+## T3 — Cifrar los reportes y la moderación (pendiente, sin hacer; antes de producción)
+
+- **Depende de:** T2
+- **Puede tocar:** `chat` y una migración nueva
+- **Riesgo:** alto (datos personales, migración)
+- **Qué hacer:** cifrar `chat_report.comment`, `chat_report.resolution_notes` y `chat_moderation_action.reason`, con
+  cada valor atado a su fila y a su columna. Las notas al resolver se guardan dos veces (reporte y acción) y en el
+  reporte se escriben en una actualización, no al insertar.
+- **Listo cuando:** ninguno queda en claro, la API no cambia y `git gate` en verde.
+- **Evidencia:**

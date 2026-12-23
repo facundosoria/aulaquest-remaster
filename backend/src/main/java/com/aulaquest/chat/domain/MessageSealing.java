@@ -1,9 +1,7 @@
 package com.aulaquest.chat.domain;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 import com.aulaquest.chat.domain.port.MessageSeal;
+import com.aulaquest.chat.domain.port.UnreadableMessages;
 import com.aulaquest.platform.spi.tenant.TenantScope;
 import jakarta.persistence.PostLoad;
 import jakarta.persistence.PrePersist;
@@ -14,12 +12,12 @@ import jakarta.persistence.PrePersist;
  */
 public class MessageSealing {
 
-	private static final Logger LOG = LoggerFactory.getLogger(MessageSealing.class);
-
 	private final MessageSeal seal;
+	private final UnreadableMessages unreadable;
 
-	public MessageSealing(MessageSeal seal) {
+	public MessageSealing(MessageSeal seal, UnreadableMessages unreadable) {
 		this.seal = seal;
+		this.unreadable = unreadable;
 	}
 
 	@PrePersist
@@ -31,9 +29,6 @@ public class MessageSealing {
 
 	@PostLoad
 	void open(Message message) {
-		if (!message.openWith(seal)) {
-			// Solo el id: ni el texto, ni el valor guardado, ni la clave.
-			LOG.error("El mensaje de chat {} no se pudo descifrar", message.id());
-		}
+		message.openWith(seal, unreadable);
 	}
 }

@@ -34,9 +34,11 @@ bits. La entity `Message` cifra al insertar y descifra al cargar, por un oyente 
 |---|---|
 | 2, 3, 4, 5 | `AesGcmMessageSealTest` (T1) |
 | 1, 2, 4, 6, 7 | `CifradoChatIT`, `MessageSealingTest` (T2) |
+| 8 | `CifradoChatIT`, `ClavesUsadasIT` (T2) |
 
 ## Riesgos
 
-- Un revert del código después de la migración deja los mensajes nuevos sin poder leerse: hay que revertir con una
-  migración que devuelva el texto, y eso pide la clave.
+- Un revert del código después de la migración no falla al arrancar: muestra los cifrados con `body` nulo, da 500 al
+  reintentar uno y vuelve a guardar en claro (spec, "Qué se pierde y qué no protege"). Volver atrás de verdad pide una
+  migración que devuelva el texto, con la clave.
 - Una instalación que actualiza sin las variables no arranca (a propósito).

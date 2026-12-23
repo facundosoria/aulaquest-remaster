@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import com.aulaquest.chat.domain.port.MessageSeal;
+import com.aulaquest.chat.domain.port.UnreadableMessages.Reason;
 import com.aulaquest.platform.spi.tenant.TenantScope;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -21,6 +22,11 @@ class MessageSealingTest {
 		@Override
 		public String seal(String text, String context) {
 			return context + "#" + text;
+		}
+
+		@Override
+		public Optional<String> missingKey(String sealed) {
+			return Optional.empty();
 		}
 
 		@Override
@@ -61,9 +67,14 @@ class MessageSealingTest {
 			public boolean readsPlaintext() {
 				return false;
 			}
+
+			@Override
+			public Optional<String> missingKey(String sealed) {
+				return Optional.empty();
+			}
 		};
 
-		TenantScope.run(organizacion, () -> new MessageSealing(sello).seal(mensaje));
+		TenantScope.run(organizacion, () -> new MessageSealing(sello, (id, motivo, clave) -> { }).seal(mensaje));
 
 		assertThat(guardado.toString()).isEqualTo("chat_message|" + organizacion + "|" + mensaje.roomId() + "|"
 				+ mensaje.id() + "|1|" + mensaje.authorId());
@@ -75,7 +86,8 @@ class MessageSealingTest {
 		var columna = Message.class.getDeclaredField("plaintext");
 		columna.setAccessible(true);
 		columna.set(mensaje, "de antes");
-		new MessageSealing(sello).open(mensaje);
+		new MessageSealing(sello, (id, motivo, clave) -> assertThat(motivo).isEqualTo(Reason.PLAINTEXT))
+				.open(mensaje);
 		return mensaje;
 	}
 }

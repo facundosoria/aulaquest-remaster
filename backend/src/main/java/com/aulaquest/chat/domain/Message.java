@@ -6,6 +6,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.aulaquest.chat.domain.port.MessageSeal;
+import com.aulaquest.chat.domain.port.UnreadableMessages;
+import com.aulaquest.chat.domain.port.UnreadableMessages.Reason;
 import com.aulaquest.chat.domain.rules.MessageText;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -100,14 +102,18 @@ public class Message implements Persistable<UUID> {
 		stored = true;
 	}
 
-	/** Descifra lo cargado. {@code false} si no se pudo: el texto queda como {@link #UNAVAILABLE}. */
-	boolean openWith(MessageSeal seal) {
+	/** Descifra lo cargado. Si no se puede, el texto queda como {@link #UNAVAILABLE} y se avisa por qué. */
+	void openWith(MessageSeal seal, UnreadableMessages report) {
 		stored = true;
 		Optional<String> text = sealedBody != null ? seal.open(sealedBody, context(organizationId))
 				: Optional.ofNullable(plaintext).filter(old -> seal.readsPlaintext());
 		unreadable = text.isEmpty();
 		body = text.orElse(UNAVAILABLE);
-		return !unreadable;
+		if (unreadable) {
+			String missing = sealedBody == null ? null : seal.missingKey(sealedBody).orElse(null);
+			report.add(id, sealedBody == null ? Reason.PLAINTEXT
+					: missing != null ? Reason.MISSING_KEY : Reason.NOT_AUTHENTIC, missing);
+		}
 	}
 
 	/** Lo que no cambia nunca y dice de qué fila es: con otro de cualquiera de estos, el valor no se abre. */
