@@ -23,7 +23,8 @@ Solo backend. El tutor: alumno dueño del intento (`ai.tutor.use`). Ajustes y co
 Con `local` y sin proveedor configurado, el tutor responde 503 `ai-unavailable` después de prender la IA como
 `admin@demo.test`. Para probar el camino completo sin proveedor están los tests: `TutorIT`, `TutorConcurrenteIT`,
 `TopesIT`, `AjustesIaIT`, `ConsumoIT`,
-`AislamientoIaIT` (dos organizaciones y dos alumnos), `SecretosIaIT` (la clave) y `SinProveedorIT`. Contra un
+`AislamientoIaIT` (dos organizaciones y dos alumnos), `SecretosIaIT` (la clave) y `SinProveedorIT`. Con la app levantada y un proveedor de mentira, `e2e/tests/tutor.spec.ts`
+(las variables están en su encabezado; sin ellas se saltea). Contra un
 proveedor real todavía no se probó.
 
 ## Qué prueba que funciona

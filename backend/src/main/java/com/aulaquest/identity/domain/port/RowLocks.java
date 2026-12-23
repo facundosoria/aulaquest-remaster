@@ -26,6 +26,9 @@ import com.aulaquest.identity.domain.Session;
  *
  * <p>Orden al activar una cuenta: la cuenta y después su enlace. El comando del primer administrador bloquea antes la
  * organización y después sus cuentas.
+ *
+ * <p>Al aprobar una inscripción, {@code courses} escribe primero la suya y la cuenta se bloquea al final: nadie que
+ * tenga una cuenta bloqueada espera filas de {@code courses}.
  */
 public interface RowLocks {
 

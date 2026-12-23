@@ -26,7 +26,8 @@ Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
 | Aprobar, rechazar, retirar, condición final | `courses.enrollments.write` | Papel `GESTOR` o `PROFESSOR` en la cohorte; el administrador en cualquiera |
 
 Código: `backend/.../courses` (`EnrollmentController`, `EnrollmentService`, `Enrollment`, reglas en
-`domain/rules/EnrollmentRules` y `domain/FinalStatusBatch`).
+`domain/rules/EnrollmentRules` y `domain/FinalStatusBatch`). Aprobar llama a `identity.spi.CourseValidations`
+(`CourseValidationService`).
 
 ## Cómo se prueba
 
@@ -45,12 +46,14 @@ curl -b docente.jar -X PUT -H 'Content-Type: application/json' \
 ```
 
 Los tests que la recorren son `InscripcionIT`, `ArchivoIT`, `EnrollmentTest`,
-`EnrollmentRulesTest` y `FinalStatusBatchTest`: desde `backend/`, `./mvnw verify -Dmodulo=courses`.
+`EnrollmentRulesTest`, `FinalStatusBatchTest`, `ActivarAlumnoIT` y `CourseValidationTest`: desde `backend/`, `./mvnw verify -Dmodulo=courses`.
 
 ## Qué prueba que funciona
 
 - Inscribirse responde 201 `PENDING` y aparece en `/me`; aprobar responde 200 `VALIDATED` con
   `type: MANUAL_TEACHER` y el motivo, y desde ahí el alumno ve la cohorte con `myRole: STUDENT`.
+- Si la cuenta del alumno estaba en `PENDING_COURSE`, al aprobar queda `ACTIVE`, en la misma transacción. Cualquier
+  otro estado no cambia, y retirarlo no la vuelve atrás.
 - Inscribirse a un borrador, fuera del período o sin lugar responde 409 `cohort-not-open` con
   `reason` `NOT_ACTIVE`, `CLOSED` o `FULL`; con un código que no existe, 404.
 - Retirar deja la inscripción con `active: false` y una fila en `courses_enrollment_withdrawal`

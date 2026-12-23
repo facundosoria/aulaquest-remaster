@@ -172,6 +172,26 @@ class TutorConcurrenteIT {
 				aula.intento())).isEqualTo(2);
 	}
 
+	/** Apagar la IA frena los pedidos nuevos; el que ya salió está pago, se guarda y se entrega. */
+	@Test
+	void si_la_ia_se_apaga_mientras_responde_se_guarda_igual() {
+		Aula aula = Aula.armar(organizations, accounts, http, settings, practico);
+		ModelProvider switchingOff = new ScriptedModelProvider() {
+			@Override
+			public ModelAnswer complete(ModelPrompt prompt, Duration timeout) throws ProviderFailure {
+				jdbc.update("UPDATE ai_org_settings SET enabled = false WHERE organization_id = ?",
+						aula.escuela().id());
+				return super.complete(prompt, timeout);
+			}
+		};
+
+		assertThat(send(service(switchingOff), aula)).isEqualTo("ok");
+		assertThat(send(service(new ScriptedModelProvider()), aula)).isEqualTo("ai-disabled");
+
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM ai_tutor_message WHERE attempt_id = ?", Integer.class,
+				aula.intento())).isEqualTo(2);
+	}
+
 	/** El {@code Retry-After} del tope del desafío es lo que falta hasta el próximo día UTC. */
 	@Test
 	void el_tope_del_desafio_dice_cuanto_falta_para_manana() {

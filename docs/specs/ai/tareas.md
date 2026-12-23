@@ -448,7 +448,8 @@ No se encontraron defectos en `backend/src/main`. No se modificó ningún test q
 - **Corrida contra un proveedor real: no hecha.** Falta que el dueño decida si el texto de los alumnos puede salir y
   con qué proveedor (`plan.md`, huecos n.º 1). Sin ella no se sabe la latencia, los tokens reales de un turno (la
   estimación de 3.000 no está medida) ni si la instrucción del tutor guía sin resolver.
-- La IA apagada mientras el modelo responde no tiene test propio (`PLAN.md` §11 n.º 293).
+- La IA apagada mientras el modelo responde: `TutorConcurrenteIT.si_la_ia_se_apaga_mientras_responde_se_guarda_igual`
+  (`PLAN.md` §11 n.º 293); falla si se vuelven a mirar los ajustes al guardar.
 - El camino del tutor no se probó a mano contra la app: publicar un práctico fuera de los tests pide GitHub.
 
 Tiempos (`PLAN.md` §12): módulo, de 87 a 93 s; backend completo, 309 s en verde (2.008 unitarios y de arquitectura,

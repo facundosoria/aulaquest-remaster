@@ -201,6 +201,8 @@ Lo que frena el gate no se anota acá: el gate ya lleva su propio registro.
 | 2026-12-22 | grading/T7b | `regla-con-huecos` | Entraban nombres que empiezan con `-` y las notas para T7e no decían qué del alumno queda por anular: `module-info.java`, paquetes de JUnit, carpetas de datos (hallazgo 3) | revision | corregido: `-` inicial rechazado y notas «Para T7e» en `tareas.md`. Ya tiene regla (n.º 7) y se repite |
 | 2026-12-22 | grading/T7b | `documentos-que-no-coinciden` | `spec.md` decía que del 20 al 29 se cumplen solo para Java y `tareas.md`, que el 29 vale para cualquier perfil (hallazgo 4) | revision | corregido en `spec.md` |
 | 2026-12-22 | grading/T7b | `entrada-sin-validar` | Un solo bloque de ceros contaba como final del tar (hallazgo 5) | revision | corregido: se exigen los dos; `TarReaderTest.el_final_son_dos_bloques_de_ceros` |
+| 2026-12-23 | - | `regla-perdida-del-viejo` | Aprobar una inscripción no pasaba la cuenta del alumno de `PENDING_COURSE` a `ACTIVE`, como hacía el viejo (`CourseValidationListener.java:185-201`): el alumno invitado quedaba pendiente para siempre y no se lo podía suspender | revision | corregido (`PLAN.md` §11 n.º 350). Ya tiene regla (n.º 9) y se repite |
+| 2026-12-23 | activar-alumno | `criterio-sin-test` | Que la cuenta se bloquea después de escribir la inscripción no tiene test: invertir las dos líneas de `EnrollmentService.approve` deja todo en verde | revision | descartado el test: hoy ningún camino toma la cuenta y después una inscripción, así que no hay traba que probar. El orden queda escrito en `identity/domain/port/RowLocks.java` |
 | 2026-12-23 | flags-del-viejo | `regla-perdida-del-viejo` | La ayuda con manuales, prendida en producción (`frontend/app/src/environments/environment.production.ts:9`), no está en el backend nuevo y ninguna spec la trae ni la descarta | revision | anotada como `perdida` en `docs/remaster/flags-del-viejo.md`; decide el dueño |
 | 2026-12-23 | flags-del-viejo | `regla-perdida-del-viejo` | El historial de entradas y el aviso de entrada desde un lugar nuevo, prendido en el despliegue (`platform/config/users-service.env:14`), no está en `identity` ni en sus specs | revision | anotada como `perdida` en `docs/remaster/flags-del-viejo.md`; decide el dueño |
 | 2026-12-23 | courses, ai | `test-intermitente` | `CursosSpiIT` contaba las consultas de toda la aplicación y fallaba si caía sobre un barrido programado (frenó el PR 28); `GatewayTest` y `OpenAiCompatibleProviderTest` capturaban la consola compartida | gate | corregido: se cuentan las de la propia sesión, y el log se escucha con `testsupport.HeardLog`. Segunda vez: toca convertirla en regla (que un unitario no use `OutputCaptureExtension`), que decide el dueño |
@@ -231,6 +233,17 @@ Lo que frena el gate no se anota acá: el gate ya lleva su propio registro.
 | 2026-12-23 | reporting/intentos | `consulta-sin-indice` | La cuenta de intentos corre con la fila bloqueada y sin índice por cohorte y alumno | revision | descartado: hoy tarda 1,3 ms con 600.000 filas; medido en `PLAN.md` §11 n.º 385 |
 | 2026-12-23 | reporting/intentos | `documentos-que-no-coinciden` | `tareas.md` decía "n.º 385 a 389" y solo se agregó la 385 | revision | corregido |
 | 2026-12-23 | reporting/intentos | `documentos-que-no-coinciden` | Los hallazgos de la revisión no tenían fila en `docs/fallos.md` | revision | corregido |
+| 2026-12-23 | - | `gate-que-se-pisa` | Dos gates a la vez en dos worktrees usaban la misma carpeta de revisión (`.git/agent-kit/revision`): "secretos" daba rojo sin ningún secreto y frenó la fila de PR | gate | corregido: una carpeta por worktree (`scripts/gate.pasos`) |
+| 2026-12-23 | grading/T7d | `criterio-sin-test` | El armado del worker en `GraderMain` no lo probaba nadie: sin comprobar, sin barrer, sin enganche de apagado o marcando el contenedor después de arrancarlo quedaba todo verde (B1) | revision | corregido: `ArmadoTest`, `BarridoTest`, `WorkerTest`. Ya tiene regla (n.º 10) y se repite |
+| 2026-12-23 | grading/T7d | `carrera-sin-bloqueo` | Si el apagado empezaba durante la comprobación, el lugar igual pedía otro trabajo (N1) | revision | corregido: `WorkerTest.si_empieza_a_apagarse_...`. Ya tiene regla (n.º 10) y se repite |
+| 2026-12-23 | grading/T7d | `regla-con-huecos` | La comprobación previa no miraba la carpeta de trabajo, el disco ni las CPU: cualquiera gastaba un intento de cada trabajo (N2) | revision | corregido en parte (n.º 367 y 368, que dice qué queda afuera). Ya tiene regla (n.º 7) y se repite |
+| 2026-12-23 | grading/T7d | `recurso-compartido-sin-freno` | Un 404 repetido vaciaba la cola sin esperar (N3) | revision | corregido: `WorkerTest.un_trabajo_que_ya_no_es_suyo_...`. **Tercera vez: toca convertirla en regla** |
+| 2026-12-23 | grading/T7d | `una-falla-frena-a-todos` | Un contenedor que no se podía borrar cortaba el barrido de los demás y el arranque (N4) | revision | corregido: `BarridoTest.un_contenedor_que_no_se_puede_borrar_...` |
+| 2026-12-23 | grading/T7d | `borrado-fuera-de-su-carpeta` | En Windows, borrar una carpeta de trabajo entraba en las junturas y borraba lo de afuera (N5) | revision | corregido: `FoldersTest`, `WorkFoldersTest` |
+| 2026-12-23 | grading/T7d | `plazo-sin-sumar` | El apagado sumaba un corte por lugar y los barridos sin plazo: pasaba del `TimeoutStopSec` que declaraba el mapa (N6) | revision | corregido: `WorkerTest.con_docker_colgado_...` |
+| 2026-12-23 | grading/T7c | `afirmacion-sin-medir` | Se daba por hecho que Docker avisa siempre la falta de memoria: si el contenedor muere en el acto, a veces el aviso se pierde. Lo encontró GitHub al correr las pruebas con contenedores, ya en `develop`. El primer arreglo (esperar 1 s) también se hizo sin medir y no servía | gate y revision | corregido: medido, `PLAN.md` §11 n.º 381; la detección pasa al corredor (T7e). Se repite |
+| 2026-12-23 | grading/T7d | `test-que-depende-del-orden` | `BarridoIT`, `CicloIT` y `ArranqueIT` suponían la imagen de sondeo ya bajada por `TrabajosHostilesIT`: en una máquina limpia fallan según el orden | gate | corregido: la baja `ProbeImage` |
+| 2026-12-23 | grading/T7d | `test-intermitente` | `WorkerTest.con_docker_colgado_el_apagado_no_se_estira` dejaba 1,2 s de margen y falló con la máquina cargada; entró solo a `develop` | gate | corregido: el corte pasa a 4 s y el margen a casi 3; sigue distinguiendo un plazo para los dos lugares de uno por lugar. Se repite: toca convertirla en regla, que decide el dueño |
 
 **Después de la revisión de `community` y de la segunda corrección** (2026-12-21):
 
@@ -306,3 +319,11 @@ quedaron como regla en `AGENTS.md`, "Cómo se trabaja", n.º 9 y n.º 10):
 - `regla-con-huecos` (n.º 7), `criterio-sin-test` (n.º 10) y `entrada-sin-limite` (n.º 8) ya tienen regla y se
   repiten: las tres viven solo en `AGENTS.md` y la revisión.
 - `comentario-que-miente` se repite y sigue sin regla.
+
+**Después de la revisión de `grading` T7d** (2026-12-23):
+
+- `recurso-compartido-sin-freno` va por la tercera vez (dos en `grading/T7c` y esta) y no tiene regla: toca
+  convertirla en regla; lo decide el dueño.
+- `criterio-sin-test` (n.º 10), `carrera-sin-bloqueo` (n.º 10) y `regla-con-huecos` (n.º 7) ya tienen regla y se
+  repiten.
+- `una-falla-frena-a-todos`, `borrado-fuera-de-su-carpeta` y `plazo-sin-sumar` son clases nuevas.

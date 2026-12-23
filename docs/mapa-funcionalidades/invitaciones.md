@@ -59,7 +59,8 @@ Tests: `InvitacionesIT`, `ActivacionIT` y `ReenvioIT` (`./mvnw verify -Dmodulo=i
 - Llega el correo con `{front}/o/{organización}/activate?token=…`. En la base queda solo el hash.
 - Antes de activar, entrar con esa cuenta responde 401 (`invalid-credentials`) con cualquier clave.
 - Activar responde 204 sin cookies; después se entra con la clave elegida. Un alumno queda
-  `PENDING_COURSE` y el resto `ACTIVE`.
+  `PENDING_COURSE` y el resto `ACTIVE`. El alumno pasa a `ACTIVE` cuando se le aprueba una inscripción
+  (ver [`inscripcion.md`](inscripcion.md)).
 - Reenviar responde 204, llega un correo nuevo y el enlace anterior da 400. Anular responde 204, el
   enlace da 400, la cuenta queda `DEACTIVATED` y el correo se puede invitar de nuevo.
 

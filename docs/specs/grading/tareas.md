@@ -556,6 +556,10 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
   `IOException` no manda resultado. El worker no tiene que arrancar con un perfil que no sea `java21-junit`.
   El plan de corrida va fuera de la carpeta del proyecto. El proyecto puede traer
   `junit-platform.properties` o `META-INF/services` del alumno: T7e no los tiene que dejar actuar.
+- **Para T7e y T7f** (`PLAN.md` §11 n.º 381). Docker puede perder el aviso de falta de memoria si el contenedor muere
+  en el acto. El corredor mira `memory.events` después de cada suite y lo anota (T7e), y T7f arma `MEMORY_LIMIT` con
+  eso. Un 137 del contenedor entero sin aviso es ambiguo: ni falta de memoria ni falla del alumno. El criterio 21
+  de T7c vale solo si el contenedor sigue vivo después.
 - **Para T7e** (de la revisión de T7b). El proyecto armado puede traer cosas del alumno que el corredor tiene que
   anular:
   - `module-info.java` y las carpetas que empiezan con punto: no compilarlos, como el viejo
@@ -584,7 +588,7 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
   pasó también desde un contenedor de Linux sobre WSL2 (181 y 13 tests, del commit `e9208d16`); en una máquina
   Linux aparte y en GitHub, `no pude comprobar`.
   - Las pruebas con Docker (`TrabajosHostilesIT`, 13, imagen `alpine` por digest) corren solo con
-    `cd grader && ./mvnw verify -Pdocker`. **El gate no las corre** (`PLAN.md` §6); sí corre los unitarios,
+    `cd grader && ./mvnw verify -Pdocker`, y desde la n.º 380 también en el gate; los unitarios corren siempre,
     que comparan entero el pedido de creación y prueban el ciclo contra un demonio de mentira.
   - Parte del contenedor de cada criterio, en `TrabajosHostilesIT`:
 
@@ -650,6 +654,100 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
   `/tmp` es de solo lectura: la JVM necesita `-Djava.io.tmpdir=/work`.
 - **Para T7g** (de T7c): justo después de rotar el registro (`max-file` 1) la evidencia puede traer menos de
   64 KiB, como en el viejo. Repetir 20 a 28 con la imagen de Java, y en Linux.
+
+- **T7d entregado** (sonnet-medio, 2026-12-23): `grader/`, paquete `worker` (`Worker`, `JobCycle`,
+  `WorkFolders`, `Corridor`), la comprobación de la máquina y el barrido en `container`, y el empaque en `pom.xml`
+  (jar y `target/lib`). 528 líneas de código de producción sin comentarios ni `import` con la corrección de la
+  revisión (438 antes; 350 estimadas; pasa las "unas 500" y se entrega en tres partes). `PLAN.md` §11 n.º 360 a 369.
+  - Sin corredor (`Corridor`, T7e y T7f) el worker de verdad no pide trabajos (n.º 365).
+  - Criterio 27, `comprobado`: `JobCycleTest.un_archivo_hostil_se_devuelve_rejected_sin_crear_contenedor`.
+  - Criterio 28, `comprobado` con la credencial cargada: `CredencialFueraDelContenedorTest` (lo que se le pide a
+    Docker) y `CicloIT` (lo que ve el contenedor). Con la imagen de Java, T7g.
+  - Criterio 29, `comprobado`: `JobCycleTest.sobre_el_techo_se_devuelve_rejected_sin_bajar_ni_crear_contenedor`
+    (y la parte de la configuración, de T7a). A mano, contra el monolito: `REJECTED MEMORY_OUT_OF_RANGE`.
+  - Criterios 20 a 26, solo la parte del contenedor (T7c); con Java, T7g.
+  - Test que ya existía: ninguno cambiado. `GraderMain.run` de cuatro argumentos sigue revisando solo la
+    configuración (`GraderMainTest`); `main` usa el de cinco.
+  - Qué pasa si el worker muere (proceso matado) en cada paso:
+
+    | Paso | Qué queda | Cómo termina |
+    |---|---|---|
+    | Pidiendo (respuesta perdida) | Trabajo `RUNNING` | Vence el lease; vuelve a la cola |
+    | Revisando, bajando o armando | Carpeta del trabajo | Ídem; la carpeta se borra al arrancar |
+    | Corriendo | Contenedor **sin plazo** y carpeta | Ídem; el barrido del arranque los borra |
+    | Con el resultado, sin mandar | Carpeta ya borrada | Ídem; se corre otra vez |
+    | Mandado, sin leer la respuesta | Nada | `DONE` |
+
+  - A mano (Windows, Docker Desktop, app en `local` en el 8087 con base propia; `GradingSources` y un corredor de
+    sondeo de prueba, fuera del repositorio, en `D:\dev-cache\tmp\grader-t7d\manual`): sin trabajo, 204; un
+    trabajo `COMPLETED` y otro `REJECTED`; matado a mitad de camino y con la app caída, como dice la evidencia de
+    abajo. El apagado por señal no se probó a mano (en Windows no hay cómo mandar SIGTERM): `no pude comprobar`
+    fuera de `WorkerTest`.
+  - Roturas, de a una y revertidas:
+
+    | Rotura | La atrapa |
+    |---|---|
+    | Sin revisar el techo; sin mirar `stripComponents` | `JobCycleTest.sobre_el_techo_...`, `.un_plan_que_no_se_entiende_...` |
+    | Un archivo rechazado tratado como falla de disco | `JobCycleTest.un_archivo_hostil_...` |
+    | No borrar la carpeta; sin recortar las salidas; la duración del corredor | `JobCycleTest` (once casos), `.las_salidas_van_recortadas_...`, `.corre_el_proyecto_...` |
+    | Docker caído informado `REJECTED` | `JobCycleTest.si_falla_docker_no_manda_nada` |
+    | No insistir al mandar; insistir con cualquier rechazo; insistir sin mirar el lease; 404 como falla | `JobCycleTest.con_el_monolito_caido_...`, `.si_el_monolito_no_lo_acepta_...`, `.deja_de_insistir_...`, `.si_no_puede_bajar_...` |
+    | Sin atrapar la falla inesperada | `JobCycleTest.una_falla_inesperada_...` |
+    | La credencial en el comando del contenedor | `CredencialFueraDelContenedorTest` |
+    | Pedir sin comprobar la máquina; espera que no crece, sin tope o que no vuelve a empezar | `WorkerTest.sin_docker_...`, `.con_el_monolito_caido_...` |
+    | Un solo lugar; no cortar pasada la gracia; un lugar muerto que no apaga; sin barrido periódico | `WorkerTest.corre_dos_trabajos_...`, `.pasada_la_gracia_...`, `.si_un_lugar_se_muere_...`, `.barre_cada_tanto_...` |
+    | Sin candado de `worker.id`; sin barrer carpetas al abrir; carpeta sin sufijo | `WorkFoldersTest` |
+    | Barrer sin mirar el dueño, también los en curso o solo detenidos; sin etiqueta de dueño | `BarridoTest` |
+    | Sin exigir cgroup v2, el límite de swap o la imagen | `BarridoTest.sin_cgroup_v2_...` |
+    | Proxy para `http` local | `SinProxyTest` |
+    | Arrancar con otro perfil | `ArranqueTest.con_un_perfil_que_no_es_java_...` |
+    | Pedir sin corredor; arrancar sin barrer | `ArranqueIT` (con Docker) |
+
+- **Corrección de la revisión de T7d, comprobación y barrido** (sonnet-medio, 2026-12-23; `PLAN.md` §11 n.º 367).
+  Cada test falló al deshacer su corrección:
+
+    | Deshecho | Falla |
+    |---|---|
+    | La corrida se marca en curso después de arrancar | `BarridoTest.no_toca_un_contenedor_que_se_esta_creando_o_arrancando` |
+    | No mirar las CPU | `BarridoTest.con_menos_cpu_que_el_techo_del_worker_no_sirve` |
+    | El barrido corta en el primer borrado que falla | `BarridoTest.un_contenedor_que_no_se_puede_borrar_...` |
+
+- **Corrección de la revisión de T7d, ciclo de un trabajo** (n.º 368):
+
+    | Deshecho | Falla |
+    |---|---|
+    | No mirar que la carpeta exista; sin probar la escritura; sin mirar el lugar | `WorkFoldersTest.sin_poder_escribir_sin_lugar_o_sin_la_carpeta_no_sirve` |
+    | Borrar siguiendo junturas; `Files.walk` al borrar; carpeta raíz enlazada | `WorkFoldersTest.borrar_un_trabajo_...`, `.si_su_carpeta_es_un_enlace_...`, `FoldersTest` |
+
+- **Corrección de la revisión de T7d, lugares, arranque y apagado** (n.º 369):
+
+    | Deshecho | Falla |
+    |---|---|
+    | Sin comprobar antes de pedir o al arrancar; sin barrido periódico, del arranque o del apagado; sin enganche | `ArmadoTest` |
+    | Sin comprobar la carpeta o las CPU en el armado | `ArmadoTest.comprueba_la_carpeta_...`, `.con_menos_cpu_...` |
+    | La hora del pedido tomada después; tiempos por defecto | `WorkerTest.el_lease_se_cuenta_...`, `.los_tiempos_de_siempre_...` |
+    | Pedir con el apagado empezado | `WorkerTest.si_empieza_a_apagarse_...` |
+    | Un 404 sin esperar | `WorkerTest.un_trabajo_que_ya_no_es_suyo_...` |
+    | Un corte por lugar; último barrido sin plazo; barrido periódico en el hilo principal | `WorkerTest.con_docker_colgado_el_apagado_no_se_estira` |
+
+  `no pude comprobar`: SIGTERM, Linux y systemd (el enganche se prueba con `System.exit` en otro proceso), enlaces
+  simbólicos (en Windows se prueba con junturas), un disco lleno de verdad y la app levantada (no cambió el contrato).
+
+- **Prueba a mano de T7d**, en orden. El `jar` de verdad comprueba la máquina y sale: "todavía no está el
+  corredor". Con el corredor de sondeo: un trabajo `COMPLETED` (el contenedor vio los dos archivos y ninguna
+  credencial) y otro de 4.096 MB `REJECTED MEMORY_OUT_OF_RANGE`. Proceso matado con el contenedor corriendo: el
+  contenedor siguió; al reiniciar, "se borra un contenedor que quedó", y al vencer el lease (210 s) el trabajo
+  salió `COMPLETED` con `attempts` 2. App matada con un trabajo corriendo: el otro lugar espera cada vez más
+  (7 avisos en unos 2 minutos) y el resultado llegó al volver la app, sin volver a correrlo (`attempts` 1).
+
+- **Para T7e y T7f** (de T7d): se enchufan en `worker.Corridor` y en `GraderMain.corridor()`. `command` recibe el
+  trabajo (suites y `runPlan`); `result` no puede lanzar por nada que escriba el alumno. La duración y el tope de
+  las salidas los pone el ciclo. Si T7e suma una carpeta de salida, la tienen que recibir `ContainerSpec` y
+  `Corridor.result`. **Una salida 137 sin `OOMKilled` puede ser Docker o la máquina apagándose**: T7f no la
+  tiene que informar como falla del alumno sin mirarlo; para decir "fue la máquina", `result` necesita poder
+  lanzar `ContainerException`.
+- **Para T7g** (de T7d): la máquina del worker necesita la imagen ya bajada, el servicio con reinicio automático
+  y `-Xmx` (dos lugares, cada archivo hasta 50 MiB en memoria).
 
 ## T8 — Circuito completo y cierre
 

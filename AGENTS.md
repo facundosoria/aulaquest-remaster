@@ -27,7 +27,7 @@ Mantené este archivo en una página. Si una regla se puede verificar con códig
 | Pruebas de punta a punta, con la app levantada | `cd e2e && npx playwright test` |
 
 En PowerShell: `.\mvnw.cmd` y el argumento entre comillas (`"-Drapido=identity"`). El gate
-necesita Docker encendido cuando hay cambios en `backend/`.
+necesita Docker encendido cuando hay cambios en `backend/` o `grader/`.
 
 ## Reglas que no se rompen
 
