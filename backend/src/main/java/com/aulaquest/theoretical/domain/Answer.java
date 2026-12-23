@@ -65,6 +65,11 @@ public class Answer {
 		return Json.parse(answer);
 	}
 
+	/** De una respuesta abierta: si escribió algo. En blanco es lo mismo que sin responder. */
+	public boolean hasText() {
+		return !answer().path("text").stringValue("").isBlank();
+	}
+
 	public Instant savedAt() {
 		return savedAt;
 	}

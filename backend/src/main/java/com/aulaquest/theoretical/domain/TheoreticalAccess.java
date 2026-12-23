@@ -5,6 +5,7 @@ import java.util.Set;
 
 import com.aulaquest.courses.spi.StaffRole;
 
+import static com.aulaquest.theoretical.domain.TheoreticalPermissions.ATTEMPTS_GRADE;
 import static com.aulaquest.theoretical.domain.TheoreticalPermissions.ATTEMPTS_READ;
 import static com.aulaquest.theoretical.domain.TheoreticalPermissions.COMPOSITIONS_READ;
 import static com.aulaquest.theoretical.domain.TheoreticalPermissions.COMPOSITIONS_READ_ALL;
@@ -55,6 +56,11 @@ public record TheoreticalAccess(Optional<StaffRole> role, Set<String> permission
 	/** Las respuestas de un intento con la clave: cualquier papel, o el administrador. */
 	public boolean canReadAttempts() {
 		return (has(ATTEMPTS_READ) && role.isPresent()) || has(COMPOSITIONS_READ_ALL);
+	}
+
+	/** Corregir las abiertas: papel de gestor o docente. Ni el de solo lectura ni el administrador. */
+	public boolean canGrade() {
+		return has(ATTEMPTS_GRADE) && role.map(StaffRole::canWrite).orElse(false);
 	}
 
 	private boolean has(String permission) {

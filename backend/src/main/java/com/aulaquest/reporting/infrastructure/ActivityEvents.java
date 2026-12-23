@@ -38,7 +38,8 @@ class ActivityEvents {
 			if (event.closedBy() == ClosedBy.EXPIRY) {
 				recorder.expired(event.cohortId(), event.studentId(), event.attemptId(), event.occurredAt());
 			} else {
-				recorder.attempted(event.cohortId(), event.studentId(), event.attemptId(), event.occurredAt());
+				// La hora de la entrega: con corrección manual, occurredAt puede ser días después.
+				recorder.attempted(event.cohortId(), event.studentId(), event.attemptId(), event.studentActedAt());
 			}
 		});
 	}
