@@ -1,0 +1,37 @@
+package com.aulaquest.grader.worker;
+
+import java.util.List;
+
+import com.aulaquest.grader.container.ContainerRun;
+import com.aulaquest.grader.job.Job;
+import com.aulaquest.grader.job.Result;
+
+/**
+ * Donde se enchufan el corredor de Java ({@code grading/T7e}) y la lectura de resultados ({@code grading/T7f}). El
+ * ciclo pone la imagen, los límites y el proyecto; esto dice qué se corre y qué resultado dejó.
+ */
+public interface Corridor {
+
+	/**
+	 * Lo que va después del {@code ENTRYPOINT} de la imagen.
+	 *
+	 * @throws PlanRejected el plan de corrida no se entiende: el trabajo se devuelve {@code REJECTED}
+	 */
+	List<String> command(Job job) throws PlanRejected;
+
+	/**
+	 * El resultado de una corrida. Nada de lo que escriba el alumno lo puede hacer lanzar: sin resultado, el trabajo
+	 * se vuelve a correr como si hubiera fallado la máquina. La duración y el tope de la salida los pone el ciclo.
+	 */
+	Result result(Job job, ContainerRun run);
+
+	/** Un plan que el corredor no acepta; el motivo tiene la forma del de un {@code REJECTED}. */
+	final class PlanRejected extends Exception {
+
+		private static final long serialVersionUID = 1L;
+
+		public PlanRejected(String reason) {
+			super(reason);
+		}
+	}
+}

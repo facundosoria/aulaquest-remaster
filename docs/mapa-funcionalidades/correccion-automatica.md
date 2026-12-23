@@ -110,5 +110,52 @@ recorrido entero (encolar, pedir, bajar, mandar, vencer) lo hacen los tests de i
   Docker por TCP o por la tubería de Windows, que es un cliente HTTP o un archivo con la dirección en un
   texto; y una biblioteca que compila o evalúa código y que hoy no está en el classpath (Groovy, GraalJS,
   …), que hay que sumar a la regla si entra.
-- El worker (el proceso que corre el código en Docker) todavía no está: es `grading/T7`, que espera la
-  decisión del dueño sobre `grader/` y su paso en el gate.
+
+## El worker (`grader/`)
+
+Un proceso Java aparte, en una máquina solo para él, con Docker. Cada uno de sus 2 lugares pide un trabajo, lo
+revisa contra su techo, baja el código y las pruebas, arma el proyecto, lo corre en un contenedor nuevo sin red
+y manda el resultado. **Todavía no corre nada en serio**: faltan el corredor de Java (`grading/T7e`), la lectura
+de resultados (`T7f`) y la imagen (`T7g`); hasta entonces comprueba la máquina, barre y sale sin pedir trabajos.
+
+- Lo del trabajo (sobre el techo, plan o archivo que no se aceptan) vuelve como `REJECTED`. Lo de la máquina o la
+  red no manda nada: vence el lease y el monolito lo reparte otra vez; la segunda queda `INFRA_FAILED`.
+- Después de una falla, o de un 404 o 409, espera 1 s que se duplica hasta 60. Antes de pedir (y al arrancar)
+  comprueba Docker, la imagen, las CPU (`max-cpus`) y que la carpeta de trabajo exista, se pueda escribir y tenga
+  256 MiB libres. No comprueba que Docker pueda montarla: el servicio no puede usar `PrivateTmp=true`.
+- Sus contenedores llevan `com.aulaquest.grader.worker=<worker.id>`: barre solo esos, al arrancar y cada minuto,
+  también los que siguen corriendo. El que no se puede borrar se avisa y se reintenta. **Dos workers en una máquina necesitan `worker.id` distintos.**
+- Carpetas de trabajo en `<java.io.tmpdir>/aulaquest-grader-<worker.id>-jobs`; se borran al terminar y al arrancar,
+  sin seguir enlaces ni junturas. Si alguien borra la carpeta, no pide trabajo hasta reiniciar.
+- Al apagarse (SIGTERM) deja de pedir, espera 60 s y corta lo que siga, sin resultado. Con Docker colgado tarda a
+  lo sumo 140 s.
+- **Si el proceso muere de golpe, sus contenedores siguen corriendo sin plazo hasta que arranca otra vez**: el
+  servicio se tiene que reiniciar solo.
+
+### Empaquetar y arrancar
+
+```
+cd grader && ./mvnw package      # target/aulaquest-grader-<versión>.jar y target/lib/, que van juntos
+export AULAQUEST_GRADING_WORKER_TOKEN=<la misma que la del monolito>
+java -Xmx512m -jar aulaquest-grader-<versión>.jar grader.properties
+```
+
+`grader.properties`:
+
+```
+monolith.url=https://aulaquest.example
+worker.id=grader-1
+profile.java21-junit.image=registry.example/runner-java21@sha256:<64 hexadecimales>
+profile.java21-junit.max-cpus=2
+profile.java21-junit.max-pids=512
+profile.java21-junit.max-memory-mb=1024
+profile.java21-junit.max-timeout-seconds=120
+```
+
+Pide Linux o Docker Desktop con contenedores de Linux, cgroup v2, Docker 25 o más, la imagen ya bajada y el
+socket local (`DOCKER_HOST` solo `unix://` o `npipe://`). Como servicio: `Restart=always`, `RestartSec=10`,
+`TimeoutStopSec=150` y una carpeta temporal que no se borre entre reinicios. Pruebas: `./mvnw test` (sin Docker)
+y `./mvnw verify -Pdocker`.
+
+Código: `grader/src/main/java/com/aulaquest/grader`: `worker` (`Worker`, `JobCycle`, `WorkFolders`; `Corridor` es
+donde se enchufa el corredor), `container`, `archive`, `client`, `config`.

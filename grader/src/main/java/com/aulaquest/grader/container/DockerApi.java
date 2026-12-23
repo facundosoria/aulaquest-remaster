@@ -3,7 +3,12 @@ package com.aulaquest.grader.container;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -80,6 +85,52 @@ public final class DockerApi {
 		}
 	}
 
+	/**
+	 * Lo que la máquina tiene que tener antes de tomar un trabajo: Linux, cgroup v2, los límites que el demonio dice
+	 * poder aplicar y cada imagen. El worker no baja imágenes.
+	 */
+	public void verify(Collection<String> images) throws ContainerException {
+		verify(images, 0);
+	}
+
+	/**
+	 * Además, que la máquina tenga las CPU que el worker puede llegar a pedir: Docker no crea un contenedor con más.
+	 *
+	 * @param maxCpus el techo de CPU más alto de los perfiles del worker
+	 */
+	public void verify(Collection<String> images, double maxCpus) throws ContainerException {
+		JsonNode info = read("info", "/info");
+		if (!"linux".equals(info.path("OSType").asString("")) || !"2".equals(info.path("CgroupVersion").asString(""))) {
+			throw new ContainerException("Docker tiene que correr contenedores de Linux con cgroup v2.");
+		}
+		for (String limit : List.of("MemoryLimit", "SwapLimit", "PidsLimit", "CpuCfsQuota")) {
+			if (!info.path(limit).asBoolean(false)) {
+				throw new ContainerException("Docker no puede aplicar un límite: " + limit + " está apagado.");
+			}
+		}
+		if (info.path("NCPU").asDouble(0) < maxCpus) {
+			throw new ContainerException("La máquina tiene menos CPU que el techo del worker (max-cpus).");
+		}
+		for (String image : images) {
+			call("imagen " + image, Request.Method.GET, "/images/" + image + "/json", null, 200);
+		}
+	}
+
+	/** Todos los contenedores, corriendo o no, que llevan esa etiqueta con ese valor. */
+	JsonNode containers(String label, String value) throws ContainerException {
+		String filters = JSON.writeValueAsString(Map.of("label", List.of(label + "=" + value)));
+		return read("list", "/containers/json?all=1&filters=" + URLEncoder.encode(filters, StandardCharsets.UTF_8));
+	}
+
+	private JsonNode read(String step, String path) throws ContainerException {
+		byte[] answer = call(step, Request.Method.GET, path, null, 200);
+		try {
+			return JSON.readTree(answer);
+		} catch (JacksonException e) {
+			throw new ContainerException("Docker contestó algo que no se entiende: " + step + ".", e);
+		}
+	}
+
 	void create(String name, ObjectNode body) throws ContainerException {
 		call("create", Request.Method.POST, "/containers/create?name=" + name, JSON.writeValueAsBytes(body), 201);
 	}
@@ -90,16 +141,11 @@ public final class DockerApi {
 
 	/** @return el {@code State} del contenedor */
 	JsonNode state(String name) throws ContainerException {
-		byte[] answer = call("inspect", Request.Method.GET, "/containers/" + name + "/json", null, 200);
-		try {
-			JsonNode state = JSON.readTree(answer).path("State");
-			if (!state.path("Running").isBoolean()) {
-				throw new ContainerException("Docker no dijo si el contenedor corre.");
-			}
-			return state;
-		} catch (JacksonException e) {
-			throw new ContainerException("Docker contestó algo que no se entiende: inspect.", e);
+		JsonNode state = read("inspect", "/containers/" + name + "/json").path("State");
+		if (!state.path("Running").isBoolean()) {
+			throw new ContainerException("Docker no dijo si el contenedor corre.");
 		}
+		return state;
 	}
 
 	/** Un contenedor que terminó justo antes (409) ya está muerto. */
