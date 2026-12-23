@@ -54,6 +54,7 @@ Los tests que la recorren son `CuentasIT`, `EstadoDeCuentaIT` y `AislamientoIT`:
 ## Cuidados
 
 - Nadie actúa sobre su propia cuenta (409). Cada acción queda en `identity_account_change`.
+- A quien suspendió un administrador, solo un administrador la reactiva: el gestor recibe 403.
 - Solo se suspende una cuenta activa. La baja no se deshace, no borra datos y libera el correo.
 
 - El correo, los nombres y los apellidos solo aceptan lo de la lista (ver

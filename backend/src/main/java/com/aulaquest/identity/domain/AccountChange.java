@@ -65,4 +65,8 @@ public class AccountChange {
 		this.newValue = newValue;
 		this.createdAt = now;
 	}
+
+	public UUID actorId() {
+		return actorId;
+	}
 }

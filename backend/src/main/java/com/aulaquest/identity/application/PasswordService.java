@@ -111,7 +111,8 @@ public class PasswordService {
 
 		// Hace falta saber la organización antes de abrir la transacción que toca la cuenta. En cada
 		// transacción la hora se toma después de bloquear el token: un enlace que vence mientras el pedido
-		// espera la fila, o mientras corre BCrypt, ya no sirve.
+		// espera la fila, o mientras corre BCrypt, ya no sirve. Para cambiar la clave se toma primero la cuenta
+		// y después el enlace, como al activar y al dar de baja: en otro orden se traban.
 		OneTimeToken presented = write.execute(tx -> locks.lockOneTimeToken(tokenHash)
 				.filter(candidate -> candidate.isUsable(OneTimeToken.Purpose.PASSWORD_RESET, clock.instant())))
 				.orElseThrow(PasswordService::invalidLink);
@@ -119,19 +120,17 @@ public class PasswordService {
 		String newHash = passwordHasher.hash(newPassword);
 
 		Optional<Account> changed = TenantScope.call(presented.organizationId(), () -> write.execute(tx ->
-				locks.lockOneTimeToken(tokenHash).flatMap(usable -> {
-					Instant now = clock.instant();
-					if (!usable.isUsable(OneTimeToken.Purpose.PASSWORD_RESET, now)) {
-						return Optional.<Account>empty();
-					}
-					return accounts.findById(usable.accountId())
-							.filter(account -> account.status() != AccountStatus.DEACTIVATED
-									&& account.status() != AccountStatus.PENDING_EMAIL)
-							.map(account -> {
-								usable.use(now);
-								return change(account, newHash);
-							});
-				})));
+				locks.lockAccount(presented.accountId())
+						.filter(account -> account.status() != AccountStatus.DEACTIVATED
+								&& account.status() != AccountStatus.PENDING_EMAIL)
+						.flatMap(account -> locks.lockOneTimeToken(tokenHash).flatMap(usable -> {
+							Instant now = clock.instant();
+							if (!usable.isUsable(OneTimeToken.Purpose.PASSWORD_RESET, now)) {
+								return Optional.<Account>empty();
+							}
+							usable.use(now);
+							return Optional.of(change(account, newHash));
+						}))));
 		mail.send(IdentityMails.passwordChanged(changed.orElseThrow(PasswordService::invalidLink)));
 	}
 

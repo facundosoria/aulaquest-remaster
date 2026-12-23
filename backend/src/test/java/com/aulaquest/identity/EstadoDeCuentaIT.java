@@ -254,6 +254,67 @@ class EstadoDeCuentaIT {
 		assertThat(sessionsOf(docente.id())).isZero();
 	}
 
+	@Test
+	void un_gestor_solo_reactiva_a_quien_suspendio_un_gestor() {
+		TestOrganization escuela = organizations.create();
+		TestUser docente = escuela.user(Role.PROFESSOR);
+		RestTestClient admin = escuela.as(Role.ADMIN);
+		RestTestClient gestor = escuela.as(Role.GESTOR);
+
+		suspension(admin, HttpMethod.POST, docente.id()).expectStatus().isNoContent();
+		expectType(suspension(gestor, HttpMethod.DELETE, docente.id()), 403, "forbidden");
+		assertThat(status(docente.id())).isEqualTo("SUSPENDED");
+		suspension(admin, HttpMethod.DELETE, docente.id()).expectStatus().isNoContent();
+
+		// Manda la última suspensión, no la primera.
+		suspension(gestor, HttpMethod.POST, docente.id()).expectStatus().isNoContent();
+		suspension(gestor, HttpMethod.DELETE, docente.id()).expectStatus().isNoContent();
+		suspension(admin, HttpMethod.POST, docente.id()).expectStatus().isNoContent();
+		expectType(suspension(gestor, HttpMethod.DELETE, docente.id()), 403, "forbidden");
+	}
+
+	@Test
+	void un_desafio_creado_antes_de_suspender_no_sirve_al_reactivar() {
+		TestOrganization escuela = organizations.create();
+		TestUser docente = escuela.user(Role.PROFESSOR);
+		RestTestClient admin = escuela.as(Role.ADMIN);
+		jdbc.update("update identity_organization set email_second_factor = true where id = ?", escuela.id());
+		String challenge = challenge(escuela, docente);
+		String code = mails.lastCodeTo(docente.email());
+
+		suspension(admin, HttpMethod.POST, docente.id()).expectStatus().isNoContent();
+		suspension(admin, HttpMethod.DELETE, docente.id()).expectStatus().isNoContent();
+
+		expectType(verification(challenge, code), 400, "invalid-code");
+		assertThat(sessionsOf(docente.id())).isZero();
+	}
+
+	@Test
+	void la_baja_y_la_confirmacion_de_un_enlace_de_clave_a_la_vez_no_se_traban() throws Exception {
+		TestOrganization escuela = organizations.create();
+		TestUser docente = escuela.user(Role.PROFESSOR);
+		RestTestClient admin = escuela.as(Role.ADMIN);
+		http.post().uri("/api/v1/auth/password/reset").contentType(MediaType.APPLICATION_JSON)
+				.body(Map.of("organization", escuela.slug(), "email", docente.email())).exchange()
+				.expectStatus().isNoContent();
+		String token = mails.lastTokenTo(docente.email());
+
+		// La baja llega primero a la fila de la cuenta; la confirmación espera detrás, sin tener el enlace.
+		List<Integer> results = whileHolding(
+				() -> jdbc.queryForList("select id from identity_account where id = ? for update", docente.id()),
+				List.of(() -> statusOf(deactivation(admin, docente.id(), PASSWORD, docente.email())),
+						() -> statusOf(http.post().uri("/api/v1/auth/password/reset/confirm")
+								.contentType(MediaType.APPLICATION_JSON)
+								.body(Map.of("token", token, "newPassword", "otra clave de prueba")).exchange())));
+
+		assertThat(results).containsExactly(204, 400);
+	}
+
+	private RestTestClient.ResponseSpec verification(String challenge, String code) {
+		return http.post().uri("/api/v1/auth/2fa/verify").contentType(MediaType.APPLICATION_JSON)
+				.body(Map.of("challengeId", challenge, "code", code)).exchange();
+	}
+
 	private int sessionsOf(UUID account) {
 		return jdbc.queryForObject("select count(*) from identity_session where account_id = ?", Integer.class, account);
 	}
