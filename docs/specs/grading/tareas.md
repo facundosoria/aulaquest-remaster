@@ -588,7 +588,7 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
   pasó también desde un contenedor de Linux sobre WSL2 (181 y 13 tests, del commit `e9208d16`); en una máquina
   Linux aparte y en GitHub, `no pude comprobar`.
   - Las pruebas con Docker (`TrabajosHostilesIT`, 13, imagen `alpine` por digest) corren solo con
-    `cd grader && ./mvnw verify -Pdocker`. **El gate no las corre** (`PLAN.md` §6); sí corre los unitarios,
+    `cd grader && ./mvnw verify -Pdocker`, y desde la n.º 380 también en el gate; los unitarios corren siempre,
     que comparan entero el pedido de creación y prueban el ciclo contra un demonio de mentira.
   - Parte del contenedor de cada criterio, en `TrabajosHostilesIT`:
 
