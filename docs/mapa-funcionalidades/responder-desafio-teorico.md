@@ -15,6 +15,11 @@ entrega; después ve la revisión (con la corrección si el desafío la libera).
   cerrado o vencido, 409 `attempt-closed`.
 - Entregar: por `challenges` (ver [`intentos.md`](intentos.md)); corrige con la versión que vio el
   alumno: lo obtenido por pregunta es puntos × fracción a dos decimales y la nota, de 0 a 100.
+- En corrección: si al entregar (o vencer) hay una abierta con texto, el intento queda `OPEN` con
+  `gradingPending`, sin nota ni premio, con la vida reservada, y se anota en `theoretical_grading`
+  (`startGrading`). Sin texto en ninguna, se cierra en el momento y las abiertas valen 0. Todavía no
+  hay quien corrija (`theoretical-correccion/T4`): por eso no se publica con una abierta.
+  Test: `EnCorreccionTeoricaIT`.
 - Revisión: `GET .../attempts/{attemptId}/review` (`no-store`). El dueño, con el intento cerrado: sus
   preguntas y respuestas, y `earned` y `answerKey` solo si la corrección es visible (`ON_PASS`,
   `AFTER_DUE_DATE`, `NEVER`); abierto, 409. De una abierta el alumno nunca recibe `answerKey` (es la rúbrica). El personal con

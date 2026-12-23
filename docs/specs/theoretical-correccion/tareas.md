@@ -72,6 +72,24 @@ Con la app levantada y `curl`: no hecho (los endpoints se probaron con `Abiertas
 - **Evidencia:** `EnCorreccionTeoricaIT`: estado guardado, cuenta de `economy` antes y después.
 - **Tamaño estimado:** 400 líneas.
 
+### Evidencia de T3
+
+`./mvnw verify -Drapido=theoretical`: 51 unitarios y 32 de integración, sin fallos. `EnCorreccionTeoricaIT`
+mira el estado guardado (`challenges_attempt`, `theoretical_grading`) y la cuenta de `economy` antes y
+después. Cada rotura se hizo de a una, falló el test y se deshizo.
+
+| Criterio | Estado | Test | Rotura que atrapa |
+|---|---|---|---|
+| 2, por la API | comprobado | `AbiertasIT.el_alumno_ve_la_consigna_guarda_hasta_5000_y_nunca_recibe_la_rubrica` | las de T2 |
+| 3: en corrección, sin nota ni premio, vida reservada, mismo intento, sin escribir ni archivar | comprobado | `con_una_abierta_respondida_queda_en_correccion_…` | `startGrading` siempre `READY`; no buscar la fila antes de crearla |
+| 3: se cierra con los puntos del docente y liquida una vez | comprobado | el mismo | `grade` ignora los puntos del docente |
+| 4: sin responder o en blanco, se cierra y vale 0 | comprobado | `sin_abiertas_respondidas_se_cierra_en_el_momento_y_la_abierta_vale_0` | el blanco cuenta como texto; siempre `PENDING` |
+| 5: vencido queda en corrección y cierra con `EXPIRY` | comprobado (la lista, en T5) | `un_vencido_con_abierta_respondida_queda_en_correccion_…` | el vencimiento contesta `READY` |
+| Sin puntos no se publica; con ellos guardados, otra entrega cierra y anota `done_at` | comprobado | `sin_los_puntos_no_se_cierra_y_con_ellos_guardados_otra_entrega_lo_cierra` | sin puntos vale 0; corregida sigue `PENDING`; no anotar `done_at` |
+| El bloqueo de la corrección espera y relee | comprobado | `el_bloqueo_de_la_correccion_espera_y_relee_la_fila` | sin releer; sin `FOR UPDATE` |
+
+Con la app levantada: no hecho (todavía no se puede publicar un desafío con una abierta).
+
 ## T4 — El docente corrige
 
 - **Depende de:** T3
