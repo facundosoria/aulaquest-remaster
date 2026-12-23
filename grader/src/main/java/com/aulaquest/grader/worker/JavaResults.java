@@ -61,13 +61,28 @@ final class JavaResults {
 			}
 			throw new ContainerException("el corredor salió con " + run.exitCode());
 		}
-		List<String> tail = tail(run.stdout(), plan.size() + 1);
+		List<String> tail = tail(run.stdout(), 2 * plan.size() + 1);
 		String last = tail.isEmpty() ? "" : tail.getLast();
 		if (last.equals(MARK + "end 0") && tail.size() > 1) {
 			return failed(plan, tail.get(tail.size() - 2), run);
 		}
-		if (tail.size() != plan.size() + 1 || !last.equals(MARK + "end " + plan.size())) {
+		if (!last.equals(MARK + "end " + plan.size())) {
 			return rejected(INCOMPLETE, null, run);
+		}
+		// De abajo hacia arriba: detrás de cada suite puede ir su "whole", y solo ahí cuenta. Una línea igual escrita
+		// por el alumno queda antes del bloque, nunca entre dos líneas del corredor.
+		String[] lines = new String[plan.size()];
+		boolean[] whole = new boolean[plan.size()];
+		int at = tail.size() - 2;
+		for (int i = plan.size() - 1; i >= 0; i--, at--) {
+			if (at >= 0 && tail.get(at).equals(MARK + "whole " + plan.get(i).id())) {
+				whole[i] = true;
+				at--;
+			}
+			if (at < 0) {
+				return rejected(INCOMPLETE, null, run);
+			}
+			lines[i] = tail.get(at);
 		}
 		Result.Outcome outcome = Result.Outcome.COMPLETED;
 		List<Result.Suite> suites = new ArrayList<>();
@@ -75,7 +90,7 @@ final class JavaResults {
 		StringBuilder notes = new StringBuilder();
 		for (int i = 0; i < plan.size(); i++) {
 			Planned suite = plan.get(i);
-			String[] words = tail.get(i).split(" ", -1);
+			String[] words = lines[i].split(" ", -1);
 			// Una por cada suite del plan y en su orden, que es como las escribe el corredor.
 			if (words.length != 5 || !words[0].equals("grader1") || !words[1].equals("suite")
 					|| !words[2].equals(suite.id()) || !STATUS.matcher(words[3]).matches()) {
@@ -93,6 +108,11 @@ final class JavaResults {
 			if (report == null && (status.equals("0") || status.equals("1")) && !words[4].equals("-")) {
 				note(notes, suite, "su informe no entra en los " + (MAX_REPORT_BYTES >> 20)
 						+ " MiB que hay entre todas las suites (o llegó dañado): mensajes de falla más cortos lo evitan");
+			}
+			if (!whole[i] && report != null) {
+				note(notes, suite, "no consta que hayan terminado todos sus contenedores de pruebas (alguno falló, se "
+						+ "abortó o se salteó, o no se pudo leer el resumen de JUnit), y faltarían pruebas en la cuenta");
+				report = null;
 			}
 			suites.add(score(suite, status, report));
 		}
