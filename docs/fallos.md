@@ -225,6 +225,7 @@ Lo que frena el gate no se anota acá: el gate ya lleva su propio registro.
 | 2026-12-22 | identity-altas/T4 | `resultado-incompleto` | Al anular a un pendiente, el resultado del comando no decía qué correo | revision | corregido |
 | 2026-12-22 | identity-altas/T4 | `dato-real-rechazado` | La regla del nombre de organización rechaza nombres reales con el punto pegado y el mensaje no decía cómo escribirlos | revision | corregido el mensaje, sin ampliar la regla; los rechazados en `PLAN.md` §11 n.º 345. Se repite: toca decidir si va a regla |
 | 2026-12-22 | identity-altas/T4 | `secreto-en-el-log` | Con `logging.level.root=DEBUG`, Hibernate escribe el correo de la bandeja entero, con el enlace | revision | descartado en T4: es anterior, de `platform`, y con el nivel de fábrica no pasa; queda para una tarea de `platform` |
+| 2026-12-23 | - | `gate-que-se-pisa` | Dos gates a la vez en dos worktrees usaban la misma carpeta de revisión (`.git/agent-kit/revision`): "secretos" daba rojo sin ningún secreto y frenó la fila de PR | gate | corregido: una carpeta por worktree (`scripts/gate.pasos`) |
 
 **Después de la revisión de `community` y de la segunda corrección** (2026-12-21):
 
