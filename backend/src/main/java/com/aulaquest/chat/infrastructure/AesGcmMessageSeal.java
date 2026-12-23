@@ -1,5 +1,7 @@
 package com.aulaquest.chat.infrastructure;
 
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
@@ -29,6 +31,8 @@ final class AesGcmMessageSeal implements MessageSeal {
 	private static final String VERSION = "v1";
 	private static final String TRANSFORMATION = "AES/GCM/NoPadding";
 	private static final int KEY_BYTES = 32;
+	/** Lo que miden 32 bytes en Base64, con su {@code =}. */
+	private static final int KEY_BASE64 = 44;
 	private static final int NONCE_BYTES = 12;
 	private static final int TAG_BITS = 128;
 	private static final Pattern KEY_ID = Pattern.compile("[A-Za-z0-9-]{1,32}");
@@ -61,9 +65,14 @@ final class AesGcmMessageSeal implements MessageSeal {
 			if (!KEY_ID.matcher(id).matches()) {
 				throw invalid("keys", "lleva pares id:base64 separados por coma, con id de letras, números o guiones");
 			}
-			byte[] material = decode(entry.substring(separator + 1).strip());
-			if (material.length != KEY_BYTES) {
-				throw invalid("keys", "tiene una clave que no son " + KEY_BYTES + " bytes en base64");
+			String encoded = entry.substring(separator + 1).strip();
+			byte[] material = decode(encoded);
+			if (encoded.length() != KEY_BASE64 || material.length != KEY_BYTES) {
+				throw invalid("keys", "tiene una clave que no son " + KEY_BYTES + " bytes en base64 (" + KEY_BASE64
+						+ " caracteres)");
+			}
+			if (Arrays.equals(material, new byte[KEY_BYTES])) {
+				throw invalid("keys", "tiene una clave de ceros");
 			}
 			if (!development && isText(material)) {
 				throw invalid("keys", "tiene una clave de texto (la de desarrollo o una contraseña): se genera al azar");
@@ -138,14 +147,18 @@ final class AesGcmMessageSeal implements MessageSeal {
 		}
 	}
 
-	/** Si los bytes son todos ASCII visible: 32 bytes al azar no lo son nunca (menos de una vez en 10 billones). */
+	/**
+	 * Si los bytes son un texto UTF-8 que se puede escribir a mano (con letras como la ñ y saltos de línea): es la clave
+	 * de desarrollo o una contraseña. 32 bytes al azar no lo son nunca en la práctica.
+	 */
 	private static boolean isText(byte[] material) {
-		for (byte b : material) {
-			if (b < 0x20 || b > 0x7E) {
-				return false;
-			}
+		try {
+			return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(material)).codePoints()
+					.allMatch(c -> Character.isWhitespace(c) || !Character.isISOControl(c));
 		}
-		return true;
+		catch (CharacterCodingException binary) {
+			return false;
+		}
 	}
 
 	private static IllegalStateException invalid(String name, String problem) {
