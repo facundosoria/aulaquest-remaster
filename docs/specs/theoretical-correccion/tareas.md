@@ -39,6 +39,24 @@ que ese test atrapa. Los tests de integración usan la configuración canónica
 - **Evidencia:** `QuestionShapesTest`, `PublicViewTest`, `AbiertasIT`.
 - **Tamaño estimado:** 350 líneas.
 
+### Evidencia de T2
+
+`./mvnw verify -Drapido=theoretical`: 51 unitarios y 27 de integración, sin fallos. Cada rotura se hizo
+de a una, falló el test anotado y se deshizo.
+
+| Criterio | Estado | Test | Rotura que atrapa |
+|---|---|---|---|
+| 1: cargar con y sin consigna y rúbrica (201) | comprobado | `AbiertasIT.el_docente_carga_una_abierta_con_y_sin_consigna_y_rubrica` | el `CHECK` sin `OPEN_ANSWER` |
+| 1: 5.000 pasa (hangul), 5.001 o un campo de más, 400 | comprobado | `QuestionShapesTest.la_abierta_admite_solo_consigna_y_rubrica_de_hasta_5000_cada_una` | tope de la rúbrica en 100.000; tope de la consigna en 100.000 |
+| 2: el alumno ve la consigna y nunca la rúbrica | comprobado | `PublicViewTest.de_la_abierta_sale_solo_la_consigna` | `PublicView` copia `rubric` |
+| 2: 5.000 con saltos y comillas pasa; 5.001, 400 | comprobado | `QuestionShapesTest.la_respuesta_abierta_llega_a_5000_caracteres_de_texto_y_no_a_5001` | el tope serializado también para la abierta; tope del texto en 100.000 |
+| La revisión no le da la clave al alumno | comprobado | `AbiertasIT.el_alumno_ve_la_consigna_guarda_hasta_5000_y_nunca_recibe_la_rubrica` | `withoutRubric` no saca la clave |
+| La abierta sin corregir vale 0 | comprobado | el mismo (nota 50 con la automática bien) | el corrector da 1 |
+| Publicar con una abierta, 409 | comprobado | `AbiertasIT.no_se_publica_un_desafio_con_una_abierta_tampoco_dentro_de_un_grupo` | `notReadyReason` no la mira |
+| Publicar mientras otro la compone, 409 | comprobado | `AbiertasIT.una_abierta_que_entra_mientras_se_publica_tambien_frena_la_publicacion` | `notReadyReason` lee sin bloquear |
+
+Con la app levantada y `curl`: no hecho (los endpoints se probaron con `AbiertasIT`).
+
 ## T3 — El intento queda en corrección
 
 - **Depende de:** T2

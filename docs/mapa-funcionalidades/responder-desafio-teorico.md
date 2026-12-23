@@ -10,13 +10,15 @@ entrega; después ve la revisión (con la corrección si el desafío la libera).
   proyección pública (`PublicView`): nunca la clave. Lo sorteado y el orden mostrado (emparejar y
   ordenar) quedan guardados al abrir; ordenar nunca sale en el orden correcto.
 - Guardar: `PUT .../attempts/{attemptId}/answers/{position}` con `{answer}` (200 con `savedAt`).
-  Guardar otra vez reemplaza. La respuesta tiene la forma de su tipo y hasta 5.000 caracteres (400);
+  Guardar otra vez reemplaza. La respuesta tiene la forma de su tipo y hasta 5.000 caracteres (400; en la abierta se cuentan
+  los del texto);
   cerrado o vencido, 409 `attempt-closed`.
 - Entregar: por `challenges` (ver [`intentos.md`](intentos.md)); corrige con la versión que vio el
   alumno: lo obtenido por pregunta es puntos × fracción a dos decimales y la nota, de 0 a 100.
 - Revisión: `GET .../attempts/{attemptId}/review` (`no-store`). El dueño, con el intento cerrado: sus
   preguntas y respuestas, y `earned` y `answerKey` solo si la corrección es visible (`ON_PASS`,
-  `AFTER_DUE_DATE`, `NEVER`); abierto, 409. El personal con papel (o el administrador): todo.
+  `AFTER_DUE_DATE`, `NEVER`); abierto, 409. De una abierta el alumno nunca recibe `answerKey` (es la rúbrica). El personal con
+  papel (o el administrador): todo.
 
 | Tipo | Respuesta |
 |---|---|
@@ -26,6 +28,7 @@ entrega; después ve la revisión (con la corrección si el desafío la libera).
 | Numérica | `{value: 3.14}` |
 | Emparejar | `{pairs: {izquierda: derecha}}` |
 | Ordenar | `{order: [ids]}` |
+| Abierta | `{text}` (hoy ningún desafío publicado puede tener una) |
 
 ## Cómo se llega
 
