@@ -1,12 +1,12 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { cliente, ok, rechaza, sinSesion, sql, unico } from '../apoyo/api';
+import { delCorreo } from '../apoyo/correo';
 import { CLAVE, ORGANIZACION, USUARIOS } from '../roles';
 
 /**
  * `docs/mapa-funcionalidades/{iniciar-sesion,clave,segundo-factor}.md`. Cada prueba crea su propia cuenta:
  * nunca toca la clave de los usuarios fijos.
  */
-const CASILLA = process.env.AULAQUEST_MAILPIT_URL ?? 'http://localhost:8025';
 const AUTH = '/api/v1/auth';
 
 async function cuentaNueva() {
@@ -20,26 +20,6 @@ async function cuentaNueva() {
 
 const entrar = (quien: APIRequestContext, email: string, password: string, organization = ORGANIZACION) =>
   quien.post(`${AUTH}/login`, { data: { organization, email, password } });
-
-/** El texto del último correo a esa dirección que cumple el patrón. */
-async function delCorreo(para: string, patron: RegExp, distintoDe?: string): Promise<string> {
-  const http = await cliente();
-  let hallado = '';
-  await expect(async () => {
-    const { messages } = await ok(http.get(`${CASILLA}/api/v1/search`, { params: { query: `to:${para}` } }));
-    for (const mensaje of messages) {
-      const { Text } = await ok(http.get(`${CASILLA}/api/v1/message/${mensaje.ID}`));
-      const valor = patron.exec(Text)?.[1];
-      if (valor && valor !== distintoDe) {
-        hallado = valor;
-        return;
-      }
-    }
-    expect(hallado, `sin correo para ${para}`).not.toBe('');
-  }).toPass({ timeout: 15_000, intervals: [100, 200, 300, 500] });
-  await http.dispose();
-  return hallado;
-}
 
 test('entrar, renovar, salir y la protección del origen', async () => {
   const yo = await cliente();
