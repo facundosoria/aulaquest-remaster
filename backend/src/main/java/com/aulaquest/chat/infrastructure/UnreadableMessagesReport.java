@@ -25,6 +25,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 class UnreadableMessagesReport implements UnreadableMessages {
 
 	static final String METRIC = "chat.encryption.decrypt.failures";
+	/** Tope de ids de mensajes y de ids de clave en la línea: los dos salen de lo que hay en la base. */
 	private static final int IDS_IN_LINE = 10;
 	private static final Logger LOG = LoggerFactory.getLogger(UnreadableMessagesReport.class);
 
@@ -54,9 +55,11 @@ class UnreadableMessagesReport implements UnreadableMessages {
 	private static void log(Map<UUID, Failure> failures) {
 		List<String> missingKeys = failures.values().stream().map(Failure::keyId).filter(Objects::nonNull).distinct()
 				.sorted().toList();
+		String keys = missingKeys.stream().limit(IDS_IN_LINE).toList()
+				+ (missingKeys.size() > IDS_IN_LINE ? " y " + (missingKeys.size() - IDS_IN_LINE) + " más" : "");
 		LOG.error("Chat: {} mensajes sin poder leerse: {} con una clave que no está configurada {}, {} que no se "
 				+ "autentican (tocados o movidos) y {} sin cifrar. Ids (hasta {}): {}", failures.size(),
-				count(failures, Reason.MISSING_KEY), missingKeys, count(failures, Reason.NOT_AUTHENTIC),
+				count(failures, Reason.MISSING_KEY), keys, count(failures, Reason.NOT_AUTHENTIC),
 				count(failures, Reason.PLAINTEXT), IDS_IN_LINE,
 				failures.keySet().stream().limit(IDS_IN_LINE).toList());
 	}

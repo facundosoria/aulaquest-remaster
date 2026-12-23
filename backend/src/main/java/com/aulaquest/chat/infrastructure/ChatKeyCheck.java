@@ -9,6 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 
 import com.aulaquest.chat.domain.KeyUse;
@@ -37,19 +38,35 @@ class ChatKeyCheck {
 	@EventListener(ApplicationReadyEvent.class)
 	void check() {
 		try {
-			Set<String> used = uses.findAll().stream().map(KeyUse::keyId).collect(Collectors.toSet());
+			Set<String> used = used();
 			List<String> missing = used.stream().filter(id -> !seal.keyIds().contains(id)).sorted().toList();
 			if (!missing.isEmpty()) {
 				LOG.warn("Chat: hubo escritura con claves que no están configuradas: {}. Sus mensajes no se pueden "
 						+ "leer hasta reponerlas en AULAQUEST_CHAT_ENCRYPTION_KEYS.", missing);
 			}
 			if (!used.contains(seal.activeKey())) {
-				uses.save(new KeyUse(seal.activeKey(), clock.instant()));
+				record(seal.activeKey());
 			}
 		}
 		catch (RuntimeException unavailable) {
-			// Otra instancia la anotó a la vez, o la base falló: es un aviso, la aplicación sigue.
+			// La base falló: es un aviso, la aplicación sigue.
 			LOG.warn("Chat: no se pudo revisar con qué claves se escribió", unavailable);
+		}
+	}
+
+	private Set<String> used() {
+		return uses.findAll().stream().map(KeyUse::keyId).collect(Collectors.toSet());
+	}
+
+	/** Si otra instancia la anotó a la vez, la clave repetida no es un error: la fila ya está. */
+	private void record(String keyId) {
+		try {
+			uses.save(new KeyUse(keyId, clock.instant()));
+		}
+		catch (DataIntegrityViolationException repeated) {
+			if (!used().contains(keyId)) {
+				throw repeated;
+			}
 		}
 	}
 }
