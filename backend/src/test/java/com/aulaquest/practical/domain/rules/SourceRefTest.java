@@ -92,4 +92,24 @@ class SourceRefTest {
 		assertThatThrownBy(() -> new RequestKey(ID, 1, 4)).isInstanceOf(IllegalArgumentException.class);
 		assertThatThrownBy(() -> new RequestKey(null, 1, 1)).isInstanceOf(IllegalArgumentException.class);
 	}
+
+	/** Las de la prueba de la solución (grading-confianza): la clave de una entrega y la de una prueba no se confunden. */
+	@Test
+	void las_referencias_y_la_clave_de_la_solucion_van_y_vuelven() {
+		assertThat(SourceRef.referenceSource(ID).format()).isEqualTo("refsrc:" + ID);
+		assertThat(SourceRef.referenceTests(ID).format()).isEqualTo("reftests:" + ID);
+		assertThat(SourceRef.parse("refsrc:" + ID)).contains(new SourceRef(SourceRef.Kind.REFERENCE_SOURCE, ID));
+		assertThat(SourceRef.parse("reftests:" + ID)).contains(new SourceRef(SourceRef.Kind.REFERENCE_TESTS, ID));
+		SourceRef.ReferenceKey clave = new SourceRef.ReferenceKey(ID, 3, 2);
+		assertThat(clave.format()).isEqualTo("ref:" + ID + ":r3:j2");
+		assertThat(SourceRef.ReferenceKey.parse(clave.format())).contains(clave);
+		assertThat(RequestKey.parse(clave.format())).isEmpty();
+		assertThat(SourceRef.ReferenceKey.parse(new RequestKey(ID, 1, 1).format())).isEmpty();
+		assertThat(SourceRef.parse(clave.format())).isEmpty();
+		for (String mala : new String[] {null, "ref:" + ID, "ref:" + ID + ":r0:j1", "ref:" + ID + ":r4:j1",
+				"ref:" + ID + ":r1:j0", "ref:" + ID + ":r1:j4", "ref:" + ID + ":s1:j1", "ref:" + ID + ":r1:j1x"}) {
+			assertThat(SourceRef.ReferenceKey.parse(mala)).as(mala).isEmpty();
+		}
+		assertThatThrownBy(() -> new SourceRef.ReferenceKey(ID, 4, 1)).isInstanceOf(IllegalArgumentException.class);
+	}
 }
