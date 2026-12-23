@@ -38,9 +38,9 @@ import static com.aulaquest.theoretical.Teorico.responder;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * El intento en corrección de verdad ({@code docs/specs/theoretical-correccion}, criterios 3 a 5). Todavía no se
- * publica con una abierta: el test publica con otra pregunta y la cambia en la base; y todavía no hay quien corrija:
- * escribe los puntos del docente en la base y avisa con {@code AttemptCompletion}.
+ * El intento en corrección de verdad ({@code docs/specs/theoretical-correccion}, criterios 3 a 5). El test publica
+ * con otra pregunta y la cambia en la base; los puntos del docente los escribe en la base y avisa con
+ * {@code AttemptCompletion}, sin pasar por el guardado (ese lo miran {@code CorregirIT} y {@code PublicarNotaIT}).
  */
 @IntegrationTest
 class EnCorreccionTeoricaIT {

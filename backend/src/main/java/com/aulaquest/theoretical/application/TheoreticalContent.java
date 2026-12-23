@@ -48,9 +48,7 @@ import org.springframework.transaction.annotation.Transactional;
  * dentro de la transacción de {@code challenges} ({@code MANDATORY}): no abre otra ni publica eventos.
  *
  * <ul>
- *   <li>{@code notReadyReason}: {@code NO_COMPOSITION} si el desafío no tiene composición, y
- *       {@code OPEN_ANSWER_NOT_AVAILABLE} si tiene una pregunta abierta (todavía nadie la puede corregir). Bloquea
- *       la composición: un {@code compose} sin confirmar no se cuela entre esta revisión y el congelado.</li>
+ *   <li>{@code notReadyReason}: {@code NO_COMPOSITION} si el desafío no tiene composición.</li>
  *   <li>{@code freeze}: congela la composición, con la fila bloqueada (componer la bloquea igual).</li>
  *   <li>{@code prepare}: sortea los grupos, ordena (mezcla si corresponde) y guarda las preguntas del intento
  *       con su versión, sus puntos y el orden mostrado de emparejar y ordenar.</li>
@@ -65,7 +63,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class TheoreticalContent implements ChallengeContent {
 
 	static final String NO_COMPOSITION = "NO_COMPOSITION";
-	static final String OPEN_ANSWER_NOT_AVAILABLE = "OPEN_ANSWER_NOT_AVAILABLE";
 
 	private final Compositions compositions;
 	private final CompositionEntries entries;
@@ -104,14 +101,7 @@ public class TheoreticalContent implements ChallengeContent {
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
 	public Optional<String> notReadyReason(UUID challengeId) {
-		Optional<Composition> composition = locks.lockComposition(challengeId);
-		if (composition.isEmpty()) {
-			return Optional.of(NO_COMPOSITION);
-		}
-		List<UUID> asked = entries.findByCompositionIdOrderByPosition(composition.get().id()).stream()
-				.map(CompositionEntry::questionVersionId).toList();
-		boolean open = versions.findByIdIn(asked).stream().anyMatch(v -> v.type() == QuestionType.OPEN_ANSWER);
-		return open ? Optional.of(OPEN_ANSWER_NOT_AVAILABLE) : Optional.empty();
+		return compositions.findByChallengeId(challengeId).isPresent() ? Optional.empty() : Optional.of(NO_COMPOSITION);
 	}
 
 	@Override
