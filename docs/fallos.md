@@ -234,6 +234,8 @@ Lo que frena el gate no se anota acá: el gate ya lleva su propio registro.
 | 2026-12-23 | grading/T7d | `una-falla-frena-a-todos` | Un contenedor que no se podía borrar cortaba el barrido de los demás y el arranque (N4) | revision | corregido: `BarridoTest.un_contenedor_que_no_se_puede_borrar_...` |
 | 2026-12-23 | grading/T7d | `borrado-fuera-de-su-carpeta` | En Windows, borrar una carpeta de trabajo entraba en las junturas y borraba lo de afuera (N5) | revision | corregido: `FoldersTest`, `WorkFoldersTest` |
 | 2026-12-23 | grading/T7d | `plazo-sin-sumar` | El apagado sumaba un corte por lugar y los barridos sin plazo: pasaba del `TimeoutStopSec` que declaraba el mapa (N6) | revision | corregido: `WorkerTest.con_docker_colgado_...` |
+| 2026-12-23 | grading/T7e | `criterio-sin-test` | Del worker de `grading/T7d` quedaron cuatro roturas vivas: bajar el piso de disco, desconectar la medición real, y el hilo o el barrido sin atrapar una falla inesperada | revision | corregido: `PisoDeDiscoTest`, `BarridoInesperadoTest` |
+| 2026-12-23 | grading/T7e | `una-falla-frena-a-todos` | Al arrancar, con la comprobación de la máquina fallida no se barría y los contenedores del proceso anterior quedaban sin plazo | revision | corregido: `BarridoAlArrancarTest` (`PLAN.md` §11 n.º 391) |
 
 **Después de la revisión de `community` y de la segunda corrección** (2026-12-21):
 

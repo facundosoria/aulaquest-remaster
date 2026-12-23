@@ -744,6 +744,10 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
   lanzar `ContainerException`.
 - **Para T7g** (de T7d): la máquina del worker necesita la imagen ya bajada, el servicio con reinicio automático
   y `-Xmx` (dos lugares, cada archivo hasta 50 MiB en memoria).
+- **T7e, rama `tarea/grader-t7e-a`** (1 de 4): el worker saca las pruebas del proyecto cuando el corredor avisa que
+  compiló (`container`), barre al arrancar antes de la comprobación entera (`PLAN.md` §11 n.º 391) y suma los tests
+  de T7d (`BarridoAlArrancarTest`, `BarridoInesperadoTest`, `PisoDeDiscoTest`, `PruebasOcultasTest`). El corredor
+  llega en las ramas siguientes; el worker no pide trabajos.
 
 ## T8 — Circuito completo y cierre
 
