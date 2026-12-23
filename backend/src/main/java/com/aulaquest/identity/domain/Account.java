@@ -134,6 +134,14 @@ public class Account {
 		become(AccountStatus.SUSPENDED);
 	}
 
+	/** Solo vuelve una suspendida: activar una pendiente es otra cosa. */
+	public void reactivate() {
+		if (status != AccountStatus.SUSPENDED) {
+			throw new ProblemException(ProblemType.CONFLICT, "La cuenta no está suspendida.");
+		}
+		become(AccountStatus.ACTIVE);
+	}
+
 	public void deactivate(Instant now) {
 		become(AccountStatus.DEACTIVATED);
 		this.deactivatedAt = now;

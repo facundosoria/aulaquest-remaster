@@ -103,10 +103,39 @@ public class SecondFactorService {
 
 	/** Termina de entrar con el código del correo. */
 	public IssuedSession verify(UUID challengeId, String typedCode) {
+		LoginChallenge challenge = spend(challengeId, typedCode, Optional.empty());
+		Optional<IssuedSession> session = TenantScope.call(challenge.organizationId(), () -> write.execute(tx -> {
+			// Entre la clave y el código pueden haber suspendido la cuenta o la organización. La cuenta se toma: una
+			// suspensión a la vez espera y cierra esta sesión, o se la ve y no se abre.
+			Optional<Organization> organization = organizations.findById(challenge.organizationId())
+					.filter(Organization::isActive);
+			Optional<Account> account = locks.lockAccount(challenge.accountId())
+					.filter(candidate -> candidate.status().canSignIn());
+			return organization.isEmpty() || account.isEmpty()
+					? Optional.<IssuedSession>empty()
+					: Optional.of(sessionIssuer.open(organization.get(), account.get()));
+		}));
+		return session.orElseThrow(SecondFactorService::invalidCode);
+	}
+
+	/**
+	 * Gasta el código de un desafío de esa cuenta sin abrir ninguna sesión: es la prueba de que quien pide algo
+	 * delicado sigue teniendo su buzón. El desafío sale del mismo login.
+	 */
+	void redeem(UUID accountId, UUID challengeId, String typedCode) {
+		spend(challengeId, typedCode, Optional.of(accountId));
+	}
+
+	/** @param owner si viene, el desafío tiene que ser de esa cuenta */
+	private LoginChallenge spend(UUID challengeId, String typedCode, Optional<UUID> owner) {
 		String code = LoginChallenge.tidy(typedCode).orElseThrow(SecondFactorService::invalidCode);
+		if (challengeId == null) {
+			throw invalidCode();
+		}
 		// El error anotado tiene que quedar guardado, así que la excepción se lanza después del commit. La hora,
 		// después de bloquear el desafío: un código que vence mientras el pedido espera la fila ya no sirve.
 		Optional<Attempt> attempt = write.execute(tx -> locks.lockLoginChallenge(challengeId)
+				.filter(challenge -> owner.map(challenge.accountId()::equals).orElse(true))
 				.flatMap(challenge -> {
 					Instant now = clock.instant();
 					return challenge.isOpen(now)
@@ -123,18 +152,7 @@ public class SecondFactorService {
 			throw invalidCode();
 		}
 		attempts.succeeded(challenge.organizationId(), AttemptLimit.SECOND_FACTOR_FAILURE, accountKey);
-
-		Optional<IssuedSession> session = TenantScope.call(challenge.organizationId(), () -> write.execute(tx -> {
-			// Entre la clave y el código pueden haber suspendido la cuenta o la organización.
-			Optional<Organization> organization = organizations.findById(challenge.organizationId())
-					.filter(Organization::isActive);
-			Optional<Account> account = accounts.findById(challenge.accountId())
-					.filter(candidate -> candidate.status().canSignIn());
-			return organization.isEmpty() || account.isEmpty()
-					? Optional.<IssuedSession>empty()
-					: Optional.of(sessionIssuer.open(organization.get(), account.get()));
-		}));
-		return session.orElseThrow(SecondFactorService::invalidCode);
+		return challenge;
 	}
 
 	private record Attempt(LoginChallenge challenge, boolean accepted) {
