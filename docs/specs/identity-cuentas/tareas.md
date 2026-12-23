@@ -22,6 +22,9 @@ Ramas encadenadas sobre `develop`. Todas de riesgo alto (login, sesiones, permis
   | 6 | `un_login_que_se_cruza_con_la_suspension_no_deja_una_sesion`, `un_codigo_que_se_cruza_...` | abrir la sesión sin bloquear la cuenta (login; código) |
   | 7 | `dar_de_baja_pide_la_clave_y_el_correo_...`, `cinco_claves_equivocadas_...`, `con_segundo_factor_...` | sin clave; sin correo; sin freno; sin código; código de otra cuenta; sin borrar enlaces |
   | 8 | los dos de suspender y dar de baja | no guardar la constancia |
+  | 7 | `un_desafio_creado_antes_de_suspender_no_sirve_al_reactivar` | cortar sin borrar los desafíos |
+  | 8 bis | `un_gestor_solo_reactiva_a_quien_suspendio_un_gestor` | el gestor reactiva a cualquiera; contar la primera suspensión |
+  | 8 bis | `la_baja_y_la_confirmacion_de_un_enlace_de_clave_a_la_vez_no_se_traban` | tomar el enlace antes que la cuenta |
 
   A mano en `local` con `curl`: gestor sobre alumno 403; a sí mismo 409; suspender 204, `/me` 401 y login 403
   `account-suspended`; reactivar 204 y la sesión vieja 401; baja con clave mala 401, con la buena 204 y login 401; tres

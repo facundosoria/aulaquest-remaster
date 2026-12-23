@@ -103,6 +103,10 @@ public class GradingJob {
 	@Column(name = "duration_ms")
 	private Integer durationMs;
 
+	/** La imagen en la que corrió, si el worker la dijo: {@code sha256:} y 64 hexadecimales. */
+	@Column(length = 71)
+	private String image;
+
 	@Column(name = "result_hash", length = 64)
 	private String resultHash;
 
@@ -169,6 +173,7 @@ public class GradingJob {
 		this.stdout = result.stdout();
 		this.stderr = result.stderr();
 		this.durationMs = Math.toIntExact(result.durationMs());
+		this.image = result.image();
 		this.resultHash = Objects.requireNonNull(result.hash());
 		this.workerId = Objects.requireNonNull(workerId);
 		this.finishedAt = Objects.requireNonNull(now);
@@ -280,6 +285,10 @@ public class GradingJob {
 
 	public Integer durationMs() {
 		return durationMs;
+	}
+
+	public String image() {
+		return image;
 	}
 
 	public String workerId() {

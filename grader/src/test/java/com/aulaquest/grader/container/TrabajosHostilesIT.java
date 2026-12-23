@@ -22,6 +22,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 
 import com.aulaquest.grader.container.ContainerRun.Ending;
 import com.aulaquest.grader.job.Job;
@@ -37,6 +39,8 @@ import tools.jackson.databind.json.JsonMapper;
  * de los criterios 20 a 26 y 28. Cada carga está acotada para no afectar a la máquina aunque el límite que prueba
  * falte, y todas llevan además todos los límites. Pide un Docker local con cgroup v2: {@code ./mvnw verify -Pdocker}.
  */
+// De a una: miden tiempo, memoria y procesos. Sin un @ResourceLock: quien lo espera ocupa un hilo del pool.
+@Execution(ExecutionMode.SAME_THREAD)
 @Timeout(120)
 class TrabajosHostilesIT {
 
