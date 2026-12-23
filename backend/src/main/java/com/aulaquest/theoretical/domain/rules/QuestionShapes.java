@@ -133,7 +133,7 @@ public final class QuestionShapes {
 			}
 			case OPEN_ANSWER -> {
 				fields(exact, "answer", Set.of("text"), Set.of());
-				text(exact.path("text"), "answer.text", 0, MAX_OPEN_TEXT);
+				openText(exact.path("text"), "answer.text");
 			}
 		}
 		return exact;
@@ -227,11 +227,25 @@ public final class QuestionShapes {
 	private static void openAnswer(JsonNode payload, JsonNode key) {
 		fields(payload, "payload", Set.of(), Set.of("instructions"));
 		if (payload.has("instructions")) {
-			text(payload.path("instructions"), "payload.instructions", 0, MAX_OPEN_TEXT);
+			openText(payload.path("instructions"), "payload.instructions");
 		}
 		fields(key, "answerKey", Set.of(), Set.of("rubric"));
 		if (key.has("rubric")) {
-			text(key.path("rubric"), "answerKey.rubric", 0, MAX_OPEN_TEXT);
+			openText(key.path("rubric"), "answerKey.rubric");
+		}
+	}
+
+	private static void openText(JsonNode node, String name) {
+		requireWellFormed(text(node, name, 0, MAX_OPEN_TEXT), name);
+	}
+
+	/**
+	 * Sin medio par sustituto suelto (medio emoji): al pasar a UTF-8 se guardaría {@code ?}, o sea otra cosa que la
+	 * que llegó.
+	 */
+	static void requireWellFormed(String text, String name) {
+		if (text.codePoints().anyMatch(c -> c >= Character.MIN_SURROGATE && c <= Character.MAX_SURROGATE)) {
+			throw invalid(name + " trae un carácter cortado.");
 		}
 	}
 
