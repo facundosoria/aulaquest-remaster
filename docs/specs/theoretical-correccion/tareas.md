@@ -142,6 +142,23 @@ cambian en la base (`Corregibles`). Cada rotura se hizo de a una, falló el test
 | Fuera de corrección, 409 | comprobado | `CorregirIT.un_intento_que_no_esta_en_correccion_es_409` | sin el 409 (queda 500) |
 | Revisión: medio emoji es 400 y uno entero pasa | comprobado | `GradingRulesTest.medio_emoji_es_400_…` | sin el control en la devolución, la consigna, la rúbrica o la respuesta; rechazar todo par |
 
+### Evidencia de T4 (segundo PR: criterios 11 a 13)
+
+Ya se publica con una abierta: se sacó `OPEN_ANSWER_NOT_AVAILABLE` y sus dos tests de T2, reemplazados por
+`AbiertasIT.se_publica_un_desafio_con_abiertas_tambien_dentro_de_un_grupo`. `Corregibles` publica directo.
+
+| Criterio | Estado | Test | Rotura que atrapa |
+|---|---|---|---|
+| Se publica con abiertas, también en un grupo | comprobado | `AbiertasIT.se_publica_un_desafio_con_abiertas_…` | volver a bloquear la publicación |
+| 11: falla al publicar y repetir lo cierra | comprobado (la lista, en T5) | `PublicarNotaIT.si_publicar_falla_…` | anotar `done_at` al guardar; repetir no publica |
+| 11: otra entrega con la nota guardada cierra | comprobado en T3 (la lista, en T5) | `EnCorreccionTeoricaIT.sin_los_puntos_…` | las de T3 |
+| 12: vencido, corregir publica igual | comprobado | `PublicarNotaIT.corregir_despues_del_vencimiento_…` | `challenges` no publica un vencido (rotura temporal) |
+| 13: retirado, `CANCELLED`, vida liberada | comprobado (la lista, en T5) | `PublicarNotaIT.con_el_alumno_retirado_…` | cancelado sin `done_at` |
+| Cancelado antes de guardar: 409 sin escribir | comprobado | `PublicarNotaIT.sobre_un_intento_que_ya_se_cancelo_…` | escribir en un cancelado |
+
+En ese caso (cancelado antes de guardar) `done_at` queda sin anotar: T5 tiene que dejarlo afuera de la lista
+por el estado del intento. Con la app levantada y `curl`: no hecho.
+
 ## T5 — La lista de pendientes
 
 - **Depende de:** T4
@@ -156,6 +173,23 @@ cambian en la base (`Corregibles`). Cada rotura se hizo de a una, falló el test
   cancelado (entregar, retirar al alumno y volver a entregar) no se muestra ni achica las páginas ni los
   totales, con su test. Nadie la puede corregir, así que no sale sola de la tabla.
 - **Tamaño estimado:** 300 líneas.
+
+### Evidencia de T5
+
+Cada rotura se hizo de a una, falló el test (`ColaCorreccionIT`) y se deshizo.
+
+| Criterio | Estado | Test | Rotura que atrapa |
+|---|---|---|---|
+| Orden, también a igual hora; filtro; paginado y tope | comprobado | `cada_fila_sale_del_mas_viejo_…` | desempate al revés; sin filtro por desafío; sin tope |
+| 5: el vencido aparece y al corregirlo cierra con `EXPIRY` | comprobado | `el_vencido_aparece_…` | un vencido no deja fila |
+| 11: `UNPUBLISHED`, y sale al repetir o al reentregar | comprobado | `la_guardada_sin_publicar_…` | siempre `PENDING`; no preguntar por las guardadas |
+| 13 y precisión de T3: la cancelada no se muestra ni achica | comprobado | `el_cancelado_no_se_muestra_…` | mostrarlas; filtrar después de paginar; no mirar la reinscripción |
+| 14 (lista) | comprobado | `la_ven_el_personal_…` | solo quien escribe; sin control de acceso |
+| 15 (lista): otra organización, 404 | comprobado | el mismo | sin control de acceso |
+| Sin una consulta por fila | comprobado | `mas_filas_no_son_mas_consultas` | preguntar el estado de todas |
+
+Sacar el desempate del orden deja el test en verde: la consulta usa el índice `(…, submitted_at, id)` y sale
+igual. Con la app levantada y `curl`: no hecho.
 
 ## T6 — La revisión con abiertas
 
@@ -173,6 +207,42 @@ cambian en la base (`Corregibles`). Cada rotura se hizo de a una, falló el test
 - **Evidencia:** `RevisionAbiertasIT`; rotura: mandar la clave al alumno.
 - **Tamaño estimado:** 250 líneas.
 
+### Evidencia de T6
+
+Cada rotura se hizo de a una, falló el test (`RevisionAbiertasIT`) y se deshizo.
+
+| Criterio | Estado | Test | Rotura que atrapa |
+|---|---|---|---|
+| 6: en corrección, sin clave, puntos ni devolución; otro alumno, 404 | comprobado | `en_correccion_el_dueno_ve_…` | seguir con 409; mostrar puntos o devolución; que otro alumno la vea |
+| 16: devolución siempre, puntos según el desafío, rúbrica nunca | comprobado | `corregido_la_devolucion_…` | mandar la clave al alumno; la devolución sigue la regla; nunca sale |
+| Precisión de T4: otro docente ve lo guardado y lo publica | comprobado | `lo_guardado_sin_publicar_…` | el personal sin devolución |
+| Cancelado con nota guardada: el alumno no ve nada del docente | comprobado | `el_cancelado_con_la_nota_…` | devolución antes de `GRADED` |
+| El carácter cortado dice qué hacer | comprobado | `el_caracter_cortado_…` | nombrar el campo del JSON |
+
+El mensaje del carácter cortado vive en `domain/rules`, que T6 no toca: lo pidió la coordinación al revisar T4.
+
+### Con la app levantada (T4, T5 y T6; cubre el "no hecho" de arriba)
+
+Desde la rama de T6, perfil `local`, base nueva (`docker compose -p verificacion`), con `curl` y las cuentas de
+`LocalDemoData`, el 2026-12-23. Desafíos con un verdadero o falso (50) y una abierta (50), umbral 70.
+
+| Paso | Respuesta |
+|---|---|
+| El docente crea la cohorte, carga las dos preguntas, compone y publica | 200 y 201 |
+| El alumno entrega | `OPEN`, `gradingPending: true`, sin nota ni monedas |
+| Revisión del alumno en corrección; la de otro alumno | 200 sin clave, puntos ni devolución; 404 |
+| Lista: docente y administrador; alumno y docente sin papel; otra organización; sin sesión | 200 con la fila `PENDING`; 403; 404; 401 |
+| Corrige: alumno, administrador y docente sin papel; otra organización | 403; 404 |
+| El docente revisa | 200 con la rúbrica |
+| Guarda 40 de 50; repite; guarda otra cosa | 200 `GRADED`; 200 `GRADED`; 409 |
+| La lista después | vacía |
+| El alumno (`ON_PASS`, aprobado) | nota 90, 50 monedas (saldo 50, un solo asiento), 225 XP; puntos, clave de la automática y devolución; sin rúbrica |
+| Otro alumno desaprobado (`ON_PASS`) | nota 10, sin monedas; devolución, sin puntos ni clave ni rúbrica |
+| Aprobado con `NEVER` | nota 90, saldo 100; devolución, sin puntos ni clave ni rúbrica |
+| Respuesta con medio emoji | 400 "La respuesta tiene un carácter cortado (…)" |
+
+No se probó con `curl` la nota guardada sin publicar (pide romper la publicación): la cubren los tests.
+
 ## T7 — Aislamiento, mapa y punta a punta
 
 - **Depende de:** T1, T6
@@ -186,3 +256,46 @@ cambian en la base (`Corregibles`). Cada rotura se hizo de a una, falló el test
   verde.
 - **Evidencia:** salida de Playwright y del gate.
 - **Tamaño estimado:** 200 líneas.
+
+### Evidencia de T7
+
+| Criterio | Estado | Test | Rotura que lo puso en rojo |
+|---|---|---|---|
+| 15: otra organización, 404 en la lista y al corregir, y la otra no cambia | comprobado | `AislamientoTeoricoIT.la_lista_y_la_correccion_de_otra_…` (con `CorregirIT`, `ColaCorreccionIT`) | la lista sin control de acceso |
+| 18: punta a punta por la API | comprobado | `e2e/tests/desafio-abierto.spec.ts` | el guardado no publica: fallan las dos pruebas |
+| El gestor corrige y el alumno recibe un solo aviso | comprobado | la segunda prueba del mismo archivo | la misma |
+
+Playwright, con la app en `local`, base nueva y la credencial del worker: 65 pasan y 1 se saltea
+(`tutor.spec.ts`: no se levantó el proveedor de IA de mentira). El recorrido nuevo se corrió dos veces seguidas
+sobre la misma base antes de la suite.
+
+## T8 — La lista de pendientes sin una consulta por cancelada
+
+- **Depende de:** T5
+- **Puede tocar:** `challenges` (`spi.AttemptDirectory`, su implementación y una consulta de solo lectura),
+  `theoretical` (`application`), sus tests
+- **No puede tocar:** otros módulos, `theoretical/domain/rules`, los tests existentes, el contrato HTTP
+- **Riesgo:** medio: cambia un `spi` y lo que se lee tiene que seguir siendo solo de la organización
+- **Qué pasa hoy:** `PendingGradingService` pregunta con `AttemptDirectory.find`, de a uno, por cada fila que puede
+  no estar abierta (§11 n.º 450). Las canceladas quedan sin `done_at` para siempre y suman una consulta cada una.
+  Medido en la revisión de T5 (PostgreSQL de Testcontainers, 5 pedidos, mediana):
+
+  | Cohorte | Consultas | Tiempo |
+  |---|---|---|
+  | 1 pendiente | 12 | 21 ms |
+  | 5.000 pendientes (páginas 0 y 249) | 12 | 33 a 49 ms |
+  | 5.000 pendientes y 5.000 canceladas | 5.013 | 2,6 s (también con `size=1`) |
+  | solo 5.000 canceladas (lista vacía) | 5.013 | 2,7 s |
+
+- **Qué hacer:** un método por lote en `challenges.spi.AttemptDirectory` (los intentos de una colección de ids, de
+  la organización del hilo) y que la lista lo use una vez por pedido.
+- **Listo cuando:**
+  - con 1 o con varias filas canceladas, la lista hace la misma cantidad de consultas, con su test (rotura: volver a
+    preguntar de a una);
+  - `ColaCorreccionIT` sigue en verde sin cambiarse: mismas filas, orden, totales y estados;
+  - el método no devuelve intentos de otra organización, con su test (rotura: una consulta sin ese filtro);
+  - con la colección vacía no consulta la base;
+  - gate en verde.
+- **Evidencia:** el conteo de consultas antes y después.
+- **Tamaño estimado:** 100 líneas.
+

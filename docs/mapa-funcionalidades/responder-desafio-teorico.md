@@ -17,17 +17,21 @@ entrega; después ve la revisión (con la corrección si el desafío la libera).
   alumno: lo obtenido por pregunta es puntos × fracción a dos decimales y la nota, de 0 a 100.
 - En corrección: si al entregar (o vencer) hay una abierta con texto, el intento queda `OPEN` con
   `gradingPending`, sin nota ni premio, con la vida reservada, y se anota en `theoretical_grading`
-  (`startGrading`). Sin texto en ninguna, se cierra en el momento y las abiertas valen 0. Todavía no
-  hay quien corrija (`theoretical-correccion/T4`): por eso no se publica con una abierta.
+  (`startGrading`). Sin texto en ninguna, se cierra en el momento y las abiertas valen 0.
   Test: `EnCorreccionTeoricaIT`.
+- Pendientes: `GET .../cohorts/{cohortId}/gradings?challengeId=&page=&size=` (`PendingGradingService`), del que
+  se entregó primero al último, `PENDING` o `UNPUBLISHED`; la ve el personal con papel o el administrador.
+  Test: `ColaCorreccionIT`.
 - Corregir: `PUT .../attempts/{attemptId}/grading` con `{scores: [{position, points, feedback}]}`,
   una entrada por cada abierta con texto (200 con `{attemptId, outcome}`: `GRADED` o `CANCELLED`).
   Docente o gestor de la cohorte (`theoretical.attempts.grade`). Publica la nota en el momento;
   repetir lo mismo es 200 y otra cosa, 409. Test: `CorregirIT`, `CorregirConcurrenteIT`.
-- Revisión: `GET .../attempts/{attemptId}/review` (`no-store`). El dueño, con el intento cerrado: sus
-  preguntas y respuestas, y `earned` y `answerKey` solo si la corrección es visible (`ON_PASS`,
-  `AFTER_DUE_DATE`, `NEVER`); abierto, 409. De una abierta el alumno nunca recibe `answerKey` (es la rúbrica). El personal con
-  papel (o el administrador): todo.
+- Revisión: `GET .../attempts/{attemptId}/review` (`no-store`). El dueño, con el intento cerrado o en
+  corrección (`gradingPending`): sus preguntas y respuestas, y `earned` y `answerKey` solo si la corrección es
+  visible (`ON_PASS`, `AFTER_DUE_DATE`, `NEVER`); abierto, 409. La devolución del docente (`feedback`) la ve con el
+  intento `GRADED`, se vea o no la corrección. De una abierta el alumno nunca recibe `answerKey` (es la rúbrica). El
+  personal con papel (o el administrador): todo, también lo guardado sin publicar. Test: `RevisionIT`,
+  `RevisionAbiertasIT`.
 
 | Tipo | Respuesta |
 |---|---|
@@ -37,7 +41,7 @@ entrega; después ve la revisión (con la corrección si el desafío la libera).
 | Numérica | `{value: 3.14}` |
 | Emparejar | `{pairs: {izquierda: derecha}}` |
 | Ordenar | `{order: [ids]}` |
-| Abierta | `{text}` (hoy ningún desafío publicado puede tener una) |
+| Abierta | `{text}` |
 
 ## Cómo se llega
 

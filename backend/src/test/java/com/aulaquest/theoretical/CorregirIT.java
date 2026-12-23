@@ -46,7 +46,7 @@ class CorregirIT {
 	void guardar_publica_la_nota_una_vez_y_repetirlo_no_mueve_nada() {
 		TestOrganization escuela = organizations.create();
 		Desafios.Curso curso = Desafios.curso(escuela);
-		UUID intento = Corregibles.enCorreccion(curso, jdbc, Map.of());
+		UUID intento = Corregibles.enCorreccion(curso, Map.of());
 		Desafios.Cuenta gestor = desafios.cuenta(escuela, Role.GESTOR, "Gestora");
 		Desafios.asignar(curso.docente(), curso.cohorte(), gestor.id(), "GESTOR");
 		List<Map<String, Object>> puntajes = List.of(puntaje(2, 25, "  Muy bien  "), puntaje(3, 12.5, null));
@@ -81,7 +81,7 @@ class CorregirIT {
 	@Test
 	void lo_que_no_cumple_las_reglas_es_400_y_no_cambia_nada() {
 		Desafios.Curso curso = Desafios.curso(organizations.create());
-		UUID intento = Corregibles.enCorreccion(curso, jdbc, Map.of());
+		UUID intento = Corregibles.enCorreccion(curso, Map.of());
 		String foto = foto(jdbc, intento);
 		Map<String, Object> tres = puntaje(3, 1, null);
 		for (List<Map<String, Object>> malo : List.of(List.of(puntaje(2, -0.01, null), tres),
@@ -101,7 +101,7 @@ class CorregirIT {
 	void sin_papel_de_escritura_es_403_y_de_otra_organizacion_404() {
 		TestOrganization escuela = organizations.create();
 		Desafios.Curso curso = Desafios.curso(escuela);
-		UUID intento = Corregibles.enCorreccion(curso, jdbc, Map.of());
+		UUID intento = Corregibles.enCorreccion(curso, Map.of());
 		Desafios.Cuenta lector = desafios.cuenta(escuela, Role.PROFESSOR, "Lector");
 		Desafios.asignar(curso.docente(), curso.cohorte(), lector.id(), "PROFESSOR_READ_ONLY");
 		Desafios.Cuenta ajeno = desafios.cuenta(escuela, Role.PROFESSOR, "Ajeno");

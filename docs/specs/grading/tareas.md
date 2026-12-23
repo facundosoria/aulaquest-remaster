@@ -748,15 +748,64 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
   lanzar `ContainerException`.
 - **Para T7g** (de T7d): la máquina del worker necesita la imagen ya bajada, el servicio con reinicio automático
   y `-Xmx` (dos lugares, cada archivo hasta 50 MiB en memoria).
-- **T7e, rama `tarea/grader-t7e-a`** (1 de 4): el worker saca las pruebas del proyecto cuando el corredor avisa que
-  compiló (`container`), barre al arrancar antes de la comprobación entera (`PLAN.md` §11 n.º 391) y suma los tests
-  de T7d (`BarridoAlArrancarTest`, `BarridoInesperadoTest`, `PisoDeDiscoTest`, `PruebasOcultasTest`). El corredor
-  llega en las ramas siguientes; el worker no pide trabajos.
-- **T7e, rama `tarea/grader-t7e-b`** (2 de 4): el corredor (`runner.Runner` y `Sandbox`; `PLAN.md` §11 n.º 392,
-  393 y 396 a 398). **Esta rama no impide que una clase del alumno tape un nombre de las pruebas ni que se llame como
-  un paquete** (una solución mala puede aprobar): eso es `Shadows` y `Reserved`, de la rama `-c`. No expone nada
-  porque el worker no pide trabajos. Las pruebas con contenedores del corredor, incluida la del vaciado de `/work`
-  con rutas hondas, llegan en la rama `-d`.
+
+- **T7e entregado** (sonnet-medio, 2026-12-23): `grader/`, paquete `runner` (`Runner`, `Sandbox`, `Shadows`,
+  `Reserved`), `worker.JavaCorridor`, y en `container` el borrado de las pruebas y la salida más larga. Unas 700
+  líneas de código de producción sin comentarios ni `import` (300 estimadas). Después de la segunda revisión se
+  entrega en cuatro ramas encadenadas: `tarea/grader-t7e-a` (borrado de las pruebas, barrido al arrancar y tests de
+  T7d), `-b` (`Runner` y `Sandbox`), `-c` (`Shadows` y `Reserved`) y `-d` (lado del worker y pruebas con
+  contenedores). `PLAN.md` §11 n.º 392 a 401, y la n.º 391 para el pendiente de T7d. `JavaCorridor` es abstracto
+  (le falta `result`, de T7f): el worker de verdad sigue sin pedir trabajos.
+
+  | Qué | Estado | Test |
+  |---|---|---|
+  | Compila todo `.java` con argfile, rutas absolutas y `-proc:none`, sin `module-info.java` ni carpetas con punto | `comprobado` | `RunnerTest.compila_todo_el_java_...`; `CorredorIT.un_proyecto_que_aprueba_y_uno_que_no` |
+  | Aprueba y desaprueba, con su informe | `comprobado` | `CorredorIT.un_proyecto_que_aprueba_y_uno_que_no` |
+  | No compila: no corre nada | `comprobado` | `RunnerTest.si_no_compila_...`; `CorredorIT.uno_que_no_compila_...` |
+  | 22, la suite se corta a su tiempo, para Java | `comprobado` (8 s de suite, la corrida entera 10 s) | `CorredorIT.una_suite_pasada_de_tiempo_...`; `RunnerTest.los_informes_salen_al_final_...` |
+  | 22, `TIMEOUT` como resultado del trabajo | `no hecho` (T7f) | |
+  | 23, procesos, para Java | `comprobado` solo que lo que queda andando muere antes de la suite siguiente; el tope de procesos, el de T7c | `CorredorIT.una_suite_pasada_...`; `TrabajosHostilesIT.no_pasa_del_tope_...`. Una bomba de procesos en Java, `no hecho` (T7g) |
+  | Plan y suites del contrato; solo clases de las pruebas; lo que no se entiende, con motivo | `comprobado` | `JavaCorridorTest`; `RunnerTest.una_clase_que_no_vino_...`, `.una_prueba_que_no_se_compila_...`; `CorredorIT.ni_clases_en_los_paquetes_...` |
+  | No actúan `junit-platform.properties`, `META-INF/services`, clases en paquetes de JUnit ni datos del alumno; las fuentes de las pruebas no están al correr | `comprobado` | `CorredorIT.lo_que_trae_el_alumno_no_actua`, `.ni_clases_...`; `RunnerTest`; `PruebasOcultasTest` |
+  | Una suite sin memoria (del kernel o del heap) queda anotada y no frena la siguiente | `comprobado` en Docker Desktop; la pérdida del aviso en Linux, `no pude comprobar` | `CorredorIT.una_suite_que_el_kernel_...`, `.una_suite_sin_memoria_...`; `RunnerTest.una_suite_que_el_kernel_...`, `.javac_sin_memoria_...` |
+  | Corredor sin dependencias más que el JDK y la consola | `comprobado` | `RunnerTest.el_corredor_no_usa_nada_...` |
+  | No arranca fuera de su contenedor (sin llegar al código que mata) | `comprobado` | `RunnerTest.fuera_de_un_contenedor_...`; `SandboxTest.esta_maquina_no_es_...`; `CorredorIT.si_no_es_el_hijo_del_init_...` |
+  | No corre una suite con las pruebas todavía en el proyecto | `comprobado` | `SandboxTest.no_sigue_hasta_...`, `.si_las_pruebas_no_desaparecen_...` |
+  | Sin pruebas no aprueba; sin variables de entorno; sin agentes; no lee un informe enlazado | `comprobado` | `CorredorIT.una_suite_sin_ninguna_prueba_...`, `.una_suite_no_ve_...`, `.un_informe_cambiado_por_un_enlace_...`; `SandboxTest`, `RunnerTest.una_suite_sin_pruebas_...` |
+  | Una salida que perdió la línea de una suite se reconoce | `comprobado` en el corredor; quien la lee es T7f, `no hecho` | `CorredorIT.si_el_registro_pierde_...` |
+  | Una clase del alumno no tapa un nombre de las pruebas (n.º 399) | `comprobado` para lo medido; lo que queda abierto, n.º 401 | `ShadowsTest`; `CorredorIT.*tapa*`, `.una_clase_propia_...` |
+  | Ninguna clase del alumno usa un nombre de paquete de Java o de JUnit (n.º 400) | `comprobado` | `ReservedTest`; `CorredorIT.una_clase_llamada_como_un_paquete_...`, `.tampoco_como_un_paquete_del_jdk`, `.una_entrega_con_nombres_parecidos_...` |
+  | `/work` se vacía aunque haya carpetas más hondas que `PATH_MAX` | `comprobado` | `CorredorIT.una_suite_que_deja_carpetas_mas_hondas_...` |
+  | Linux nativo | `no pude comprobar` (Windows con Docker Desktop) | |
+
+  - Qué puede seguir falseando un alumno: todo lo que corre en la JVM de las pruebas (`plan.md`, "Riesgos"):
+    escribir su informe, terminar la JVM, devolver objetos con su propio `equals` o `compareTo`, cambiar estado
+    global al cargar una clase, escribir en la salida del corredor hasta que se pierdan líneas (no hay resultado
+    bueno) o matarlo. Una prueba que **hereda** de una clase del alumno o implementa una interfaz suya le da a esa
+    clase todo lo que la prueba llama sin calificar, salvo los nombres que la n.º 399 reconoce. Las pruebas
+    compiladas se pueden leer desde la suite.
+  - **Antes de habilitar el worker** (T7f/T7g), las cinco:
+    1. Ninguna clase del alumno llamada como un paquete aprueba una solución mala (n.º 400): hecho en T7e.
+    2. T7f exige una línea por cada suite del plan y `grader1 end <n>`, con su test (n.º 392).
+    3. El dueño acepta por escrito que el código del alumno puede falsear la nota desde la JVM de las pruebas, o se
+       cambia el diseño (n.º 401).
+    4. Se repite en Linux nativo.
+    5. Una prueba que usa una biblioteca que la imagen no trae no llega a corregir entregas (n.º 402). Falta decidir
+       cómo; ninguna tarea lo recoge todavía.
+  - **Para T7f** (de T7e): extender `JavaCorridor` y enchufarlo en `GraderMain.corridor()`. La regla de lectura es
+    la de `PLAN.md` §11 n.º 392 y la 398. **Tiene que exigir una línea por cada suite del plan** y `grader1 end <n>`
+    con esa cantidad, con un test donde falta una: esa corrida no aprueba ni suma puntos, y como la puede causar el
+    alumno llenando el registro, no se trata como falla de la máquina. `failed SHADOWS_TEST_NAME <nombre>` trae el
+    nombre de lo que tapa (texto del alumno: con tope) y es `REJECTED` con ese motivo, para que sepa qué cambiar; el
+    docente lo ve al probar su solución de referencia. `OOM` de una suite y `failed OOM` son `MEMORY_LIMIT`; un 137 del contenedor
+    entero sin `grader1 end` ni `OOMKilled` es ambiguo y no se le informa al alumno. Salida de una suite: 0 y 1 con informe; 2, ninguna prueba; 3, sin memoria de heap;
+    137, la mató una señal sin que fuera la memoria; `!`, el informe no entra. Con el contenedor `TIMED_OUT` no hay líneas: `TIMEOUT`. Con
+    `grader1 compiled` presente, una salida distinta de 0 la puede haber causado el alumno: no conviene tratarla
+    siempre como falla de la máquina (ver "Para T7e y T7f" de T7d). La salida de error puede citar líneas de las
+    pruebas (errores de `javac`, trazas): `practical` no se la tiene que mostrar al alumno.
+  - **Para T7g** (de T7e): la imagen lleva el `ENTRYPOINT` y la consola de la n.º 397, un JDK (no un JRE) y
+    `Init` puesto por el worker (el corredor exige que su padre sea el proceso 1). Falta repetir 20 a 28 con ella, en
+    Linux, con una bomba de procesos en Java y con memoria cerca del techo.
 
 ## T8 — Circuito completo y cierre
 

@@ -73,6 +73,26 @@ public class ManualGrading {
 		return gradedAt != null;
 	}
 
+	public UUID attemptId() {
+		return attemptId;
+	}
+
+	public UUID challengeId() {
+		return challengeId;
+	}
+
+	public UUID studentId() {
+		return studentId;
+	}
+
+	public Instant submittedAt() {
+		return submittedAt;
+	}
+
+	public int openQuestions() {
+		return openQuestions;
+	}
+
 	/** El docente puso los puntos. Quien llama ya vio, con la fila bloqueada, que nadie lo había hecho. */
 	public void grade(UUID by, Instant now) {
 		if (isGraded()) {
