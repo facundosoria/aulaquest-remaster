@@ -144,7 +144,7 @@ practical_reference_run (@TenantId)
   id, challenge_id, purpose      -- PUBLISH | CONTROL
   status                         -- QUEUED | PASSED | NOT_PASSED | FAILED | SUPERSEDED
   main_sha, tests_sha, plan_hash -- la versión
-  round, job_count, request_key  -- vuelta 1..2, trabajo 1..3 de esa vuelta, clave del trabajo vigente
+  round, job_count, request_key  -- vuelta 1..3 (la 3 repite la primera), trabajo 1..3 de esa vuelta, clave del trabajo vigente
   next_job_at                    -- si falta encolar el trabajo vigente: desde cuándo
   image, suite_counts jsonb      -- [{suiteId, totalTests}]
   suites jsonb, outcome, reason   -- (2.ª) notes jsonb
@@ -188,15 +188,21 @@ Se evalúa en este orden:
 | 0 | `REJECTED` con `KILLED_AFTER_START` | Como `INFRA_FAILED`: otro trabajo, hasta 3. Si el último es este, `FAILED` con ese motivo; si es de la máquina, `FAILED` con `GRADER_FAILED`. Nunca 0 |
 | 1 | No terminó `COMPLETED`, o no suma nada | Nota de siempre |
 | 2 | El resultado no trae imagen | Como `INFRA_FAILED`: otro trabajo, hasta 3 |
-| 3 | Coincide con la `PASSED` más cercana en el tiempo en todas las suites que sumarían | Nota de siempre |
+| 3 | Coincide, en todas las suites que sumarían, con la `PASSED` más cercana en el tiempo **o** con la **reciente** más cercana (una de las dos entera; §11 n.º 685) | Nota de siempre |
 | 4 | Hay una `PASSED` reciente y una suite que difiere también varía entre las `PASSED` **del mismo día** | `FAILED` con `UNSTABLE_TEST_COUNT` |
 | 5 | La que esperó terminó `NOT_PASSED` (dos vueltas) / `FAILED` | `FAILED` con `REFERENCE_NOT_PASSING` / `REFERENCE_NOT_AVAILABLE` |
-| 6 | Hay una `PASSED` reciente y difiere | 0 en esas suites; nota con el resto |
-| 7 | No esperó ninguna | Esperar un `CONTROL` |
+| 6 | Hay una `PASSED` reciente y difiere de la reciente más cercana, que da la cantidad esperada que se guarda y se muestra | 0 en esas suites; nota con el resto |
+| 7 | No esperó ninguna, o la que esperó es `PASSED`, de la misma imagen y día, pero no es reciente (§11 n.º 686) | Esperar (otro) `CONTROL` |
 | 8 | La que esperó es `PASSED` con otra imagen u otro día | Correr de nuevo **la entrega**, con el trabajo siguiente, **y vaciar `waiting_run_id`**; sin trabajos, `FAILED` con `REFERENCE_NOT_COMPARABLE` |
 
 - Vaciar `waiting_run_id` en la fila 8 hace que la nueva corrida se evalúe desde el principio: si empezó a más de 60
   minutos de ese control, cae en la 7 y pide otro. Termina igual: cada vuelta gasta un trabajo.
+- En la fila 7 con una esperada vieja no se gasta un trabajo: el resultado de la entrega sirve y falta un control. Termina:
+  la esperada terminó después de que terminó el trabajo de la entrega, así que el control siguiente empieza después de la
+  entrega y es reciente, o cae en la 8 (otro día u otra imagen).
+- La fila 0 toma también `INFRA_FAILED`; la fila 2 sin trabajos es `FAILED` con `GRADER_FAILED`; si dos `PASSED` están a la
+  misma distancia, alcanza con que coincida una entera (§11 n.º 687).
+- La hora de una `PASSED` es la del comienzo del trabajo que dio las cantidades (§11 n.º 688).
 - "Reciente": misma imagen, mismo día y empezada hasta 60 minutos antes que la entrega, o después. Haberla esperado no
   alcanza. El día, en la hora del contenedor (UTC: el worker no le pasa zona; lo comprueba T10).
 - La fila 4 es la versión más chica que evita un 0 injusto por azar: solo el mismo día y la misma imagen. Un cambio por
@@ -301,7 +307,7 @@ test, sin pantalla ni GitHub real. **El worker no se habilita en producción has
 | 14 | `ReferenceVerdictTest`, `PruebaDeSolucionIT` | T2, T7 |
 | 15 | `ReferenceVerdictTest`; en contenedor, `CorredorIT` | T2, T5 |
 | 19 a 23 | `PruebaDeSolucionApiIT`, `ContenidoIT` (22, con hilos) | T9 |
-| 24 a 29, 32, 39 a 41 | `CountCheckTest` (la tabla, fila por fila), `CompararEntregasIT`; el 41, también `JavaResultsTest` | T2, T5, T10 |
+| 24 a 29, 32, 39 a 41, 46, 47 | `CountCheckTest` (la tabla, fila por fila), `CompararEntregasIT`; el 41, también `JavaResultsTest` | T2, T5, T10 |
 | 30, 31 | `CompararEntregasIT` | T10 |
 | 33, 34 | `AvisosIT` | T11 |
 | 35 (2.ª) | `ParaMirarIT` | T16 |

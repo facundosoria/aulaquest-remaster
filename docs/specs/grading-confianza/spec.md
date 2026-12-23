@@ -359,6 +359,11 @@ ver el contenido de `practical`, sin permisos nuevos.
     `KILLED_AFTER_START`, sin nota y sin correr la solución. Después, el alumno recibe 409 al guardar; al abrir el
     desafío le vuelve el mismo intento, en corrección; la vida sigue en juego, sin monedas ni XP; y al entregar otra
     vez va el mismo commit. Muerto **antes** de `compiled`, o con una salida fuera de la lista, falla de la máquina.
+46. Dada una entrega de las 00:05 con 11 pruebas, una prueba aprobada de ayer a las 23:50 con 10 y el control que
+    esperó, de hoy a las 00:40, con 11, entonces suma con la nota de siempre. Vale coincidir entera con la más cercana o
+    con la reciente más cercana; una suite de cada una, no.
+47. Dada una entrega que esperó un control aprobado, de la misma imagen y día, que empezó más de 60 minutos antes que ella,
+    y que difiere, entonces no hay 0 ni se corre de nuevo la entrega: espera otro control.
 
 **Destrabar un intento**
 
