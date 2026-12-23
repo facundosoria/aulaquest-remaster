@@ -52,9 +52,11 @@ public class EnrollmentController {
 	@RequirePermission(CoursesPermissions.ENROLLMENTS_READ)
 	@GetMapping("/cohorts/{id}/enrollments")
 	public PageResponse<EnrollmentResponse> list(@PathVariable UUID id,
-			@RequestParam(required = false) EnrollmentStatus status, @RequestParam(defaultValue = "0") int page,
+			@RequestParam(required = false) EnrollmentStatus status,
+			@RequestParam(defaultValue = "false") boolean withdrawn, @RequestParam(defaultValue = "0") int page,
 			@RequestParam(defaultValue = "20") int size) {
-		return PageResponse.of(enrollments.list(CurrentUser.require(), id, status, page, size), EnrollmentResponse::of);
+		return PageResponse.of(enrollments.list(CurrentUser.require(), id, status, withdrawn, page, size),
+				EnrollmentResponse::of);
 	}
 
 	/** La condición final de un lote de alumnos validados de la cohorte: todo el lote o nada. */
@@ -80,5 +82,12 @@ public class EnrollmentController {
 	@PostMapping("/enrollments/{id}/withdraw")
 	public EnrollmentResponse withdraw(@PathVariable UUID id, @RequestBody ReasonRequest request) {
 		return EnrollmentResponse.of(enrollments.withdraw(CurrentUser.require(), id, request.reason()));
+	}
+
+	/** Deshace un retiro. */
+	@RequirePermission(CoursesPermissions.ENROLLMENTS_WRITE)
+	@PostMapping("/enrollments/{id}/reactivate")
+	public EnrollmentResponse reactivate(@PathVariable UUID id) {
+		return EnrollmentResponse.of(enrollments.reactivate(CurrentUser.require(), id));
 	}
 }
