@@ -6,9 +6,31 @@
 
 - **Primero lo que necesitan los prácticos.** La primera entrega (T1 a T3) es solo corregir. Trabaja sobre el intento de
   `challenges`, que es igual para teóricos y prácticos: no espera a `practical` ni lo toca. Contesta la pregunta n.º 1 de
-  `docs/specs/grading-confianza/spec.md`.
+  `docs/specs/grading-confianza/spec.md`. T9, de la misma entrega, suma el práctico que quedó sin corregir y sí toca
+  `practical`.
 - **El corrector no pisa al docente.** `AttemptCompletion.complete` sobre un intento cerrado ya no hace nada; se fija
   con un test. `practical` conserva la nota automática como dato suyo; la que vale se lee de `challenges`.
+- **Poner la nota a un práctico sin corregir (T9)** es el mismo `POST corrections`, sobre un intento en corrección:
+  1. `GradeCorrector` toma la cohorte, el resultado y el intento, como siempre. Si está en corrección, le pregunta al
+     contenido con `ChallengeContent.lockForManualGrade`;
+  2. `practical` **bloquea el espacio** (`practical_workspace`), la misma fila que bloquean la entrega del alumno
+     (`startGrading`) y la repetición del docente, y bajo ese bloqueo lee las entregas: la más nueva por `created_at`
+     tiene que ser `FAILED`, y ninguna estar en cola o con nota. El espacio queda bloqueado hasta el commit;
+  3. `AttemptCloser` cierra con esa nota, por el camino de siempre (`ChallengeStakes.settle`, `AttemptGraded`), sin
+     pedirla al contenido. `closedBy` queda como estaba anotado. No es un ajuste: es la primera liquidación.
+  4. La revisión es de tipo `MANUAL_GRADE`, sin nota anterior.
+
+  | Llegan a la vez | Qué los ordena | Quién pierde |
+  |---|---|---|
+  | Nota y entrega del alumno | El resultado: los dos lo bloquean primero | La nota: ve una en cola, 409. O la entrega: encuentra el intento cerrado y devuelve lo que hay |
+  | Nota y repetición | El espacio | La nota: ve una en cola, 409. O la repetición: **con el espacio ya bloqueado mira el intento** en `AttemptDirectory`, lo ve cerrado y es 409 |
+  | Nota y resultado del corrector | Nada: si hay algo en cola, la nota es 409. Uno de una entrega ya `FAILED` se ignora por su clave | — |
+  | Dos docentes | El resultado y la revisión esperada | El segundo, 409 |
+
+  El orden es cohorte, resultado, intento, espacio y cuenta de `economy`. La repetición toma espacio, entrega y cola, y
+  no bloquea nada de `challenges`: no hay ciclo.
+- **`gradeNotice` lo decide un solo punto**, `GradeNotice` (lo crea `grading-confianza/T13`). Acá se le suma "la nota que
+  se muestra no la puso el docente", y lo usan todas las respuestas nuevas.
 - **La planilla se calcula al leer.** Sin tabla ni caché. Una regla pura (`CourseGrade`) recibe las celdas
   de un alumno y da nota y estado. Las lecturas van por lote: desafíos de la cohorte, resultados e intentos
   pendientes de los alumnos de la página.
@@ -46,12 +68,15 @@
 
 - `corrections`: `{id, expectedRevision, score, reason}`; `annulment`: `{id, expectedRevision, reason}`.
   `id` es un UUID que pone quien llama. Motivo recortado, de 1 a 500 caracteres.
-- `CorrectionResponse`: `{attemptId, revision, scoreBefore, scoreAfter, passedBefore, passedAfter,
+- `CorrectionResponse`: `{attemptId, revision, before: {score, passed, gradeNotice}, after: {score, passed, gradeNotice},
   coinsMoved, coinsNotRecovered, xpMoved, livesMoved, resultStatus, otherPassedAttempt, finalStatusLoaded}`.
-  `finalStatusLoaded` se suma con T8.
+  `finalStatusLoaded` se suma con T8. `before` es nulo si no tenía nota. Cada revisión trae el mismo par `before` y
+  `after`.
+- `gradeNotice` es `"ORIENTATIVE"` o no viene, pegado a la nota de la que habla. Al alumno no le llega ni nulo.
 - Con `?preview=true` valida y calcula lo mismo, y deshace la transacción: es lo que la pantalla muestra
   antes de confirmar. No publica eventos.
-- Celda: `{challengeId, status, countedScore, attemptId, attempts, gradingPending, corrected}`. Fila: datos
+- Celda: `{challengeId, status, countedScore, attemptId, attempts, gradingPending, corrected,
+  gradeNotice}`. Fila: datos
   de `RosterStudent`, `finalScore`, `finalGradeStatus`, `finalStatus` (la condición) y las celdas.
 - La planilla del alumno usa la misma regla y no muestra desafíos que él no puede ver.
 - Un intento tiene hasta 50 revisiones; la siguiente es 409.
@@ -61,7 +86,7 @@
 - `db/migration/challenges`: `challenges_attempt` suma `revision` (0) y `unrecovered_coins` (0, no negativo); con la
   segunda entrega, `annulled_at` y `annulled_by`, con `CHECK` de que solo se anula lo corregido.
   `challenges_grade_revision`: `id` (el del pedido), `organization_id`, `attempt_id`, `number`, `kind`
-  (`CORRECTION`, `ANNULMENT`), `reason varchar(500)`, antes y después de nota, aprobado y experiencia,
+  (`CORRECTION`, `ANNULMENT` y, con T9, `MANUAL_GRADE`, la única sin valores anteriores), `reason varchar(500)`, antes y después de nota, aprobado y experiencia,
   monedas y vidas movidas, monedas sin recuperar, `created_by`, `created_at`. Único
   `(organization_id, attempt_id, number)`.
 - `db/migration/economy`: tipos `CHALLENGE_ADJUST_CREDIT` y `CHALLENGE_ADJUST_DEBIT` de moneda y de vida en
@@ -74,6 +99,9 @@
   targetCoins, lifeOutcome (LOST, NOT_LOST, RECOVERED, NOT_RECOVERED, UNTOUCHED), description}` →
   `{coinsMoved, coinsMissing, livesMoved, repeated}`. `MANDATORY`. Misma revisión con otro contenido, 409.
   El débito se corta en las monedas disponibles; la vida, en las no reservadas y en `PAR-12`.
+- `challenges.spi.ChallengeContent.lockForManualGrade(UUID attemptId)` → `boolean`, por defecto `false`. Se llama con el
+  resultado y el intento bloqueados: dice si el docente puede poner la nota y deja frenada cualquier entrega nueva hasta
+  el fin de la transacción. Solo `practical` lo implementa.
 - `challenges.spi.event.AttemptCorrected` `{organizationId, attemptId, revisionId, cohortId, challengeId,
   studentId, annulled, occurredAt}`. **No se reusa `AttemptGraded`**: `reporting` y `notifications` lo
   cuentan una vez por intento. `ChallengeResultChanged` sale si cambia el estado.
@@ -89,13 +117,15 @@
 | `courses` | Un lector en `spi` |
 | `notifications` | `ATTEMPT_CORRECTED`, único por revisión |
 | `reporting` | Escucha `AttemptCorrected` y vuelve a copiar los números |
+| `practical` | `lockForManualGrade`, y que repetir mire el intento con el espacio bloqueado (T9) |
 | `roadmap` | Nada: calcula al leer. Suma un test |
 
 ## Con qué choca
 
 - **`grading-confianza`** (rama `tarea/grading-confianza-spec`): no se cambia. Su lista de entregas para mirar es donde
   el docente encuentra qué corregir. La corrección de acá tiene que estar **antes de usar prácticos que deciden una
-  aprobación**.
+  aprobación**. Su T13 toca los mismos archivos que T3, T4 y T7: van después de ella. T9 va después de su T14, porque
+  cambia "repetir". Su spec nombra T1 a T3 como lo que hace falta: ahora es T1, T2, T3 y T9.
 - **`practical`** (sus entregas todavía no están en el código): cuando muestre la nota de una entrega tiene que decir que
   es la automática y tomar de `challenges` la vigente. Va en la tarea de `practical` que haga esa pantalla.
 - **`theoretical-correccion`:** sin cambios. Con la clave visible solo al aprobar, una corrección puede
@@ -115,6 +145,9 @@
 | 14 a 17 | `AnularIntentoIT` |
 | 18, 19, 20 | `CorregirConcurrenteIT` (hilos y transacciones reales) |
 | 23, 24, 25 | `CorregirPracticoIT`, con el contenido `PRACTICAL` de prueba de `challenges` |
+| 26 | `NotaSinCorreccionIT`, en `practical` |
+| 27 | `NotaSinCorreccionConcurrenteIT`, en `practical`, con hilos y transacciones reales |
+| 28, 29 | `GradeNoticeTest`, `CorregirPracticoIT`; la celda, en `PlanillaIT` |
 | 21 | `AvisoDeCorreccionIT`, `ActividadPorEventosIT` |
 | 22 | `CondicionFinalEnPlanillaIT` |
 
@@ -131,4 +164,4 @@
 
 ## Decisiones
 
-`PLAN.md` §11 n.º 620 a 631 y 657.
+`PLAN.md` §11 n.º 620 a 631 y 657 a 659.

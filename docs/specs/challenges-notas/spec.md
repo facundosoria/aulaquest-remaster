@@ -85,6 +85,13 @@ práctico que decida una aprobación**. No necesita la planilla: el docente lleg
   que dependía de esa nota se acomoda en el mismo momento.
 - En un práctico, lo que puso el corrector (puntos por suite) queda como estaba, a modo de antecedente. **La nota que
   vale es la del docente, y ninguna corrección automática posterior la pisa.**
+- **Poner la nota de un práctico que quedó sin corregir.** Si la última entrega falló y no hay ninguna en la cola, el
+  docente mira el código y pone la nota, con motivo. El intento se cierra como si la hubiera puesto el corrector. Sin
+  esto queda abierto y no deja archivar el desafío ni la cohorte (`docs/specs/grading-confianza/spec.md`, "Comparar una
+  entrega").
+- **El aviso de que la nota es orientativa** (`gradeNotice`) acompaña toda nota automática de un práctico que ve el
+  personal, también en la planilla, al corregir y en el historial. La que puso el docente no lo lleva, y al alumno no le
+  llega.
 - **Anular:** el intento deja de contar, como si no se hubiera rendido, y queda a la vista con su motivo.
 - Cada cambio queda en un historial que no se edita: quién, cuándo, por qué, y qué había antes y después.
 
@@ -117,8 +124,7 @@ sola: la respuesta lo avisa.
 3. Volver a repartir los puntos por pregunta: la corrección es de la nota total, y la revisión sigue
    mostrando los puntos originales.
 4. Anular un intento **abierto**: el docente espera a que se cierre. Desandar una anulación.
-   Tampoco se pone acá la nota de un práctico cuya corrección falló: sigue en corrección
-   (`docs/specs/practical/spec.md:315`) y volver a correrla es `practical-recorreccion`.
+   Volver a correr un práctico: sin nota, es de `grading-confianza` (T14); con nota, `practical-recorreccion`.
 5. Escala de 0 a 10, pesos por desafío, otra regla u otro umbral elegidos en el momento. El viejo dejaba
    al personal probar otra regla (`ec/progress/model/CourseGradePolicy.java:36-48`).
 6. Exportar a CSV: en el viejo lo armaba la pantalla
@@ -157,16 +163,30 @@ sola: la respuesta lo avisa.
     varias veces nunca suma ni resta más de una.
 11. De 70 a 90, los dos aprobados: cambia la experiencia y no hay asiento en `economy`.
 12. Motivo vacío o de más de 500 caracteres, nota fuera de 0 a 100 o con tres decimales: 400. La misma nota
-    que ya tiene, un intento abierto, en corrección, cancelado o anulado: 409.
+    que ya tiene, un intento abierto, en corrección (salvo el 26), cancelado o anulado: 409.
 13. Con la cohorte archivada o el alumno retirado: 409 y no cambia nada.
 
-**Prácticos** (primera entrega, junto con 7 a 13 y 18 a 20)
+**Prácticos** (primera entrega, junto con 7 a 13 y 18 a 20; del 28, la planilla va en la tercera)
 
 23. Dado un práctico que el corrector aprobó con 100, cuando el docente lo corrige a 0 con motivo, entonces queda
     desaprobado y pasa lo mismo que en el 8: monedas, experiencia, vida y camino.
 24. Dado ese práctico ya corregido, cuando llega tarde o repetido el resultado del corrector, entonces la nota sigue
     siendo la del docente y no hay asientos ni avisos nuevos.
-25. Un práctico en corrección no se corrige a mano (409).
+25. En corrección no se pone la nota a mano, 409, si es un práctico con una entrega en la cola o con nota todavía sin
+    asentar, o si es un teórico (se corrige por pregunta).
+26. Dado un práctico en corrección cuya entrega más nueva por hora de creación es `FAILED` y sin ninguna en la cola ni
+    con nota, cuando el docente pone 80 con motivo, entonces el intento queda corregido con 80, con el premio, la vida y
+    el resultado de cualquier cierre, un solo aviso de "corregido" y una revisión que dice quién la puso; y la cohorte
+    ya se puede archivar. Con 20, queda desaprobado y pierde la vida que tenía en juego. Después se corrige como
+    cualquiera.
+27. Dados el docente que pone la nota y, **a la vez**, el alumno que entrega de nuevo o un docente que repite la
+    corrección, entonces gana uno solo: o el intento queda corregido y no hay entrega nueva, o hay una en la cola y poner
+    la nota es 409. Nunca un intento cerrado con una entrega en la cola. Lo mismo si llegan uno después del otro.
+28. Dado un práctico, entonces la nota automática lleva `gradeNotice: "ORIENTATIVE"` para el personal en la celda de la
+    planilla, en `before` al corregir (también con `preview`) y en las revisiones. No lo llevan la nota que puso el
+    docente, un teórico, una celda sin nota ni ninguna respuesta del alumno.
+29. Dado un práctico corregido por el docente, entonces los resultados del desafío y el intento dejan de llevar
+    `gradeNotice` si la nota que muestran es la suya.
 
 **Anular** (segunda entrega)
 
