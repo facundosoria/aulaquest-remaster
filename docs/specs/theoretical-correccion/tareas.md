@@ -256,3 +256,16 @@ No se probó con `curl` la nota guardada sin publicar (pide romper la publicaci�
   verde.
 - **Evidencia:** salida de Playwright y del gate.
 - **Tamaño estimado:** 200 líneas.
+
+### Evidencia de T7
+
+| Criterio | Estado | Test | Rotura que lo puso en rojo |
+|---|---|---|---|
+| 15: otra organización, 404 en la lista y al corregir, y la otra no cambia | comprobado | `AislamientoTeoricoIT.la_lista_y_la_correccion_de_otra_…` (con `CorregirIT`, `ColaCorreccionIT`) | la lista sin control de acceso |
+| 18: punta a punta por la API | comprobado | `e2e/tests/desafio-abierto.spec.ts` | el guardado no publica: fallan las dos pruebas |
+| El gestor corrige y el alumno recibe un solo aviso | comprobado | la segunda prueba del mismo archivo | la misma |
+
+Playwright, con la app en `local`, base nueva y la credencial del worker: 65 pasan y 1 se saltea
+(`tutor.spec.ts`: no se levantó el proveedor de IA de mentira). El recorrido nuevo se corrió dos veces seguidas
+sobre la misma base antes de la suite.
+
