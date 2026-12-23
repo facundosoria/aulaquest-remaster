@@ -25,6 +25,7 @@ public class FirstAdminCommand {
 	private static final Logger log = LoggerFactory.getLogger(FirstAdminCommand.class);
 
 	private final FirstAdminService service;
+
 	public FirstAdminCommand(FirstAdminService service) {
 		this.service = service;
 	}
@@ -32,13 +33,18 @@ public class FirstAdminCommand {
 	/** @return el código de salida del proceso: 0 si quedó un administrador pendiente con su enlace */
 	public int execute(ApplicationArguments arguments, PrintStream out) {
 		List<String> missing = new ArrayList<>();
-		String slug = read(arguments, "organization", missing);
-		String name = read(arguments, "name", missing);
-		String email = read(arguments, "email", missing);
-		String firstNames = read(arguments, "first-names", missing);
-		String lastNames = read(arguments, "last-names", missing);
+		List<String> repeated = new ArrayList<>();
+		String slug = read(arguments, "organization", missing, repeated);
+		String name = read(arguments, "name", missing, repeated);
+		String email = read(arguments, "email", missing, repeated);
+		String firstNames = read(arguments, "first-names", missing, repeated);
+		String lastNames = read(arguments, "last-names", missing, repeated);
 		if (!missing.isEmpty()) {
 			out.println("No se creó ningún administrador. Faltan: " + String.join(" ", missing));
+			return 1;
+		}
+		if (!repeated.isEmpty()) {
+			out.println("No se creó ningún administrador. Están más de una vez: " + String.join(" ", repeated));
 			return 1;
 		}
 		try {
@@ -53,9 +59,13 @@ public class FirstAdminCommand {
 		return 1;
 	}
 
-	private static String read(ApplicationArguments arguments, String parameter, List<String> missing) {
+	private static String read(ApplicationArguments arguments, String parameter, List<String> missing,
+			List<String> repeated) {
 		List<String> values = arguments.getOptionValues(PREFIX + parameter);
-		String value = values == null ? "" : String.join(",", values);
+		if (values != null && values.size() > 1) {
+			repeated.add("--" + PREFIX + parameter);
+		}
+		String value = values == null || values.isEmpty() ? "" : values.getFirst();
 		if (value.isBlank()) {
 			missing.add("--" + PREFIX + parameter);
 		}

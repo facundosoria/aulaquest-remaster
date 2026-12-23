@@ -76,20 +76,7 @@ class PrimerAdministradorIT {
 		String slug = slug();
 		String email = "primera@" + slug + ".test";
 		ListAppender<ILoggingEvent> log = new ListAppender<>();
-		log.start();
-		Logger root = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
-		root.addAppender(log);
-		// Todos los niveles de lo propio: un log.debug con el enlace también cuenta.
-		Logger own = (Logger) LoggerFactory.getLogger("com.aulaquest");
-		Level level = own.getLevel();
-		own.setLevel(Level.ALL);
-		Run run;
-		try {
-			run = command(slug, "Escuela N.º 4 \"" + slug + "\"", email);
-		} finally {
-			own.setLevel(level);
-			root.detachAppender(log);
-		}
+		Run run = logged(log, () -> command(slug, "Escuela N.º 4 \"" + slug + "\"", email));
 
 		assertThat(run.code()).isZero();
 		assertThat(run.output()).contains("Organización " + slug + ": creada.", "Administrador creado",
@@ -124,6 +111,20 @@ class PrimerAdministradorIT {
 		}
 		assertThatThrownBy(() -> firstAdmins.create(slug, "Escuela " + slug, "a@" + slug + ".test", "http://x", "Z"))
 				.isInstanceOf(ProblemException.class);
+		assertThat(organizationsWith(slug)).isZero();
+	}
+
+	/** El nombre no se puede cambiar después: ante la duda, no se crea nada. */
+	@Test
+	void con_un_parametro_repetido_no_crea_nada_y_dice_cual() {
+		String slug = slug();
+		String prefix = "--" + FirstAdminCommand.PREFIX;
+
+		Run repeated = run(prefix + "organization=" + slug, prefix + "name=Escuela " + slug, prefix + "name=Otra",
+				prefix + "email=a@" + slug + ".test", prefix + "first-names=Primera", prefix + "last-names=Persona");
+
+		assertThat(repeated.code()).isOne();
+		assertThat(repeated.output()).contains("más de una vez: " + prefix + "name").doesNotContain("token=");
 		assertThat(organizationsWith(slug)).isZero();
 	}
 
@@ -209,9 +210,12 @@ class PrimerAdministradorIT {
 				escuela.user(Role.ADMIN).id());
 		String email = "nueva@" + escuela.slug() + ".test";
 
-		Run run = command(escuela.slug(), "Organización " + escuela.slug(), email);
+		ListAppender<ILoggingEvent> log = new ListAppender<>();
+		Run run = logged(log, () -> command(escuela.slug(), "Organización " + escuela.slug(), email));
 
 		assertThat(run.code()).isZero();
+		assertThat(log.list).as("los correos anulados van solo a la salida")
+				.noneMatch(event -> (event.getFormattedMessage() + event.getThrowableProxy()).contains(first));
 		assertThat(run.output().lines().filter(line -> line.startsWith("Se anuló la invitación pendiente a: ")))
 				.singleElement().asString().contains(first, second);
 		assertOneLiveAdmin(escuela.slug(), email);
@@ -414,6 +418,22 @@ class PrimerAdministradorIT {
 		String prefix = "--" + FirstAdminCommand.PREFIX;
 		return run(prefix + "organization=" + slug, prefix + "name=" + name, prefix + "email=" + email,
 				prefix + "first-names=Primera", prefix + "last-names=Persona");
+	}
+
+	/** Con el log de todo, y todos los niveles de lo propio: un log.debug también cuenta. */
+	private static Run logged(ListAppender<ILoggingEvent> log, Supplier<Run> action) {
+		log.start();
+		Logger root = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
+		root.addAppender(log);
+		Logger own = (Logger) LoggerFactory.getLogger("com.aulaquest");
+		Level level = own.getLevel();
+		own.setLevel(Level.ALL);
+		try {
+			return action.get();
+		} finally {
+			own.setLevel(level);
+			root.detachAppender(log);
+		}
 	}
 
 	private Run run(String... arguments) {
