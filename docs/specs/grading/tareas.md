@@ -784,7 +784,7 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
     bueno) o matarlo. Una prueba que **hereda** de una clase del alumno o implementa una interfaz suya le da a esa
     clase todo lo que la prueba llama sin calificar, salvo los nombres que la n.º 399 reconoce. Las pruebas
     compiladas se pueden leer desde la suite.
-  - **Antes de habilitar el worker** (T7f/T7g), las cinco:
+  - **Antes de habilitar el worker** (T7f/T7g):
     1. Ninguna clase del alumno llamada como un paquete aprueba una solución mala (n.º 400): hecho en T7e.
     2. T7f exige una línea por cada suite del plan y `grader1 end <n>`, con su test (n.º 392).
     3. El dueño acepta por escrito que el código del alumno puede falsear la nota desde la JVM de las pruebas, o se
@@ -794,6 +794,10 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
        cómo; ninguna tarea lo recoge todavía.
     6. Una solución que hace generar menos pruebas sin que nada falle no suma más de lo que merece (n.º 487). Falta
        decidir cómo; ninguna tarea lo recoge todavía.
+    7. El docente ve el motivo cuando una suite vale 0 **al probar su propia solución**, no recién con los alumnos:
+       `@Disabled` o condición sobre una clase o una parametrizada, asunción en `@BeforeAll`, `@AfterAll` que lanza e
+       informe de más de 3 MiB (n.º 485 y 486). Hoy la verificación de `practical` solo mira los repositorios
+       (`docs/specs/practical/plan.md:101`), no corre nada, y nadie muestra `stderr`. Ninguna tarea lo recoge todavía.
   - **Para T7f** (de T7e): extender `JavaCorridor` y enchufarlo en `GraderMain.corridor()`. La regla de lectura es
     la de `PLAN.md` §11 n.º 392 y la 398. **Tiene que exigir una línea por cada suite del plan** y `grader1 end <n>`
     con esa cantidad, con un test donde falta una: esa corrida no aprueba ni suma puntos, y como la puede causar el
@@ -852,7 +856,7 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
   | B2: imagen sin corredor o sin consola, y `javac` muerto, no dejan resultado | `comprobado` en contenedor | `CorredorIT.*no_deja_resultado` (los tres fallaban antes) | mirar la consola después de `javac` (`RunnerTest.sin_la_consola_...`) |
   | B2: solo se cobran las salidas de la lista y con "compiled" | `comprobado` | `JavaResultsTest.las_demas_salidas_...`, `.con_las_clases_andando_...` | cobrar todo; no mirar "compiled"; sumar 137; sacar el 1 |
   | B2: sin las pruebas sacadas, salida 70 | `comprobado` | `RunnerTest.si_no_le_sacan_las_pruebas_...` | salir con 1 |
-  | B2: el alumno que mata al corredor no lo disfraza (INT, HUP) | `comprobado` en contenedor | `CorredorIT.el_alumno_que_mata_al_corredor_...` | |
+  | B2: con INT y HUP el alumno que mata al corredor no lo disfraza (las señales que sí se escapan, n.º 484) | `comprobado` en contenedor | `CorredorIT.el_alumno_que_mata_al_corredor_...` | |
   | B2: un proyecto que voltea al corredor se dice | `comprobado` con un host de mentira; con un proyecto real, `no pude comprobar` | `RunnerTest.un_proyecto_que_no_entra_...` | no atraparlo |
   | M1: el motivo del informe que no entra | `comprobado` | `JavaResultsTest.el_docente_puede_saber_...` | sacar la nota |
   | M2: el tope de 3 MiB | `comprobado` | `.un_informe_de_3_mib_justos_se_lee` | bajarlo a 1 MiB |

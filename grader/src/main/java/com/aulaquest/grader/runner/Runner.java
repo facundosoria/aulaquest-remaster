@@ -178,6 +178,10 @@ public final class Runner {
 		try {
 			classes = compile(input, suites, tests);
 		} catch (OutOfMemoryError | StackOverflowError e) {
+			// Sin hilos no es por el proyecto: cuántos crea el corredor no depende de él y nada suyo corrió todavía.
+			if (String.valueOf(e.getMessage()).contains("native thread")) {
+				throw e;
+			}
 			// Lo que no entra en el corredor lo trajo el proyecto: se dice, para que no pase por falla de la máquina.
 			log.println("El corredor no puede con este proyecto: " + e.getClass().getSimpleName());
 			classes = null;

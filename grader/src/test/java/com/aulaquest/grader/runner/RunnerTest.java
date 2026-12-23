@@ -3,6 +3,7 @@ package com.aulaquest.grader.runner;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIOException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -366,6 +367,16 @@ class RunnerTest {
 
 		assertThat(run()).containsExactly("grader1 compiled", "grader1 suite a 0 -", "grader1 whole a",
 				"grader1 suite b 0 -", "grader1 end 2");
+	}
+
+	@Test
+	void quedarse_sin_hilos_es_de_la_maquina() {
+		host.javacError = new OutOfMemoryError(
+				"unable to create native thread: possibly out of memory or process/resource limits reached");
+
+		assertThatThrownBy(this::run).isSameAs(host.javacError);
+		// Sin ninguna línea: el corredor sale con 1 sin "compiled", y el worker no manda resultado.
+		assertThat(out.toString(UTF_8)).isEmpty();
 	}
 
 	@Test
