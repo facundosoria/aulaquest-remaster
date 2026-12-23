@@ -7,7 +7,9 @@ cuenta (`BEST`, `LAST` o `FIRST_PASSED`).
 
 - Del desafío, para el personal: `GET /api/v1/challenges/challenges/{id}/results` → página con
   `{studentId, firstNames, lastNames, studentNumber, status, attempts, countedScore, firstPassedAt,
-  lastAttemptAt}` (nombre y legajo de `courses.spi.CohortRoster`).
+  lastAttemptAt}` (nombre y legajo de `courses.spi.CohortRoster`). En un práctico con nota, además
+  `gradeNotice: "ORIENTATIVE"` (la nota automática es orientativa); si no corresponde, el campo no va. Lo decide
+  `GradeNotice`.
 - Los propios del alumno: `GET /api/v1/challenges/cohorts/{cohortId}/results/me` (sin nombre ni
   legajo).
 - Se recalcula al corregir cada intento; si cambia el estado, sale `ChallengeResultChanged`
@@ -30,7 +32,7 @@ curl -b docente.jar http://localhost:8080/api/v1/challenges/challenges/<desafio>
 curl -b alumno.jar http://localhost:8080/api/v1/challenges/cohorts/<cohorte>/results/me
 ```
 
-Tests: `ResultadosIT`, `ArchivoCohorteIT`, `AislamientoDesafiosIT`, `CountedAttemptTest`.
+Tests: `ResultadosIT`, `AvisoOrientativoIT`, `ArchivoCohorteIT`, `AislamientoDesafiosIT`, `CountedAttemptTest`.
 
 ## Qué prueba que funciona
 

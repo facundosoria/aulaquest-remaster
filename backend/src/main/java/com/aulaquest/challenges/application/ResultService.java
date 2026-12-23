@@ -11,6 +11,7 @@ import com.aulaquest.challenges.domain.ChallengesAccess;
 import com.aulaquest.challenges.domain.Result;
 import com.aulaquest.challenges.domain.port.Challenges;
 import com.aulaquest.challenges.domain.port.Results;
+import com.aulaquest.challenges.domain.rules.GradeNotice;
 import com.aulaquest.courses.spi.CohortRoster;
 import com.aulaquest.courses.spi.RosterStudent;
 import com.aulaquest.platform.spi.page.Pages;
@@ -47,7 +48,8 @@ public class ResultService {
 				Pages.request(page, size, BY_STUDENT));
 		Map<UUID, RosterStudent> students = roster.validatedStudents(challenge.cohortId()).stream()
 				.collect(Collectors.toMap(RosterStudent::accountId, Function.identity()));
-		return found.map(result -> ResultDetails.of(result, students.get(result.studentId())));
+		return found.map(result -> ResultDetails.of(result, students.get(result.studentId()),
+				GradeNotice.of(challenge.kind(), result.countedScore(), true)));
 	}
 
 	/** Los suyos en la cohorte, aunque ya no la curse. Una cohorte que no existe en su organización, 404. */
@@ -55,6 +57,6 @@ public class ResultService {
 	public List<ResultDetails> mine(AuthenticatedUser user, UUID cohortId) {
 		guard.of(cohortId, user);
 		return results.findByCohortIdAndStudentId(cohortId, user.accountId()).stream()
-				.map(result -> ResultDetails.of(result, null)).toList();
+				.map(result -> ResultDetails.of(result, null, null)).toList();
 	}
 }
