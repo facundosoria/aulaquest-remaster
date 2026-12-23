@@ -45,10 +45,14 @@ const pendientes = async (quien: APIRequestContext, cohorte: string): Promise<Js
 const corregir = (quien: APIRequestContext, intento: string, points: number, feedback: string) =>
   quien.put(`${T}/attempts/${intento}/grading`, { data: { scores: [{ position: 2, points, feedback }] } });
 
-/** El aviso sale después del commit: se espera. */
-async function avisoDeNota(alumno: APIRequestContext, intento: string) {
-  await expect.poll(async () => (await ok(alumno.get('/api/v1/notifications?size=100'))).items
-    .filter((a: Json) => a.link === `/attempts/${intento}/review`).map((a: Json) => a.kind)).toEqual(['ATTEMPT_GRADED']);
+/**
+ * Los avisos se entregan después del commit y antes de contestar el pedido que publica (`ChallengeEvents`, sin
+ * `@Async`): con todos los guardados contestados ya están los que iba a haber, así que se mira una vez.
+ */
+async function unSoloAvisoDeNota(alumno: APIRequestContext, intento: string) {
+  const suyos = (await ok(alumno.get('/api/v1/notifications?size=100'))).items
+    .filter((a: Json) => a.link === `/attempts/${intento}/review`);
+  expect(suyos.map((a: Json) => a.kind)).toEqual(['ATTEMPT_GRADED']);
 }
 
 test('el alumno entrega una abierta, el docente la corrige y el alumno ve nota, monedas y devolución', async () => {
@@ -75,6 +79,8 @@ test('el alumno entrega una abierta, el docente la corrige y el alumno ve nota, 
   expect(delDocente).toContain('Porque genera luz');
   expect((await ok(corregir(c.docente, intento, 40, 'Falta decir cómo la genera'))).outcome).toBe('GRADED');
   expect(await pendientes(c.docente, cohorte)).toEqual([]);
+  // Repetir el mismo guardado no publica ni avisa otra vez.
+  await ok(corregir(c.docente, intento, 40, 'Falta decir cómo la genera'));
 
   const corregido = await ok(c.alumno.get(`${C}/attempts/${intento}`));
   expect(corregido).toMatchObject({ status: 'GRADED', gradingPending: false, score: 90, passed: true });
@@ -83,7 +89,7 @@ test('el alumno entrega una abierta, el docente la corrige y el alumno ve nota, 
   const revision = await (await c.alumno.get(`${T}/attempts/${intento}/review`)).text();
   expect(JSON.parse(revision).questions[1]).toMatchObject({ earned: 40, feedback: 'Falta decir cómo la genera' });
   expect(revision).not.toContain(RUBRICA);
-  await avisoDeNota(c.alumno, intento);
+  await unSoloAvisoDeNota(c.alumno, intento);
 });
 
 test('el gestor de la cohorte corrige, y el desaprobado ve la devolución sin los puntos', async () => {
@@ -107,5 +113,5 @@ test('el gestor de la cohorte corrige, y el desaprobado ve la devolución sin lo
   for (const oculto of [RUBRICA, 'answerKey', 'earned']) {
     expect(revision).not.toContain(oculto);
   }
-  await avisoDeNota(c.alumno, intento);
+  await unSoloAvisoDeNota(c.alumno, intento);
 });

@@ -41,5 +41,6 @@ Tests: `AbiertasIT`, `EnCorreccionTeoricaIT`, `GradingRulesTest`, `CorregirIT`, 
 
 - Repetir el mismo guardado es 200 y no mueve nada; con otro contenido, 409. Una nota guardada no se cambia.
 - Una fila `UNPUBLISHED` se destraba repitiendo el guardado igual (la revisión del personal muestra lo guardado).
-- Si el alumno fue retirado, el guardado responde `CANCELLED` y libera la vida.
+- Si el alumno fue retirado, el guardado responde `CANCELLED` y libera la vida. Si el intento ya se había
+  cancelado antes (el retirado volvió a entregar), el guardado es 409.
 - Mientras no se corrija, el alumno no puede abrir otro intento del desafío y la cohorte no se archiva.
