@@ -181,12 +181,17 @@ public record GraderConfig(URI monolithUrl, String workerId, WorkerToken token,
 
 	private static ProfileSettings profile(Map<String, String> values, String prefix) throws ConfigException {
 		String image = take(values, prefix + "image");
-		if (image.length() > MAX_IMAGE_LENGTH || !PINNED_IMAGE.matcher(image).matches()) {
+		if (!isPinned(image)) {
 			throw new ConfigException(prefix + "image tiene que ser una imagen por digest (nombre@sha256:...).");
 		}
 		return new ProfileSettings(image, decimal(values, prefix + "max-cpus", 64),
 				integer(values, prefix + "max-pids", 4096), integer(values, prefix + "max-memory-mb", 65_536),
 				integer(values, prefix + "max-timeout-seconds", 600));
+	}
+
+	/** Si la imagen está fijada por digest: lo único que el worker corre. */
+	public static boolean isPinned(String image) {
+		return image.length() <= MAX_IMAGE_LENGTH && PINNED_IMAGE.matcher(image).matches();
 	}
 
 	private static int integer(Map<String, String> values, String key, int max) throws ConfigException {

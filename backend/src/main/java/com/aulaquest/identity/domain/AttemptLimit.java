@@ -21,8 +21,10 @@ public enum AttemptLimit {
 	 * errores nuevos. Se cuenta por cuenta, no por email: el desafío ya sabe de quién es.
 	 */
 	SECOND_FACTOR_FAILURE(4, Duration.ofHours(1), false),
-	/** Pedidos de recuperación de clave. */
-	PASSWORD_RESET(3, Duration.ofMinutes(15), false);
+	/** Pedidos de recuperación de clave, también los de una cuenta pendiente, que reciben su invitación. */
+	PASSWORD_RESET(3, Duration.ofMinutes(15), false),
+	/** Reenvíos de la invitación hechos por quien puede invitar. Se cuenta por cuenta. */
+	INVITATION_RESEND(3, Duration.ofMinutes(15), false);
 
 	/** El primer bloqueo dura esto, y cada uno el doble que el anterior... */
 	static final Duration FIRST_LOCK = Duration.ofSeconds(30);

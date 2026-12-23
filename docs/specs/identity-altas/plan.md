@@ -35,16 +35,17 @@ existen: `validation-error`, `forbidden`, `not-found`, `conflict`, `too-many-att
 ### Comando
 
 ```
-java -jar aulaquest.jar --server.port=0 \
+java -jar aulaquest.jar \
   --aulaquest.identity.first-admin.organization=<slug> --aulaquest.identity.first-admin.name=<nombre> \
   --aulaquest.identity.first-admin.email=<correo> \
   --aulaquest.identity.first-admin.first-names=<nombres> --aulaquest.identity.first-admin.last-names=<apellidos>
 ```
 
-Un `ApplicationRunner` que existe solo con `…first-admin.organization`; llama al servicio, imprime
-el enlace con la salida estándar y cierra la aplicación (código distinto de cero si falla). Usa
-`--server.port=0` para no chocar con la instancia en marcha. Si el correo no sale antes de cerrar,
-queda en la bandeja y lo manda la aplicación en marcha.
+Un `ApplicationRunner` que existe solo con `…first-admin.organization` **en la línea de comandos**
+(variables de entorno y archivos de configuración no cuentan, para ese parámetro ni para los otros
+cuatro); llama al servicio, imprime el enlace con la salida estándar y cierra la aplicación (código
+distinto de cero si falla). No abre el puerto HTTP, así no choca con la instancia en marcha. Si el
+correo no sale antes de cerrar, queda en la bandeja y lo manda la aplicación en marcha.
 
 ### Transacciones y bloqueos
 
@@ -83,9 +84,8 @@ La tabla de criterios de `spec.md` dice el test de cada uno. Además, probar con
 
 ## Riesgos
 
-- **El comando con sus parámetros dejados en el servicio:** reemite el enlace en cada arranque y el
-  proceso se cierra; con el administrador ya activo, falla. Se nota enseguida. Se documenta que van
-  solo en la línea de un comando aparte.
+- **El comando con sus parámetros dejados en la línea del servicio:** reemite el enlace en cada arranque y el
+  proceso se cierra; con el administrador ya activo, falla. Se nota enseguida. Van solo en un comando aparte.
 - **El enlace queda 15 minutos como mucho en claro en `platform_mail_outbox`**, como el de clave.
 - **Una cuenta pendiente ocupa el correo** hasta que se anule: es a propósito y se ve en el listado.
 - **Docente pendiente:** `courses` exige cuenta activa para asignarlo; hay que esperar a que active.
