@@ -148,6 +148,8 @@ class AbiertasIT {
 		responder(curso.alumno(), intento, 1, Map.of("value", true)).expectStatus().isOk();
 		responder(curso.alumno(), intento, 2, Map.of("text", "\n\"".repeat(2_500))).expectStatus().isOk();
 		problema(responder(curso.alumno(), intento, 2, Map.of("text", "a".repeat(5_001))), 400, "validation-error");
+		// Se entrega en blanco, que es como sin responder: el intento se cierra en el momento (criterio 4 de la spec).
+		responder(curso.alumno(), intento, 2, Map.of("text", "")).expectStatus().isOk();
 		assertThat(body(entregar(curso.alumno(), intento).expectStatus().isOk())).containsEntry("score", 50.0);
 
 		String revisada = Teorico.crudo(revision(curso.alumno(), intento).expectStatus().isOk());
