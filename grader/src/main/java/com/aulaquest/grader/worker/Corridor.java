@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.List;
 
 import com.aulaquest.grader.archive.ProjectAssembler;
+import com.aulaquest.grader.container.ContainerException;
 import com.aulaquest.grader.container.ContainerRun;
 import com.aulaquest.grader.container.ContainerSpec;
 import com.aulaquest.grader.job.Job;
@@ -28,10 +29,12 @@ public interface Corridor {
 	}
 
 	/**
-	 * El resultado de una corrida. Nada de lo que escriba el alumno lo puede hacer lanzar: sin resultado, el trabajo
-	 * se vuelve a correr como si hubiera fallado la máquina. La duración y el tope de la salida los pone el ciclo.
+	 * El resultado de una corrida. La duración y el tope de la salida los pone el ciclo.
+	 *
+	 * @throws ContainerException no se sabe si fue la máquina (una señal sin terminar): no se manda nada y el trabajo
+	 *                            se vuelve a correr
 	 */
-	Result result(Job job, ContainerRun run);
+	Result result(Job job, ContainerRun run) throws ContainerException;
 
 	/** Un plan que el corredor no acepta; el motivo tiene la forma del de un {@code REJECTED}. */
 	final class PlanRejected extends Exception {

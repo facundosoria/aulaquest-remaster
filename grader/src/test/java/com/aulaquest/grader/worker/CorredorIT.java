@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -185,6 +186,24 @@ class CorredorIT {
 				@Test void cero() { assertEquals(0, Calculadora.suma(0, 0)); }
 			}
 			""";
+
+	@Test
+	void lo_que_escribe_el_corredor_de_verdad_se_lee_como_resultado() throws Exception {
+		byte[] tests = TarFiles.of("tests/CalculadoraTest.java", SUM_TEST);
+		String plan = suite("basicos", 30, "CalculadoraTest");
+		Job job = new Job(UUID.randomUUID(), new Lease("lease"), Instant.EPOCH, "java21-junit",
+				new Job.Limits(2, 256, 90, 1024), new JsonMapper().readTree("{\"suites\":[" + plan + "]}"));
+
+		Result half = new JavaCorridor().result(job,
+				grade(TarFiles.of("src/Calculadora.java", SUM.replace("a + b", "a - b")), tests, plan).run());
+		Result broken = new JavaCorridor().result(job,
+				grade(TarFiles.of("src/Calculadora.java", "no compila"), tests, plan).run());
+
+		assertThat(half.outcome()).isEqualTo(Result.Outcome.COMPLETED);
+		assertThat(half.suites()).singleElement().extracting(Result.Suite::earned, Result.Suite::passedTests,
+				Result.Suite::totalTests).containsExactly(new BigDecimal("5.00"), 1, 2);
+		assertThat(broken.suites()).singleElement().extracting(Result.Suite::earned).isEqualTo(new BigDecimal("0.00"));
+	}
 
 	@Test
 	void un_proyecto_que_aprueba_y_uno_que_no() throws Exception {
