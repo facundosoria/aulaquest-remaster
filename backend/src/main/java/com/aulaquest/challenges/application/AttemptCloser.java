@@ -155,6 +155,8 @@ class AttemptCloser {
 		// devuelve la suya: el intento se cierra una sola vez, con el intento bloqueado.
 		boolean lifeRecovered = attempt.isRecovery() && passed && stakes.recoverLife(
 				new LifeRecovery(attempt.cohortId(), attempt.studentId(), attempt.id())).recovered();
+		// Se lee antes de cerrarlo, que borra el pedido de corrección.
+		Instant studentActedAt = attempt.isGradingPending() ? attempt.gradingRequestedAt() : now;
 		attempt.grade(score, passed, coins, award.xp(), receipt.lifeLost(), lifeRecovered, by, now);
 		attempts.saveAndFlush(attempt);
 
@@ -163,7 +165,7 @@ class AttemptCloser {
 		UUID organization = TenantScope.current().orElseThrow();
 		events.publishEvent(new AttemptGraded(organization, attempt.cohortId(), attempt.challengeId(), attempt.id(),
 				attempt.studentId(), attempt.number(), challenge.kind(), attempt.score(), passed, by, coins, award.xp(),
-				receipt.lifeLost(), attempt.kind(), lifeRecovered, now));
+				receipt.lifeLost(), attempt.kind(), lifeRecovered, now, studentActedAt));
 		if (previous != result.status()) {
 			events.publishEvent(new ChallengeResultChanged(organization, attempt.cohortId(), attempt.challengeId(),
 					attempt.studentId(), previous, result.status(), result.countedScore(), now));
