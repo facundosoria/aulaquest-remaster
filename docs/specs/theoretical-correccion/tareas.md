@@ -86,6 +86,8 @@ después. Cada rotura se hizo de a una, falló el test y se deshizo.
 | 4: sin responder o en blanco, se cierra y vale 0 | comprobado | `sin_abiertas_respondidas_se_cierra_en_el_momento_y_la_abierta_vale_0` | el blanco cuenta como texto; siempre `PENDING` |
 | 5: vencido queda en corrección y cierra con `EXPIRY` | comprobado (la lista, en T5) | `un_vencido_con_abierta_respondida_queda_en_correccion_…` | el vencimiento contesta `READY` |
 | Sin puntos no se publica; con ellos guardados, otra entrega cierra y anota `done_at` | comprobado | `sin_los_puntos_no_se_cierra_y_con_ellos_guardados_otra_entrega_lo_cierra` | sin puntos vale 0; corregida sigue `PENDING`; no anotar `done_at` |
+| `open_questions` cuenta solo las respondidas | comprobado | `con_dos_abiertas_y_una_en_blanco_solo_cuenta_la_respondida` | contar todas si hay alguna escrita |
+| Dos entregas a la vez, una sola corrección | comprobado | `dos_entregas_a_la_vez_dejan_una_sola_correccion` | `challenges` sin bloqueo de resultado ni de intento (rotura temporal) |
 | El bloqueo de la corrección espera y relee | comprobado | `el_bloqueo_de_la_correccion_espera_y_relee_la_fila` | sin releer; sin `FOR UPDATE` |
 
 Con la app levantada: no hecho (todavía no se puede publicar un desafío con una abierta).
@@ -116,6 +118,9 @@ Con la app levantada: no hecho (todavía no se puede publicar un desafío con un
 - **Listo cuando:** orden, filtro, paginado y estados; lo de la lista de los criterios 5, 11, 13, 14
   y 15 + gate en verde.
 - **Evidencia:** `ColaCorreccionIT` y la respuesta por `curl`.
+- **Precisión (revisión de T3, suma a lo de arriba):** una fila con `done_at` vacío cuyo intento quedó
+  cancelado (entregar, retirar al alumno y volver a entregar) no se muestra ni achica las páginas ni los
+  totales, con su test. Nadie la puede corregir, así que no sale sola de la tabla.
 - **Tamaño estimado:** 300 líneas.
 
 ## T6 — La revisión con abiertas

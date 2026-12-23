@@ -207,6 +207,61 @@ class EnCorreccionTeoricaIT {
 		}
 	}
 
+	@Test
+	void con_dos_abiertas_y_una_en_blanco_solo_cuenta_la_respondida() {
+		Desafios.Curso curso = Desafios.curso(organizations.create());
+		UUID desafio = conAbierta(curso, Map.of());
+		cambiar(desafio, 1, cargar(curso.docente(), curso.cohorte().id(),
+				Teorico.pregunta("OPEN_ANSWER", "Otra abierta", Map.of(), Map.of())));
+		UUID intento = id(abrir(curso.alumno(), desafio).expectStatus().isCreated());
+		responder(curso.alumno(), intento, 1, Map.of("text", "  ")).expectStatus().isOk();
+		responder(curso.alumno(), intento, 2, Map.of("text", "Algo")).expectStatus().isOk();
+
+		entregar(curso.alumno(), intento).expectStatus().isOk();
+
+		assertThat(correccion(intento)).containsEntry("open_questions", 1);
+	}
+
+	/**
+	 * Las dos entregas se cruzan de verdad: la tabla de correcciones está tomada para que la primera no pueda
+	 * terminar mientras la segunda llega. La segunda espera el intento y ve la corrección que anotó la primera.
+	 */
+	@Test
+	void dos_entregas_a_la_vez_dejan_una_sola_correccion() throws Exception {
+		Desafios.Curso curso = Desafios.curso(organizations.create());
+		UUID intento = id(abrir(curso.alumno(), conAbierta(curso, Map.of())).expectStatus().isCreated());
+		responderTodo(curso, intento, "Texto");
+		ExecutorService hilos = Executors.newFixedThreadPool(2);
+		try {
+			List<Future<Map<String, Object>>> entregas = transaction.execute(tx -> {
+				jdbc.execute("LOCK TABLE theoretical_grading IN EXCLUSIVE MODE");
+				List<Future<Map<String, Object>>> dos = List.of(
+						hilos.submit(() -> body(entregar(curso.alumno(), intento).expectStatus().isOk())),
+						hilos.submit(() -> body(entregar(curso.alumno(), intento).expectStatus().isOk())));
+				for (int i = 0; i < 200 && esperandoUnBloqueo() < 2; i++) {
+					try {
+						Thread.sleep(25);
+					} catch (InterruptedException e) {
+						Thread.currentThread().interrupt();
+					}
+				}
+				assertThat(esperandoUnBloqueo()).as("las dos entregas esperan").isEqualTo(2);
+				return dos;
+			});
+			for (Future<Map<String, Object>> entrega : entregas) {
+				assertThat(entrega.get(20, TimeUnit.SECONDS)).containsEntry("status", "OPEN")
+						.containsEntry("gradingPending", true);
+			}
+		} finally {
+			hilos.shutdownNow();
+		}
+
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM theoretical_grading WHERE attempt_id = ?", Integer.class,
+				intento)).isEqualTo(1);
+		assertThat(estado(intento)).containsEntry("status", "OPEN").containsEntry("grading_requested_by", "STUDENT")
+				.containsEntry("score", null);
+	}
+
 	/** Publicado con dos de verdadero o falso de 50; la segunda se cambia por una abierta. */
 	private UUID conAbierta(Desafios.Curso curso, Map<String, Object> datos) {
 		UUID cohorte = curso.cohorte().id();
@@ -214,10 +269,19 @@ class EnCorreccionTeoricaIT {
 				entrada(cargar(curso.docente(), cohorte, Teorico.verdaderoFalso("VF", true, 0)), 50),
 				entrada(cargar(curso.docente(), cohorte, Teorico.verdaderoFalso("A cambiar", true, 0)), 50));
 		UUID abierta = cargar(curso.docente(), cohorte, Teorico.pregunta("OPEN_ANSWER", "Abierta", Map.of(), Map.of()));
-		assertThat(jdbc.update("UPDATE theoretical_composition_entry SET question_version_id ="
-				+ " (SELECT id FROM theoretical_question_version WHERE question_id = ?) WHERE position = 2 AND composition_id ="
-				+ " (SELECT id FROM theoretical_composition WHERE challenge_id = ?)", abierta, desafio)).isEqualTo(1);
+		cambiar(desafio, 2, abierta);
 		return desafio;
+	}
+
+	private void cambiar(UUID desafio, int posicion, UUID pregunta) {
+		assertThat(jdbc.update("UPDATE theoretical_composition_entry SET question_version_id ="
+				+ " (SELECT id FROM theoretical_question_version WHERE question_id = ?) WHERE position = ? AND composition_id ="
+				+ " (SELECT id FROM theoretical_composition WHERE challenge_id = ?)", pregunta, posicion, desafio)).isEqualTo(1);
+	}
+
+	private int esperandoUnBloqueo() {
+		return jdbc.queryForObject("SELECT COUNT(*) FROM pg_stat_activity WHERE datname = current_database()"
+				+ " AND wait_event_type = 'Lock'", Integer.class);
 	}
 
 	private void responderTodo(Desafios.Curso curso, UUID intento, String texto) {
