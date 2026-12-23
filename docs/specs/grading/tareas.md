@@ -780,12 +780,14 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
     bueno) o matarlo. Una prueba que **hereda** de una clase del alumno o implementa una interfaz suya le da a esa
     clase todo lo que la prueba llama sin calificar, salvo los nombres que la n.º 399 reconoce. Las pruebas
     compiladas se pueden leer desde la suite.
-  - **Antes de habilitar el worker** (T7f/T7g), las cuatro:
+  - **Antes de habilitar el worker** (T7f/T7g), las cinco:
     1. Ninguna clase del alumno llamada como un paquete aprueba una solución mala (n.º 400): hecho en T7e.
     2. T7f exige una línea por cada suite del plan y `grader1 end <n>`, con su test (n.º 392).
     3. El dueño acepta por escrito que el código del alumno puede falsear la nota desde la JVM de las pruebas, o se
        cambia el diseño (n.º 401).
     4. Se repite en Linux nativo.
+    5. Una prueba que usa una biblioteca que la imagen no trae no llega a corregir entregas (n.º 402). Falta decidir
+       cómo; ninguna tarea lo recoge todavía.
   - **Para T7f** (de T7e): extender `JavaCorridor` y enchufarlo en `GraderMain.corridor()`. La regla de lectura es
     la de `PLAN.md` §11 n.º 392 y la 398. **Tiene que exigir una línea por cada suite del plan** y `grader1 end <n>`
     con esa cantidad, con un test donde falta una: esa corrida no aprueba ni suma puntos, y como la puede causar el
