@@ -228,6 +228,13 @@ Lo que frena el gate no se anota acá: el gate ya lleva su propio registro.
 | 2026-12-22 | identity-altas/T4 | `dato-real-rechazado` | La regla del nombre de organización rechaza nombres reales con el punto pegado y el mensaje no decía cómo escribirlos | revision | corregido el mensaje, sin ampliar la regla; los rechazados en `PLAN.md` §11 n.º 345. Se repite: toca decidir si va a regla |
 | 2026-12-22 | identity-altas/T4 | `secreto-en-el-log` | Con `logging.level.root=DEBUG`, Hibernate escribe el correo de la bandeja entero, con el enlace | revision | descartado en T4: es anterior, de `platform`, y con el nivel de fábrica no pasa; queda para una tarea de `platform` |
 | 2026-12-23 | - | `gate-que-se-pisa` | Dos gates a la vez en dos worktrees usaban la misma carpeta de revisión (`.git/agent-kit/revision`): "secretos" daba rojo sin ningún secreto y frenó la fila de PR | gate | corregido: una carpeta por worktree (`scripts/gate.pasos`) |
+| 2026-12-23 | grading/T7d | `criterio-sin-test` | El armado del worker en `GraderMain` no lo probaba nadie: sin comprobar, sin barrer, sin enganche de apagado o marcando el contenedor después de arrancarlo quedaba todo verde (B1) | revision | corregido: `ArmadoTest`, `BarridoTest`, `WorkerTest`. Ya tiene regla (n.º 10) y se repite |
+| 2026-12-23 | grading/T7d | `carrera-sin-bloqueo` | Si el apagado empezaba durante la comprobación, el lugar igual pedía otro trabajo (N1) | revision | corregido: `WorkerTest.si_empieza_a_apagarse_...`. Ya tiene regla (n.º 10) y se repite |
+| 2026-12-23 | grading/T7d | `regla-con-huecos` | La comprobación previa no miraba la carpeta de trabajo, el disco ni las CPU: cualquiera gastaba un intento de cada trabajo (N2) | revision | corregido en parte (n.º 367 y 368, que dice qué queda afuera). Ya tiene regla (n.º 7) y se repite |
+| 2026-12-23 | grading/T7d | `recurso-compartido-sin-freno` | Un 404 repetido vaciaba la cola sin esperar (N3) | revision | corregido: `WorkerTest.un_trabajo_que_ya_no_es_suyo_...`. **Tercera vez: toca convertirla en regla** |
+| 2026-12-23 | grading/T7d | `una-falla-frena-a-todos` | Un contenedor que no se podía borrar cortaba el barrido de los demás y el arranque (N4) | revision | corregido: `BarridoTest.un_contenedor_que_no_se_puede_borrar_...` |
+| 2026-12-23 | grading/T7d | `borrado-fuera-de-su-carpeta` | En Windows, borrar una carpeta de trabajo entraba en las junturas y borraba lo de afuera (N5) | revision | corregido: `FoldersTest`, `WorkFoldersTest` |
+| 2026-12-23 | grading/T7d | `plazo-sin-sumar` | El apagado sumaba un corte por lugar y los barridos sin plazo: pasaba del `TimeoutStopSec` que declaraba el mapa (N6) | revision | corregido: `WorkerTest.con_docker_colgado_...` |
 
 **Después de la revisión de `community` y de la segunda corrección** (2026-12-21):
 
@@ -303,3 +310,11 @@ quedaron como regla en `AGENTS.md`, "Cómo se trabaja", n.º 9 y n.º 10):
 - `regla-con-huecos` (n.º 7), `criterio-sin-test` (n.º 10) y `entrada-sin-limite` (n.º 8) ya tienen regla y se
   repiten: las tres viven solo en `AGENTS.md` y la revisión.
 - `comentario-que-miente` se repite y sigue sin regla.
+
+**Después de la revisión de `grading` T7d** (2026-12-23):
+
+- `recurso-compartido-sin-freno` va por la tercera vez (dos en `grading/T7c` y esta) y no tiene regla: toca
+  convertirla en regla; lo decide el dueño.
+- `criterio-sin-test` (n.º 10), `carrera-sin-bloqueo` (n.º 10) y `regla-con-huecos` (n.º 7) ya tienen regla y se
+  repiten.
+- `una-falla-frena-a-todos`, `borrado-fuera-de-su-carpeta` y `plazo-sin-sumar` son clases nuevas.

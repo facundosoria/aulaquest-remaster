@@ -44,7 +44,7 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>Se repiten, hasta {@link Policy#attempts()} veces, solo las bajadas y el resultado, que repetidos no cambian
  * nada. Pedir trabajo no: si se perdió la respuesta, repetirlo tomaría otro; el ciclo vuelve a preguntar solo.
  */
-public final class MonolithClient implements AutoCloseable {
+public final class MonolithClient implements Monolith, AutoCloseable {
 
 	/** El tope del monolito para cada archivo ({@code BoundedCopy.MAX_SOURCE_BYTES}). */
 	public static final long MAX_FILE_BYTES = 10L * 1024 * 1024;
@@ -100,14 +100,19 @@ public final class MonolithClient implements AutoCloseable {
 	public MonolithClient(GraderConfig config, Policy policy) {
 		this.config = config;
 		this.policy = policy;
-		this.http = HttpClient.newBuilder()
+		HttpClient.Builder builder = HttpClient.newBuilder()
 				.version(HttpClient.Version.HTTP_1_1)
 				.connectTimeout(policy.connectTimeout())
-				.followRedirects(HttpClient.Redirect.NEVER)
-				.build();
+				.followRedirects(HttpClient.Redirect.NEVER);
+		// En claro solo se habla con esta máquina: un proxy se llevaría la credencial afuera.
+		if ("http".equals(config.monolithUrl().getScheme())) {
+			builder.proxy(HttpClient.Builder.NO_PROXY);
+		}
+		this.http = builder.build();
 	}
 
 	/** Pide trabajo de los perfiles configurados; vacío si no hay. */
+	@Override
 	public Optional<Job> claim() throws MonolithException {
 		List<String> profiles = config.profiles().keySet().stream().map(Profile::key).toList();
 		HttpRequest request = request("/claims")
@@ -128,6 +133,7 @@ public final class MonolithClient implements AutoCloseable {
 	 * Baja un archivo del trabajo a {@code target}, que no tiene que existir. Si no baja entero y dentro del tope,
 	 * no queda nada.
 	 */
+	@Override
 	public void download(Job job, FileKind kind, Path target) throws MonolithException {
 		if (Files.exists(target)) {
 			throw new IllegalArgumentException("El destino ya existe: " + target);
@@ -154,6 +160,7 @@ public final class MonolithClient implements AutoCloseable {
 	}
 
 	/** Manda el resultado; repetir el mismo devuelve {@link Receipt#REPEATED}. */
+	@Override
 	public Receipt submit(Job job, Result result) throws MonolithException {
 		HttpRequest request = request("/jobs/" + job.jobId() + "/result")
 				.header("X-Grading-Lease", job.lease().value())

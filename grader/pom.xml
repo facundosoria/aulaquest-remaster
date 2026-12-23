@@ -86,9 +86,37 @@
 				<artifactId>maven-surefire-plugin</artifactId>
 				<version>3.6.1</version>
 			</plugin>
+			<!-- El paquete es el jar y, al lado, target/lib con sus dependencias: java -jar <jar> <configuración> -->
 			<plugin>
 				<artifactId>maven-jar-plugin</artifactId>
 				<version>3.5.1</version>
+				<configuration>
+					<archive>
+						<manifest>
+							<mainClass>com.aulaquest.grader.GraderMain</mainClass>
+							<addClasspath>true</addClasspath>
+							<classpathPrefix>lib/</classpathPrefix>
+							<useUniqueVersions>false</useUniqueVersions>
+						</manifest>
+					</archive>
+				</configuration>
+			</plugin>
+			<plugin>
+				<artifactId>maven-dependency-plugin</artifactId>
+				<version>3.9.0</version>
+				<executions>
+					<execution>
+						<id>dependencias-al-lado-del-jar</id>
+						<phase>package</phase>
+						<goals>
+							<goal>copy-dependencies</goal>
+						</goals>
+						<configuration>
+							<includeScope>runtime</includeScope>
+							<outputDirectory>${project.build.directory}/lib</outputDirectory>
+						</configuration>
+					</execution>
+				</executions>
 			</plugin>
 			<plugin>
 				<artifactId>maven-enforcer-plugin</artifactId>
