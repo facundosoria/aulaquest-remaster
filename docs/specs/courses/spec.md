@@ -129,7 +129,10 @@ GitHub y repositorios de contenidos (`practical`, ola C), indexado de materiales
 - *Cambia:* si otro alumno tomó el legajo mientras tanto, 409 (el legajo es único entre las
   inscripciones que ocupan lugar; el viejo no lo revisaba).
 - *Cambia:* para ver a quién reinscribir, la lista de la cohorte acepta `?withdrawn=true`. El viejo
-  listaba las retiradas junto con las demás.
+  no las daba en la lista de inscripciones, que trae solo las activas
+  (`services/course/.../repositories/EnrollmentRepository.java:128-141`, usada en
+  `services/enrollment/EnrollmentService.java:116`); las mostraba la lista de participantes, con estado
+  `WITHDRAWN` (`controllers/CourseCohortsApi.java:805`).
 
 Qué pasa en los otros módulos, que preguntan la inscripción en el momento o escuchan el evento:
 
@@ -242,6 +245,8 @@ Los paquetes por rol están en `platform/registry/services.yml:655-661` y `:843-
     retira, o que otro toma el último lugar, espera y decide con lo que quedó.
 26. La cuenta del reinscripto es la misma, con lo que tenía, sin asientos nuevos.
 27. El aviso de un retiro que llega después de la reinscripción no cierra su cuenta.
+28. Al volver, el intento cancelado sigue cancelado y el premio de un desafío ya aprobado no se paga de
+    nuevo.
 
 ## Dudas abiertas
 

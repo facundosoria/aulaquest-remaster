@@ -77,6 +77,7 @@ class ReinscripcionIT {
 		assertThat(listadas(curso, "")).isEmpty();
 		assertThat(listadas(curso, "?withdrawn=true")).containsExactly(inscripcion.toString());
 		assertThat(listadas(curso, "?withdrawn=true&status=PENDING")).isEmpty();
+		assertThat(listadas(curso, "?withdrawn=true&status=VALIDATED")).containsExactly(inscripcion.toString());
 
 		reinscribir(curso.docente(), inscripcion).expectStatus().isOk().expectBody()
 				.jsonPath("$.active").isEqualTo(true).jsonPath("$.status").isEqualTo("VALIDATED")
@@ -145,13 +146,13 @@ class ReinscripcionIT {
 
 		// El alumno se inscribió de nuevo con el código.
 		UUID segunda = id(inscribir(curso.alumno(), curso.code(), "2").expectStatus().isCreated());
-		conflicto(reinscribir(curso.docente(), primera), "conflict");
+		rechazo(reinscribir(curso.docente(), primera), "El alumno ya tiene otra inscripción en esta cohorte.");
 		retirar(curso, segunda);
 
 		// El legajo lo tomó otro.
 		RestTestClient otro = cursos.cuenta(curso.escuela(), Role.STUDENT, "Otro").client();
 		UUID deOtro = id(inscribir(otro, curso.code(), "1").expectStatus().isCreated());
-		conflicto(reinscribir(curso.docente(), primera), "conflict");
+		rechazo(reinscribir(curso.docente(), primera), "Ese legajo ya lo usa otro alumno de esta cohorte.");
 
 		// Sin lugar.
 		curso.docente().patch().uri(Cursos.BASE + "/cohorts/{id}", curso.id())
@@ -304,6 +305,11 @@ class ReinscripcionIT {
 
 	private static int estado(RestTestClient.ResponseSpec response) {
 		return response.expectBody().returnResult().getStatus().value();
+	}
+
+	/** El detalle: sin el control, el índice único también responde 409, pero con otro mensaje. */
+	private static void rechazo(RestTestClient.ResponseSpec response, String detail) {
+		response.expectStatus().isEqualTo(409).expectBody().jsonPath("$.detail").isEqualTo(detail);
 	}
 
 	private static void conflicto(RestTestClient.ResponseSpec response, String type) {

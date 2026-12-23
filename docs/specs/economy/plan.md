@@ -193,8 +193,8 @@ Eventos (`economy.spi.event`, después del commit, todos con `organizationId`, `
 Un evento por asiento, como el viejo (`services/accounting/src/test/java/ar/edu/utn/frc/tup/p4/support/AccountInvariants.java:122-135`,
 `acc/dtos/coins/CoinLedgerEventType.java:14-18`).
 
-Escucha de `courses.spi.event`: `StudentEnrolled` (abre o reabre), `StudentUnenrolled` (cierra y
-libera las reservas pendientes),
+Escucha de `courses.spi.event`: `StudentEnrolled` (abre o reabre), `StudentUnenrolled` (le pregunta
+antes a `courses` y, si ya no cursa, cierra y libera las reservas pendientes),
 `CohortArchived` (cierra todas para siempre).
 
 Usa: `courses.spi.CohortMemberships` (papel y alumno validado), `courses.spi.CohortDirectory`
