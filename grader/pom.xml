@@ -13,6 +13,7 @@
 		<maven.compiler.release>21</maven.compiler.release>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<jackson.version>3.1.8</jackson.version>
+		<docker-java.version>3.7.1</docker-java.version>
 		<junit.version>5.14.4</junit.version>
 		<assertj.version>3.27.7</assertj.version>
 	</properties>
@@ -34,6 +35,19 @@
 			<groupId>tools.jackson.core</groupId>
 			<artifactId>jackson-databind</artifactId>
 			<version>${jackson.version}</version>
+		</dependency>
+		<!-- Solo el transporte: HTTP sobre el socket local de Docker (unix o npipe). Los pedidos los arma el worker. -->
+		<dependency>
+			<groupId>com.github.docker-java</groupId>
+			<artifactId>docker-java-transport-zerodep</artifactId>
+			<version>${docker-java.version}</version>
+		</dependency>
+		<!-- Solo para compilar: el transporte trae estas anotaciones como "provided" y sin ellas -Xlint avisa. -->
+		<dependency>
+			<groupId>org.immutables</groupId>
+			<artifactId>value-annotations</artifactId>
+			<version>2.10.1</version>
+			<scope>provided</scope>
 		</dependency>
 		<dependency>
 			<groupId>org.junit.jupiter</groupId>
@@ -100,4 +114,27 @@
 			</plugin>
 		</plugins>
 	</build>
+
+	<profiles>
+		<!-- Las pruebas que corren contenedores de verdad (*IT): ./mvnw verify -Pdocker -->
+		<profile>
+			<id>docker</id>
+			<build>
+				<plugins>
+					<plugin>
+						<artifactId>maven-failsafe-plugin</artifactId>
+						<version>3.6.1</version>
+						<executions>
+							<execution>
+								<goals>
+									<goal>integration-test</goal>
+									<goal>verify</goal>
+								</goals>
+							</execution>
+						</executions>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
+	</profiles>
 </project>
