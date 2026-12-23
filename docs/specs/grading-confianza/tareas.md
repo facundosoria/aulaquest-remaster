@@ -10,29 +10,46 @@ En todas: cada criterio se entrega con el nombre del test que lo cubre y la rotu
 
 ## Orden
 
+**Primera entrega: cerrar el circuito**
+
 | Cuándo | Tareas |
 |---|---|
-| Ya | T1 → T2 → T3 → T7 (backend) |
-| Con `grading/T7g` mergeada (toca los mismos archivos de `grader/`) | T4 → T5 → T6 → T8 |
-| Con `practical/T6` mergeada (espera a T5b, la prueba con GitHub real) | T9 |
-| Con `practical/T8` mergeada | T10 → T11 → T12 |
+| Ya | T1 → T2 → T3 → T7; T13 aparte |
+| Con `grading/T7g` mergeada (toca los mismos archivos de `grader/`) | T4 → T5 (también espera a T1) → T8 |
+| Con `practical/T6` mergeada (espera a T5b, la prueba con GitHub real) | T9 (y T7) |
+| Con `practical/T8` mergeada | T10 (y T9) → T11 → T14 → T12 (también T8 y T13) |
 
-Las dos primeras filas van en paralelo; T5 espera además a T1. **El worker no se habilita en producción hasta
-cerrar T12**, y lo habilita el dueño. Hasta T9, `practical/T6` deja publicar sin probar la solución: con el worker
+**Segunda entrega: ayudas para el docente**, después de T12
+
+| Orden | Tareas |
+|---|---|
+| Notas del código | T6 → T15 |
+| Lista "para mirar" | T16, después de T15 |
+| Controles de más | T17, suelta |
+
+Las filas de la primera entrega van en paralelo entre sí, salvo lo que dicen. **El worker no se habilita en producción
+hasta cerrar T12**, y lo habilita el dueño. Hasta T9, `practical/T6` deja publicar sin probar la solución: con el worker
 apagado nadie corrige, así que no hay notas en juego.
 
-## T1 — `grading` recibe imagen, notas y motivos
+**Antes de usar un práctico que decida una aprobación** hace falta, además, la primera entrega de
+`docs/specs/challenges-notas/` (rama `tarea/spec-challenges-notas`, sus T1 a T3): es como el docente cambia la nota.
+T13 y esas tareas tocan `challenges`: no van en paralelo.
+
+# Primera entrega
+
+## T1 — `grading` recibe imagen y motivos
 
 - **Depende de:** ninguna
 - **Puede tocar:** `backend/**/grading` (`spi`, `WorkerController`, `WorkerService`, `JobViews`, `GradingJob`,
-  `SuitesJson`, `ResultLimits`), una migración en `db/migration/grading`, tests de `grading`, "API del worker" de
-  `docs/specs/grading/plan.md`
+  `SuitesJson`, `ResultLimits`, la propiedad `grading.min-worker-contract`), una migración en `db/migration/grading`,
+  tests de `grading`, "API del worker" de `docs/specs/grading/plan.md`
 - **No puede tocar:** `practical`, `grader/`, la cola y los cupos
-- **Qué hacer:** "Worker y monolito" del plan. Los constructores de `SuiteResult` y `SuiteInput` y la firma de
-  `ResultLimits.check` que usan los tests quedan, con los campos nuevos vacíos.
-- **Listo cuando:** criterios 1 a 3 + los tests de `grading` sin cambios + gate en verde.
-- **Roturas mínimas:** validar el código contra una lista (falla el código desconocido); meter los campos vacíos en
-  el hash (falla el hash fijo de un resultado viejo); no meter la imagen (falla el 409).
+- **Qué hacer:** "Worker y monolito" del plan, sin las notas. Los constructores de `SuiteResult` y `SuiteInput` y la
+  firma de `ResultLimits.check` que usan los tests quedan, con los campos nuevos vacíos.
+- **Listo cuando:** criterios 1 a 3 y la parte del monolito del 4 + los tests de `grading` sin cambios + gate en verde.
+- **Roturas mínimas:** validar el motivo contra una lista (falla el desconocido); meter los campos vacíos en
+  el hash (falla el hash fijo de un resultado viejo); no meter la imagen (falla el 409); no mirar el
+  contrato mínimo al dar un trabajo.
 
 ## T2 — Reglas de la comparación
 
@@ -42,9 +59,12 @@ apagado nadie corrige, así que no hay notas en juego.
 - **No puede tocar:** `Score`, entities, `application`
 - **Qué hacer:** la tabla de decisión del plan, fila por fila; cuándo aprueba una prueba (una vuelta y dos); el plan
   `schema` 2; las formas `refsrc:`, `reftests:` y `ref:…`; el hash de versión. Todo puro, con la hora por parámetro.
-- **Listo cuando:** 14, 15 y 24 a 29, en lo que es regla + un test que fija los bytes del plan `schema` 1 + gate.
+- **Listo cuando:** 14, 15, 24 a 29, 32 y 39 a 41, en lo que es regla + un test que fija los bytes del plan `schema` 1
+  + gate.
 - **Roturas mínimas:** comparar con "menos" en vez de "distinta" (falla 11 de 11); sacar "del mismo día" (falla
-  23:50 y 00:05); dar 0 sin prueba reciente; contar una salteada como aprobada; usar pruebas de otra imagen.
+  23:50 y 00:05); dar 0 sin prueba reciente; contar una salteada como aprobada; usar pruebas de otra imagen; dar por
+  buena la que esperó sin mirar imagen ni día (falla 39); mirar variaciones de otro día (falla 27); cobrar una sola
+  muerte (falla 41).
 
 ## T3 — La tabla de pruebas de la solución
 
@@ -75,24 +95,17 @@ apagado nadie corrige, así que no hay notas en juego.
 - **Puede tocar:** `grader/` (`client/MonolithClient`, `job/Job`, `job/Result`, `worker/JavaResults`, `worker/JobCycle`,
   `container/DockerApi` y `ContainerRunner` para leer el identificador de la imagen que corrió) y sus tests
 - **No puede tocar:** `runner`, `backend/`
-- **Qué hacer:** `contract`, `image` y `reason` del plan. La imagen sale de la inspección **del contenedor**, no de la
+- **Qué hacer:** `contract`, `image`, `reason` y `KILLED_AFTER_START` del plan. **Primero** comprobar qué trae el campo
+  `Image` del contenedor en los dos almacenes de Docker, y anotarlo en §12; frenar el arranque con el que no es
+  containerd. La imagen sale de la inspección **del contenedor**, no de la
   configuración: una etiqueta puede haber cambiado. Las líneas de `stderr` que ya explican el motivo quedan.
-- **Listo cuando:** 4 y 7 + el 15 en contenedor (biblioteca que falta, `@Disabled` de clase, informe grande) + gate.
+- **Listo cuando:** 4, 7 y la parte del worker del 41 + el 15 en contenedor (biblioteca que falta, `@Disabled` de
+  clase, informe grande) + gate.
 - **Roturas mínimas:** mandar siempre los campos (falla 4 contra un monolito viejo); tomar la imagen de la
-  configuración; perder un motivo de la tabla.
-
-## T6 — Notas del código
-
-- **Depende de:** T5
-- **Puede tocar:** `grader/` (`runner/CodeNotes`, `runner/Runner`, `worker/JavaCorridor`, `worker/JavaResults`), la
-  imagen si hay que sumar un módulo del JDK, sus tests
-- **No puede tocar:** `backend/`, la forma en que se calculan los puntos
-- **Qué hacer:** "Protocolo del corredor" y "Notas del código" del plan. Si pasa de 400 líneas: primero `CodeNotes` con
-  sus tests, después el protocolo.
-- **Listo cuando:** 8 a 11 + los tests de puntos sin cambios + en contenedor, el alumno que escribe notas falsas y el
-  análisis que se queda sin memoria + gate.
-- **Roturas mínimas:** decidir por el nombre sin resolverlo (falla el `halt()` propio); no mirar los imports
-  estáticos; analizar después de `compiled`; que una falla del análisis corte la corrida.
+  configuración; perder un motivo de la tabla; informar `KILLED_AFTER_START`
+  sin `compiled`, con un 70 o contra un monolito viejo.
+- **Aviso:** cambia lo que la n.º 484 dice de 137 y 143. Los tests que afirman "no deja resultado" siguen valiendo sin
+  `contract: 2`; si alguno no se puede dejar como está, frenar y avisar.
 
 ## T7 — Correr la solución, sin pantalla
 
@@ -101,18 +114,19 @@ apagado nadie corrige, así que no hay notas en juego.
   `ReferenceRunSweep`), `practical/infrastructure` (la implementación de `GradingSources` para `practical`),
   `PracticalProblem` (`reference-busy`), tests de `practical`
 - **No puede tocar:** `grading`, `challenges`, `practical/api`
-- **Qué hacer:** pedir, dos vueltas, reintentos, cupos, `SUPERSEDED` y las dos referencias, contra `FakeGitHub` y con el
+- **Qué hacer:** pedir, dos vueltas, la segunda del control a los 10 minutos, reintentos, `next_job_at` con la cola
+  llena, cupos, `SUPERSEDED` y las dos referencias, contra `FakeGitHub` y con el
   contenido sembrado por el test, que hace de worker por HTTP. Bajar archivos, sin transacción. El oyente nunca lanza.
 - **Aviso a `practical/T8`:** hay un solo `GradingSources` con `requester` `practical`; esa tarea le suma `att:` y
   `tests:` al que deja esta, no crea otro.
-- **Listo cuando:** 12, 13, 14, 16 a 18 y 38 + gate.
+- **Listo cuando:** 12, 13, 14, 16 a 18, 38 y la segunda vuelta del 40 + gate.
 - **Roturas mínimas:** no bloquear el contenido al pedir (dos pruebas con dos hilos); poner al docente como alumno del
   trabajo; dar `reftests:` como código; que un `SUPERSEDED` se cierre como `PASSED`; oyente apagado (tiene que
-  alcanzar el barrido).
+  alcanzar el barrido); dar por fallida una prueba porque la cola estaba llena.
 
 ## T8 — Enchufar el corredor y repetir en Linux nativo
 
-- **Depende de:** T4 a T6
+- **Depende de:** T4, T5
 - **Puede tocar:** `grader/` (`GraderMain.corridor()`, tests), `docs/specs/grading/tareas.md`
 - **No puede tocar:** `backend/`, nada de producción
 - **Qué hacer:** enchufar `JavaCorridor` y repetir en Linux nativo lo que hoy se midió en Docker Desktop (el punto 4
@@ -131,7 +145,7 @@ apagado nadie corrige, así que no hay notas en juego.
 - **Qué hacer:** los tres endpoints de la prueba, `reference` en el contenido, los motivos nuevos de `notReadyReason` y
   de la verificación. Los tests de `practical/T6` que publican necesitan sembrar una prueba aprobada: se cambia su
   preparación, no lo que afirman, y se avisa.
-- **Listo cuando:** 15 (lo que ve el docente) y 19 a 23 + gate con el backend completo.
+- **Listo cuando:** 15 (lo que ve el docente) y 19 a 23 (sin `REFERENCE_SAME_AS_MAIN`) + gate con el backend completo.
 - **Roturas mínimas:** mirar la última prueba sin comparar la versión (falla 21); no bloquear el contenido en
   `notReadyReason` (falla 22 con hilos); dejar leer al alumno.
 
@@ -141,32 +155,100 @@ apagado nadie corrige, así que no hay notas en juego.
 - **Puede tocar:** `practical` (`Submission` y sus columnas con su migración, el oyente y `PracticalGradingSweep`, la
   consulta de entregas en cola), tests
 - **No puede tocar:** `challenges`, `grading`, `Score`, `practical/api`
-- **Qué hacer:** "Comparar" del plan. Las dependencias de `CountCheck` se leen con el contenido y la entrega bloqueados.
-  Comprobar que el contenedor corre en UTC.
-- **Listo cuando:** 24 a 32 + los tests de `practical/T8` sin cambiar lo que afirman + gate.
+- **Qué hacer:** "Comparar" del plan, con el motivo en `Submission.fail`. Las dependencias de `CountCheck` se leen con
+  el contenido y la entrega bloqueados. Comprobar que el contenedor corre en UTC.
+- **Listo cuando:** 24 a 32 y 39 a 41 + los tests de `practical/T8` sin cambiar lo que afirman + gate.
 - **Roturas mínimas:** poner la nota sin confirmar; pedir un control por entrega (20 a la vez con hilos); no saltear
-  las que esperan en el barrido (150); corregir dos veces la misma; recalcular una nota ya puesta.
+  las que esperan en el barrido (150); corregir dos veces la misma; recalcular una nota ya puesta; pedir
+  otro control en vez de correr la entrega (39 no termina); hacer heredar un control desaprobado (40); `FAILED` a la
+  tercera muerte sin mirar la solución (41).
+- Si pasa de 400 líneas: primero comparar y esperar, después 39 a 41.
 
 ## T11 — Lo que ve cada uno
 
-- **Depende de:** T6, T10
+- **Depende de:** T10
 - **Puede tocar:** `practical/api`, `practical/application` (lectura de entregas), tests, `docs/mapa-funcionalidades`
 - **No puede tocar:** cómo se pone la nota, `campus`, `grading`
-- **Qué hacer:** respuestas distintas para el alumno y el personal, la lista "para mirar", restar las notas de la
-  solución y `gradeNotice`.
-- **Listo cuando:** 33 a 36 + un test que fija **todos** los campos de la respuesta del alumno, así uno nuevo lo hace
-  fallar + gate.
-- **Roturas mínimas:** motivo o cantidad en la respuesta del alumno; `counted` distinto según el motivo; no restar
-  las de la solución; ordenar por cantidad de notas.
+- **Qué hacer:** respuestas distintas para el alumno y el personal, con cantidades, motivos y `gradeNotice`.
+- **Listo cuando:** 33, 34 y 36 (en `practical`), sin las notas del código + un test que fija **todos** los campos de
+  la respuesta del alumno, así uno nuevo lo hace fallar + gate.
+- **Roturas mínimas:** motivo o cantidad en la respuesta del alumno; `counted` distinto según el motivo; sacar el
+  aviso.
 
 ## T12 — Circuito completo y cierre
 
-- **Depende de:** T8, T11
-- **Puede tocar:** tests de `practical`, `docs/mapa-funcionalidades`, `docs/specs/grading/{plan,tareas}.md` ("Riesgos" y
-  "Antes de habilitar el worker"), `docs/specs/practical/plan.md` (huecos n.º 4)
-- **No puede tocar:** código de producción; si algo falla, avisa
+- **Depende de:** T8, T11, T13, T14
+- **Puede tocar:** tests de `practical`, el valor de `grading.min-worker-contract`, `docs/mapa-funcionalidades`,
+  `docs/specs/grading/{plan,tareas}.md` ("Riesgos" y "Antes de habilitar el worker"), `docs/specs/practical/plan.md`
+  (huecos n.º 4)
+- **No puede tocar:** clases de producción; si algo falla, avisa
 - **Qué hacer:** con la app en `local` y el worker real: verificar, probar la solución, publicar, una entrega buena, una
-  mala, una con menos pruebas y una con notas. Pasar los puntos 3, 5, 6 y 7 de "Antes de habilitar el worker" a
-  hechos, cada uno con su test, y escribir en "Riesgos" de `grading` lo que la spec dice que no garantiza.
-- **Listo cuando:** 18 y 37 de punta a punta + la lista sin puntos abiertos + gate.
+  mala, una con menos pruebas y una que se mata sola. Fijar `grading.min-worker-contract` en 2. Pasar los puntos 3, 5,
+  6 y 7 de "Antes de habilitar el worker" a hechos, cada uno con su test, y escribir en "Riesgos" de `grading` lo que
+  la spec dice que no garantiza.
+- **Listo cuando:** 18, 36 y 37 de punta a punta + la lista sin puntos abiertos + gate.
 - **Evidencia:** lo que respondió la API en cada paso, como alumno y como docente.
+
+## T13 — El aviso en `challenges`
+
+- **Depende de:** ninguna; no en paralelo con las tareas de `challenges-notas`
+- **Puede tocar:** `challenges/api` (`ResultResponse`, `AttemptResponse`, sus controllers), `challenges/application`
+  (`ResultService`, `ResultDetails`, `AttemptService`, `AttemptDetails`) y `GradeNotice` en `domain/rules`, tests de
+  `challenges`, el mapa (`resultados.md`, `intentos.md`). **Cambio mínimo autorizado por la coordinación el 2026-12-23.**
+- **No puede tocar:** la nota, el cierre, `challenges/spi`, la base, otros módulos
+- **Qué hacer:** "`challenges`: el aviso" del plan.
+- **Listo cuando:** 36 en las dos respuestas, con `ContenidoPractico` + los tests de `challenges` sin cambios + gate.
+- **Roturas mínimas:** no mirar el tipo (falla el teórico); mandárselo al alumno dueño; ponerlo sin nota.
+
+## T14 — Destrabar un intento
+
+- **Depende de:** T11
+- **Puede tocar:** `practical` (`api`, `application`, `Submission`, `SourceRef`, `PracticalAccess`, una migración para el
+  tope de 10 y quién la pidió), tests, `docs/mapa-funcionalidades`
+- **No puede tocar:** `challenges`, `grading`, las 5 entregas del alumno
+- **Qué hacer:** "Destrabar un intento" del plan.
+- **Listo cuando:** 42 + después de cerrar, la cohorte se archiva + gate.
+- **Roturas mínimas:** no bloquear la entrega (dos con hilos); dejar repetir una con nota; que el alumno llegue a la
+  sexta; dejar pasar a un docente de solo lectura.
+
+# Segunda entrega
+
+Después de T12. Se detallan al empezarlas; lo de abajo fija lo que no se puede perder.
+
+## T6 — Notas del código, en el corredor
+
+- **Depende de:** T12
+- **Puede tocar:** `grader/` (`runner/CodeNotes`, `runner/Runner`, `worker/JavaCorridor`, `worker/JavaResults`), sus tests
+- **No puede tocar:** `backend/`, `container/`, el margen de 30 s ni sus tests, la forma en que se calculan los puntos
+- **Qué hacer:** **primero medir**, con el perfil de 256 MB y con el máximo, en Linux nativo: cuánto tardan el arranque y
+  la compilación, cuánto el análisis de un proyecto chico y de uno en el límite de tamaño, y qué proceso muere sin
+  memoria. Con eso se fija el tope (hasta 8 s, dentro de los 20 de arranque) y se anota en §12. Si no entra, se frena y
+  se avisa: no se agranda el margen. Después, `CodeNotes` con sus tests, y por último el protocolo. Son dos o tres PR.
+- **Listo cuando:** 8 a 11 + los tests de puntos y del margen sin cambios + en contenedor, el alumno que escribe notas
+  falsas, el análisis que se cuelga y el que se queda sin memoria + gate.
+- **Roturas mínimas:** decidir por el nombre sin resolverlo (falla el `halt()` propio); analizar después de `compiled`;
+  no mirar cuánto arranque queda; sacar el `--processor-path` vacío (corre el plugin plantado); que una falla del
+  análisis corte la corrida.
+
+## T15 — Notas del código, hasta el docente
+
+- **Depende de:** T6
+- **Puede tocar:** `grading` (el campo `notes`, `contract: 3`, su migración), `grader/client` y `job`, `practical`
+  (guardar, restar las de la solución, mostrar al personal), sus tests
+- **Qué hacer:** `notes` del contrato, compatible como en T1, y `reviewNotes`. Dos PR: contrato y pantalla del docente.
+- **Listo cuando:** el tope de 24 y la forma de cada campo, 34 completo, y el test de todos los campos del alumno sin
+  cambios + gate.
+
+## T16 — Lista "para mirar"
+
+- **Depende de:** T15
+- **Puede tocar:** `practical` (`api`, `application`, su consulta y su índice), tests, mapa
+- **Listo cuando:** 35 y el aviso del 36 en esa respuesta + gate. **Rotura:** ordenar por cantidad de notas.
+
+## T17 — Controles de más
+
+- **Depende de:** T12
+- **Puede tocar:** `practical` (la verificación y `CountCheck`), tests
+- **Qué hacer:** `REFERENCE_SAME_AS_MAIN`. Mirar variaciones de más de un día **solo si** el uso muestra 0 injustos que la
+  regla del mismo día no evita: un cambio por la fecha no puede contar como inestable.
+- **Listo cuando:** la segunda parte del 23 + gate.
