@@ -28,6 +28,10 @@ public final class ContainerRunner {
 	static final String OWNER_LABEL = "com.aulaquest.grader.worker";
 
 	private static final Duration POLL = Duration.ofMillis(100);
+	/** La salida de un proceso matado, también por falta de memoria. */
+	private static final int KILLED = 137;
+	/** Cuánto se espera el aviso de falta de memoria: Docker lo recibe aparte del final, y a veces después. */
+	private static final Duration LATE_OOM = Duration.ofSeconds(1);
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	private final DockerApi docker;
@@ -118,21 +122,30 @@ public final class ContainerRunner {
 				docker.kill(name);
 				return collect(name, Ending.TIMED_OUT, -1);
 			}
-			try {
-				Thread.sleep(Duration.ofNanos(Math.min(left, POLL.toNanos())));
-			} catch (InterruptedException e) {
-				Thread.currentThread().interrupt();
-				throw new ContainerException("Se interrumpió la espera del contenedor.", e);
-			}
+			pause(Math.min(left, POLL.toNanos()));
 			state = docker.state(name);
 		}
 		if (!state.path("ExitCode").isInt()) {
 			throw new ContainerException("Docker no dijo cómo terminó el contenedor.");
 		}
 		int exitCode = state.path("ExitCode").asInt();
+		long late = System.nanoTime() + LATE_OOM.toNanos();
+		while (exitCode == KILLED && !state.path("OOMKilled").asBoolean(false) && System.nanoTime() < late) {
+			pause(POLL.toNanos());
+			state = docker.state(name);
+		}
 		// La salida 0 gana: el corredor sobrevive a que una suite se quede sin memoria y deja sus resultados (:253-255).
 		boolean outOfMemory = exitCode != 0 && state.path("OOMKilled").asBoolean(false);
 		return collect(name, outOfMemory ? Ending.OOM_KILLED : Ending.EXITED, exitCode);
+	}
+
+	private static void pause(long nanos) throws ContainerException {
+		try {
+			Thread.sleep(Duration.ofNanos(nanos));
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new ContainerException("Se interrumpió la espera del contenedor.", e);
+		}
 	}
 
 	private ContainerRun collect(String name, Ending ending, int exitCode) throws ContainerException {
