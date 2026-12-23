@@ -895,6 +895,13 @@ mire el tiempo corría encima. **Arreglo:** `PreparaDocker` baja las imágenes y
 la primera prueba. En las mismas condiciones, 8 corridas seguidas en verde (105 a 131 s), con el bucle en 31,2 a
 31,5 s; en una, el contenedor de preparación tardó 32,5 s.
 
+- **Tiempo del paso `grader` con T7g** (2026-12-23). Con 4 CPU en un Docker anidado y sin imágenes, alternando las dos
+  versiones con la misma carga ajena: antes de T7g 181, 205 y 192 s; con T7g 209, 200 y 215 s (+8 %). Para que las clases
+  no esperen un `@ResourceLock` ocupando hilos del pool, `ProbeImage` ya no toca los campos estáticos de
+  `TrabajosHostilesIT` (reemplaza lo que dice arriba sobre `ProbeImage.LOCK`): corren 4 contenedores a la vez y no 2.
+  **Estimación para GitHub Actions: 215 a 230 s** de un límite de 240; el objetivo de 200 `no hecho`. Con las imágenes
+  ya bajadas la misma corrida tardó 135, 141 y 168 s: bajarlas en el paso "Preparar" de `gate.yml` es lo que más saca.
+
 - **T7g, 1 de 2** (sonnet-medio, 2026-12-23; `tarea/grader-t7g`): la imagen (`PLAN.md` §11 n.º 520) y los criterios
   20 a 23 con `java21-junit`, de punta a punta: `JobCycle`, `JavaCorridor`, la imagen y un contenedor de verdad; el
   monolito es de mentira. `GraderMain.corridor()` sigue vacío: el worker **no está habilitado**.
