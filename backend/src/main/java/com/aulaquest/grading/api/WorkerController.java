@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.aulaquest.grading.application.WorkerService;
+import com.aulaquest.grading.application.WorkerSettings;
 import com.aulaquest.grading.application.WorkerService.Claim;
 import com.aulaquest.grading.application.WorkerService.FileKind;
 import com.aulaquest.grading.application.WorkerService.ResultInput;
@@ -16,10 +17,12 @@ import com.aulaquest.grading.domain.rules.BoundedCopy;
 import com.aulaquest.grading.domain.rules.Lease;
 import com.aulaquest.grading.domain.rules.ResultLimits;
 import com.aulaquest.grading.domain.rules.ResultLimits.SuiteInput;
+import com.aulaquest.grading.domain.rules.WorkerContract;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
 import com.aulaquest.platform.spi.json.NulText;
 import com.aulaquest.platform.spi.security.PublicEndpoint;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonRawValue;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -67,28 +70,35 @@ class WorkerController {
 				.withAttribute(NulText.ALLOWED, true);
 	}
 
-	record ClaimRequest(String workerId, List<String> profiles) {
+	/** {@code contract} es optativo: un worker que no lo manda es de la versión 1. */
+	record ClaimRequest(String workerId, List<String> profiles, Integer contract) {
 	}
 
 	record Limits(double cpus, int pids, int timeoutSeconds, int memoryMb) {
 	}
 
-	/** Sin alumno, organización ni quién encoló. El plan de corrida va tal como se encoló: un objeto JSON. */
+	/**
+	 * Sin alumno, organización ni quién encoló. El plan de corrida va tal como se encoló: un objeto JSON.
+	 * {@code contract} es la versión que habla el monolito, y solo va si el worker declaró 2 o más: a uno que no la
+	 * declara le llega la respuesta de siempre, sin el campo.
+	 */
 	record ClaimResponse(UUID jobId, String lease, Instant leaseExpiresAt, String profile, Limits limits,
-			@JsonRawValue String runPlan) {
+			@JsonRawValue String runPlan, @JsonInclude(JsonInclude.Include.NON_NULL) Integer contract) {
 
-		static ClaimResponse of(Claim claim) {
+		static ClaimResponse of(Claim claim, Integer declared) {
 			return new ClaimResponse(claim.jobId(), claim.lease(), claim.leaseExpiresAt(), claim.profile().key(),
 					new Limits(claim.profile().cpus(), claim.profile().pids(), claim.timeoutSeconds(), claim.memoryMb()),
-					claim.runPlan());
+					claim.runPlan(),
+					WorkerContract.answer(declared, WorkerSettings.CONTRACT));
 		}
 	}
 
-	record SuiteBody(String suiteId, BigDecimal earned, BigDecimal max, Integer passedTests, Integer totalTests) {
+	record SuiteBody(String suiteId, BigDecimal earned, BigDecimal max, Integer passedTests, Integer totalTests,
+			String reason) {
 	}
 
 	record ResultBody(String outcome, String reason, List<SuiteBody> suites, String stdout, String stderr,
-			Long durationMs) {
+			Long durationMs, String image) {
 	}
 
 	record ResultResponse(UUID jobId, boolean repeated) {
@@ -97,8 +107,8 @@ class WorkerController {
 	@PostMapping(path = "/claims", consumes = MediaType.APPLICATION_JSON_VALUE)
 	@PublicEndpoint
 	ResponseEntity<ClaimResponse> claim(@RequestBody ClaimRequest request) {
-		return worker.claim(request.workerId(), request.profiles())
-				.map(claim -> ResponseEntity.ok(ClaimResponse.of(claim)))
+		return worker.claim(request.workerId(), request.profiles(), request.contract())
+				.map(claim -> ResponseEntity.ok(ClaimResponse.of(claim, request.contract())))
 				.orElseGet(() -> ResponseEntity.noContent().build());
 	}
 
@@ -143,10 +153,10 @@ class WorkerController {
 		List<SuiteInput> suites = parsed.suites() == null ? null : parsed.suites().stream()
 				.map(suite -> suite == null ? null
 						: new SuiteInput(suite.suiteId(), suite.earned(), suite.max(), suite.passedTests(),
-								suite.totalTests()))
+								suite.totalTests(), suite.reason()))
 				.toList();
 		ResultReceipt receipt = worker.submitResult(jobId, leaseHash, new ResultInput(parsed.outcome(),
-				parsed.reason(), suites, parsed.stdout(), parsed.stderr(), parsed.durationMs()));
+				parsed.reason(), suites, parsed.stdout(), parsed.stderr(), parsed.durationMs(), parsed.image()));
 		return new ResultResponse(receipt.jobId(), receipt.repeated());
 	}
 

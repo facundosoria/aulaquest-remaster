@@ -12,6 +12,12 @@ spring:
     host: sin-uso.invalid
   main:
     banner-mode: off
+  jpa:
+    properties:
+      hibernate:
+        session_factory:
+          # Para contar consultas en los tests (Consultas).
+          statement_inspector: com.aulaquest.testsupport.Consultas
 
 aulaquest:
   security:
