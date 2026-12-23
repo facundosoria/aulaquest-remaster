@@ -71,6 +71,13 @@ public class ChallengesSpiService implements ChallengeDirectory, ChallengeResult
 				.toList();
 	}
 
+	@Override
+	@Transactional(readOnly = true)
+	public int gradedAttempts(UUID cohortId, UUID studentId) {
+		requireTenant();
+		return attempts.countByCohortIdAndStudentIdAndStatus(cohortId, studentId, AttemptStatus.GRADED);
+	}
+
 	/**
 	 * {@code courses} la pide con la cohorte bloqueada para escribir. Abrir un intento bloquea la cohorte
 	 * para compartir antes de crearlo ({@code CohortMemberships.confirmStudying}): o el archivo espera y

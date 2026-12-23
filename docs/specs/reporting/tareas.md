@@ -355,3 +355,22 @@ apagado, `durationMinutes: 30` y su cohorte; un `PUT` con `45.5`, 400; con otra 
 - **Contra la app levantada** (2026-12-22, `local` con una base descartable; lo corrió la
   coordinación): 55 de 55 recorridos de `e2e` en verde, incluido "el panel muestra los intentos del
   alumno".
+
+## Deuda: los intentos se preguntan a `challenges` (n.º 385)
+
+- **Puede tocar:** `reporting`, el `spi` y la lectura nueva de `challenges`, sus tests, esta spec, el
+  mapa, `docs/fallos.md` y `PLAN.md` §11 (n.º 385 a 389).
+- **Tests** (`IntentosPorTotalIT`), cada uno con su rotura:
+
+  | Regla | Test | Rotura que lo hace fallar |
+  |---|---|---|
+  | Un aviso perdido se recupera y repetirlo no suma | `un_aviso_perdido_se_recupera_…` | sumar de a uno |
+  | Abrir otro desafío también lo recupera | el mismo | que la apertura no copie los intentos |
+  | Cuenta la recuperación; no el abierto | el mismo | restar las recuperaciones; sumar los abiertos |
+  | El total se lee con la fila bloqueada | `el_total_se_lee_despues_de_esperar_la_fila` | leerlo antes del bloqueo |
+  | Otra cohorte no suma | `el_total_es_de_la_organizacion_la_cohorte_y_el_alumno` | contar sin filtrar la cohorte |
+
+  Otra organización tampoco suma (mismo test): lo hace `@TenantId` en el intento, sin rotura propia.
+- **Pendiente:** dos tests de `ActividadPorEventosIT` afirman que un aviso suma un intento que
+  `challenges` no tiene (`un_intento_de_recuperacion_tambien_cuenta_como_intento` y
+  `el_mismo_intento_entregado_cinco_veces_a_la_vez_suma_uno`). No se tocaron y fallan.

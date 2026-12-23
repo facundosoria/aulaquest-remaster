@@ -41,6 +41,9 @@ public interface Attempts {
 
 	long countByCohortIdAndStatus(UUID cohortId, AttemptStatus status);
 
+	/** Para {@code ChallengeResults.gradedAttempts}. */
+	int countByCohortIdAndStudentIdAndStatus(UUID cohortId, UUID studentId, AttemptStatus status);
+
 	/**
 	 * La XP que le dieron al alumno sus intentos en cada desafío de la cohorte; un desafío sin intentos no aparece.
 	 * Para {@code ChallengeResults.ofStudent}.
