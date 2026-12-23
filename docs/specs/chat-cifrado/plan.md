@@ -15,8 +15,9 @@ bits. La entity `Message` cifra al insertar y descifra al cargar, por un oyente 
 - Datos autenticados: `chat_message|{organización}|{sala}|{id}|{número}|{autor}`.
 - Variables: `AULAQUEST_CHAT_ENCRYPTION_KEYS` (`id:base64,...`, 32 bytes cada una; id de 1 a 32 letras, números o `-`)
   y `AULAQUEST_CHAT_ENCRYPTION_ACTIVE_KEY`.
-- Clave de desarrollo: la de `application-local.yml` y `application-test.yml`. Sus 32 bytes son texto ASCII; fuera de
-  `local` y `test` se rechaza cualquier clave así (también una contraseña puesta como clave).
+- Clave de desarrollo: la de `application-local.yml` y `application-test.yml`. Sus 32 bytes son texto; se rechaza
+  cualquier clave que sea texto UTF-8 (también una contraseña puesta como clave) salvo que haya perfiles activos y
+  todos sean `local` o `test`. Una de ceros se rechaza siempre.
 
 ## Qué se toca
 

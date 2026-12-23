@@ -45,6 +45,8 @@ nota. La API del chat no cambia.
 - Quien puede escribir en la base puede **borrar** filas, ocultarlas o volver a poner un valor anterior de la misma
   fila; el cifrado no lo detecta. No puede leer, inventar ni mover un mensaje sin que se note.
 - **Perder una clave** es perder para siempre lo escrito con ella.
+- Con un nonce al azar, una clave sirve hasta 2^32 mensajes (NIST SP 800-38D): mucho antes se rota. Un id de clave no
+  se reusa con otra clave.
 
 ## Fuera de alcance
 
@@ -58,8 +60,9 @@ nota. La API del chat no cambia.
 1. Dado un mensaje enviado, entonces en la base su texto no está en claro, la API lo devuelve igual, y dos mensajes con
    el mismo texto se guardan distintos.
 2. Dado un valor cifrado copiado a otra fila, sala u organización, o tocado, entonces no se descifra.
-3. Dado un arranque fuera de `local` y `test` sin claves, con una mal formada, sin la activa o con la clave de
-   desarrollo, entonces la aplicación no arranca, y el error nombra la propiedad sin mostrar ningún valor.
+3. Dado un arranque sin claves, con una mal formada (que no sean 32 bytes en Base64), de ceros o sin la activa, o
+   con la clave de desarrollo cuando los perfiles activos no son solo `local` o `test`, entonces la aplicación no
+   arranca, y el error nombra la propiedad sin mostrar ningún valor, ni en parte.
 4. Dada una clave nueva activa y la anterior todavía configurada, entonces lo anterior se sigue leyendo y lo nuevo se
    escribe con la nueva.
 5. Dado el mensaje más largo (2.000 emojis) y el id de clave más largo (32), entonces el valor cifrado entra en la
