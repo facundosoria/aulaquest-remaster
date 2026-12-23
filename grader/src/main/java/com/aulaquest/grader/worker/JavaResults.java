@@ -9,6 +9,7 @@ import java.util.regex.Pattern;
 
 import com.aulaquest.grader.container.ContainerException;
 import com.aulaquest.grader.container.ContainerRun;
+import com.aulaquest.grader.container.ContainerSpec;
 import com.aulaquest.grader.job.Result;
 
 /**
@@ -23,8 +24,12 @@ final class JavaResults {
 	static final String INCOMPLETE = "INCOMPLETE_OUTPUT";
 
 	private static final String MARK = "grader1 ";
-	/** SIGKILL y SIGTERM: sin la última línea no se sabe si fue el alumno o la máquina. */
-	private static final List<Integer> AMBIGUOUS = List.of(137, 143);
+	/**
+	 * Las salidas que puede causar el alumno con su código andando: el corredor muerto por un error (1) o por una señal
+	 * que la máquina no manda al apagarse (HUP, INT, ABRT o SEGV, BUS, USR1). Ninguna otra deja resultado: tampoco
+	 * 137 ni 143, ni el 70 con que el corredor dice que falló la máquina.
+	 */
+	private static final List<Integer> STUDENT_EXITS = List.of(1, 129, 130, 134, 135, 138);
 	private static final Pattern STATUS = Pattern.compile("TIMEOUT|OOM|ERROR|0|[1-9][0-9]{0,2}");
 	private static final Pattern SHADOW = Pattern.compile("[\\p{L}\\p{N}_$.]{1,200}");
 	private static final List<String> REJECTIONS = List.of("PLAN_UNKNOWN_CLASS", "FORBIDDEN_PACKAGE",
@@ -38,25 +43,26 @@ final class JavaResults {
 	}
 
 	/**
-	 * @throws ContainerException el contenedor murió por una señal sin terminar y sin que Docker diga que faltó
-	 *                            memoria: no se manda nada y el trabajo se vuelve a correr
+	 * @throws ContainerException el corredor salió mal y no se le puede cargar al alumno: no se manda nada y el
+	 *                            trabajo se vuelve a correr
 	 */
 	static Result read(List<Planned> plan, ContainerRun run) throws ContainerException {
 		if (run.ending() == ContainerRun.Ending.TIMED_OUT) {
-			return result(Result.Outcome.TIMEOUT, List.of(), run);
+			return result(Result.Outcome.TIMEOUT, List.of(), run.stderr());
 		}
 		if (run.ending() == ContainerRun.Ending.OOM_KILLED) {
-			return result(Result.Outcome.MEMORY_LIMIT, List.of(), run);
+			return result(Result.Outcome.MEMORY_LIMIT, List.of(), run.stderr());
+		}
+		if (run.exitCode() != 0) {
+			// Antes de "compiled" no corrió nada del alumno: lo que falle ahí es de la máquina o de la imagen.
+			boolean running = ("\n" + run.stdout()).contains("\n" + ContainerSpec.COMPILED + "\n");
+			if (running && STUDENT_EXITS.contains(run.exitCode())) {
+				return rejected(INCOMPLETE, null, run);
+			}
+			throw new ContainerException("el corredor salió con " + run.exitCode());
 		}
 		List<String> tail = tail(run.stdout(), plan.size() + 1);
 		String last = tail.isEmpty() ? "" : tail.getLast();
-		if (AMBIGUOUS.contains(run.exitCode()) && !last.startsWith(MARK + "end ")) {
-			throw new ContainerException("el contenedor salió con " + run.exitCode()
-					+ " sin terminar y sin aviso de falta de memoria");
-		}
-		if (run.exitCode() != 0) {
-			return rejected(INCOMPLETE, null, run);
-		}
 		if (last.equals(MARK + "end 0") && tail.size() > 1) {
 			return failed(plan, tail.get(tail.size() - 2), run);
 		}
@@ -66,6 +72,7 @@ final class JavaResults {
 		Result.Outcome outcome = Result.Outcome.COMPLETED;
 		List<Result.Suite> suites = new ArrayList<>();
 		int budget = MAX_REPORT_BYTES;
+		StringBuilder notes = new StringBuilder();
 		for (int i = 0; i < plan.size(); i++) {
 			Planned suite = plan.get(i);
 			String[] words = tail.get(i).split(" ", -1);
@@ -83,9 +90,18 @@ final class JavaResults {
 			}
 			byte[] report = status.equals("0") || status.equals("1") ? decode(words[4], budget) : null;
 			budget -= report == null ? 0 : report.length;
+			if (report == null && (status.equals("0") || status.equals("1")) && !words[4].equals("-")) {
+				note(notes, suite, "su informe no entra en los " + (MAX_REPORT_BYTES >> 20)
+						+ " MiB que hay entre todas las suites (o llegó dañado): mensajes de falla más cortos lo evitan");
+			}
 			suites.add(score(suite, status, report));
 		}
-		return result(outcome, suites, run);
+		return result(outcome, suites, run.stderr() + notes);
+	}
+
+	/** Para el docente: va al final de la salida de error, que es lo que se conserva al recortarla. */
+	private static void note(StringBuilder notes, Planned suite, String why) {
+		notes.append("\ngrader: la suite ").append(suite.id()).append(" vale 0: ").append(why).append('.');
 	}
 
 	/** El corredor no corrió ninguna suite y dijo por qué. */
@@ -95,10 +111,10 @@ final class JavaResults {
 		if (reason.equals("COMPILE")) {
 			// Como el viejo: no compilar es una corrida terminada con todo en cero.
 			return result(Result.Outcome.COMPLETED,
-					plan.stream().map(suite -> score(suite, "ERROR", null)).toList(), run);
+					plan.stream().map(suite -> score(suite, "ERROR", null)).toList(), run.stderr());
 		}
 		if (reason.equals("OOM")) {
-			return result(Result.Outcome.MEMORY_LIMIT, List.of(), run);
+			return result(Result.Outcome.MEMORY_LIMIT, List.of(), run.stderr());
 		}
 		if (REJECTIONS.contains(reason)) {
 			return rejected(reason, null, run);
@@ -151,8 +167,8 @@ final class JavaResults {
 	}
 
 	// La salida cruda lleva los informes, que citan las pruebas: no se manda. La de error queda para el docente.
-	private static Result result(Result.Outcome outcome, List<Result.Suite> suites, ContainerRun run) {
-		return new Result(outcome, null, suites, null, run.stderr(), 0);
+	private static Result result(Result.Outcome outcome, List<Result.Suite> suites, String stderr) {
+		return new Result(outcome, null, suites, null, stderr, 0);
 	}
 
 	private static Result rejected(String reason, String stdout, ContainerRun run) {

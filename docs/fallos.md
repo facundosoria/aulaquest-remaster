@@ -340,3 +340,7 @@ quedaron como regla en `AGENTS.md`, "Cómo se trabaja", n.º 9 y n.º 10):
 - `criterio-sin-test` (n.º 10), `carrera-sin-bloqueo` (n.º 10) y `regla-con-huecos` (n.º 7) ya tienen regla y se
   repiten.
 - `una-falla-frena-a-todos`, `borrado-fuera-de-su-carpeta` y `plazo-sin-sumar` son clases nuevas.
+| 2026-12-23 | grading/T7f | `regla-con-huecos` | Los puntos se repartían sobre las pruebas que traía el informe: con un contenedor abortado o roto las demás desaparecían y una solución mala sumaba 9 de 10 (B1) | revision | pendiente en esta rama: se corrige en `tarea/grader-t7f-3`. Se repite |
+| 2026-12-23 | grading/T7f | `falla-ajena-como-nota` | Toda salida distinta de 0 era `REJECTED`: `javac` muerto o una imagen mal armada dejaban las entregas en 0, contra la n.º 398 (B2) | revision | corregido: n.º 484, `CorredorIT.*no_deja_resultado` |
+| 2026-12-23 | grading/T7f | `rechazo-sin-explicar` | Un informe legítimo sobre el tope valía 0 sin motivo (M1) | revision | corregido: n.º 485 |
+| 2026-12-23 | grading/T7f | `criterio-sin-test` | Bajar el tope de informes no rompía ningún test (M2) | revision | corregido: `un_informe_de_3_mib_justos_se_lee`. Se repite |

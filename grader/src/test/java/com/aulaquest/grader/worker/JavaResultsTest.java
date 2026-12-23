@@ -138,17 +138,24 @@ class JavaResultsTest {
 	}
 
 	@Test
-	void sin_salida_0_no_hay_resultado_bueno() throws Exception {
-		approvesNothing(read(Ending.EXITED, 1, out("grader1 compiled", ALL, TWO, "grader1 end 2")));
-		approvesNothing(read(Ending.EXITED, 137, out(ALL, TWO, "grader1 end 2")));
-		approvesNothing(read(Ending.EXITED, 134, out("grader1 compiled")));
+	void con_las_clases_andando_estas_salidas_son_del_alumno() throws Exception {
+		for (int exit : new int[] { 1, 129, 130, 134, 135, 138 }) {
+			approvesNothing(read(Ending.EXITED, exit, out("grader1 compiled", ALL, TWO, "grader1 end 2")));
+		}
 	}
 
 	@Test
-	void una_senal_sin_la_ultima_linea_ni_aviso_de_memoria_no_se_informa() {
-		for (int exit : new int[] { 137, 143 }) {
-			assertThatThrownBy(() -> read(Ending.EXITED, exit, out("grader1 compiled", ALL)))
-					.isInstanceOf(ContainerException.class);
+	void las_demas_salidas_no_dejan_resultado() {
+		for (int exit : new int[] { 2, 64, 70, 137, 139, 143, 255 }) {
+			assertThatThrownBy(() -> read(Ending.EXITED, exit, out("grader1 compiled", ALL, TWO, "grader1 end 2")))
+					.as("%d", exit).isInstanceOf(ContainerException.class);
+		}
+		// Sin "compiled" no corrió nada del alumno, salga como salga. Tampoco vale una línea que lo nombre de paso.
+		for (String stdout : List.of("", out("x grader1 compiled"), out("grader1 compiled x"))) {
+			for (int exit : new int[] { 1, 130, 137 }) {
+				assertThatThrownBy(() -> read(Ending.EXITED, exit, stdout)).as("%d %s", exit, stdout)
+						.isInstanceOf(ContainerException.class);
+			}
 		}
 	}
 
@@ -199,7 +206,8 @@ class JavaResultsTest {
 		approvesNothing(read("grader1 failed OTRA", "grader1 end 0"));
 		approvesNothing(read("grader1 end 0"));
 		approvesNothing(read("failed COMPILE", "grader1 end 0"));
-		approvesNothing(read(Ending.EXITED, 1, out("grader1 failed COMPILE", "grader1 end 0")));
+		assertThatThrownBy(() -> read(Ending.EXITED, 1, out("grader1 failed COMPILE", "grader1 end 0")))
+				.isInstanceOf(ContainerException.class);
 	}
 
 	private static void worthNothing(String status, String report) throws ContainerException {
@@ -222,6 +230,27 @@ class JavaResultsTest {
 			Result result = read("grader1 suite uno 0 " + encoded, TWO, "grader1 end 2");
 			assertThat(first(result).earned()).isEqualTo(points("0.00"));
 		}
+	}
+
+	@Test
+	void el_docente_puede_saber_que_un_informe_no_entro() throws Exception {
+		Result big = read("grader1 suite uno 0 !", TWO, "grader1 end 2");
+
+		assertThat(big.stderr()).startsWith("traza de la prueba").contains("la suite uno vale 0", "3 MiB")
+				.doesNotContain("la suite dos");
+		assertThat(big.stdout()).isNull();
+		assertThat(read(ALL, TWO, "grader1 end 2").stderr()).isEqualTo("traza de la prueba");
+	}
+
+	/** El tope es el del corredor ({@code Runner.MAX_REPORT_BYTES}): con menos, un informe que él manda se perdería. */
+	@Test
+	void un_informe_de_3_mib_justos_se_lee() throws Exception {
+		String small = xml(PASS).replace("<![CDATA[x]]>", "");
+		String full = xml(PASS).replace("<![CDATA[x]]>", "x".repeat(3 * 1024 * 1024 - small.getBytes(UTF_8).length));
+
+		Result result = read(suite("uno", "0", full), TWO, "grader1 end 2");
+
+		assertThat(first(result).passedTests()).isEqualTo(1);
 	}
 
 	@Test
