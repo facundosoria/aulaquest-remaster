@@ -89,5 +89,5 @@ La tabla de criterios de `spec.md` dice el test de cada uno. Además, probar con
 - **El enlace queda 15 minutos como mucho en claro en `platform_mail_outbox`**, como el de clave.
 - **Una cuenta pendiente ocupa el correo** hasta que se anule: es a propósito y se ve en el listado.
 - **Docente pendiente:** `courses` exige cuenta activa para asignarlo; hay que esperar a que active.
-- **Alumno en `PENDING_COURSE`:** nadie lo pasa a `ACTIVE` (`identity` no puede escuchar a
-  `courses`). Entra y usa todo; hoy ningún módulo exige `ACTIVE` a un alumno. Queda anotado.
+- **Alumno en `PENDING_COURSE`:** pasa a `ACTIVE` cuando se le aprueba una inscripción. `identity` no puede escuchar
+  a `courses`: es `courses` quien llama a `identity.spi.CourseValidations` (`PLAN.md` §11 n.º 350 a 352).

@@ -120,6 +120,16 @@ public class Account {
 				? AccountStatus.PENDING_COURSE : AccountStatus.ACTIVE);
 	}
 
+	/**
+	 * El alumno quedó validado en un curso: solo mueve de {@code PENDING_COURSE} a {@code ACTIVE}; lo demás queda como
+	 * está ({@code PLAN.md} §11 n.º 350).
+	 */
+	public void completeCourseValidation() {
+		if (role == Role.STUDENT && status == AccountStatus.PENDING_COURSE) {
+			become(AccountStatus.ACTIVE);
+		}
+	}
+
 	public void suspend() {
 		become(AccountStatus.SUSPENDED);
 	}

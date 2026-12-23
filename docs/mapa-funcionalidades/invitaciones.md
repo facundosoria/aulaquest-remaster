@@ -49,7 +49,8 @@ Tests: `InvitacionesIT` y `ActivacionIT` (`./mvnw verify -Dmodulo=identity`), `I
 - Llega el correo con `{front}/o/{organización}/activate?token=…`. En la base queda solo el hash.
 - Antes de activar, entrar con esa cuenta responde 401 (`invalid-credentials`) con cualquier clave.
 - Activar responde 204 sin cookies; después se entra con la clave elegida. Un alumno queda
-  `PENDING_COURSE` y el resto `ACTIVE`.
+  `PENDING_COURSE` y el resto `ACTIVE`. El alumno pasa a `ACTIVE` cuando se le aprueba una inscripción
+  (ver [`inscripcion.md`](inscripcion.md)).
 
 ## Cuidados
 
