@@ -17,6 +17,9 @@ alumno ve la suya; el personal de la cohorte ve las de todos.
   (`AccountOpener.ensure`). Pregunta con la cohorte bloqueada para compartir
   (`CohortMemberships.confirmStudying`): un retiro o un archivo en curso termina antes, y uno que
   empieza después espera.
+- **Se repasa todos los días** (4:30, `AccountSweep`): cierra, como lo haría el evento perdido, las
+  cuentas abiertas de quien ya no cursa y las de una cohorte archivada. Si `courses` falla, o la
+  cohorte está dada de baja, no toca nada. No tiene endpoint para correrlo a mano.
 - Cuenta propia: `GET /api/v1/economy/cohorts/{cohortId}/accounts/me` →
   `{cohortId, studentId, balance, lives, reservedLives, maxLives, status, closedAt}`.
 - Movimientos propios: `GET .../accounts/me/coin-movements` (tipo, monto con signo, saldo que dejó,
@@ -54,7 +57,7 @@ tiene papel, 403. El alumno que no cursa la cohorte (pendiente, retirado, de otr
 404, también si fue retirado y después la cohorte se archivó (`PLAN.md` §11 n.º 118 y 125).
 
 Código: `backend/.../economy` (`EconomyAccountController`, `EconomyAccountService`,
-`AccountOpener`, `AccountLifecycle`, `Ledger`, `EconomySpiService`, `EconomyGuard`; el bloqueo que
+`AccountOpener`, `AccountLifecycle`, `AccountSweep`, `infrastructure/AccountSweepJob`, `Ledger`, `EconomySpiService`, `EconomyGuard`; el bloqueo que
 relee la fila en `infrastructure/AccountLocking`; el oyente de `courses` en `infrastructure/CoursesEvents`,
 que nunca lanza; los permisos en
 `domain/EconomyAccess` y `infrastructure/EconomyPermissionGrants`; las tablas en
@@ -75,7 +78,7 @@ curl -b docente.jar http://localhost:8080/api/v1/economy/cohorts/<cohorte>/accou
 ```
 
 Los tests que la recorren son `CuentasEconomiaIT`, `LibroIT`, `EconomiaSpiIT`, `CuentaAseguradaIT`,
-`VidasEnJuegoIT` y `AislamientoEconomiaIT` (todos validan las invariantes con
+`VidasEnJuegoIT`, `RepasoDeCuentasIT` y `AislamientoEconomiaIT` (todos validan las invariantes con
 `EconomyInvariants`), más `EconomyAccessTest`, `AccountTest` y los de `domain/rules`: desde
 `backend/`, `./mvnw verify -Dmodulo=economy`.
 
