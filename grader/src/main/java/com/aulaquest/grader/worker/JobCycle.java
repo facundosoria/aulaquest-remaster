@@ -109,15 +109,17 @@ public final class JobCycle {
 			Path tests = folder.resolve("tests.tar");
 			monolith.download(job, FileKind.SOURCE, source);
 			monolith.download(job, FileKind.TESTS, tests);
-			Path project = folder.resolve("project");
+			ProjectAssembler.Project project;
 			try (InputStream code = Files.newInputStream(source); InputStream hidden = Files.newInputStream(tests)) {
-				ProjectAssembler.assemble(code, hidden, project);
+				project = ProjectAssembler.assemble(code, hidden, folder.resolve("project"));
 			} catch (ArchiveRejected e) {
 				return Result.rejected(e.reason());
 			}
 			String image = config.profiles().get(Profile.byKey(job.profile()).orElseThrow()).image();
+			ContainerSpec spec = corridor.prepare(job, project,
+					new ContainerSpec(job.jobId(), image, job.limits(), command, project.directory()));
 			long start = nanos.getAsLong();
-			ContainerRun run = containers.run(new ContainerSpec(job.jobId(), image, job.limits(), command, project));
+			ContainerRun run = containers.run(spec);
 			long millis = Duration.ofNanos(nanos.getAsLong() - start).toMillis();
 			Result read = corridor.result(job, run);
 			return new Result(read.outcome(), read.reason(), read.suites(), fit(read.stdout()), fit(read.stderr()),
