@@ -49,7 +49,7 @@ class CorregirConcurrenteIT {
 	@Test
 	void dos_guardados_distintos_a_la_vez_uno_gana_y_el_otro_recibe_409() throws Exception {
 		Desafios.Curso curso = Desafios.curso(organizations.create());
-		UUID intento = Corregibles.enCorreccion(curso, jdbc, Map.of());
+		UUID intento = Corregibles.enCorreccion(curso, Map.of());
 
 		List<Integer> estados = cruzar("SELECT id FROM theoretical_grading WHERE attempt_id = ? FOR UPDATE", intento,
 				() -> estado(guardar(curso.docente(), intento, 25, 25)),
@@ -65,7 +65,7 @@ class CorregirConcurrenteIT {
 	void el_guardado_y_la_entrega_del_alumno_a_la_vez_cierran_una_sola_vez_en_los_dos_ordenes() throws Exception {
 		for (boolean primeroElDocente : new boolean[] { true, false }) {
 			Desafios.Curso curso = Desafios.curso(organizations.create());
-			UUID intento = Corregibles.enCorreccion(curso, jdbc, Map.of());
+			UUID intento = Corregibles.enCorreccion(curso, Map.of());
 			Supplier<Integer> docente = () -> estado(guardar(curso.docente(), intento, 25, 25));
 			AtomicReference<Object> entregado = new AtomicReference<>();
 			Supplier<Integer> alumno = () -> {

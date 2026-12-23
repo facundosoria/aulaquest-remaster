@@ -141,6 +141,23 @@ cambian en la base (`Corregibles`). Cada rotura se hizo de a una, falló el test
 | 15 (guardar): otra organización, 404 | comprobado | el mismo | sin control de acceso |
 | Fuera de corrección, 409 | comprobado | `CorregirIT.un_intento_que_no_esta_en_correccion_es_409` | sin el 409 (queda 500) |
 
+### Evidencia de T4 (segundo PR: criterios 11 a 13)
+
+Ya se publica con una abierta: se sacó `OPEN_ANSWER_NOT_AVAILABLE` y sus dos tests de T2, reemplazados por
+`AbiertasIT.se_publica_un_desafio_con_abiertas_tambien_dentro_de_un_grupo`. `Corregibles` publica directo.
+
+| Criterio | Estado | Test | Rotura que atrapa |
+|---|---|---|---|
+| Se publica con abiertas, también en un grupo | comprobado | `AbiertasIT.se_publica_un_desafio_con_abiertas_…` | volver a bloquear la publicación |
+| 11: falla al publicar y repetir lo cierra | comprobado (la lista, en T5) | `PublicarNotaIT.si_publicar_falla_…` | anotar `done_at` al guardar; repetir no publica |
+| 11: otra entrega con la nota guardada cierra | comprobado en T3 (la lista, en T5) | `EnCorreccionTeoricaIT.sin_los_puntos_…` | las de T3 |
+| 12: vencido, corregir publica igual | comprobado | `PublicarNotaIT.corregir_despues_del_vencimiento_…` | `challenges` no publica un vencido (rotura temporal) |
+| 13: retirado, `CANCELLED`, vida liberada | comprobado (la lista, en T5) | `PublicarNotaIT.con_el_alumno_retirado_…` | cancelado sin `done_at` |
+| Cancelado antes de guardar: 409 sin escribir | comprobado | `PublicarNotaIT.sobre_un_intento_que_ya_se_cancelo_…` | escribir en un cancelado |
+
+En ese caso (cancelado antes de guardar) `done_at` queda sin anotar: T5 tiene que dejarlo afuera de la lista
+por el estado del intento. Con la app levantada y `curl`: no hecho.
+
 ## T5 — La lista de pendientes
 
 - **Depende de:** T4
