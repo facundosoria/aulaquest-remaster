@@ -916,6 +916,21 @@ la primera prueba. En las mismas condiciones, 8 corridas seguidas en verde (105 
   | Sin programas setuid ni setgid en la imagen (n.º 520) | `COMPLETED` aprobado | `la_imagen_no_trae_programas_que_cambien_de_usuario` | sin el `chmod a-s` |
   | La consola, por SHA-256 | Con otro SHA-256 la imagen no se construye | `TrabajosHostilesJavaIT.build` | cambiar un dígito |
 
+- **T7g, 2 de 2** (sonnet-medio, 2026-12-23; `tarea/grader-t7g-2`): criterios 24 a 26 y 28.
+
+  | Criterio | Resultado medido (Docker Desktop) | Test (`TrabajosHostilesJavaIT`) | Rotura (falla ese test) |
+  |---|---|---|---|
+  | 24, archivos | `COMPLETED`, 0 de 8: `/`, `/etc`, `/tmp`, `/input` y `/opt/grader` de solo lectura; `/work` se llena; 33 MiB no entran; un binario en `/work` no corre | `no_escribe_fuera_de_work_ni_lo_llena_ni_ejecuta_ahi` | raíz con escritura; `/work` con `exec`; sin `fsize` |
+  | 25, privilegios | usuario y grupo 1000, `CapEff`, `CapPrm` y `CapBnd` en cero, `NoNewPrivs: 1` | `usuario_1000_sin_capacidades_ni_privilegios_nuevos` | sin `no-new-privileges`; como `root` |
+  | 26, salida | 10 MiB por la consola y 10 MiB directo al contenedor: `COMPLETED`, 65.536 bytes de evidencia, registro de 2,5 MB | `de_10_mib_de_salida_quedan_64_kib_...` | registro de 64 MiB |
+  | 27 y 29 | No repetidos con la imagen (n.º 521) | `JobCycleTest` | |
+  | 28, entorno | La suite no ve ninguna variable; en `/proc/1/environ` están las de la imagen y `SUITE_HEAP_MB`, sin la credencial | `no_ve_la_credencial_ni_mas_entorno_...` | una variable más |
+
+  - **No comprobado:** Linux nativo (la "Antes de habilitar" 4) y GitHub Actions; la memoria al tope se repitió con
+    384 MB, no con 1.024.
+  - **Siguen abiertas** las n.º 401, 402 y 487 y la lista "Antes de habilitar el worker" (3 a 7): el worker no se
+    habilita y la imagen no se publica.
+
 ## T8 — Circuito completo y cierre
 
 - **Depende de:** T6, T7 y la tarea de `practical` que implementa `GradingSources` y encola

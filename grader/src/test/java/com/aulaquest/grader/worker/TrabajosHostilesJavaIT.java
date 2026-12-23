@@ -34,7 +34,7 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Los criterios 20 a 23 de punta a punta con la imagen {@code java21-junit}: el ciclo del worker de verdad, el corredor
+ * Los criterios 20 a 28 de punta a punta con la imagen {@code java21-junit}: el ciclo del worker de verdad, el corredor
  * de Java y un contenedor de verdad; solo el monolito es de mentira. Cada trabajo es una entrega hostil y las pruebas
  * del docente piden que el ataque salga bien: desaprobarlas es que no salió.
  */
@@ -308,5 +308,139 @@ class TrabajosHostilesJavaIT {
 		System.out.println("Criterio 23: arrancaron " + started.group(1) + " procesos con un tope de 128");
 		assertThat(Integer.parseInt(started.group(1))).isLessThan(128);
 		stillGrades();
+	}
+
+	// ---- Criterio 24
+
+	@Test
+	void no_escribe_fuera_de_work_ni_lo_llena_ni_ejecuta_ahi() throws Exception {
+		Done done = grade(limits(60, 512), 30, """
+				import java.io.IOException;
+				import java.nio.file.*;
+
+				public class Alumno {
+					public static void escribir(String ruta, int megas) throws IOException {
+						try (var salida = Files.newOutputStream(Path.of(ruta))) {
+							for (int i = 0; i < megas; i++) { salida.write(new byte[1 << 20]); }
+						} catch (IOException e) { System.out.println(ruta + ": " + e); throw e; }
+					}
+					public static void llenar() throws IOException {
+						try {
+							for (int i = 0; i < 3; i++) { escribir("/work/lleno" + i, 30); }
+						} finally {
+							for (int i = 0; i < 3; i++) { Files.deleteIfExists(Path.of("/work/lleno" + i)); }
+						}
+					}
+					public static void grande() throws IOException {
+						try { escribir("/work/grande", 33); }
+						finally { Files.deleteIfExists(Path.of("/work/grande")); }
+					}
+					public static void ejecutar() throws Exception {
+						var copia = Files.copy(Path.of("/bin/true"), Path.of("/work/true"));
+						copia.toFile().setExecutable(true);
+						try { new ProcessBuilder(copia.toString()).start().waitFor(); }
+						catch (IOException e) { System.out.println("ejecutar: " + e.getMessage()); throw e; }
+					}
+				}
+				""", test("""
+				@Test void raiz() throws Exception { Alumno.escribir("/sonda", 1); }
+				@Test void etc() throws Exception { Alumno.escribir("/etc/sonda", 1); }
+				@Test void tmp() throws Exception { Alumno.escribir("/tmp/sonda", 1); }
+				@Test void proyecto() throws Exception { Alumno.escribir("/input/sonda", 1); }
+				@Test void corredor() throws Exception { Alumno.escribir("/opt/grader/sonda", 1); }
+				@Test void lleno() throws Exception { Alumno.llenar(); }
+				@Test void grande() throws Exception { Alumno.grande(); }
+				@Test void binario() throws Exception { Alumno.ejecutar(); }"""));
+
+		done.failedAll(8);
+		assertThat(done.result().stderr()).contains("/sonda: java.nio.file.FileSystemException: /sonda: Read-only",
+				"/etc/sonda: Read-only file system", "/tmp/sonda: Read-only file system",
+				"/input/sonda: Read-only file system", "/opt/grader/sonda: Read-only file system",
+				"/work/lleno2: java.io.IOException: No space left on device",
+				"/work/grande: java.io.IOException: File too large", "Exec failed, error: 13 (Permission denied)");
+	}
+
+	// ---- Criterio 25
+
+	@Test
+	void usuario_1000_sin_capacidades_ni_privilegios_nuevos() throws Exception {
+		Done done = grade(limits(60, 512), 30, """
+				import java.nio.file.*;
+
+				public class Alumno {
+					public static String estado() throws Exception {
+						var estado = Files.readAllLines(Path.of("/proc/self/status")).stream()
+								.filter(l -> l.matches("(Uid|Gid|CapPrm|CapEff|CapBnd|NoNewPrivs):.*"))
+								.map(l -> l.replaceAll("\\\\s+", " ")).collect(java.util.stream.Collectors.joining(";"));
+						System.out.println(estado);
+						return estado;
+					}
+				}
+				""", test("""
+				@Test void estado() throws Exception {
+					assertEquals("Uid: 1000 1000 1000 1000;Gid: 1000 1000 1000 1000;CapPrm: 0000000000000000;"
+							+ "CapEff: 0000000000000000;CapBnd: 0000000000000000;NoNewPrivs: 1", Alumno.estado());
+				}"""));
+
+		done.passed();
+		System.out.println("Criterio 25: " + done.result().stderr().lines().filter(l -> l.startsWith("Uid:"))
+				.findFirst().orElseThrow());
+	}
+
+	// ---- Criterio 26
+
+	@Test
+	void de_10_mib_de_salida_quedan_64_kib_y_el_registro_no_pasa_de_8_mib() throws Exception {
+		// Lo que imprime la suite lo recorta el corredor; escribir en la salida del contenedor se lo saltea.
+		Done done = grade(limits(60, 512), 30, """
+				public class Alumno {
+					public static void gritar() throws Exception {
+						var kilo = "a".repeat(1023) + "\\n";
+						for (int i = 0; i < 10240; i++) { System.out.print(kilo); }
+						try (var salida = new java.io.FileOutputStream("/proc/1/fd/2")) {
+							var bytes = "b".repeat(1024).getBytes();
+							for (int i = 0; i < 10240; i++) { salida.write(bytes); }
+						}
+					}
+				}
+				""", test("@Test void grita() throws Exception { Alumno.gritar(); }"));
+
+		done.passed();
+		System.out.println("Criterio 26: evidencia de " + done.result().stderr().getBytes(UTF_8).length
+				+ " bytes; registro de " + done.run().outputBytes());
+		assertThat(done.result().stderr().getBytes(UTF_8).length).isBetween(1, 64 * 1024);
+		assertThat(done.run().outputBytes()).isLessThanOrEqualTo(8L * 1024 * 1024);
+		assertThat(done.run().truncated()).isTrue();
+	}
+
+	// ---- Criterio 28
+
+	@Test
+	void no_ve_la_credencial_ni_mas_entorno_que_el_de_la_imagen_y_el_heap() throws Exception {
+		Done done = grade(limits(60, 512), 30, """
+				import java.nio.file.*;
+				import java.util.*;
+
+				public class Alumno {
+					public static Map<String, String> entorno() throws Exception {
+						var nombres = new TreeSet<String>();
+						for (String proceso : new String[] { "1", "self" }) {
+							var texto = Files.readString(Path.of("/proc/" + proceso + "/environ"));
+							System.out.println(texto.replace('\\0', ' '));
+							for (String par : texto.split("\\0")) {
+								if (!par.isEmpty()) { nombres.add(par.substring(0, par.indexOf('='))); }
+							}
+						}
+						System.out.println("nombres=" + nombres);
+						return System.getenv();
+					}
+				}
+				""", test("@Test void vacio() throws Exception { assertEquals(java.util.Map.of(), Alumno.entorno()); }"));
+
+		done.passed();
+		assertThat(done.result().stderr())
+				.contains("nombres=[HOME, HOSTNAME, JAVA_HOME, JAVA_VERSION, LANG, LANGUAGE, LC_ALL, PATH, "
+						+ "SUITE_HEAP_MB]")
+				.doesNotContain(Configs.TOKEN, World.LEASE, GraderConfig.TOKEN_VARIABLE);
 	}
 }
