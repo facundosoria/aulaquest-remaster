@@ -9,10 +9,12 @@ import com.aulaquest.identity.domain.AttemptCounter;
 import com.aulaquest.identity.domain.AttemptLimit;
 import com.aulaquest.identity.domain.LoginChallenge;
 import com.aulaquest.identity.domain.OneTimeToken;
+import com.aulaquest.identity.domain.Organization;
 import com.aulaquest.identity.domain.RefreshToken;
 import com.aulaquest.identity.domain.Session;
 import com.aulaquest.identity.domain.port.RowLocks;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityNotFoundException;
 import jakarta.persistence.LockModeType;
 import org.springframework.stereotype.Component;
 
@@ -49,11 +51,25 @@ class IdentityRowLocking implements RowLocks {
 	}
 
 	@Override
+	public Optional<Organization> lockOrganization(UUID id) {
+		// Como lockAccount: tiene versión. El bloqueo de PostgreSQL es FOR NO KEY UPDATE, que no frena a quien
+		// inserta filas de la organización.
+		Optional<Organization> found = Optional.ofNullable(entityManager.find(Organization.class, id));
+		found.ifPresent(organization -> entityManager.refresh(organization, LockModeType.PESSIMISTIC_WRITE));
+		return found;
+	}
+
+	@Override
 	public Optional<Account> lockAccount(UUID id) {
 		// Sin consulta con bloqueo: sobre una cuenta ya cargada que otro cambió, Hibernate compara la versión y falla
 		// antes de poder releerla. find filtra por organización y refresh bloquea y trae lo que hay en la base.
 		Optional<Account> found = Optional.ofNullable(entityManager.find(Account.class, id));
-		found.ifPresent(account -> entityManager.refresh(account, LockModeType.PESSIMISTIC_WRITE));
+		try {
+			found.ifPresent(account -> entityManager.refresh(account, LockModeType.PESSIMISTIC_WRITE));
+		} catch (EntityNotFoundException e) {
+			// La borraron mientras se esperaba la fila: es lo mismo que no haberla encontrado.
+			return Optional.empty();
+		}
 		return found;
 	}
 

@@ -66,8 +66,9 @@ lee de la casilla: es la única prueba que manda un correo de verdad.
   cada bloqueo siguiente dura el doble, hasta 15 minutos. Mientras dura, ni la clave correcta
   entra. Se cuenta igual contra emails que no existen. Para destrabar a mano una cuenta en local:
   borrar su fila de `identity_attempt_counter` (no guarda el email, guarda su hash con clave) o esperar.
-- Una cuenta pendiente de activar no recibe enlace (responde el mismo 204) y un enlace de clave no le
-  sirve: se activa con su invitación (ver [`invitaciones.md`](invitaciones.md)).
+- Una cuenta pendiente de activar recibe de nuevo su invitación en vez del enlace de clave (responde el
+  mismo 204, con el mismo límite), y un enlace de clave no le sirve: se activa con su invitación (ver
+  [`invitaciones.md`](invitaciones.md)). Si su dominio dejó de estar permitido, no llega nada.
 - Una cuenta suspendida también recibe el enlace y cambia la clave, pero sigue sin poder entrar.
 - Con clave inicial (`mustChangePassword`), cualquier otro endpoint responde 403
   (`password-change-required`). Un endpoint nuevo que esa cuenta sí tenga que poder usar lleva

@@ -9,6 +9,7 @@ import com.aulaquest.identity.domain.AttemptCounter;
 import com.aulaquest.identity.domain.AttemptLimit;
 import com.aulaquest.identity.domain.LoginChallenge;
 import com.aulaquest.identity.domain.OneTimeToken;
+import com.aulaquest.identity.domain.Organization;
 import com.aulaquest.identity.domain.RefreshToken;
 import com.aulaquest.identity.domain.Session;
 
@@ -23,12 +24,16 @@ import com.aulaquest.identity.domain.Session;
  * <p>Orden de los bloqueos al renovar: la sesión y después su token de renovación, el mismo orden en que la
  * purga borra la sesión y, en cascada, sus tokens.
  *
- * <p>Orden al activar una cuenta: la cuenta y después su enlace.
+ * <p>Orden al activar una cuenta: la cuenta y después su enlace. El comando del primer administrador bloquea antes la
+ * organización y después sus cuentas.
  */
 public interface RowLocks {
 
 	/** Dos intentos a la vez se cuentan los dos. */
 	Optional<AttemptCounter> lockCounter(UUID organizationId, AttemptLimit bucket, String keyHash);
+
+	/** Dos altas del primer administrador a la vez se deciden de a una. */
+	Optional<Organization> lockOrganization(UUID id);
 
 	/** La cuenta, de la organización del hilo: activar, reenviar y anular a la vez se deciden de a uno. */
 	Optional<Account> lockAccount(UUID id);

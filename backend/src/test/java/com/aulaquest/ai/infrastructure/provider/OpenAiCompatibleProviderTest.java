@@ -23,21 +23,18 @@ import com.aulaquest.ai.domain.port.ModelPrompt;
 import com.aulaquest.ai.domain.port.ProviderFailure;
 import com.aulaquest.ai.domain.rules.FailureKind;
 import com.aulaquest.ai.domain.rules.PromptMessage;
+import com.aulaquest.testsupport.HeardLog;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Contra un servidor de prueba en la propia máquina, con una clave inventada. */
-@ExtendWith(OutputCaptureExtension.class)
 class OpenAiCompatibleProviderTest {
 
 	private static final String CANARIO = "falsa-aaaa-bbbb";
@@ -156,20 +153,24 @@ class OpenAiCompatibleProviderTest {
 	@ParameterizedTest
 	@CsvSource({ "400,HTTP_REJECTED", "401,HTTP_4XX", "403,HTTP_4XX", "429,HTTP_429", "500,HTTP_5XX", "503,HTTP_5XX",
 			"204,INVALID_REPLY" })
-	void un_error_lleva_solo_la_categoria_aunque_el_cuerpo_traiga_la_clave(int code, FailureKind kind,
-			CapturedOutput log) {
+	void un_error_lleva_solo_la_categoria_aunque_el_cuerpo_traiga_la_clave(int code, FailureKind kind) {
 		status = code;
 		reply = "{\"error\":{\"message\":\"Incorrect API key provided: " + CANARIO + "\"}}";
 		if (code == 204) {
 			reply = "";
 		}
 
-		ProviderFailure failure = failure(Duration.ofSeconds(5));
+		ProviderFailure failure;
+		String log;
+		try (HeardLog heard = new HeardLog()) {
+			failure = failure(Duration.ofSeconds(5));
+			log = heard.text();
+		}
 
 		assertThat(failure.kind()).isEqualTo(kind);
 		assertThat(failure.getCause()).isNull();
 		assertThat(everything(failure)).doesNotContain(CANARIO).doesNotContain("Incorrect");
-		assertThat(log.getAll()).doesNotContain(CANARIO);
+		assertThat(log).doesNotContain(CANARIO);
 	}
 
 	@ParameterizedTest
