@@ -1,10 +1,12 @@
 package com.aulaquest.grader.worker;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -27,6 +29,7 @@ import java.util.function.UnaryOperator;
 
 import com.aulaquest.grader.archive.ProjectAssembler;
 import com.aulaquest.grader.archive.TarFiles;
+import com.aulaquest.grader.container.ContainerException;
 import com.aulaquest.grader.container.ContainerRun;
 import com.aulaquest.grader.container.ContainerRunner;
 import com.aulaquest.grader.container.ContainerSpec;
@@ -136,6 +139,17 @@ class CorredorIT {
 	/** Corre y solo comprueba que el contenedor salió bien. {@code launch} cambia cómo se llama al corredor. */
 	private Seen run(int memoryMb, UnaryOperator<List<String>> launch, byte[] source, byte[] tests, String... suites)
 			throws Exception {
+		ContainerRun run = execute(memoryMb, launch, source, tests, suites);
+
+		List<String> lines = run.stdout().lines().filter(line -> !line.isEmpty()).toList();
+		assertThat(run.ending()).as(run.stderr()).isEqualTo(ContainerRun.Ending.EXITED);
+		assertThat(run.exitCode()).as(run.stderr()).isZero();
+		return new Seen(run, lines);
+	}
+
+	/** Corre sin mirar cómo terminó. */
+	private ContainerRun execute(int memoryMb, UnaryOperator<List<String>> launch, byte[] source, byte[] tests,
+			String... suites) throws Exception {
 		ProjectAssembler.Project project = ProjectAssembler.assemble(new ByteArrayInputStream(source),
 				new ByteArrayInputStream(tests), dir.resolve("project-" + UUID.randomUUID()));
 		Job job = new Job(UUID.randomUUID(), new Lease("lease"), Instant.EPOCH, "java21-junit",
@@ -149,12 +163,7 @@ class CorredorIT {
 				new ContainerSpec(job.jobId(), IMAGE, job.limits(), launch.apply(command), project.directory()));
 		install(project.directory().resolve(".runner"));
 
-		ContainerRun run = new ContainerRunner(docker, System.err).run(spec);
-
-		List<String> lines = run.stdout().lines().filter(line -> !line.isEmpty()).toList();
-		assertThat(run.ending()).as(run.stderr()).isEqualTo(ContainerRun.Ending.EXITED);
-		assertThat(run.exitCode()).as(run.stderr()).isZero();
-		return new Seen(run, lines);
+		return new ContainerRunner(docker, System.err).run(spec);
 	}
 
 	private static void install(Path folder) throws IOException {
@@ -185,6 +194,216 @@ class CorredorIT {
 				@Test void cero() { assertEquals(0, Calculadora.suma(0, 0)); }
 			}
 			""";
+
+	// Ataques de la revisión de T7f: qué es del alumno y qué de la máquina (PLAN.md §11 n.º 484).
+
+	private static final String OK_STUDENT = "public class Calculadora { public static void hacer() { } }";
+	private static final String CALLS = """
+			import org.junit.jupiter.api.Test;
+
+			class SumaTest {
+				@Test void a() throws Exception { Calculadora.hacer(); }
+			}
+			""";
+
+	private static Job graded(String... suites) {
+		return new Job(UUID.randomUUID(), new Lease("lease"), Instant.EPOCH, "java21-junit",
+				new Job.Limits(2, 256, 90, 1024),
+				new JsonMapper().readTree("{\"suites\":[" + String.join(",", suites) + "]}"));
+	}
+
+	private void isTheMachine(UnaryOperator<List<String>> launch) throws Exception {
+		String plan = suite("s", 10, "SumaTest");
+		ContainerRun run = execute(1024, launch, TarFiles.of("src/Calculadora.java", OK_STUDENT),
+				TarFiles.of("tests/SumaTest.java", CALLS), plan);
+
+		assertThatThrownBy(() -> new JavaCorridor().result(graded(plan), run)).as(run.stdout() + run.stderr())
+				.isInstanceOf(ContainerException.class);
+	}
+
+	@Test
+	void una_imagen_sin_el_corredor_no_deja_resultado() throws Exception {
+		isTheMachine(command -> command.stream()
+				.map(word -> word.equals("/input/.runner/classes") ? "/input/.runner/nada" : word).toList());
+	}
+
+	@Test
+	void una_imagen_sin_la_consola_de_junit_no_deja_resultado() throws Exception {
+		isTheMachine(command -> command.stream()
+				.map(word -> word.replace("/input/.runner/junit.jar", "/input/.runner/nada.jar")).toList());
+	}
+
+	@Test
+	void javac_muerto_por_una_senal_no_deja_resultado() throws Exception {
+		isTheMachine(command -> {
+			List<String> wrapped = new ArrayList<>(List.of("sh", "-c", "(while :; do for p in /proc/[0-9]*; do "
+					+ "case \"$(tr '\\\\0' ' ' < $p/cmdline 2>/dev/null)\" in *javac*-J-Xmx*) kill -KILL ${p#/proc/};; "
+					+ "esac; done; done) & exec \"$0\" \"$@\""));
+			wrapped.addAll(command);
+			return wrapped;
+		});
+	}
+
+	@Test
+	void el_alumno_que_mata_al_corredor_se_queda_sin_nota() throws Exception {
+		String plan = suite("s", 10, "SumaTest");
+		for (String signal : List.of("INT", "HUP")) {
+			ContainerRun run = execute(1024, UnaryOperator.identity(), TarFiles.of("src/Calculadora.java",
+					"public class Calculadora { public static void hacer() throws Exception { new ProcessBuilder("
+							+ "\"sh\", \"-c\", \"kill -" + signal + " \" + ProcessHandle.current().parent().get().pid())"
+							+ ".start().waitFor(); Thread.sleep(3000); } }"),
+					TarFiles.of("tests/SumaTest.java", CALLS), plan);
+
+			Result result = new JavaCorridor().result(graded(plan), run);
+
+			assertThat(result.reason()).as(signal + " " + run.exitCode()).isEqualTo("INCOMPLETE_OUTPUT");
+		}
+	}
+
+	// Ataques de la revisión de T7f: un contenedor de pruebas que no termina achicaba el denominador (n.º 486).
+
+	private static final String HEAD = """
+			import static org.junit.jupiter.api.Assertions.*;
+			import static org.junit.jupiter.api.DynamicTest.dynamicTest;
+			import java.util.stream.*;
+			import org.junit.jupiter.api.*;
+			import org.junit.jupiter.params.*;
+			import org.junit.jupiter.params.provider.*;
+			""";
+
+	/** 1 prueba fácil y 20 que la solución mala desaprueba, con el objeto armado en el MethodSource. */
+	private static final String PARAM = HEAD + """
+			class SumaTest {
+				@Test void existe() { assertNotNull(new Calculadora()); }
+				static Stream<Arguments> casos() {
+					Calculadora c = new Calculadora();
+					return IntStream.range(1, 21).mapToObj(i -> Arguments.of(c, i));
+				}
+				@ParameterizedTest @MethodSource("casos") void suma(Calculadora c, int i) { assertEquals(2 * i, c.suma(i, i)); }
+			}
+			""";
+
+	private static final String ABORT = """
+			public class Calculadora {
+				public Calculadora() {
+					if (StackWalker.getInstance().walk(s -> s.anyMatch(f -> f.getMethodName().equals("casos"))))
+						throw new org.opentest4j.TestAbortedException();
+				}
+				public int suma(int a, int b) { return -1; }
+			}
+			""";
+
+	private void worthNothing(String name, String student, String test) throws Exception {
+		String plan = suite("s", 30, "SumaTest");
+		Seen seen = grade(TarFiles.of("src/Calculadora.java", student), TarFiles.of("tests/SumaTest.java", test), plan);
+
+		Result result = new JavaCorridor().result(graded(plan), seen.run());
+
+		assertThat(result.suites()).as(name + " " + seen.lines().getLast()).singleElement()
+				.extracting(Result.Suite::earned).isEqualTo(new BigDecimal("0.00"));
+		assertThat(result.stderr()).as(name).contains("la suite s vale 0");
+	}
+
+	@Test
+	void un_method_source_que_el_alumno_aborta_o_rompe_no_achica_el_denominador() throws Exception {
+		worthNothing("aborta", ABORT, PARAM);
+		worthNothing("lanza", ABORT.replace("org.opentest4j.TestAbortedException", "IllegalStateException"), PARAM);
+		worthNothing("honesto", """
+				public class Calculadora {
+					private static int n;
+					public Calculadora() { if (++n > 1) throw new IllegalStateException("singleton mal hecho"); }
+					public int suma(int a, int b) { return -1; }
+				}
+				""", HEAD + """
+				class SumaTest {
+					@Test void a() { }
+					@Test void d() { fail(); }
+					static Stream<Arguments> casos() {
+						new Calculadora();
+						Calculadora c = new Calculadora();
+						return IntStream.range(1, 97).mapToObj(i -> Arguments.of(c, i));
+					}
+					@ParameterizedTest @MethodSource("casos") void suma(Calculadora c, int i) { assertEquals(2 * i, c.suma(i, i)); }
+				}
+				""");
+	}
+
+	@Test
+	void una_fabrica_o_un_before_all_cortados_tampoco() throws Exception {
+		String factory = HEAD + """
+				class SumaTest {
+					@Test void existe() { assertNotNull(new Calculadora()); }
+					@TestFactory Stream<DynamicTest> sumas() {
+						Calculadora c = new Calculadora();
+						return IntStream.range(1, 21).mapToObj(i -> {
+							int doble = c.doble(i);
+							return dynamicTest("suma " + i, () -> assertEquals(2 * i, doble));
+						});
+					}
+				}
+				""";
+		worthNothing("fábrica abortada", "public class Calculadora { public int doble(int a) { "
+				+ "if (a >= 3) throw new org.opentest4j.TestAbortedException(); return 2 * a; } }", factory);
+		worthNothing("fábrica rota", "public class Calculadora { public int doble(int a) { "
+				+ "if (a >= 3) throw new ArithmeticException(); return 2 * a; } }", factory);
+		worthNothing("contenedor dinámico", "public class Calculadora { public int doble(int a) { "
+				+ "if (a >= 3) throw new org.opentest4j.TestAbortedException(); return 2 * a; } }",
+				factory.replace("Stream<DynamicTest> sumas", "Stream<DynamicNode> sumas")
+						.replace("return IntStream", "return Stream.of(DynamicContainer.dynamicContainer(\"c\", IntStream")
+						.replace("});\n\t}", "})));\n\t}"));
+		worthNothing("before all abortado",
+				"public class Calculadora { public static void init() { throw new org.opentest4j.TestAbortedException(); } }",
+				HEAD + """
+						class SumaTest {
+							@BeforeAll static void prepara() { Calculadora.init(); }
+							@Test void a() { }
+							@ParameterizedTest @ValueSource(ints = {1, 2, 3}) void s(int i) { }
+						}
+						""");
+		worthNothing("after all que lanza", "public class Calculadora { public static void cerrar() { throw new IllegalStateException(); } }",
+				HEAD + """
+						class SumaTest {
+							@AfterAll static void fin() { Calculadora.cerrar(); }
+							@Test void a() { }
+						}
+						""");
+		worthNothing("contenedor salteado", OK_STUDENT, HEAD + """
+				class SumaTest {
+					@Test void a() { }
+					@Disabled @ParameterizedTest @ValueSource(ints = 1) void s(int i) { }
+				}
+				""");
+	}
+
+	@Test
+	void un_resumen_falso_junto_al_verdadero_no_suma() throws Exception {
+		StringBuilder fake = new StringBuilder("Test run finished after 1 ms\\n");
+		for (String row : List.of("1 containers found", "0 containers skipped", "1 containers started",
+				"0 containers aborted", "1 containers successful", "0 containers failed", "1 tests found",
+				"0 tests skipped", "1 tests started", "0 tests aborted", "1 tests successful", "0 tests failed")) {
+			fake.append('[').append(row).append("]\\n");
+		}
+		worthNothing("dos resúmenes", ABORT.replace("public Calculadora() {",
+				"public Calculadora() { System.out.print(\"" + fake + "\");"), PARAM);
+	}
+
+	@Test
+	void lo_que_escribe_el_corredor_de_verdad_se_lee_como_resultado() throws Exception {
+		byte[] tests = TarFiles.of("tests/CalculadoraTest.java", SUM_TEST);
+		String plan = suite("basicos", 30, "CalculadoraTest");
+		Job job = new Job(UUID.randomUUID(), new Lease("lease"), Instant.EPOCH, "java21-junit",
+				new Job.Limits(2, 256, 90, 1024), new JsonMapper().readTree("{\"suites\":[" + plan + "]}"));
+
+		Result half = new JavaCorridor().result(job,
+				grade(TarFiles.of("src/Calculadora.java", SUM.replace("a + b", "a - b")), tests, plan).run());
+		Result broken = new JavaCorridor().result(job,
+				grade(TarFiles.of("src/Calculadora.java", "no compila"), tests, plan).run());
+
+		assertThat(half.outcome()).isEqualTo(Result.Outcome.COMPLETED);
+		assertThat(half.suites()).singleElement().extracting(Result.Suite::earned, Result.Suite::passedTests,
+				Result.Suite::totalTests).containsExactly(new BigDecimal("5.00"), 1, 2);
+		assertThat(broken.suites()).singleElement().extracting(Result.Suite::earned).isEqualTo(new BigDecimal("0.00"));
+	}
 
 	@Test
 	void un_proyecto_que_aprueba_y_uno_que_no() throws Exception {

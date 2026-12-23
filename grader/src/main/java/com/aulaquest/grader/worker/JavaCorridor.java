@@ -16,17 +16,20 @@ import java.util.regex.Pattern;
 
 import com.aulaquest.grader.archive.Folders;
 import com.aulaquest.grader.archive.ProjectAssembler;
+import com.aulaquest.grader.container.ContainerException;
+import com.aulaquest.grader.container.ContainerRun;
 import com.aulaquest.grader.container.ContainerSpec;
 import com.aulaquest.grader.job.Job;
+import com.aulaquest.grader.job.Result;
 
 import tools.jackson.databind.JsonNode;
 
 /**
  * Lo que el worker prepara para {@code runner.Runner}: lee las suites del plan de corrida por lo permitido y deja el
  * proyecto solo con {@code .java} y el plan del corredor. Un selector es el nombre completo de una clase de las
- * pruebas; el corredor comprueba que venga de ellas. Falta leer el resultado ({@code grading/T7f}).
+ * pruebas; el corredor comprueba que venga de ellas. El resultado lo lee {@link JavaResults}.
  */
-public abstract class JavaCorridor implements Corridor {
+public class JavaCorridor implements Corridor {
 
 	/** Va en la raíz del proyecto: ningún archivo del alumno ni de las pruebas tiene esa extensión. */
 	static final String PLAN_FILE = "grader.plan";
@@ -41,6 +44,16 @@ public abstract class JavaCorridor implements Corridor {
 	public List<String> command(Job job) throws PlanRejected {
 		suites(job.runPlan());
 		return List.of("/input/" + PLAN_FILE);
+	}
+
+	@Override
+	public Result result(Job job, ContainerRun run) throws ContainerException {
+		List<JavaResults.Planned> planned = new ArrayList<>();
+		// El plan ya se revisó en command: el id y los puntos de cada suite son los permitidos.
+		for (JsonNode suite : job.runPlan().path("suites")) {
+			planned.add(new JavaResults.Planned(suite.path("id").asString(), suite.path("points").intValue()));
+		}
+		return JavaResults.read(planned, run);
 	}
 
 	@Override

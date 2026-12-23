@@ -38,7 +38,10 @@ public final class GraderMain {
 				config -> serve(config, corridor(), System::getenv, System.out, System.err)));
 	}
 
-	/** {@code worker.JavaCorridor} con su lectura de resultados: {@code grading/T7f} lo pone acá. */
+	/**
+	 * Vacío a propósito: {@code worker.JavaCorridor} ya lee resultados, pero no se enchufa hasta cerrar la lista
+	 * "Antes de habilitar el worker" ({@code docs/specs/grading/tareas.md}).
+	 */
 	private static Optional<Corridor> corridor() {
 		return Optional.empty();
 	}
@@ -110,7 +113,7 @@ public final class GraderMain {
 			folders.check();
 			if (corridor.isEmpty()) {
 				// Tomar un trabajo sin con qué correrlo le gastaría sus dos intentos.
-				err.println("El worker no pide trabajos: todavía no se leen los resultados del corredor de Java (grading/T7f).");
+				err.println("El worker no pide trabajos: el corredor de Java todavía no está habilitado.");
 				return 1;
 			}
 			JobCycle cycle = new JobCycle(config, monolith, containers::run, corridor.get(), folders, System::nanoTime,

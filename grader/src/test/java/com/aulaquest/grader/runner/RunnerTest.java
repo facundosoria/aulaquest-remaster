@@ -3,6 +3,7 @@ package com.aulaquest.grader.runner;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIOException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -312,6 +313,73 @@ class RunnerTest {
 
 	/** Va en la imagen sin las dependencias del worker: solo el JDK. */
 	@Test
+	void si_no_le_sacan_las_pruebas_sale_con_el_codigo_de_la_maquina() throws Exception {
+		Runner fake = new Runner(work, junit.toString(), 64, new Runner.Host() {
+			@Override
+			public Runner.Ran run(List<String> command, Path directory, Duration timeout)
+					throws IOException, InterruptedException {
+				return host.run(command, directory, timeout);
+			}
+
+			@Override
+			public long oomKills() throws IOException {
+				return 0;
+			}
+
+			@Override
+			public void awaitRemoval(List<Path> files) throws IOException {
+				throw new IOException("siguen ahí");
+			}
+		}, new PrintStream(out, true, UTF_8), new PrintStream(log, true, UTF_8));
+
+		assertThat(Runner.start(() -> true, () -> fake, input.resolve("grader.plan"))).isEqualTo(70);
+		assertThat(host.commands).as("solo javac").hasSize(1);
+	}
+
+	@Test
+	void sin_la_consola_de_junit_no_se_compila_nada() {
+		Runner broken = new Runner(work, dir.resolve("no-esta.jar").toString(), 64, host,
+				new PrintStream(out, true, UTF_8), new PrintStream(log, true, UTF_8));
+
+		assertThatIOException().isThrownBy(() -> broken.run(input.resolve("grader.plan")));
+		assertThat(host.commands).isEmpty();
+		assertThat(out.toString(UTF_8)).isEmpty();
+	}
+
+	@Test
+	void un_proyecto_que_no_entra_en_el_corredor_se_dice() throws Exception {
+		for (Error error : List.of(new StackOverflowError(), new OutOfMemoryError())) {
+			out.reset();
+			host.javacError = error;
+
+			assertThat(run()).containsExactly("grader1 failed CLASSES_TOO_LARGE", "grader1 end 0");
+		}
+	}
+
+	@Test
+	void detras_de_una_suite_entera_va_su_constancia() throws Exception {
+		String summary = String.join("\n", List.of("containers found", "containers skipped", "containers started",
+				"containers aborted", "containers successful", "containers failed", "tests found", "tests skipped",
+				"tests started", "tests aborted", "tests successful", "tests failed").stream()
+				.map(row -> "[ 0 " + row + " ]").toList());
+		host.suite = command -> new Runner.Ran(0,
+				command.contains("--select-class=CalculadoraTest") ? summary : "sin resumen");
+
+		assertThat(run()).containsExactly("grader1 compiled", "grader1 suite a 0 -", "grader1 whole a",
+				"grader1 suite b 0 -", "grader1 end 2");
+	}
+
+	@Test
+	void quedarse_sin_hilos_es_de_la_maquina() {
+		host.javacError = new OutOfMemoryError(
+				"unable to create native thread: possibly out of memory or process/resource limits reached");
+
+		assertThatThrownBy(this::run).isSameAs(host.javacError);
+		// Sin ninguna línea: el corredor sale con 1 sin "compiled", y el worker no manda resultado.
+		assertThat(out.toString(UTF_8)).isEmpty();
+	}
+
+	@Test
 	void el_corredor_no_usa_nada_de_afuera_del_jdk() throws IOException {
 		try (var files = Files.list(Path.of("src/main/java/com/aulaquest/grader/runner"))) {
 			for (Path file : files.toList()) {
@@ -339,6 +407,7 @@ class RunnerTest {
 
 		int javacExit;
 		int javacKills;
+		Error javacError;
 		/** Compila de verdad, en este proceso: no ejecuta nada de lo compilado. */
 		boolean compiles;
 		String javacOutput = "";
@@ -358,6 +427,9 @@ class RunnerTest {
 
 		@Override
 		public Runner.Ran run(List<String> command, Path directory, Duration timeout) throws IOException {
+			if (javacError != null && command.getFirst().endsWith("javac")) {
+				throw javacError;
+			}
 			commands.add(command);
 			directories.add(directory);
 			timeouts.add(timeout);
