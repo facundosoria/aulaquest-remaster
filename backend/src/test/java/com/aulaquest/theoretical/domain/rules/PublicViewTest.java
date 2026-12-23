@@ -45,4 +45,12 @@ class PublicViewTest {
 		assertThat(Json.write(PublicView.of(QuestionType.ORDERING, ordenar, List.of("c", "a", "b"))))
 				.isEqualTo("{\"items\":[{\"id\":\"c\",\"text\":\"C\"},{\"id\":\"a\",\"text\":\"A\"},{\"id\":\"b\",\"text\":\"B\"}]}");
 	}
+
+	@Test
+	void de_la_abierta_sale_solo_la_consigna() {
+		JsonNode guardado = Json.parse("{\"instructions\":\"Explicá\",\"rubric\":\"secreto\"}");
+		assertThat(Json.write(PublicView.of(QuestionType.OPEN_ANSWER, guardado, null)))
+				.isEqualTo("{\"instructions\":\"Explicá\"}");
+		assertThat(Json.write(PublicView.of(QuestionType.OPEN_ANSWER, Json.parse("{}"), null))).isEqualTo("{}");
+	}
 }
