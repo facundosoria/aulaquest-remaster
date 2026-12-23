@@ -200,6 +200,17 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 - **Qué hacer:** "`challenges`: el aviso" del plan.
 - **Listo cuando:** 36 en las dos respuestas, con `ContenidoPractico` + los tests de `challenges` sin cambios + gate.
 - **Roturas mínimas:** no mirar el tipo (falla el teórico); mandárselo al alumno dueño; ponerlo sin nota.
+- **Evidencia (2026-12-23), criterio 36 en `challenges` comprobado** (por la API, en `AvisoOrientativoIT`); cada rotura se
+  probó a mano:
+
+| Criterio 36 | Test (`AvisoOrientativoIT`) | Rotura que atrapa |
+|---|---|---|
+| El personal lo ve en las dos respuestas | `el_personal_ve_el_aviso_junto_a_la_nota_de_un_practico` | No ponerlo nunca |
+| El alumno no recibe el campo | `el_alumno_no_recibe_el_campo_en_ninguna_respuesta` | Mandárselo al alumno dueño |
+| Un teórico no | `un_teorico_y_un_practico_sin_nota_no_lo_traen` | No mirar el tipo |
+| Un práctico sin nota no | `un_teorico_y_un_practico_sin_nota_no_lo_traen` | Ponerlo sin nota |
+
+  Las entregas de `practical` (la tercera respuesta del criterio) son de T11: hoy `practical` no tiene ese endpoint.
 
 ## T14 — Destrabar un intento
 
