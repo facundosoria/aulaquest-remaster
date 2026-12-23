@@ -6,10 +6,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import com.aulaquest.courses.spi.CohortDirectory;
 import com.aulaquest.courses.spi.CohortRoster;
@@ -28,8 +31,6 @@ import com.aulaquest.testsupport.TestOrganizations;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.ConcurrencyFailureException;
-import org.springframework.dao.QueryTimeoutException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.config.ScheduledTaskHolder;
 import org.springframework.test.web.servlet.client.RestTestClient;
@@ -259,29 +260,38 @@ class RepasoDeCuentasIT {
 		}
 	}
 
-	/** El disparador hace fallar solo el retiro: el archivo, si corriera, saldría bien. */
+	/**
+	 * Falla solo el retiro: el test retiene la cuenta del retirado y cancela la sentencia del repaso que la
+	 * espera. Si el repaso siguiera con el archivo, volvería a esperar esa fila y no terminaría.
+	 */
 	@Test
 	void si_un_retiro_falla_la_cohorte_archivada_se_archiva_otro_dia() {
 		Curso curso = curso();
 		Alumno retirado = alumno(curso, "2");
 		perderRetiro(retirado);
 		jdbc.update("UPDATE courses_cohort SET status = 'ARCHIVED' WHERE id = ?", curso.cohorte().id());
-		String nombre = "economy_test_" + retirado.id().toString().replace("-", "");
-		jdbc.execute("CREATE FUNCTION " + nombre + "() RETURNS trigger LANGUAGE plpgsql AS"
-				+ " $$ BEGIN RAISE EXCEPTION 'el retiro falla a propósito'; END $$");
+		ExecutorService hilo = Executors.newSingleThreadExecutor();
 		try {
-			cambiarTabla("CREATE TRIGGER " + nombre + " BEFORE UPDATE ON economy_account FOR EACH ROW WHEN"
-					+ " (OLD.student_id = '" + retirado.id() + "' AND NEW.status = 'UNENROLLED')"
-					+ " EXECUTE FUNCTION " + nombre + "()");
-
-			assertThat(sweep.sweepOrganization(curso.escuela().id())).isZero();
-
-			assertThat(cuenta(curso, retirado.id())).containsEntry("status", "OPEN");
-			assertThat(cuenta(curso, curso.alumno().id())).containsEntry("status", "OPEN");
+			transaction.executeWithoutResult(tx -> {
+				jdbc.queryForList("SELECT id FROM economy_account WHERE cohort_id = ? AND student_id = ? FOR UPDATE",
+						curso.cohorte().id(), retirado.id());
+				int freno = pid();
+				Future<Integer> repaso = hilo.submit(() -> sweep.sweepOrganization(curso.escuela().id()));
+				try {
+					esperarBloqueos(freno, 1, repaso);
+					assertThat(jdbc.queryForList("SELECT pg_cancel_backend(pid) FROM pg_stat_activity"
+							+ " WHERE ? = ANY(pg_blocking_pids(pid))", Boolean.class, freno)).containsExactly(true);
+					assertThat(repaso.get(10, TimeUnit.SECONDS)).isZero();
+				} catch (InterruptedException | ExecutionException | TimeoutException e) {
+					throw new AssertionError("El repaso no terminó: siguió con el archivo tras el retiro fallido", e);
+				}
+			});
 		} finally {
-			cambiarTabla("DROP TRIGGER IF EXISTS " + nombre + " ON economy_account");
-			jdbc.execute("DROP FUNCTION " + nombre + "()");
+			hilo.shutdownNow();
 		}
+		assertThat(cuenta(curso, retirado.id())).containsEntry("status", "OPEN");
+		assertThat(cuenta(curso, curso.alumno().id())).containsEntry("status", "OPEN");
+
 		assertThat(sweep.sweepOrganization(curso.escuela().id())).isEqualTo(3);
 		assertThat(cuenta(curso, retirado.id())).containsEntry("withdrawn_at_archive", true);
 	}
@@ -316,26 +326,6 @@ class RepasoDeCuentasIT {
 				.anyMatch(task -> task.contains("AccountSweepJob.closeLeftOpen"));
 	}
 
-	/**
-	 * Un cambio de la tabla mientras otros tests la usan: si no consigue el bloqueo enseguida, se retira y
-	 * reintenta. Esperarlo haría cola delante de quien, con una transacción abierta, pide otra conexión.
-	 */
-	private void cambiarTabla(String sql) {
-		for (int intento = 1;; intento++) {
-			try {
-				transaction.executeWithoutResult(tx -> {
-					jdbc.execute("SET LOCAL lock_timeout = '200ms'");
-					jdbc.execute(sql);
-				});
-				return;
-			} catch (ConcurrencyFailureException | QueryTimeoutException ocupada) {
-				if (intento == 50) {
-					throw ocupada;
-				}
-			}
-		}
-	}
-
 	private AccountSweep repaso(CohortDirectory conCohortes, CohortRoster conPadron) {
 		return new AccountSweep(List::of, accounts, conCohortes, conPadron, lifecycle);
 	}
@@ -349,10 +339,12 @@ class RepasoDeCuentasIT {
 	private int frenado(String sql, Curso curso, UUID inscripcion) throws Exception {
 		CountDownLatch tomada = new CountDownLatch(1);
 		CountDownLatch soltar = new CountDownLatch(1);
+		AtomicInteger pidDelFreno = new AtomicInteger();
 		ExecutorService hilos = Executors.newFixedThreadPool(3);
 		try {
 			Future<?> freno = hilos.submit(() -> transaction.executeWithoutResult(tx -> {
 				jdbc.queryForList(sql, curso.cohorte().id());
+				pidDelFreno.set(pid());
 				tomada.countDown();
 				try {
 					soltar.await(30, TimeUnit.SECONDS);
@@ -362,9 +354,9 @@ class RepasoDeCuentasIT {
 			}));
 			assertThat(tomada.await(10, TimeUnit.SECONDS)).isTrue();
 			Future<Integer> repaso = hilos.submit(() -> sweep.sweepOrganization(curso.escuela().id()));
-			esperarBloqueos(1, repaso);
+			esperarBloqueos(pidDelFreno.get(), 1, repaso);
 			Future<?> aprobacion = hilos.submit(() -> aprobar(curso, inscripcion));
-			esperarBloqueos(2, aprobacion);
+			esperarBloqueos(pidDelFreno.get(), 2, aprobacion);
 			soltar.countDown();
 			freno.get(10, TimeUnit.SECONDS);
 			int cerradas = repaso.get(10, TimeUnit.SECONDS);
@@ -376,15 +368,24 @@ class RepasoDeCuentasIT {
 		}
 	}
 
+	/** La conexión de la transacción en curso. */
+	private int pid() {
+		return jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class);
+	}
+
 	/**
-	 * Hasta que {@code cuantas} sentencias sobre las cuentas o las reservas de esta corrida esperan un bloqueo, o
-	 * el trabajo termina sin esperar.
+	 * Hasta que {@code cuantas} conexiones esperan, directa o indirectamente, a la de {@code freno}, o el
+	 * trabajo termina sin esperar. Las esperas de los tests que corren a la vez no cuentan.
 	 */
-	private void esperarBloqueos(int cuantas, Future<?> trabajo) throws InterruptedException {
+	private void esperarBloqueos(int freno, int cuantas, Future<?> trabajo) throws InterruptedException {
 		for (int i = 0; i < 200 && !trabajo.isDone(); i++) {
-			if (jdbc.queryForObject("SELECT COUNT(*) FROM pg_stat_activity WHERE datname = current_database()"
-					+ " AND wait_event_type = 'Lock' AND (query ILIKE '%economy_account%' OR query ILIKE '%economy_life_hold%')",
-					Integer.class) >= cuantas) {
+			if (jdbc.queryForObject("""
+					WITH RECURSIVE esperan(pid) AS (
+					    SELECT pid FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))
+					    UNION
+					    SELECT a.pid FROM pg_stat_activity a JOIN esperan e ON e.pid = ANY(pg_blocking_pids(a.pid))
+					)
+					SELECT COUNT(*) FROM esperan""", Integer.class, freno) >= cuantas) {
 				return;
 			}
 			Thread.sleep(50);
