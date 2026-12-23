@@ -40,9 +40,12 @@ public class FirstAdminService {
 		PENDING_REPLACED
 	}
 
-	/** @param link el enlace de activación: quien lo tiene elige la clave del administrador */
+	/**
+	 * @param cancelled los correos de los pendientes que se anularon
+	 * @param link el enlace de activación: quien lo tiene elige la clave del administrador
+	 */
 	public record FirstAdmin(Outcome outcome, boolean organizationCreated, String email, String firstNames,
-			String lastNames, String link) {
+			String lastNames, List<String> cancelled, String link) {
 
 		/** Sin el enlace ni los datos de la persona: registrar este record no tiene que escribirlos. */
 		@Override
@@ -135,7 +138,7 @@ public class FirstAdminService {
 				outcome = others.isEmpty() ? Outcome.CREATED : Outcome.PENDING_REPLACED;
 			}
 			return new FirstAdmin(outcome, organizationCreated, account.email(), account.firstNames(),
-					account.lastNames(), link);
+					account.lastNames(), others.stream().map(Account::email).toList(), link);
 		}));
 	}
 

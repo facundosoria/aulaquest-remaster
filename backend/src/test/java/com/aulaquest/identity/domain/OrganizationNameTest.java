@@ -35,6 +35,16 @@ class OrganizationNameTest {
 		assertThatThrownBy(() -> new Organization("escuela", name, NOW)).isInstanceOf(ProblemException.class);
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {"E.T. N.º 36 D.E.15", "Escuela Nro.4", "Instituto Gral.San Martín"})
+	void el_rechazo_dice_como_escribirlo_y_asi_entra(String name) {
+		assertThatThrownBy(() -> new Organization("escuela", name, NOW)).isInstanceOf(ProblemException.class)
+				.hasMessageContaining("dejá un espacio después del punto");
+
+		String spaced = name.replace("D.E.15", "D.E. 15").replace("Nro.4", "Nro. 4").replace("Gral.San", "Gral. San");
+		assertThat(new Organization("escuela", spaced, NOW).name()).isEqualTo(spaced);
+	}
+
 	@Test
 	void el_tope_es_de_160_ya_sin_los_espacios_de_los_bordes() {
 		String longest = "Escuela " + "a".repeat(152);

@@ -46,6 +46,11 @@ En una instalación nueva no hay ninguna cuenta. La organización y su primer ad
 el servidor. No lleva ninguna clave: la persona elige la suya con un enlace.
 
 Hacen falta el jar (`.\mvnw.cmd package "-DskipTests"`), PostgreSQL y, para que el correo salga, el servidor de correo.
+
+**Se corre con el mismo jar y la misma configuración que la aplicación.** El comando es la aplicación entera: aplica las
+migraciones que falten (con un jar más nuevo, migra la base de la que está en marcha) y puede mandar correos que estaban
+pendientes (con un correo mal configurado, se pueden perder).
+
 En la misma ventana de PowerShell, primero las variables de la tabla de arriba y las tres de la base
 (`$env:AULAQUEST_DB_URL = "..."`), y después:
 
@@ -69,15 +74,16 @@ $LASTEXITCODE
   mal escrito), anula al anterior.
 - Si la aplicación queda levantada en vez de terminar, está mal escrito `first-admin.organization`: cortarla y
   revisar.
-- Estos parámetros van solo en este comando, nunca en el servicio ni en variables de entorno.
+- Los parámetros solo se leen de la línea de comandos: en variables de entorno o en archivos de configuración no hacen
+  nada.
 
 El enlace abre el front. Mientras no haya pantallas, se activa contra la API, con la aplicación en marcha y el texto
-que sigue a `token=`:
+que sigue a `token=` (sin `charset=utf-8`, Windows PowerShell no manda bien una clave con `ñ` o tildes):
 
 ```powershell
 $cuerpo = @{ token = "<token del enlace>"; password = "<la clave elegida, 12 caracteres o más>" } | ConvertTo-Json
 Invoke-WebRequest -UseBasicParsing -Method Post -Uri http://localhost:8080/api/v1/auth/activation `
-  -ContentType "application/json" -Body $cuerpo
+  -ContentType "application/json; charset=utf-8" -Body $cuerpo
 ```
 
 ## Módulos

@@ -14,6 +14,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -33,10 +34,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -78,10 +79,15 @@ class PrimerAdministradorIT {
 		log.start();
 		Logger root = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
 		root.addAppender(log);
+		// Todos los niveles de lo propio: un log.debug con el enlace también cuenta.
+		Logger own = (Logger) LoggerFactory.getLogger("com.aulaquest");
+		Level level = own.getLevel();
+		own.setLevel(Level.ALL);
 		Run run;
 		try {
 			run = command(slug, "Escuela N.º 4 \"" + slug + "\"", email);
 		} finally {
+			own.setLevel(level);
 			root.detachAppender(log);
 		}
 
@@ -105,7 +111,7 @@ class PrimerAdministradorIT {
 	void sin_los_parametros_o_con_uno_rechazado_termina_con_codigo_1_y_no_crea_nada() {
 		String slug = slug();
 
-		Run missing = run(new MockEnvironment().withProperty(FirstAdminCommand.PREFIX + "organization", slug));
+		Run missing = run("--" + FirstAdminCommand.PREFIX + "organization=" + slug);
 		assertThat(missing.code()).isOne();
 		assertThat(missing.output()).contains("Faltan: --aulaquest.identity.first-admin.name "
 				+ "--aulaquest.identity.first-admin.email --aulaquest.identity.first-admin.first-names "
@@ -129,7 +135,7 @@ class PrimerAdministradorIT {
 
 	@ParameterizedTest
 	@ValueSource(strings = {"ACTIVE", "SUSPENDED", "organizacion-suspendida", "otro-nombre", "correo-de-docente",
-			"dominio"})
+			"correo-de-gestor", "correo-de-alumno", "dominio"})
 	void cuando_no_corresponde_falla_y_no_cambia_nada(String reason) {
 		TestOrganization escuela = organizations.create();
 		String name = "Organización " + escuela.slug();
@@ -151,9 +157,11 @@ class PrimerAdministradorIT {
 			jdbc.update("update identity_organization set status = 'SUSPENDED' where id = ?", escuela.id());
 		} else if (reason.equals("otro-nombre")) {
 			name = "Otra " + escuela.slug();
-		} else if (reason.equals("correo-de-docente")) {
+		} else if (reason.startsWith("correo-de-")) {
+			Role role = Map.of("correo-de-docente", Role.PROFESSOR, "correo-de-gestor", Role.GESTOR,
+					"correo-de-alumno", Role.STUDENT).get(reason);
 			email = jdbc.queryForObject("select email from identity_account where id = ?", String.class,
-					escuela.user(Role.PROFESSOR).id());
+					escuela.user(role).id());
 		}
 		List<Map<String, Object>> before = snapshot(escuela.id());
 		// Las organizaciones de prueba repiten los emails: se compara, no se espera cero.
@@ -162,15 +170,60 @@ class PrimerAdministradorIT {
 		Run run = command(escuela.slug(), name, email);
 
 		assertThat(run.code()).isOne();
-		assertThat(run.output()).contains("No se creó ningún administrador. " + Map.of(
+		String expected = reason.startsWith("correo-de-") ? "Ese correo ya es de una cuenta" : Map.of(
 				"ACTIVE", "La organización ya tiene un administrador",
 				"SUSPENDED", "La organización ya tiene un administrador",
 				"organizacion-suspendida", "La organización está suspendida",
 				"otro-nombre", "La organización " + escuela.slug() + " ya existe con otro nombre",
-				"correo-de-docente", "Ese correo ya es de una cuenta",
-				"dominio", "El correo no es de un dominio permitido").get(reason));
+				"dominio", "El correo no es de un dominio permitido").get(reason);
+		assertThat(run.output()).contains("No se creó ningún administrador. " + expected);
 		assertThat(snapshot(escuela.id())).isEqualTo(before);
 		assertThat(mails.countTo(email)).isEqualTo(sent);
+	}
+
+	/** Lo normal después de invitar a un segundo: hay un pendiente, y eso no habilita nada. */
+	@ParameterizedTest
+	@ValueSource(strings = {"ACTIVE", "SUSPENDED"})
+	void con_un_administrador_activo_o_suspendido_y_otro_pendiente_no_cambia_nada(String status) {
+		TestOrganization escuela = organizations.create();
+		String pending = invitedAdmin(escuela, "pendiente");
+		jdbc.update("update identity_account set status = ? where id = ?", status, escuela.user(Role.ADMIN).id());
+		List<Map<String, Object>> before = snapshot(escuela.id());
+
+		for (String email : List.of(pending, "nueva@" + escuela.slug() + ".test")) {
+			Run run = command(escuela.slug(), "Organización " + escuela.slug(), email);
+
+			assertThat(run.code()).isOne();
+			assertThat(run.output()).contains("ya tiene un administrador activo o suspendido");
+		}
+		assertThat(snapshot(escuela.id())).isEqualTo(before);
+	}
+
+	@Test
+	void anula_a_todos_los_pendientes_y_dice_a_que_correos() {
+		TestOrganization escuela = organizations.create();
+		String first = invitedAdmin(escuela, "primero");
+		String second = invitedAdmin(escuela, "segundo");
+		List<String> tokens = List.of(mails.lastTokenTo(first), mails.lastTokenTo(second));
+		jdbc.update("update identity_account set status = 'DEACTIVATED', deactivated_at = now() where id = ?",
+				escuela.user(Role.ADMIN).id());
+		String email = "nueva@" + escuela.slug() + ".test";
+
+		Run run = command(escuela.slug(), "Organización " + escuela.slug(), email);
+
+		assertThat(run.code()).isZero();
+		assertThat(run.output().lines().filter(line -> line.startsWith("Se anuló la invitación pendiente a: ")))
+				.singleElement().asString().contains(first, second);
+		assertOneLiveAdmin(escuela.slug(), email);
+		tokens.forEach(token -> expectInvalidLink(activate(token)));
+	}
+
+	private String invitedAdmin(TestOrganization organization, String name) {
+		String email = name + "@" + organization.slug() + ".test";
+		organization.as(Role.ADMIN).post().uri("/api/v1/accounts/invitations").contentType(MediaType.APPLICATION_JSON)
+				.body(Map.of("email", email, "firstNames", "Persona", "lastNames", "Invitada", "role", "ADMIN"))
+				.exchange().expectStatus().isCreated();
+		return email;
 	}
 
 	@Test
@@ -358,16 +411,15 @@ class PrimerAdministradorIT {
 	private record Run(int code, String output) { }
 
 	private Run command(String slug, String name, String email) {
-		String prefix = FirstAdminCommand.PREFIX;
-		return run(new MockEnvironment().withProperty(prefix + "organization", slug)
-				.withProperty(prefix + "name", name).withProperty(prefix + "email", email)
-				.withProperty(prefix + "first-names", "Primera").withProperty(prefix + "last-names", "Persona"));
+		String prefix = "--" + FirstAdminCommand.PREFIX;
+		return run(prefix + "organization=" + slug, prefix + "name=" + name, prefix + "email=" + email,
+				prefix + "first-names=Primera", prefix + "last-names=Persona");
 	}
 
-	private Run run(MockEnvironment environment) {
+	private Run run(String... arguments) {
 		ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-		int code = new FirstAdminCommand(firstAdmins, environment)
-				.execute(new PrintStream(bytes, true, StandardCharsets.UTF_8));
+		int code = new FirstAdminCommand(firstAdmins).execute(new DefaultApplicationArguments(arguments),
+				new PrintStream(bytes, true, StandardCharsets.UTF_8));
 		return new Run(code, bytes.toString(StandardCharsets.UTF_8));
 	}
 

@@ -94,7 +94,8 @@ public class Organization {
 				.allMatch(part -> part.isEmpty() || NAME_PART.matcher(part).matches())) {
 			throw new ProblemException(ProblemType.VALIDATION_ERROR, "El nombre de la organización lleva letras, "
 					+ "números, espacios y signos de puntuación comunes, sin @ ni direcciones; un punto va al final de "
-					+ "una palabra o entre iniciales (N.º 4, U.T.N.).");
+					+ "una palabra o entre iniciales (N.º 4, U.T.N.). Si va pegado a lo que sigue, dejá un espacio "
+					+ "después del punto (Nro. 4, Gral. San Martín, D.E. 15). No entran ¡ ! ¿ ? ni #.");
 		}
 		return name;
 	}

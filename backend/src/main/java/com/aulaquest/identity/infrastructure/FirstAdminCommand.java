@@ -10,10 +10,11 @@ import com.aulaquest.identity.domain.OneTimeToken;
 import com.aulaquest.platform.spi.error.ProblemException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.core.env.Environment;
+import org.springframework.boot.ApplicationArguments;
 
 /**
- * El comando del primer administrador: lee sus parámetros, llama al servicio y escribe el resultado en {@code out}.
+ * El comando del primer administrador: lee sus parámetros de la línea de comandos (y de ningún otro lado), llama al
+ * servicio y escribe el resultado en {@code out}.
  * El enlace va solo ahí, nunca al log. No recibe ninguna clave: los argumentos de un proceso se ven en la lista de
  * procesos.
  */
@@ -24,21 +25,18 @@ public class FirstAdminCommand {
 	private static final Logger log = LoggerFactory.getLogger(FirstAdminCommand.class);
 
 	private final FirstAdminService service;
-	private final Environment environment;
-
-	public FirstAdminCommand(FirstAdminService service, Environment environment) {
+	public FirstAdminCommand(FirstAdminService service) {
 		this.service = service;
-		this.environment = environment;
 	}
 
 	/** @return el código de salida del proceso: 0 si quedó un administrador pendiente con su enlace */
-	public int execute(PrintStream out) {
+	public int execute(ApplicationArguments arguments, PrintStream out) {
 		List<String> missing = new ArrayList<>();
-		String slug = read("organization", missing);
-		String name = read("name", missing);
-		String email = read("email", missing);
-		String firstNames = read("first-names", missing);
-		String lastNames = read("last-names", missing);
+		String slug = read(arguments, "organization", missing);
+		String name = read(arguments, "name", missing);
+		String email = read(arguments, "email", missing);
+		String firstNames = read(arguments, "first-names", missing);
+		String lastNames = read(arguments, "last-names", missing);
 		if (!missing.isEmpty()) {
 			out.println("No se creó ningún administrador. Faltan: " + String.join(" ", missing));
 			return 1;
@@ -55,9 +53,10 @@ public class FirstAdminCommand {
 		return 1;
 	}
 
-	private String read(String parameter, List<String> missing) {
-		String value = environment.getProperty(PREFIX + parameter);
-		if (value == null || value.isBlank()) {
+	private static String read(ApplicationArguments arguments, String parameter, List<String> missing) {
+		List<String> values = arguments.getOptionValues(PREFIX + parameter);
+		String value = values == null ? "" : String.join(",", values);
+		if (value.isBlank()) {
 			missing.add("--" + PREFIX + parameter);
 		}
 		return value;
@@ -70,9 +69,11 @@ public class FirstAdminCommand {
 			case CREATED -> "Administrador creado, pendiente de activar: ";
 			case LINK_REISSUED -> "Ese administrador ya estaba pendiente: el enlace anterior dejó de servir y se "
 					+ "conserva el nombre cargado: ";
-			case PENDING_REPLACED -> "Se anuló la invitación pendiente a otro correo. Administrador pendiente de "
-					+ "activar: ";
+			case PENDING_REPLACED -> "Administrador pendiente de activar: ";
 		};
+		if (!admin.cancelled().isEmpty()) {
+			out.println("Se anuló la invitación pendiente a: " + String.join(", ", admin.cancelled()));
+		}
 		out.println(what + admin.firstNames() + " " + admin.lastNames() + " <" + admin.email() + ">");
 		out.println("Enlace para activar la cuenta y elegir la clave (vale "
 				+ OneTimeToken.Purpose.ACTIVATION.ttl().toDays() + " días, sirve una vez):");

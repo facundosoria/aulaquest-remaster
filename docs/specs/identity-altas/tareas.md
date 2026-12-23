@@ -237,4 +237,22 @@ Reglas rotas a propósito, una por vez, corriendo solo la clase que la tiene que
 | La organización con `FOR UPDATE` | `no_se_traba_con_la_persona_que_pide_su_enlace_a_la_vez` |
 | Las cuentas sin bloqueo | `si_el_pendiente_se_activa_mientras_tanto_el_comando_no_lo_anula` |
 
+**Correcciones de la revisión (2026-12-22)**, `PLAN.md` §11 n.º 345 a 347.
+
+- Con un administrador activo o suspendido **y** otro pendiente no cambia nada:
+  `PrimerAdministradorIT.con_un_administrador_activo_o_suspendido_y_otro_pendiente_no_cambia_nada`.
+- Se anulan todos los pendientes y el resultado nombra sus correos: `anula_a_todos_los_pendientes_y_dice_a_que_correos`.
+- El comando se activa y lee solo de la línea de comandos: `FirstAdminCommandConfigTest`.
+- A mano: con las cinco variables de entorno la aplicación arranca como siempre y no crea nada; el paso de activar del
+  README, en Windows PowerShell 5.1 con una clave con `ñ` y tildes, responde 204 y con esa clave se entra.
+
+| Rotura | Falló |
+|---|---|
+| Activo o suspendido más pendiente deja pasar | `con_un_administrador_activo_o_suspendido_y_otro_pendiente_...` |
+| Anular solo al primer pendiente; no nombrar al anulado | `anula_a_todos_los_pendientes_...` |
+| Rechazar el correo solo si es de un docente | criterio 18 |
+| El enlace con `log.debug` o `log.trace` | criterio 17 |
+| Activarse por el `Environment`, o siempre | `FirstAdminCommandConfigTest` |
+| El rechazo del nombre sin decir cómo escribirlo | `OrganizationNameTest.el_rechazo_dice_como_escribirlo_y_asi_entra` |
+
 Si T3 y T4 van a la vez chocan en `identity`: una después de la otra.

@@ -22,7 +22,7 @@ Los tests son `PrimerAdministradorIT`, `FirstAdminCommandConfigTest` y `Organiza
 
 - Imprime qué hizo y el enlace, sale con código 0 y no queda ningún proceso. El enlace activa y se entra como
   administrador.
-- Correrlo otra vez con el mismo correo da un enlace nuevo (el anterior da 400). Con otro correo, anula al pendiente.
+- Correrlo otra vez con el mismo correo da un enlace nuevo (el anterior da 400). Con otro correo, anula al pendiente y dice cuál.
 - Con un administrador activo o suspendido sale con código 1 y no cambia nada.
 
 ## Cuidados
@@ -33,5 +33,6 @@ Los tests son `PrimerAdministradorIT`, `FirstAdminCommandConfigTest` y `Organiza
   forma de dirección (`Organization`, `PLAN.md` §11 n.º 345).
 - El enlace sale solo por la salida estándar, nunca por el log. Quien lo tiene elige la clave: no redirigir la salida a
   un archivo que quede.
-- Sin parámetros del comando la aplicación arranca como siempre. No dejarlos en el servicio ni en variables de
-  entorno: cada arranque haría el alta y se cerraría.
+- Solo lo activan los parámetros de la línea de comandos: variables de entorno y archivos de configuración no.
+- Correrlo con el mismo jar y la misma configuración que la aplicación: migra la base y puede mandar correos
+  pendientes.
