@@ -36,6 +36,8 @@ Fuera de `local` hacen falta, además de las tres variables de la base (`AULAQUE
 | `AULAQUEST_ALLOWED_ORIGINS` | Orígenes del front, separados por coma. Un pedido que modifica desde otro origen se rechaza. |
 | `AULAQUEST_FRONT_URL` | Dirección del front. Con ella se arman los enlaces de los correos. |
 | `AULAQUEST_MAIL_FROM` | Remitente de los correos. |
+| `AULAQUEST_CHAT_ENCRYPTION_KEYS` | Claves con las que se cifran los mensajes del chat, como `id:base64` separadas por coma (id de 1 a 32 letras, números o guiones). Cada una son 32 bytes al azar (`openssl rand -base64 32`). Perder una es perder los mensajes escritos con ella. |
+| `AULAQUEST_CHAT_ENCRYPTION_ACTIVE_KEY` | El id de la clave con la que se escribe. Para rotar: sumar una clave nueva, ponerla acá y dejar las anteriores, que siguen leyendo lo suyo. |
 | `AULAQUEST_SMTP_HOST` | Servidor de correo. El puerto es 587 salvo `AULAQUEST_SMTP_PORT`; usuario y clave, `SPRING_MAIL_USERNAME` y `SPRING_MAIL_PASSWORD`. Exige STARTTLS; `AULAQUEST_SMTP_STARTTLS=false` lo apaga para un servidor que no cifra. |
 
 El código por correo al entrar está prendido salvo `aulaquest.identity.second-factor.email-enabled=false` (así está en `local` y en los tests).
