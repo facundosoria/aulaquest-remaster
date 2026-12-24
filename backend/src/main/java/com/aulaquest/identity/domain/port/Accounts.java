@@ -34,6 +34,8 @@ public interface Accounts {
 	List<Account> findByEmailInAndRoleAndStatusIn(Collection<String> emails, Role role,
 			Collection<AccountStatus> statuses);
 
+	long countByStatusIn(Collection<AccountStatus> statuses);
+
 	boolean existsByEmailAndDeactivatedAtIsNull(String email);
 
 	/** Las cuentas vivas de un rol, ordenadas para que bloquearlas sea siempre en el mismo orden. */

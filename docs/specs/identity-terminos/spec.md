@@ -1,7 +1,7 @@
 # Identity-términos: aceptar los términos legales
 
-**Estado: propuesta, falta la aprobación del dueño de los detalles.** Función n.º 6 de las que faltan; el dueño aprobó
-hacerla. Sigue a `docs/specs/identity-altas/` (decisión 4) y a `docs/specs/identity-cuentas/`.
+**Estado: aprobada por el dueño (2026-12-24),** con las respuestas de "Preguntas para el dueño". Función n.º 6 de las que
+faltan. Sigue a `docs/specs/identity-altas/` (decisión 4) y a `docs/specs/identity-cuentas/`.
 
 Rutas del sistema viejo: `us/` es `services/users/src/main/java/ar/edu/utn/frc/tup/p4/usersservice/` y `us-mig/` es
 `services/users/src/main/resources/db/migration/`.
@@ -216,6 +216,9 @@ hoy no se borra nunca (pregunta 3). Si después se hace la función de anonimiza
 ## Preguntas para el dueño
 
 Ninguna frena el código. Sin el texto no se publica nada, y mientras tanto todo sigue como hoy.
+
+**Respondidas por el dueño el 2026-12-24:** 1, un solo texto por organización, que carga su administrador; 2, 15 días;
+3, la constancia se guarda mientras exista la cuenta; 4, no se puede retirar la aceptación desde la plataforma.
 
 1. **¿Cuál es el texto, y es uno solo para todos?** Recomiendo uno solo, con una parte para docentes si hace falta. *Si no:*
    uno por rol, como el viejo; suma una tarea y hay que decidir qué pasa cuando alguien cambia de rol.
