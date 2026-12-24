@@ -1,6 +1,7 @@
 package com.aulaquest.courses.domain.port;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.aulaquest.courses.domain.RosterEntry;
@@ -17,6 +18,10 @@ public interface RosterEntries {
 	List<RosterEntry> findByCohortId(UUID cohortId);
 
 	Page<RosterEntry> findByCohortId(UUID cohortId, Pageable pageable);
+
+	Optional<RosterEntry> findByIdAndCohortId(UUID id, UUID cohortId);
+
+	void delete(RosterEntry entry);
 
 	Page<RosterEntry> findByCohortIdAndStatus(UUID cohortId, RosterStatus status, Pageable pageable);
 }

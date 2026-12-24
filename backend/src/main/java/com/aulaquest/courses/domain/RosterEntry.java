@@ -53,6 +53,10 @@ public class RosterEntry {
 	@Column(nullable = false)
 	private RosterStatus status;
 
+	/** La cuenta que usó la fila para quedar inscripta. */
+	@Column(name = "account_id")
+	private UUID accountId;
+
 	@Column(name = "created_by", nullable = false, updatable = false)
 	private UUID createdBy;
 
@@ -72,6 +76,11 @@ public class RosterEntry {
 		this.status = RosterStatus.NOT_INVITED;
 		this.createdBy = by;
 		this.createdAt = now;
+	}
+
+	/** Si ya sirvió para inscribir a alguien: esa no se borra. */
+	public boolean isUsed() {
+		return status == RosterStatus.ENROLLED || accountId != null;
 	}
 
 	public UUID id() {

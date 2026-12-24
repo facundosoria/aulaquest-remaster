@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.UUID;
 
+import com.aulaquest.courses.api.dto.RosterEntryRequest;
 import com.aulaquest.courses.application.RosterEntryView;
 import com.aulaquest.courses.application.RosterImport;
 import com.aulaquest.courses.application.RosterService;
@@ -13,11 +14,15 @@ import com.aulaquest.courses.domain.rules.RosterCsv;
 import com.aulaquest.platform.spi.page.PageResponse;
 import com.aulaquest.platform.spi.security.CurrentUser;
 import com.aulaquest.platform.spi.security.RequirePermission;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /** La lista (padrón) de una cohorte. */
@@ -37,6 +42,21 @@ public class RosterController {
 	public RosterImport importFile(@PathVariable UUID id, @RequestParam(defaultValue = "false") boolean dryRun,
 			InputStream body) throws IOException {
 		return roster.importFile(CurrentUser.require(), id, body.readNBytes(RosterCsv.MAX_BYTES + 1), dryRun);
+	}
+
+	@RequirePermission(CoursesPermissions.ROSTER_WRITE)
+	@PostMapping
+	@ResponseStatus(HttpStatus.CREATED)
+	public RosterEntryView add(@PathVariable UUID id, @RequestBody RosterEntryRequest request) {
+		return roster.add(CurrentUser.require(), id, request.email(), request.firstNames(), request.lastNames(),
+				request.studentNumber());
+	}
+
+	@RequirePermission(CoursesPermissions.ROSTER_WRITE)
+	@DeleteMapping("/{entryId}")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void delete(@PathVariable UUID id, @PathVariable UUID entryId) {
+		roster.delete(CurrentUser.require(), id, entryId);
 	}
 
 	@RequirePermission(CoursesPermissions.ENROLLMENTS_READ)

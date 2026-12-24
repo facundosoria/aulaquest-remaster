@@ -6,9 +6,10 @@ El docente carga a quiénes espera en la cohorte desde el archivo de su planilla
 
 - Importar un CSV (`email`, `first_names`, `last_names` y, si se quiere, `student_number`), o ensayarlo con
   `?dryRun=true`, que informa lo mismo y no guarda.
+- Agregar una persona (`{email, firstNames, lastNames, studentNumber}`) y borrar una fila sin usar.
 - Ver la lista, de a páginas, ordenada por apellido, nombre y correo; se filtra con `?status=`.
 
-Todavía no hay invitaciones, ni agregar o borrar de a uno, ni inscripción por la lista
+Todavía no hay invitaciones ni inscripción por la lista
 (`docs/specs/courses-padron-e-invitaciones/tareas.md`).
 
 ## Cómo se llega
@@ -18,6 +19,7 @@ Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
 | Endpoint | Permiso | Quién |
 |---|---|---|
 | `POST /api/v1/courses/cohorts/{id}/roster/import` (cuerpo `text/csv`) | `courses.roster.write` | Papel `GESTOR` o `PROFESSOR` en la cohorte; el administrador en cualquiera |
+| `POST …/roster` y `DELETE …/roster/{entryId}` | `courses.roster.write` | Los mismos que importan |
 | `GET /api/v1/courses/cohorts/{id}/roster?status=&page=&size=` | `courses.enrollments.read` | Quien tiene papel en la cohorte (también el de solo lectura); el administrador en cualquiera |
 
 ## Cómo se prueba
@@ -31,7 +33,7 @@ curl -b docente.jar -H 'Content-Type: text/csv' --data-binary @lista.csv \
 curl -b docente.jar http://localhost:8080/api/v1/courses/cohorts/<cohorte>/roster
 ```
 
-Tests: `PadronIT` y `RosterCsvTest` (`./mvnw verify -Dmodulo=courses`).
+Tests: `PadronIT`, `PadronDeAUnoIT` y `RosterCsvTest` (`./mvnw verify -Dmodulo=courses`).
 
 ## Qué prueba que funciona
 
@@ -47,3 +49,7 @@ Tests: `PadronIT` y `RosterCsvTest` (`./mvnw verify -Dmodulo=courses`).
 - El cuerpo es el archivo, no un formulario. Más de 256 KB es 413; más de 1.000 filas, 400; si con las filas nuevas
   la lista pasaría de 350, 409 y no entra ninguna. Cohorte archivada, 409; de otra organización, 404.
 - Si ninguna fila es buena igual responde 200, con todo en `errors`.
+- De a uno, un dato que no sirve es 400 y uno que ya está, o la lista llena, 409; los dos primeros con
+  `errors: [{field, code}]`. Borrar responde 204; una fila ya usada para inscribir es 409.
+
+De punta a punta, con la app levantada: `e2e/tests/padron.spec.ts` (importar, ver, agregar, borrar y los rechazos).

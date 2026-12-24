@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
 import com.aulaquest.courses.domain.Enrollment;
 import com.aulaquest.platform.spi.error.ProblemException;
@@ -147,6 +148,27 @@ public final class RosterCsv {
 			throw invalid("El archivo no tiene ninguna fila.");
 		}
 		return new Result(rows, List.copyOf(accepted), duplicated, rejected, List.copyOf(errors));
+	}
+
+	/**
+	 * Una fila cargada a mano, con las mismas reglas que las del archivo. Lo que falta vale como una celda vacía.
+	 *
+	 * @return una sola fila: la que entra en {@code accepted}, o sus errores (con el número de fila 1)
+	 */
+	public static Result one(String email, String firstNames, String lastNames, String studentNumber,
+			Function<Row, List<Problem>> accountCheck) {
+		List<RowError> errors = new ArrayList<>();
+		List<String> cells = Stream.of(email, firstNames, lastNames, studentNumber)
+				.map(value -> value == null ? "" : value)
+				.toList();
+		Row row = row(1, COLUMNS, cells, errors);
+		if (errors.isEmpty()) {
+			for (Problem problem : accountCheck.apply(row)) {
+				errors.add(new RowError(1, problem.field(), problem.code()));
+			}
+		}
+		return new Result(1, errors.isEmpty() ? List.of(row) : List.of(), 0, errors.isEmpty() ? 0 : 1,
+				List.copyOf(errors));
 	}
 
 	/** UTF-8, con o sin marca inicial; si no es válido, Windows-1252, que es como guarda Excel. */
