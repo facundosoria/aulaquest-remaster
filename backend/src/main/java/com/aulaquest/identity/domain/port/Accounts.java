@@ -26,6 +26,9 @@ public interface Accounts {
 	/** Una cuenta desactivada libera su email, así que no cuenta. */
 	Optional<Account> findByEmailAndDeactivatedAtIsNull(String email);
 
+	/** Las que tuvieron ese email y están desactivadas, por una baja o por una invitación anulada. */
+	List<Account> findByEmailAndDeactivatedAtIsNotNull(String email);
+
 	boolean existsByEmailAndDeactivatedAtIsNull(String email);
 
 	/** Las cuentas vivas de un rol, ordenadas para que bloquearlas sea siempre en el mismo orden. */

@@ -13,12 +13,13 @@ public enum GradeNotice {
 	ORIENTATIVE;
 
 	/**
-	 * El único punto que decide si va el aviso: para el personal, en un práctico y con nota.
+	 * El único punto que decide si va el aviso: para el personal, en un práctico y con una nota automática.
 	 *
 	 * @param staff si quien mira es el personal de la cohorte; al alumno no le llega
+	 * @param byTeacher si la nota que se muestra la puso el docente al corregir
 	 * @return el aviso, o {@code null} si no corresponde
 	 */
-	public static GradeNotice of(ChallengeKind kind, BigDecimal score, boolean staff) {
-		return staff && kind == ChallengeKind.PRACTICAL && score != null ? ORIENTATIVE : null;
+	public static GradeNotice of(ChallengeKind kind, BigDecimal score, boolean staff, boolean byTeacher) {
+		return staff && !byTeacher && kind == ChallengeKind.PRACTICAL && score != null ? ORIENTATIVE : null;
 	}
 }
