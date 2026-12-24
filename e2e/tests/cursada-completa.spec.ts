@@ -11,7 +11,8 @@ import { OTRA_ORGANIZACION } from '../roles';
  * pruebas activan cuentas nuevas en `demo` sin decir qué versión aceptan. En `demo2` ninguna activa cuentas; las
  * cuentas fijas de `demo2` quedan dentro del plazo de 7 días (en una base que se reuse más de 7 días, vencería).
  *
- * Necesita la app con `AULAQUEST_FILES_DIR` puesta: sin esa carpeta subir un archivo es 503.
+ * Necesita la app con `AULAQUEST_FILES_DIR` puesta y ese disco con más del 10 % libre: si no, subir un archivo es 503.
+ * En ese caso la prueba queda en rojo por la subida y sigue con lo demás, sin los pasos del archivo.
  */
 const ORG = OTRA_ORGANIZACION;
 const COURSES = '/api/v1/courses';
@@ -90,11 +91,13 @@ test('una cursada entera, de la materia al archivo', async () => {
 
   const armado = await test.step('2. el docente arma material, desafíos y camino', async () => {
     const seccion = await crear(docente, `${cursada}/sections`, { title: 'Unidad 1' });
-    await crear(docente, `${COURSES}/sections/${seccion.id}/links`, { title: 'Apunte', url: 'https://ejemplo.test/apunte' });
-    const archivo = await ok(docente.post(`${COURSES}/sections/${seccion.id}/files`, {
+    const enlace = await crear(docente, `${COURSES}/sections/${seccion.id}/links`, { title: 'Apunte', url: 'https://ejemplo.test/apunte' });
+    const subida = await docente.post(`${COURSES}/sections/${seccion.id}/files`, {
       params: { name: 'guia.pdf', title: 'Guía' }, data: bytes, headers: { 'Content-Type': 'application/octet-stream' },
-    }), 201);
-    expect(archivo).toMatchObject({ mediaType: 'application/pdf', size: bytes.length, fileName: 'guia.pdf' });
+    });
+    expect.soft(subida.status(), `subir el archivo: ${await subida.text()}`).toBe(201);
+    const archivo = subida.status() === 201 ? await subida.json() : undefined;
+    if (archivo) expect(archivo).toMatchObject({ mediaType: 'application/pdf', size: bytes.length, fileName: 'guia.pdf' });
     await ok(docente.put(`${COURSES}/sections/${seccion.id}`, {
       data: { title: 'Unidad 1', visible: true, version: (await ok(docente.get(`${COURSES}/sections/${seccion.id}`))).version },
     }));
@@ -128,16 +131,17 @@ test('una cursada entera, de la materia al archivo', async () => {
     const unidad = await crear(docente, `${camino}/sections`, { name: 'Unidad 1', position: 0 });
     const nodos = `${RM}/sections/${unidad.id}/nodes`;
     const na = await crear(docente, nodos, { type: 'CHALLENGE', challengeId: a, title: 'Nodo A', position: 0 });
-    const nb = await crear(docente, nodos, {
+    await crear(docente, nodos, {
       type: 'CHALLENGE', challengeId: b, title: 'Nodo B', position: 1, rule: { op: 'AND', operands: [{ node: na.id }] },
     });
-    ids.push(seccion.id, archivo.id, a, b, r);
-    rutasPropias.push(`${COURSES}/sections/${seccion.id}`, `${COURSES}/contents/${archivo.id}/file`,
+    ids.push(seccion.id, enlace.id, a, b, r);
+    if (archivo) rutasPropias.push(`${COURSES}/contents/${archivo.id}/file`);
+    rutasPropias.push(`${COURSES}/sections/${seccion.id}`,
       `${cursada}/sections`, `${CH}/challenges/${a}`, camino, planilla, panel);
     await nadaDesdeAfuera();
-    return { seccion: seccion.id as string, archivo: archivo.id as string, a, b, r, nodos, na: na.id, nb: nb.id };
+    return { seccion: seccion.id as string, enlace: enlace.id as string, archivo: archivo?.id as string | undefined, a, b, r, nodos };
   });
-  const { a, b, r, archivo, seccion, nodos } = armado;
+  const { a, b, r, archivo, enlace, seccion, nodos } = armado;
 
   // ---------------------------------------------------------------------------------------------------------------
   // Los términos van antes de que los alumnos activen: es el único freno que se puede provocar sin esperar 7 días.
@@ -238,11 +242,13 @@ test('una cursada entera, de la materia al archivo', async () => {
   const intentos = await test.step('5 y 6. material, primer desafío, segundo nodo y números exactos', async () => {
     for (const quien of [api.ana, api.beto]) {
       const secciones = await ok(quien.get(`${cursada}/sections`));
-      expect(secciones[0].contents.map((c: Json) => c.title)).toEqual(['Apunte', 'Guía']);
-      const bajado = await quien.get(`${COURSES}/contents/${archivo}/file`);
-      expect(bajado.status()).toBe(200);
-      expect(bajado.headers()['content-disposition']).toContain('attachment');
-      expect(Buffer.compare(await bajado.body(), bytes), 'los bytes bajados son los subidos').toBe(0);
+      expect(secciones[0].contents.map((c: Json) => c.title)).toEqual(archivo ? ['Apunte', 'Guía'] : ['Apunte']);
+      if (archivo) {
+        const bajado = await quien.get(`${COURSES}/contents/${archivo}/file`);
+        expect(bajado.status()).toBe(200);
+        expect(bajado.headers()['content-disposition']).toContain('attachment');
+        expect(Buffer.compare(await bajado.body(), bytes), 'los bytes bajados son los subidos').toBe(0);
+      }
       expect(await saldoYVidas(quien)).toEqual([0, 3]);
       expect(await progreso(quien)).toEqual({ xp: 0, nivel: 1, estados: { 'Nodo A': 'AVAILABLE', 'Nodo B': 'LOCKED' } });
     }
@@ -433,10 +439,7 @@ test('una cursada entera, de la materia al archivo', async () => {
       ['crear sección', () => docente.post(`${cursada}/sections`, { data: { title: 'Tarde' } })],
       ['editar sección', () => docente.put(`${COURSES}/sections/${seccion}`, { data: { title: 'Tarde', visible: true, version: sec.version } })],
       ['agregar enlace', () => docente.post(`${COURSES}/sections/${seccion}/links`, { data: { title: 'Tarde', url: 'https://ejemplo.test/t' } })],
-      ['subir archivo', () => docente.post(`${COURSES}/sections/${seccion}/files`, {
-        params: { name: 'tarde.pdf', title: 'Tarde' }, data: bytes, headers: { 'Content-Type': 'application/octet-stream' },
-      })],
-      ['borrar contenido', () => docente.delete(`${COURSES}/contents/${archivo}`)],
+      ['borrar contenido', () => docente.delete(`${COURSES}/contents/${archivo ?? enlace}`)],
       ['agregar a la lista', () => docente.post(`${cursada}/roster`, {
         data: { email: `tarde.${corrida}@example.com`, firstNames: 'Llega', lastNames: 'Tarde' },
       })],
@@ -476,6 +479,11 @@ test('una cursada entera, de la materia al archivo', async () => {
       })],
       ['responder en la comunidad', () => api.beto.post(`${COM}/posts/${social.pregunta}/answers`, { data: { body: 'x' } })],
     ];
+    if (archivo) {
+      escrituras.push(['subir archivo', () => docente.post(`${COURSES}/sections/${seccion}/files`, {
+        params: { name: 'tarde.pdf', title: 'Tarde' }, data: bytes, headers: { 'Content-Type': 'application/octet-stream' },
+      })]);
+    }
     for (const [que, pedido] of escrituras) {
       const respuesta = await pedido();
       expect.soft(respuesta.status(), `archivada, ${que}: ${(await respuesta.text()).slice(0, 300)}`).toBe(409);
@@ -491,8 +499,9 @@ test('una cursada entera, de la materia al archivo', async () => {
     ] as const) {
       expect.soft((await quien.get(ruta)).status(), `archivada, leer ${ruta}`).toBe(200);
     }
-    const bajado = await api.beto.get(`${COURSES}/contents/${archivo}/file`);
-    expect.soft(bajado.status(), 'archivada, bajar el archivo').toBe(200);
+    if (archivo) {
+      expect.soft((await api.beto.get(`${COURSES}/contents/${archivo}/file`)).status(), 'archivada, bajar el archivo').toBe(200);
+    }
     await nadaDesdeAfuera();
   });
 });
