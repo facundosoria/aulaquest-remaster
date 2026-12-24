@@ -13,8 +13,23 @@
 - **El freno va en `EndpointAccessInterceptor`,** el único punto por el que pasa todo pedido con sesión, al lado del de la
   clave inicial. Primero la clave, después los términos. Un endpoint queda exento solo con la anotación
   `@AllowedBeforeTerms`: los que no la tienen, frenan.
+- **El intento abierto se decide en ese mismo punto,** no en una lista de rutas. El endpoint lleva
+  `@AllowedForOpenAttempt("attemptId")`, que dice de qué intento habla. La anotación sola no exime: con la persona frenada,
+  el interceptor le pregunta a `OpenAttempts` si ese intento **es suyo y sigue abierto**, y solo entonces deja pasar. Puesta
+  por error en otro endpoint no abre nada. Si el dato falta en la ruta, no es un id o nadie contesta, frena.
+  - `OpenAttempts` es un puerto de `platform.spi.security` que implementa `challenges`, como `RequestAuthenticator` lo
+    implementa `identity`: `platform` no depende de nadie. Abierto es `OPEN` y **no** en corrección.
+  - La consulta se hace solo si la persona está frenada: a los demás no les cuesta nada.
+  - Hoy la llevan cuatro endpoints: `GET /challenges/attempts/{attemptId}` y `POST …/submit`, y
+    `GET /theoretical/attempts/{attemptId}/questions` y `PUT …/answers/{position}`. `practical` la suma en `GET` y `PUT` de
+    `…/workspace` cuando los haga.
+  - **Qué lo prueba:** `EndpointsFrenadosIT` recorre los endpoints registrados en Spring, sin lista escrita a mano, y
+    comprueba tres cosas: los que no tienen anotación frenan; los que llevan `@AllowedForOpenAttempt` frenan con un intento
+    ajeno, cerrado o en corrección; y todo endpoint con `{attemptId}` y permiso `*.attempts.self` la lleva. Esto último hace
+    que `practical` no se la pueda olvidar.
 - **El dato se lee en cada pedido,** como los permisos: aceptar tiene efecto en el acto. Es una consulta más, por índice, en
-  la transacción que `SessionService.authenticate` ya abre. Sin memoria intermedia; se mide en T4.
+  la transacción que `SessionService.authenticate` ya abre. **Trae solo el número más alto y la fecha más cercana de lo que
+  falta, nunca el texto** (serían hasta 400 KB por pedido). Sin memoria intermedia; se mide en T5.
 - **Aceptar es idempotente:** la clave única es cuenta y versión, y repetir da 204.
 - **La clave inicial y los términos no se traban:** cambiar la clave está exento de los términos, y aceptar se puede después
   de cambiarla. El viejo tuvo que arreglar justo eso (`us/auth/controllers/AuthPrivateController.java:153-157`).
@@ -28,16 +43,18 @@
 | `GET /api/v1/auth/terms?organization=` | público | `{version, content, summary, publishedAt, requiredFrom}`; sin texto, `version: null` y lo demás no va |
 | `GET /api/v1/auth/terms/{number}?organization=` | público | una versión publicada; 404 |
 | `POST /api/v1/auth/activation` (existe) | público | suma `termsVersion`, opcional; 409 `terms-outdated` |
-| `GET /api/v1/auth/me` (existe) | con sesión, exento | suma `terms: {version, requiredFrom, blocking}` si falta aceptar; si no, no va |
+| `GET /api/v1/auth/me` (existe) | con sesión, exento | suma `terms: {version, requiredFrom, blocking}` si falta aceptar: la última versión, y la fecha más cercana de las que no aceptó. Si no falta, no va. La respuesta de entrar no lo trae |
 | `POST /api/v1/auth/terms/acceptances` | con sesión, exento | `{version}` → 204; 409 `terms-outdated` |
 | `GET /api/v1/auth/terms/acceptances?page=&size=` | con sesión, exento | página de `{version, acceptedAt}` propias |
-| `GET`, `PUT`, `DELETE /api/v1/terms/draft` | administrador | `{content, summary, revision}`; 409 si cambió |
-| `POST /api/v1/terms/versions` | administrador | `{draftRevision, graceDays?, accept: true}` → 201 con la versión; 400; 409 |
+| `GET`, `PUT`, `DELETE /api/v1/terms/draft` | administrador | `{id, revision, content, summary}`. Cambiar y descartar mandan `id` y `revision` del que se leyó (`DELETE`, en la dirección); sin ellos, `PUT` crea, y es 409 si ya hay uno. Otro `id` u otra `revision`: 409 |
+| `POST /api/v1/terms/versions` | administrador | `{draftId, draftRevision, graceDays?, accept: true}` → 201 con la versión; 400; 409 |
 | `GET /api/v1/terms/versions?page=&size=` | administrador | página de `{version, publishedAt, publishedBy, requiredFrom, accepted, missing}` |
 
 - **Permiso:** `identity.accounts.create`, que hoy tiene solo el administrador. Uno nuevo cambiaría la lista exacta que
   comprueban `SesionIT` y `SessionIssuerTest`, que no se tocan (mismo criterio que §11 n.º 560).
 - Una organización que no existe o está suspendida es 404 en los públicos, como en "olvidé mi clave".
+- **Publicar exige el `id` del borrador, no solo la revisión:** al descartarlo o publicarlo la fila se borra, y el siguiente
+  vuelve a empezar en la misma revisión. El `id` es siempre otro.
 - Errores nuevos en `ProblemType`: `terms-not-accepted` (403) y `terms-outdated` (409, con `currentVersion`).
 - En la activación, el número se mira **después** de saber que el enlace sirve y con la cuenta y el token bloqueados; si no
   va, la transacción se deshace y el enlace no se gasta.
@@ -61,11 +78,16 @@ Las dos últimas, con todas las columnas `updatable = false` y sin borrado en su
 
 - `platform.spi.security.AuthenticatedUser` suma `termsPending`, con un constructor sin él para los tests que ya lo arman.
 - `platform.spi.security.AllowedBeforeTerms`: anotación, como `AllowedBeforePasswordChange`.
+- `platform.spi.security.AllowedForOpenAttempt(String value)`: anotación con el nombre del dato de la ruta.
+- `platform.spi.security.OpenAttempts.isOwnOpen(UUID accountId, UUID attemptId)` → `boolean`. Lo implementa `challenges`, en
+  la organización del hilo.
 - `identity.spi.event.TermsPublished` `{organizationId, version, requiredFrom, publishedBy, occurredAt}`, después del commit.
 - `identity.spi.AccountDirectory.activatedIds(after, limit)`: de a 500, para avisar. Activadas son `ACTIVE` y
   `PENDING_COURSE`: las que ya eligieron su clave.
 
 ### Configuración
+
+En un record propio, `TermsSettings` (prefijo `aulaquest.identity.terms`), y no en `IdentitySettings`.
 
 `aulaquest.identity.terms.enforced` (`true`). En `false`, `termsPending` es siempre falso y activar no pide el número; si
 viene uno vigente, se guarda igual. Al arrancar apagada, lo dice el log.
@@ -83,22 +105,38 @@ viene uno vigente, se guarda igual. Al arrancar apagada, lo dice el log.
 | Módulo | Cambio |
 |---|---|
 | `identity` | Tres tablas, publicar, leer, aceptar, activar, dato propio, evento |
-| `platform` | Una anotación, un campo en `AuthenticatedUser`, el freno en `EndpointAccessInterceptor`, dos `ProblemType` |
-| `notifications` | Un oyente y su tipo de aviso (T5) |
+| `platform` | Dos anotaciones, un puerto, un campo en `AuthenticatedUser`, el freno en `EndpointAccessInterceptor` y su configuración, dos `ProblemType` |
+| `challenges` | Implementa `OpenAttempts` y marca dos endpoints (T4) |
+| `theoretical` | Marca dos endpoints (T4) |
+| `notifications` | Un oyente y su tipo de aviso (T6) |
 
-`identity` y el control de acceso son zona de lectura completa: una persona lee T1 a T4 enteras.
+`identity` y el control de acceso son zona de lectura completa: una persona lee T1 a T5 enteras.
 
-Orden de entrega: con T1 a T3 se publica, se acepta al activar y con la sesión, y nadie queda frenado todavía. T4 prende el
-freno. T5 avisa.
+Orden de entrega: con T1 a T3 se publica, se acepta al activar y con la sesión, y nadie queda frenado todavía. T4
+deja armado el freno, con todas sus exenciones, sin que frene a nadie. T5 lo prende. T6 avisa.
 
 ## Con qué choca
 
 - **`identity-altas`, `identity-cuentas` y la lista del curso:** la activación es una sola para todos los caminos; se cambia
   ahí. `StudentInvitations` no cambia.
+- **`practical`** (T7 y T8 de su spec): sus endpoints del espacio llevan `@AllowedForOpenAttempt`. Se lo recuerda
+  `EndpointsFrenadosIT`.
+- **`notifications-tiempo-real`**, cuando exista: hoy no hay conexiones que queden abiertas, y el freno rige en el pedido
+  siguiente. Una conexión abierta tendrá que volver a mirar los términos.
 - **`notifications`:** contesta la bandera `NTF-3` (`docs/remaster/auditoria-flags.md`) y el "fuera de alcance" de su spec:
   aviso en la campana, sin bandera.
 - **Las pantallas:** cuando haya front, el formulario de activar tiene que mandar `termsVersion` **antes** de publicar el
   primer texto. Si no, nadie nuevo puede activar. Va en la lista de antes de abrir.
+
+### Tests que ya existen y no se tocan
+
+| Test | Cómo se evita romperlo |
+|---|---|
+| `ActivationRequestTest:13` | `ActivationRequest` conserva un constructor de dos datos (enlace y clave), sin versión. Si pide `@JsonCreator`, va en el completo |
+| `JwtAccessTokensTest:78` | `IdentitySettings` no cambia: la llave va en `TermsSettings` |
+| `SessionIssuerTest:64` | `SessionIssuer` conserva sus seis datos: lo que falta aceptar lo lee `SessionService`, que completa `SessionView` (con un constructor de tres) |
+| Los que arman `AuthenticatedUser` con seis datos | Conserva ese constructor, con `termsPending` en falso |
+| `SesionIT`, `SessionIssuerTest:28` | Ningún permiso nuevo (n.º 779) |
 
 ## Cómo se verifica
 
@@ -108,7 +146,8 @@ freno. T5 avisa.
 | 2, 3, 5 | `PublicarTerminosIT`, `TermsTextTest` |
 | 4 | `PublicarTerminosConcurrenteIT`, con hilos |
 | 6, 7, 8 | `ActivarConTerminosIT` |
-| 9, 10, 13 | `FrenoDeTerminosIT`, `EndpointAccessInterceptorTest` |
+| 9, 13 | `FrenoDeTerminosIT` |
+| 10, 20 | `EndpointsFrenadosIT`, `EndpointAccessInterceptorTest`; el 20 por HTTP, en `TerminarIntentoFrenadoIT` |
 | 11 | `AceptarTerminosIT`, con hilos |
 | 12 | `TermsRuleTest` (la regla pura), `FrenoDeTerminosIT` |
 | 14, 15, 16 | `NadieAfueraIT` |
@@ -120,11 +159,13 @@ Los textos de los tests dicen "Texto de prueba": nada que parezca legal.
 ## Riesgos
 
 - **Frenar a todos por error.** Plazo mínimo, quien publica ya aceptó, la salida siempre exenta y la llave de apagado.
-- **Un endpoint que tenía que quedar exento y no quedó.** La lista está en el criterio 10; se prueba uno por uno.
-- **Un alumno frenado en medio de una entrega.** El 403 no cierra la sesión ni el intento, pero el reloj del intento sigue.
-  El aviso durante el plazo es lo que lo evita.
+- **Un endpoint que tenía que quedar exento y no quedó.** `EndpointsFrenadosIT` los recorre todos.
+- **Un alumno frenado en medio de un intento.** Lo puede terminar (criterio 20). Si pierde la dirección del intento, acepta y
+  sigue: la lista de sus intentos está frenada.
+- **Avisar a toda la organización dentro del pedido de publicar.** Es el mecanismo de hoy con mucha más gente. T6 mide
+  cuánto tarda; si pasa de 2 segundos con 5.000 cuentas, se avisa y se decide antes de juntarlo.
 - **Un texto equivocado publicado.** Queda a la vista para siempre, como tiene que ser. Se corrige con otra versión.
-- **Una consulta más por pedido.** Se mide antes y después en T4; si pesa, se une a la de la cuenta.
+- **Una consulta más por pedido.** Se mide antes y después en T5; si pesa, se une a la de la cuenta.
 
 ## Decisiones
 

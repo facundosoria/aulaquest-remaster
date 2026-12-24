@@ -34,11 +34,17 @@ quien ya entró hay que pedírselo igual.
 
 - Al activar la cuenta o registrarse había que mandar la versión vigente; otra se rechazaba diciendo cuál era
   (`us/users/invitations/staff/StaffInvitationHandler.java:219-225`, `us/users/services/RegistrationService.java:349-358`).
-- Quien ya estaba activo quedaba frenado si **nunca** había aceptado, o si la versión vigente ya era obligatoria y no era
+- Quien ya estaba activo quedaba frenado, **solo en las rutas del servicio de usuarios**, si **nunca** había aceptado, o si la versión vigente ya era obligatoria y no era
   la que aceptó (`us/shared/gates/AccountGateInterceptor.java:119-134`).
 - La primera de esas dos condiciones se miraba antes de saber si había un texto vigente: **sin ningún texto, quien nunca
-  había aceptado quedaba frenado sin nada que aceptar**. Por eso el primer administrador nacía con los términos aceptados
-  (`us/users/cli/AdminBootstrap.java:150-158`).
+  había aceptado quedaba frenado sin nada que aceptar**, también el primer administrador. Ese nacía con la versión vigente
+  ya aceptada para que la consola no le contestara 403 (`us/users/cli/AdminBootstrap.java:150-158`); si no había ninguna,
+  nacía en nulo.
+- **El freno no llegaba a los intentos ni a ningún otro servicio.** El portal de entrada miraba el estado de la cuenta, la
+  clave inicial y la bienvenida, no los términos
+  (`services/api-gateway/src/main/java/ar/edu/utn/frc/tup/p4/apigateway/filters/AccountStateGuard.java:89-103`). La pantalla
+  llevaba a aceptar (`frontend/app/src/app/core/guards/gates.guard.ts:74-76`), pero el servidor seguía aceptando guardar y
+  entregar.
 - Frenado, podía ver sus datos (`us/users/controllers/UserController.java`, `me`), salir y cambiar la clave
   (`us/auth/controllers/AuthPrivateController.java:153-157`), leer los términos, aceptar, rechazar y ver su historial
   (`us/users/controllers/LegalController.java:146-286`).
@@ -49,8 +55,9 @@ quien ya entró hay que pedírselo igual.
 (`us-mig/V111__terms_acceptances.sql`). No guardaba la dirección IP. Aparte, un registro de lo que hacían los
 administradores con las versiones (`us-mig/V127__terms_audit_log.sql`).
 
-**El aviso:** uno en la campana a cada cuenta activa cuando se publicaba una versión
-(`services/notifications/notificaciones/src/main/java/com/utn/socialnotifications/notifications/terms/`).
+**Los avisos:** uno en la campana a cada cuenta activa cuando una versión se programaba, se cancelaba, se publicaba y
+**llegaba a su fecha obligatoria**
+(`services/notifications/notificaciones/src/main/java/com/utn/socialnotifications/notifications/terms/TermsEventTypes.java`).
 
 ## Qué se quiere lograr
 
@@ -91,17 +98,26 @@ versiones: un error se corrige publicando otra enseguida. El plazo es obligatori
 | Suspendido que se reactiva, o quien vuelve después de meses | Al entrar, si le falta |
 | El administrador que publica | En el mismo pedido de publicar |
 
-**Cuándo falta aceptar.** Se toma la versión más nueva **con el plazo vencido**. Le falta a quien no aceptó esa ni una
-posterior. Así, publicar la 3 no perdona a quien nunca aceptó la 2; y se acepta siempre la última, no una por una.
+**Cuándo falta aceptar.** Se miran las versiones posteriores a la última que la persona aceptó (todas, si no aceptó
+ninguna). Si hay alguna, le falta aceptar, y **la fecha que vale es la más cercana de ellas**: esa se le muestra, y vencida
+esa queda frenada. Así, publicar la 3 no perdona a quien nunca aceptó la 2. Se acepta siempre la última, no una por una.
 
 ### Qué sigue andando sin aceptar
 
 Entrar, renovar la sesión y salir; ver los datos propios (dicen que falta aceptar); cambiar la clave; leer los términos;
-aceptar; y ver las aceptaciones propias. **Todo lo demás contesta 403 `terms-not-accepted`**, también para el
-administrador. Un endpoint nuevo nace frenado: el que tiene que andar lo dice.
+aceptar; y ver las aceptaciones propias. **Todo lo demás que pide sesión contesta 403 `terms-not-accepted`**, también para
+el administrador. Un endpoint nuevo nace frenado: el que tiene que andar lo dice.
 
-Al alumno con un intento abierto el freno le llega igual: acepta con un toque, sin perder la sesión, y repite lo que estaba
-mandando. Durante todo el plazo lo ve avisado.
+*Cambia:* el freno del viejo alcanzaba solo al servicio de usuarios; acá alcanza a toda la aplicación.
+
+**El intento que ya estaba abierto se puede terminar.** El alumno frenado puede verlo, guardar sus respuestas y entregarlo,
+**solo si es suyo y sigue abierto**, y nada más: ni empezar otro, ni ver los demás, ni la corrección, ni usar el tutor. El
+reloj sigue corriendo, y frenarlo ahí le podía costar la nota y una vida. Entregado o vencido, queda frenado como cualquiera.
+Un intento sin hora de cierre se puede seguir sin aceptar: es lo único que podrá hacer.
+
+Los endpoints públicos no pasan por el freno, y está bien así: el corrector entra con su propia credencial, así que lo
+entregado se sigue corrigiendo, y la vuelta de GitHub se autoriza con su propio código. Pedir la conexión con GitHub sí se
+frena.
 
 ### Que nadie se quede afuera
 
@@ -126,7 +142,8 @@ hoy no se borra nunca (pregunta 3). Si después se hace la función de anonimiza
 2. Decir si la institución está obligada a tenerlo, y la edad de los alumnos: es de la institución.
 3. Retirar la aceptación, y anotar que alguien la rechazó (pregunta 4).
 4. Aceptar por adelantado: con el plazo no hace falta, se acepta desde que se publica.
-5. Avisar por correo. El aviso va a la campana.
+5. Avisar por correo, y el segundo aviso del viejo al llegar la fecha obligatoria: en ese momento ya se lo dice cada
+   pantalla. Programar y cancelar no existen acá.
 6. Traer las aceptaciones del sistema viejo: eran de otro texto. Va con la migración de datos.
 7. Anonimizar o descargar los datos de una persona.
 8. El consentimiento de la aplicación de escritorio para prácticos (`clients/`): es otro texto y otro momento.
@@ -146,7 +163,9 @@ hoy no se borra nunca (pregunta 3). Si después se hace la función de anonimiza
 3. Texto vacío, con un carácter de control o de más de 100.000 caracteres, resumen de más de 1.000 o faltante desde la segunda versión, plazo de 6 o
    91 días, o publicar sin aceptar: 400 y no se publica. Uno de 100.000 caracteres hangul entra.
 4. Dos administradores que publican a la vez dejan una sola versión; el otro recibe 409. Publicar un borrador que cambió
-   desde que se leyó: 409. Repetir el pedido: 409, sin una versión más.
+   desde que se leyó: 409. Repetir el pedido: 409, sin una versión más. **Si Ana leyó un borrador, Bruno lo descartó y
+   guardó otro, y Ana publica, es 409** y no sale el texto de Bruno; tampoco repitiendo un pedido viejo cuando ya hay otro
+   borrador. Cambiarlo o descartarlo sigue la misma regla.
 5. Una versión publicada no se puede cambiar ni borrar por ningún endpoint, y las anteriores se siguen leyendo.
 
 **Activar**
@@ -161,10 +180,16 @@ hoy no se borra nunca (pregunta 3). Si después se hace la función de anonimiza
 9. Publicada con 15 días, una cuenta activa usa todo al día 14, y sus datos propios dicen qué versión le falta y desde
    cuándo es obligatoria. Al día 15 recibe 403 `terms-not-accepted`; acepta y el pedido siguiente anda, con la misma
    sesión.
-10. Frenada, anda solo lo de la lista de "Qué sigue andando sin aceptar"; un endpoint de cada módulo, no.
+10. Frenada, anda solo lo de la lista de "Qué sigue andando sin aceptar". Se recorren **todos** los endpoints con sesión que
+    tiene la aplicación: los que no están exentos dan 403.
+20. Con el plazo vencido y un intento propio abierto, el alumno lo ve, guarda una respuesta y lo entrega. No puede empezar
+    otro, ni ver uno ajeno, uno suyo ya cerrado o en corrección, ni la revisión. Con el intento entregado, volver a guardar
+    es 403 `terms-not-accepted`.
 11. Aceptar una versión que no es la última: 409 con la vigente. Aceptar dos veces, también a la vez: una sola constancia y
     204 las dos.
-12. Con la 2 vencida y la 3 en plazo: quien aceptó la 2 o la 3 sigue; quien aceptó solo la 1 está frenado.
+12. Con la 2 vencida y la 3 en plazo: quien aceptó la 2 o la 3 sigue; quien aceptó solo la 1 está frenado. Con la 2
+    obligatoria en 3 días y la 3 en 15, a quien aceptó solo la 1 se le muestra la versión 3 **con la fecha de 3 días**, y a
+    quien aceptó la 2, con la de 15.
 13. Con clave inicial por cambiar y los términos vencidos: primero se pide la clave, y nunca quedan los dos frenándose
     entre sí.
 
@@ -180,7 +205,8 @@ hoy no se borra nunca (pregunta 3). Si después se hace la función de anonimiza
 
 17. Dar de baja una cuenta y la limpieza nocturna no borran sus aceptaciones ni el texto. Cada persona ve las suyas y puede
     leer el texto que aceptó.
-18. El administrador ve, por versión, cuántas cuentas activadas la aceptaron y a cuántas les falta.
+18. El administrador ve, por versión, cuántas cuentas activadas aceptaron **esa o una posterior** y a cuántas les falta.
+    Pendientes, suspendidas y dadas de baja no cuentan.
 19. Al publicar, cada cuenta activada recibe un aviso en la campana, menos quien publicó; con el evento repetido, no hay
     dos. Si el aviso se pierde, el dato propio igual dice que falta.
 
