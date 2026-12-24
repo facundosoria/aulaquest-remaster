@@ -1,5 +1,6 @@
 package com.aulaquest.challenges.domain.port;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -42,6 +43,14 @@ public interface Attempts {
 
 	/** Si aprobó un intento de ese tipo: aprobar uno de recuperación no cuenta como "ya aprobó". */
 	boolean existsByChallengeIdAndStudentIdAndKindAndPassedTrue(UUID challengeId, UUID studentId, AttemptKind kind);
+
+	/**
+	 * Lo no recuperado de los intentos del alumno en el desafío, sin contar {@code exceptId}; 0 si no hay. Se lee con
+	 * el resultado bloqueado.
+	 */
+	@Query("select coalesce(sum(a.unrecoveredCoins), 0) from ChallengeAttempt a where a.challengeId = :challengeId"
+			+ " and a.studentId = :studentId and a.id <> :exceptId")
+	BigDecimal unrecoveredCoins(UUID challengeId, UUID studentId, UUID exceptId);
 
 	long countByCohortIdAndStatus(UUID cohortId, AttemptStatus status);
 

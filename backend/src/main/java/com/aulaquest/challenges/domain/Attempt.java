@@ -23,7 +23,7 @@ import org.hibernate.annotations.TenantId;
 /**
  * Un intento de un alumno en un desafío, fijado a la versión que estaba publicada al abrirlo. Abierto,
  * corregido o cancelado ({@code PLAN.md} §11 n.º 137): se cierra una sola vez. Las monedas y la XP que
- * puede ganar se congelan al abrirlo, y también su tipo: uno de recuperación ({@code roadmap/T7}) no pone vida,
+ * puede ganar se congelan al abrirlo (si las cobra se decide al cerrarlo), y también su tipo: uno de recuperación ({@code roadmap/T7}) no pone vida,
  * no paga ni da XP, y aprobado devuelve una vida.
  *
  * <p>Abierto puede estar <b>en corrección</b> ({@code practical/T1}): se entregó o venció y el contenido todavía no
@@ -88,7 +88,7 @@ public class Attempt {
 	@Column(name = "reward_xp_max", nullable = false, updatable = false)
 	private int rewardXpMax;
 
-	@Column(name = "rewards_suppressed", nullable = false, updatable = false)
+	@Column(name = "rewards_suppressed", nullable = false)
 	private boolean rewardsSuppressed;
 
 	@Column(name = "coins_awarded")
@@ -113,6 +113,14 @@ public class Attempt {
 	@Enumerated(EnumType.STRING)
 	@Column(name = "grading_requested_by", length = 20)
 	private ClosedBy gradingRequestedBy;
+
+	/** Cuántas veces se revisó su nota. */
+	@Column(nullable = false)
+	private int revision;
+
+	/** Lo que no se le pudo sacar porque el alumno ya lo había gastado. */
+	@Column(name = "unrecovered_coins", nullable = false, precision = 12, scale = 2)
+	private BigDecimal unrecoveredCoins = BigDecimal.ZERO;
 
 	protected Attempt() {
 	}
@@ -153,6 +161,18 @@ public class Attempt {
 		this.rewardCoins = rewardCoins;
 		this.rewardXpMax = rewardXpMax;
 		this.rewardsSuppressed = rewardsSuppressed;
+	}
+
+	/**
+	 * Lo que vale al cerrarlo, que puede no ser lo que valía al abrirlo: si otro intento normal ya tiene aprobado el
+	 * desafío, este no paga. Se llama antes de {@link #grade}, con el resultado bloqueado.
+	 */
+	public void decideRewards(boolean passedElsewhere) {
+		requireOpen();
+		if (kind == AttemptKind.RECOVERY && passedElsewhere) {
+			throw new IllegalArgumentException("Uno de recuperación no depende de los demás: no paga nunca");
+		}
+		this.rewardsSuppressed = passedElsewhere;
 	}
 
 	/**
@@ -329,6 +349,14 @@ public class Attempt {
 
 	public boolean rewardsSuppressed() {
 		return rewardsSuppressed;
+	}
+
+	public int revision() {
+		return revision;
+	}
+
+	public BigDecimal unrecoveredCoins() {
+		return unrecoveredCoins;
 	}
 
 	public Integer coinsAwarded() {
