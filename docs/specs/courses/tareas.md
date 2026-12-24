@@ -451,3 +451,20 @@ tocar" pero no avisó antes de hacerlo. Queda dicho: T1 tocó también ese archi
 - **Cambió respecto de lo que había:** retirar ahora también lee la inscripción después de bloquear
   la cohorte, y el oyente del retiro de `economy` pregunta a `courses` antes de cerrar (es el camino
   del repaso diario, `closeIfNotStudying`; se borró `AccountLifecycle.unenrolled`).
+
+## T9 — El papel de quien pasó a alumno
+
+- **Depende de:** `identity-cuentas/T2` (cambio de rol)
+- **Puede tocar:** `backend/**/courses/**`, tests nuevos, `docs/specs/courses`, la frase de
+  `docs/specs/identity-cuentas/spec.md` que lo daba por pendiente, mapa, `PLAN.md` §11, `docs/fallos.md`
+- **No puede tocar:** los demás módulos; los tests que ya existían
+- **Qué hacer:** `ProfessorAccounts` decide si el papel cuenta hoy; lo usan `CohortGuard`, la lista y
+  los docentes de `CohortService` y `CoursesSpiService`. Sin migración.
+- **Listo cuando:** criterios 29 a 31 + gate en verde.
+- **Evidencia** (`ExDocenteIT`; rojo antes del cambio y cada rotura probada y restaurada):
+
+| Criterio | Test | Rotura | Estado |
+|---|---|---|---|
+| 29 | `el_papel_de_quien_hoy_es_alumno_no_cuenta_en_ningun_lado_y_vuelve_con_su_rol` | el papel sin filtrar en la vista; en `cohortsWhereStaff`; en `staff`; en la lista de docentes; en la lista de cohortes | comprobado |
+| 30 | `el_alumno_inscripto_que_tiene_una_asignacion_ve_lo_de_un_alumno` | el papel sin filtrar en la vista y en la lista de cohortes | comprobado |
+| 31 | `la_cuenta_suspendida_o_de_baja_conserva_su_papel` | mirar además el estado | comprobado |

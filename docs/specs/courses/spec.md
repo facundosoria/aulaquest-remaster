@@ -248,6 +248,14 @@ Los paquetes por rol están en `platform/registry/services.yml:655-661` y `:843-
 28. Al volver, el intento cancelado sigue cancelado y el premio de un desafío ya aprobado no se paga de
     nuevo.
 
+**Ex docentes** (`T9`; `PLAN.md` §11 n.º 585 a 587)
+
+29. Dado quien daba una cohorte archivada y hoy es alumno, entonces no la ve ni la lista, no ve sus
+    docentes ni su sala de chat, y no figura en la lista de docentes ni en `courses.spi`. Si vuelve a
+    ser docente, recupera su lugar.
+30. Un alumno inscripto ve lo de un alumno aunque tenga una asignación en esa cohorte.
+31. La cuenta suspendida o de baja conserva su papel.
+
 ## Dudas abiertas
 
 Ninguna que frene. Tomadas por la opción más conservadora; para la lista de `PLAN.md` §11:
