@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.UUID;
 
 import com.aulaquest.identity.domain.Account;
 import com.aulaquest.identity.domain.AccountStatus;
@@ -41,6 +42,7 @@ public class PasswordService {
 	private final Sessions sessions;
 	private final OneTimeTokens tokens;
 	private final RowLocks locks;
+	private final CredentialLock credentials;
 	private final PasswordHasher passwordHasher;
 	private final AttemptGuard attempts;
 	private final InvitationService invitations;
@@ -50,13 +52,14 @@ public class PasswordService {
 	private final TransactionTemplate write;
 
 	public PasswordService(Organizations organizations, Accounts accounts, Sessions sessions, OneTimeTokens tokens,
-			RowLocks locks, PasswordHasher passwordHasher, AttemptGuard attempts,
+			RowLocks locks, CredentialLock credentials, PasswordHasher passwordHasher, AttemptGuard attempts,
 			InvitationService invitations, MailSender mail, IdentitySettings settings, Clock clock, PlatformTransactionManager transactions) {
 		this.organizations = organizations;
 		this.accounts = accounts;
 		this.sessions = sessions;
 		this.tokens = tokens;
 		this.locks = locks;
+		this.credentials = credentials;
 		this.passwordHasher = passwordHasher;
 		this.attempts = attempts;
 		this.invitations = invitations;
@@ -89,17 +92,21 @@ public class PasswordService {
 				invitations.resendToOwner(organization, found.get().id());
 				return;
 			}
-			Account account = found.get();
-			Instant now = clock.instant();
+			UUID id = found.get().id();
 			String token = SecretToken.newValue();
-			write.executeWithoutResult(tx -> {
-				tokens.deleteByAccountIdAndPurpose(account.id(), OneTimeToken.Purpose.PASSWORD_RESET);
-				tokens.save(new OneTimeToken(organization.id(), account.id(), OneTimeToken.Purpose.PASSWORD_RESET,
-						token, now));
-			});
+			// Con la cuenta tomada: si mientras tanto dejó de tener ese correo (una recuperación), el enlace no sale.
+			Optional<Account> owner = write.execute(tx -> locks.lockAccount(id)
+					.filter(account -> account.status() != AccountStatus.DEACTIVATED
+							&& account.email().equals(lowercase(email)))
+					.map(account -> {
+						tokens.deleteByAccountIdAndPurpose(id, OneTimeToken.Purpose.PASSWORD_RESET);
+						tokens.save(new OneTimeToken(organization.id(), id, OneTimeToken.Purpose.PASSWORD_RESET,
+								token, clock.instant()));
+						return account;
+					}));
 			// El enlace abre el front, no la API: un antivirus que visita los enlaces del correo no lo gasta.
-			mail.send(IdentityMails.passwordReset(account,
-					settings.frontUrl() + "/o/" + organization.slug() + "/reset?token=" + token));
+			owner.ifPresent(account -> mail.send(IdentityMails.passwordReset(account,
+					settings.frontUrl() + "/o/" + organization.slug() + "/reset?token=" + token)));
 		});
 	}
 
@@ -138,8 +145,9 @@ public class PasswordService {
 	public void change(AuthenticatedUser user, String currentPassword, String newPassword) {
 		Account current = accounts.findById(user.accountId())
 				.orElseThrow(() -> new ProblemException(ProblemType.SESSION_CLOSED, "La sesión se cerró. Volvé a entrar."));
+		String compared = CredentialLock.fingerprintOf(current);
 		if (!passwordHasher.matches(currentPassword, current.passwordHash())) {
-			throw new ProblemException(ProblemType.INVALID_CREDENTIALS, "La contraseña actual no es correcta.");
+			throw wrongCurrentPassword();
 		}
 		if (newPassword != null && passwordHasher.matches(newPassword, current.passwordHash())) {
 			throw new ProblemException(ProblemType.VALIDATION_ERROR,
@@ -148,9 +156,11 @@ public class PasswordService {
 		requireAcceptable(newPassword);
 		String newHash = passwordHasher.hash(newPassword);
 
-		Optional<Account> changed = write.execute(tx ->
-				accounts.findById(user.accountId()).map(account -> change(account, newHash)));
-		changed.ifPresent(account -> mail.send(IdentityMails.passwordChanged(account)));
+		// Con la cuenta tomada antes de cerrar las sesiones: un login a la vez espera y ve la clave nueva. Y quien
+		// escribió una clave que ya se cambió por otro lado no la pisa.
+		Account changed = write.execute(tx -> change(credentials.lock(user.accountId(), compared)
+				.orElseThrow(PasswordService::wrongCurrentPassword), newHash));
+		mail.send(IdentityMails.passwordChanged(changed));
 	}
 
 	/**
@@ -172,6 +182,10 @@ public class PasswordService {
 
 	private static String lowercase(String value) {
 		return value == null ? "" : value.strip().toLowerCase(Locale.ROOT);
+	}
+
+	private static ProblemException wrongCurrentPassword() {
+		return new ProblemException(ProblemType.INVALID_CREDENTIALS, "La contraseña actual no es correcta.");
 	}
 
 	private static ProblemException invalidLink() {
