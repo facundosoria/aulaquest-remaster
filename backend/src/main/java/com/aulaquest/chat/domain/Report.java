@@ -170,9 +170,9 @@ public class Report implements Persistable<UUID> {
 		});
 	}
 
-	/** Organización, columna, fila y mensaje reportado: con otro de cualquiera, el valor no se abre. */
+	/** Organización, columna, fila, mensaje y quién reportó: con otro de cualquiera, el valor no se abre. */
 	private String context(String column, UUID organization) {
-		return "chat_report." + column + "|" + organization + "|" + id + "|" + messageId;
+		return "chat_report." + column + "|" + organization + "|" + id + "|" + messageId + "|" + reporterId;
 	}
 
 	@Override

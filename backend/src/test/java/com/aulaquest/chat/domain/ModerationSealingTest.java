@@ -56,7 +56,7 @@ class ModerationSealingTest {
 	}
 
 	@Test
-	void cada_valor_lleva_su_organizacion_su_columna_su_fila_y_su_mensaje() {
+	void cada_valor_lleva_su_organizacion_su_columna_su_fila_su_mensaje_y_quien_lo_hizo() {
 		UUID organizacion = UUID.randomUUID();
 		Sello sello = new Sello(false);
 		Report reporte = reporte("un comentario");
@@ -69,8 +69,10 @@ class ModerationSealingTest {
 		});
 
 		assertThat(sello.contextos).containsExactly(
-				"chat_report.comment|" + organizacion + "|" + reporte.getId() + "|" + reporte.messageId(),
-				"chat_moderation_action.reason|" + organizacion + "|" + accion.getId() + "|" + accion.messageId());
+				"chat_report.comment|" + organizacion + "|" + reporte.getId() + "|" + reporte.messageId() + "|"
+						+ reporte.reporterId(),
+				"chat_moderation_action.reason|" + organizacion + "|" + accion.getId() + "|" + accion.messageId() + "|"
+						+ accion.actorId() + "|HIDE");
 	}
 
 	@Test

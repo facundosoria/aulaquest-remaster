@@ -41,6 +41,8 @@ nota. La API del chat no cambia.
 
 - **Se pierde** buscar o filtrar por texto desde la base (consultas, índices, soporte con SQL). Hoy ningún endpoint
   busca texto; una búsqueda futura se hace en la aplicación, descifrando.
+- **Se pierde ver por qué se ocultó un mensaje.** `chat_moderation_action.reason` es la única copia de ese motivo y
+  ningún endpoint la devuelve: hasta ahora se miraba con SQL y cifrada ya no se puede. Verlo pide escribir código.
 - **No protege** de quien tiene el servidor, la memoria del proceso, las variables de entorno o la clave; ni de quien
   usa la API con una sesión que puede leer la sala.
 - **No protege quién puede leer.** Quien escribe en la base puede cambiar las dos cuentas de un directo
@@ -53,8 +55,11 @@ nota. La API del chat no cambia.
 - **Volver atrás el código cuesta caro.** El anterior arranca igual sobre la base migrada: los mensajes cifrados le
   llegan con `body` nulo (que en el contrato es "oculto"), reintentar uno de ellos da 500 y lo nuevo se guarda **en
   claro**; al volver a subir, fuera de `local` eso queda como no disponible y no hay herramienta para recuperarlo. Lo
-  mismo con las dos versiones andando a la vez.
+  mismo con las dos versiones andando a la vez. Con los reportes: el código anterior muestra vacíos los comentarios y
+  las notas cifrados (parece que no hubo comentario) y guarda **en claro** las notas y los motivos nuevos.
 - **Perder una clave** es perder para siempre lo escrito con ella.
+- En un reporte, quien escribe en la base puede cambiar **quién lo resolvió**, el estado y las horas sin que se note:
+  cambian después de guardar el comentario y no entran en lo autenticado.
 - Con un nonce al azar, una clave sirve hasta 2^32 mensajes (NIST SP 800-38D): mucho antes se rota. Un id de clave no
   se reusa con otra clave.
 
@@ -89,14 +94,17 @@ nota. La API del chat no cambia.
    columna.
 6. Dado un mensaje que no se puede descifrar, entonces la lista responde 200 con los demás, y ese llega como
    "[mensaje no disponible]", nunca el valor guardado.
-7. Dado un mensaje guardado en claro antes de esta spec, entonces en `local` y `test` se lee igual; fuera de ellos, se
-   lee como no disponible.
+7. Dado un mensaje, un comentario o unas notas guardados en claro antes de esta spec, entonces en `local` y `test` se
+   leen igual; fuera de ellos, se leen como no disponibles (la fila no se borra ni se cambia).
 8. Dada una lectura con mensajes ilegibles, entonces queda una línea con la cantidad y el motivo, sin texto ni clave,
    y sube la métrica; al arrancar sin una clave que se usó, queda un aviso con su id.
 9. Dado un comentario, unas notas o un motivo, entonces no quedan en claro y la API no cambia; copiados a otra fila,
-   columna, mensaje u organización no se abren; el largo máximo (500) entra; y uno ilegible llega como "[mensaje no
+   columna, mensaje u organización, o cambiado quién reportó, quién moderó o qué hizo, no se abren; el largo máximo (500) entra; y uno ilegible llega como "[mensaje no
    disponible]" sin impedir resolver el reporte.
 
 ## Dudas abiertas
 
 Ninguna que frene.
+
+Abierta para el dueño: ¿hace falta un endpoint para ver el historial de moderación del chat, con el motivo de ocultar?
+`community` ya tiene uno por cohorte. No está hecho ni entra en T3.

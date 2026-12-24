@@ -46,9 +46,11 @@
   reporte se escriben en una actualización, no al insertar.
 - **Listo cuando:** ninguno queda en claro, la API no cambia y `git gate` en verde.
 - **Evidencia:** criterio 9 `comprobado` con `CifradoModeracionIT` y `ModerationSealingTest`. Cae un test al sacar del
-  contexto la columna, la fila, el mensaje o la organización, al no cifrar las notas al actualizar o el motivo, al
+  contexto la columna, la fila, el mensaje, la organización, quién reportó, quién moderó o qué hizo, al no cifrar las notas al actualizar o el motivo, al
   devolver el valor guardado, no avisar, leer en claro siempre, achicar la columna o sacar la restricción. Nada busca,
   ordena ni filtra por estas columnas, y ningún otro módulo guarda copia (`chat.spi` vacío, sin eventos). Las
   sentencias del README, ejecutadas contra la base de la app en `local`. **Gate `no hecho`:** dos aserciones de
   `ModeracionChatIT` leen `chat_moderation_action.reason` en claro, que esta tarea deja nulo; cambiarlas necesita
   permiso (`AGENTS.md`, "Cómo se trabaja" n.º 13).
+- **Revisión, vuelta 1:** la rotura "devolver el valor guardado" figuraba como probada y en la primera corrida no se
+  había aplicado. Repetida aparte: caen dos tests de `CifradoModeracionIT`.

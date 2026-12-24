@@ -83,7 +83,8 @@ public class ModerationAction implements Persistable<UUID> {
 
 	void sealWith(MessageSeal seal, UUID organization) {
 		sealedReason = reason == null ? null
-				: seal.seal(reason, "chat_moderation_action.reason|" + organization + "|" + id + "|" + messageId);
+				: seal.seal(reason, "chat_moderation_action.reason|" + organization + "|" + id + "|" + messageId + "|"
+						+ actorId + "|" + action);
 		stored = true;
 	}
 

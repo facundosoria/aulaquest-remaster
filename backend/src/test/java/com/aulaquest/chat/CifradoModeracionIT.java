@@ -64,13 +64,13 @@ class CifradoModeracionIT {
 	}
 
 	private Map<String, Object> accion(UUID mensaje, String tipo) {
-		return jdbc.queryForMap("SELECT id, organization_id, message_id, reason, reason_sealed"
+		return jdbc.queryForMap("SELECT id, organization_id, message_id, actor_id, action, reason, reason_sealed"
 				+ " FROM chat_moderation_action WHERE message_id = ? AND action = ?", mensaje, tipo);
 	}
 
 	private static String contexto(Map<String, Object> accion) {
 		return "chat_moderation_action.reason|" + accion.get("organization_id") + "|" + accion.get("id") + "|"
-				+ accion.get("message_id");
+				+ accion.get("message_id") + "|" + accion.get("actor_id") + "|" + accion.get("action");
 	}
 
 	private Map<String, Object> listado(Caso caso, String estado, UUID reporte) {
@@ -127,6 +127,27 @@ class CifradoModeracionIT {
 		jdbc.update("UPDATE chat_report SET comment_sealed = ?, resolution_notes_sealed = ?, message_id = ? WHERE id = ?",
 				origen.get("comment_sealed"), origen.get("resolution_notes_sealed"), caso.otroMensaje(), caso.reporte());
 		assertThat(listado(caso, "RESOLVED", caso.reporte())).containsEntry("comment", NO_DISPONIBLE);
+	}
+
+	@Test
+	void cambiar_quien_reporto_quien_modero_o_que_hizo_deja_el_texto_sin_abrir() {
+		Caso caso = caso("lo que conté");
+		ocultar(caso.curso().docente(), caso.mensaje(), "el motivo").expectStatus().isOk();
+		resolver(caso.curso().docente(), caso.reporte(), "RESOLVED", "las notas").expectStatus().isOk();
+
+		// El comentario no puede quedar a nombre de otra cuenta.
+		jdbc.update("UPDATE chat_report SET reporter_id = resolved_by WHERE id = ?", caso.reporte());
+		assertThat(listado(caso, "RESOLVED", caso.reporte())).containsEntry("comment", NO_DISPONIBLE);
+
+		String sellado = (String) accion(caso.mensaje(), "HIDE").get("reason_sealed");
+		assertThat(sello.open(sellado, contexto(accion(caso.mensaje(), "HIDE")))).contains("el motivo");
+		jdbc.update("UPDATE chat_moderation_action SET actor_id = ? WHERE message_id = ? AND action = 'HIDE'",
+				UUID.randomUUID(), caso.mensaje());
+		assertThat(sello.open(sellado, contexto(accion(caso.mensaje(), "HIDE")))).isEmpty();
+		jdbc.update("UPDATE chat_moderation_action SET action = 'DISMISS_REPORT' WHERE message_id = ? AND action = 'RESOLVE_REPORT'",
+				caso.mensaje());
+		Map<String, Object> cambiada = accion(caso.mensaje(), "DISMISS_REPORT");
+		assertThat(sello.open((String) cambiada.get("reason_sealed"), contexto(cambiada))).isEmpty();
 	}
 
 	@Test
