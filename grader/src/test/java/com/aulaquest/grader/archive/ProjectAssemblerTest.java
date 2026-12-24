@@ -239,6 +239,30 @@ class ProjectAssemblerTest {
 	}
 
 	@Test
+	void una_carpeta_de_la_solucion_con_otras_mayusculas_no_hace_desaparecer_a_las_vecinas() {
+		Tar main = tar().file("src/com/app/A.java", "inicial").file("src/com/app/B.java", "vecina");
+		Tar tests = tar().file("tests/src/SumaTest.java", "prueba").file("tests/reference/Src/com/app/A.java", "resuelto");
+
+		assertThatThrownBy(() -> assembleSolution(main, tests)).isInstanceOfSatisfying(ArchiveRejected.class,
+				e -> assertThat(e.reason()).isEqualTo("REFERENCE_HIDES_FOLDER"));
+		assertThat(work.resolve("p")).doesNotExist();
+	}
+
+	@Test
+	void las_mayusculas_de_main_tampoco_importan() throws Exception {
+		Tar loose = tar().file("tests/src/SumaTest.java", "prueba").file("tests/reference/src", "suelto");
+		assertThatThrownBy(() -> assembleSolution(tar().file("Src/App/Suma.java", "inicial"), loose))
+				.isInstanceOfSatisfying(ArchiveRejected.class,
+						e -> assertThat(e.reason()).isEqualTo("REFERENCE_HIDES_FOLDER"));
+
+		// Reemplazada entera, no se pierde nada: entra con el nombre de la solución.
+		assembleSolution(tar().file("Src/App/Suma.java", "inicial"), tar().file("tests/src/SumaTest.java", "prueba")
+				.file("tests/reference/src/app/Suma.java", "resuelto"));
+		assertThat(onDisk()).containsExactlyInAnyOrderEntriesOf(
+				Map.of("src/app/Suma.java", "resuelto", "src/SumaTest.java", "prueba"));
+	}
+
+	@Test
 	void sin_un_java_de_la_solucion_que_llegue_al_proyecto_se_rechaza() {
 		Tar main = tar().file("src/Suma.java", "inicial");
 		for (Tar tests : new Tar[] { tar().file("tests/src/SumaTest.java", "prueba"),
