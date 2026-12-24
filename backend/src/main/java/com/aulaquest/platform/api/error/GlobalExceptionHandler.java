@@ -7,6 +7,7 @@ import com.aulaquest.platform.spi.error.DatabaseOutage;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemKind;
 import com.aulaquest.platform.spi.error.ProblemType;
+import com.aulaquest.platform.spi.json.LoneSurrogate;
 import org.apache.tomcat.util.http.InvalidParameterException;
 import org.hibernate.JDBCException;
 import org.hibernate.exception.ConstraintViolationException;
@@ -72,7 +73,23 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(HttpMessageNotReadableException.class)
 	public ProblemDetail handleUnreadableBody(HttpMessageNotReadableException exception) {
 		log.info("Cuerpo ilegible: {}", exception.getMostSpecificCause().getClass().getName());
+		for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+			if (cause instanceof LoneSurrogate broken) {
+				return loneSurrogate(broken.field());
+			}
+		}
 		return problem(ProblemType.VALIDATION_ERROR, "El cuerpo de la solicitud no se puede interpretar.");
+	}
+
+	/** Dice el campo como lo dicen los errores de validación, y nunca el texto. */
+	private static ProblemDetail loneSurrogate(String field) {
+		String message = "Tiene medio carácter (un surrogate suelto), que no se puede guardar.";
+		ProblemDetail problem = problem(ProblemType.VALIDATION_ERROR,
+				"Un texto de la solicitud tiene medio carácter (un surrogate suelto).");
+		if (!field.isEmpty()) {
+			problem.setProperty("errors", Map.of(field, message));
+		}
+		return problem;
 	}
 
 	@ExceptionHandler(MethodArgumentTypeMismatchException.class)
