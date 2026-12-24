@@ -244,3 +244,21 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   decimal (`un_entero_se_lee_igual_y_un_campo_decimal_sigue_aceptando_decimales_y_enteros`). Con la regla
   aplicada también a los decimales (`LogicalType.Float`, entero → falla) el caso falla
   (`InvalidFormatException`); se volvió `JsonConfig` a como estaba.
+
+## T6 — No vender lo que no tiene efecto
+
+- **Depende de:** T4. Aprobada por el dueño el 2026-12-24 (lista permitida; los tests venden los cuatro)
+- **Puede tocar:** `backend/**/market/**`, tests nuevos, `e2e/tests/tienda.spec.ts`, `docs/specs/market`,
+  mapa (`ofertas.md`, `compra.md`), `PLAN.md` §11
+- **No puede tocar:** los demás módulos; los tests de Java que ya existían
+- **Qué hacer:** `SellableItems` decide con `SellableTypes`, para publicar, editar, tienda y compra. Sin
+  migración ni cambios de datos.
+- **Listo cuando:** criterios 16 a 19 + gate en verde + Playwright.
+- **Evidencia** (cada rotura probada y restaurada):
+
+| Criterio | Test | Rotura | Estado |
+|---|---|---|---|
+| 16 | `SellableItemsTest`; `SinEfectoIT.solo_se_publica_la_pocion`; `tienda.spec.ts` | la lista de producción con los cuatro; publicar sin mirar | comprobado |
+| 17 | `SinEfectoIT.una_oferta_vieja_...` | editar sin mirar | comprobado |
+| 18 | `SinEfectoIT.una_oferta_vieja_...` | la lista de la tienda, el detalle y la compra sin filtrar | comprobado |
+| 19 | `SinEfectoIT.lo_ya_comprado_queda_...` | ninguna propia: fija que la compra repetida no pasa por la lista | comprobado |

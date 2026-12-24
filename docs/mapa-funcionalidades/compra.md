@@ -5,7 +5,8 @@ paso se le cobra, se le entrega el ítem (o se le suman las vidas) y baja el sto
 
 ## Partes
 
-- Tienda: `GET /api/v1/market/cohorts/{cohortId}/store` (página) → ofertas activas y sin vencer,
+- Tienda: `GET /api/v1/market/cohorts/{cohortId}/store` (página) → ofertas activas y sin vencer de un
+  tipo que se vende (hoy solo `LIFE`; comprar otra es 409 `offer-unavailable` / `NO_EFFECT_YET`),
   `{id, itemType, name, description, price, availableStock, expiresAt, ...mecánica, purchasable,
   unavailableReason}`. Una agotada se lista con `purchasable: false` y `SOLD_OUT`; en una cohorte
   que no está activa, todas salen con `COHORT_NOT_ACTIVE`. `GET .../store/{offerId}` da una.
@@ -56,10 +57,10 @@ alumno con dos claves, el doble clic), `HoraDespuesDelBloqueoIT` (de `market`) y
 
 ## Qué prueba que funciona
 
-- Con 500 monedas, comprar un escudo de 350 responde 201; `GET /api/v1/economy/cohorts/<cohorte>/accounts/me`
-  da `balance: 150`; `.../accounts/me/items` tiene el escudo `AVAILABLE` con 2 cargas; la oferta
+- Con 500 monedas y una vida perdida, comprar una poción de 350 responde 201;
+  `GET /api/v1/economy/cohorts/<cohorte>/accounts/me` da `balance: 150` y una vida más; la oferta
   queda con un disponible menos y una vendida.
-- En la base: una fila en `market_order` con `coin_entry_id` e `item_id`, y un `PURCHASE_DEBIT` de
+- En la base: una fila en `market_order` con `coin_entry_id` (la vida no deja `item_id`), y un `PURCHASE_DEBIT` de
   -350 en `economy_coin_entry`.
 - Repetir el pedido con la misma clave da 200 con el mismo `id` y el saldo sigue en 150.
 
