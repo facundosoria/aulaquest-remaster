@@ -163,6 +163,7 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 | 5, mayúsculas de `reference/` | `.la_carpeta_de_la_solucion_se_reconoce_con_cualquier_mayuscula` | Sacar el `toLowerCase` de `isReference` |
 | 5, archivo sobre carpeta | `.un_archivo_de_la_solucion_donde_main_tiene_una_carpeta_se_rechaza` | Juntar sin mirar las carpetas de `main` |
 | 5, carpeta con otras mayúsculas | `.una_carpeta_de_la_solucion_con_otras_mayusculas…`, `.las_mayusculas_de_main_tampoco_importan` | Rechazar solo el archivo sobre carpeta; comparar lo reemplazado con mayúsculas |
+| 5, solo cuenta lo que iba a viajar | `.lo_de_main_que_no_viaja_no_cuenta_como_perdido` | Sacar `isStudentSource` de `overlay` |
 | 5, sin `.java` | `.sin_un_java_de_la_solucion…`, `JavaCorridorTest.el_ciclo_le_pide_la_solucion…` | Sin `REFERENCE_EMPTY`; el ciclo sin pasar el modo |
 | 6 | `.en_una_entrega_ningun_archivo_de_la_solucion…` | Copiar `reference/` con `schema` 1 |
 | 6, el plan | `JavaCorridorTest.ningun_schema_vale_sin_lo_suyo…`, `.el_plan_de_la_solucion_pide…` | No mirar `solution` en el 2; permitirla en el 1 |
