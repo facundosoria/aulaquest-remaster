@@ -156,7 +156,7 @@ public class AttemptService {
 		}
 		ChallengeKind kind = readOnly.execute(status -> challenges.findById(attempt.challengeId())
 				.orElseThrow(ChallengeService::notFound).kind());
-		return AttemptDetails.of(attempt, GradeNotice.of(kind, attempt.score(), true));
+		return AttemptDetails.of(attempt, GradeNotice.of(kind, attempt.score(), true, attempt.revision() > 0));
 	}
 
 	private OpenedAttempt openLocked(AuthenticatedUser user, UUID challengeId) {

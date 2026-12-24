@@ -28,6 +28,17 @@ paga monedas y XP y pone o devuelve la vida en juego.
 - Recompensa: aprobar paga monedas (`CHALLENGE_CREDIT`) y XP `round(máx × nota / 100)`, con tope
   `máx − 1` si la nota no es 100; solo la primera aprobación. Desaprobar con vida en juego la pierde
   (`CHALLENGE_DEBIT`).
+- El premio y la vida se deciden **al cerrar**: si otro intento normal ya tiene aprobado el desafío, este no paga ni
+  da XP, y desaprobado no pierde la vida que puso (`ALREADY_PASSED`); si el aprobado dejó de estarlo, paga. Del premio
+  se resta lo no recuperado de los otros intentos (`PrizeDue`, `challenges-notas/T2`).
+- **Corregir la nota** (`POST /api/v1/challenges/attempts/{id}/corrections`, con `?preview=true` para ver qué
+  pasaría; `CorrectionController`, `GradeCorrector`; `challenges-notas/T3`): el gestor o el
+  docente con papel de escritura cambia la nota de un intento corregido, con motivo. Se acomodan experiencia y
+  resultado y, si cambia el veredicto, monedas y vida (`ChallengeStakes.adjust`); queda una revisión y sale
+  `AttemptCorrected`.
+- **Historial de la nota** (`GET /api/v1/challenges/attempts/{id}/revisions`, `GradeHistory`): el dueño y el
+  personal con papel; al dueño no le llegan quién corrigió, lo no recuperado, si había otro aprobado ni
+  `gradeNotice`.
 - Eventos después del commit: `AttemptGraded`, `ChallengeResultChanged`.
 
 ## Cómo se llega
@@ -53,7 +64,7 @@ curl -b alumno.jar http://localhost:8080/api/v1/economy/cohorts/<cohorte>/accoun
 ```
 
 Tests: `IntentosIT`, `IntentosConcurrentesIT` (dos aperturas y dos entregas a la vez),
-`VencimientoIT`, `AvisoOrientativoIT`, `EnCorreccionIT` y `EnCorreccionConcurrenteIT` (la corrección pendiente), `RecompensasIT` (con `EconomyInvariants`), `AttemptTest`, `AttemptBudgetTest`,
+`VencimientoIT`, `AvisoOrientativoIT`, `EnCorreccionIT` y `EnCorreccionConcurrenteIT` (la corrección pendiente), `RecompensasIT` (con `EconomyInvariants`), `PremioAlCerrarIT`, `AttemptTest`, `AttemptBudgetTest`,
 `RewardsTest`.
 
 ## Qué prueba que funciona

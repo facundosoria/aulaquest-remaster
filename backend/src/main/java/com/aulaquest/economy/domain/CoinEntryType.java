@@ -11,7 +11,11 @@ public enum CoinEntryType {
 	/** Anula otro asiento: el signo es el contrario del anulado. */
 	REVERSAL(0),
 	/** El premio en monedas de un desafío aprobado. */
-	CHALLENGE_CREDIT(1);
+	CHALLENGE_CREDIT(1),
+	/** Lo que se suma al corregir la nota de un intento. */
+	CHALLENGE_ADJUST_CREDIT(1),
+	/** Lo que se saca al corregirla, o al anularlo. */
+	CHALLENGE_ADJUST_DEBIT(-1);
 
 	private final int sign;
 
