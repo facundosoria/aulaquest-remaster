@@ -226,10 +226,8 @@ class ArchivosIT {
 		subir(http, aula.section(), "a.pdf", "A", PDF).expectStatus().isUnauthorized();
 		subir(organizations.create().as(Role.ADMIN), aula.section(), "a.pdf", "A", PDF).expectStatus().isNotFound();
 
-		UUID docente = jdbc.queryForObject("SELECT created_by FROM courses_section WHERE id = ?", UUID.class,
-				aula.section());
-		try (var una = transfers.upload(docente); var otra = transfers.upload(UUID.randomUUID());
-				var tercera = transfers.upload(UUID.randomUUID()); var cuarta = transfers.upload(UUID.randomUUID())) {
+		try (var una = transfers.upload(); var otra = transfers.upload(); var tercera = transfers.upload();
+				var cuarta = transfers.upload()) {
 			subir(aula.docente(), aula.section(), "a.pdf", "A", PDF).expectStatus().isEqualTo(503).expectBody()
 					.jsonPath("$.type").isEqualTo(PROBLEM + "files-busy");
 		}

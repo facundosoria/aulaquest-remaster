@@ -37,7 +37,7 @@ public class FileUploadService {
 		String fileName = ContentText.fileName(name);
 		ContentText.title(title);
 		contents.checkFileFits(user, sectionId, declaredBytes);
-		try (var transfer = transfers.upload(user.accountId())) {
+		try (var transfer = transfers.upload()) {
 			FileType[] type = new FileType[1];
 			StoredFile stored = files.store(transfer.limit(body), CourseContent.MAX_FILE_BYTES,
 					path -> type[0] = FileTypes.check(fileName, path));

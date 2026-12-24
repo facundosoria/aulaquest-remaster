@@ -7,9 +7,12 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import com.aulaquest.courses.domain.CohortAccess;
+import com.aulaquest.courses.domain.ContentKind;
 import com.aulaquest.courses.domain.CourseContent;
 import com.aulaquest.courses.domain.CourseSection;
+import com.aulaquest.courses.domain.DeletedFile;
 import com.aulaquest.courses.domain.port.Contents;
+import com.aulaquest.courses.domain.port.DeletedFiles;
 import com.aulaquest.courses.domain.port.Sections;
 import com.aulaquest.courses.domain.rules.ContentOrder;
 import com.aulaquest.platform.spi.error.ProblemException;
@@ -29,8 +32,11 @@ public class SectionService {
 	private final Contents contents;
 	private final CohortGuard guard;
 	private final CoursesTime time;
+	private final DeletedFiles deletedFiles;
 
-	public SectionService(Sections sections, Contents contents, CohortGuard guard, CoursesTime time) {
+	public SectionService(Sections sections, Contents contents, CohortGuard guard, CoursesTime time,
+			DeletedFiles deletedFiles) {
+		this.deletedFiles = deletedFiles;
 		this.contents = contents;
 		this.sections = sections;
 		this.guard = guard;
