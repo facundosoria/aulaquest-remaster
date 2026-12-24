@@ -51,7 +51,16 @@ class CohortGuard {
 
 	/** Para escribir el material: la cohorte bloqueada, con permiso y sin archivar (409). */
 	void requireWritableContents(UUID cohortId, AuthenticatedUser user) {
-		if (requireLocked(cohortId, user, CohortAccess::canWriteContents).cohort().status() == CohortStatus.ARCHIVED) {
+		requireNotArchived(requireLocked(cohortId, user, CohortAccess::canWriteContents));
+	}
+
+	/** Lo mismo sin bloquear: solo para rechazar temprano. */
+	void checkWritableContents(UUID cohortId, AuthenticatedUser user) {
+		requireNotArchived(require(cohortId, user, CohortAccess::canWriteContents));
+	}
+
+	private static void requireNotArchived(Guarded guarded) {
+		if (guarded.cohort().status() == CohortStatus.ARCHIVED) {
 			throw new ProblemException(ProblemType.CONFLICT, "La cohorte está archivada: su material no cambia.");
 		}
 	}
