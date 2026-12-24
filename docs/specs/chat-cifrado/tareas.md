@@ -36,7 +36,7 @@
   de arranque, sin anotar la clave o si la revisión frenara el arranque, uno de `ClavesUsadasIT`. App en `local`
   reiniciada con otra clave: avisa `[dev]` al arrancar, la lectura deja una línea y `health` sigue `UP`.
 
-## T3 — Cifrar los reportes y la moderación (pendiente, sin hacer; antes de producción)
+## T3 — Cifrar los reportes y la moderación (antes de producción)
 
 - **Depende de:** T2
 - **Puede tocar:** `chat` y una migración nueva
@@ -45,4 +45,10 @@
   cada valor atado a su fila y a su columna. Las notas al resolver se guardan dos veces (reporte y acción) y en el
   reporte se escriben en una actualización, no al insertar.
 - **Listo cuando:** ninguno queda en claro, la API no cambia y `git gate` en verde.
-- **Evidencia:**
+- **Evidencia:** criterio 9 `comprobado` con `CifradoModeracionIT` y `ModerationSealingTest`. Cae un test al sacar del
+  contexto la columna, la fila, el mensaje o la organización, al no cifrar las notas al actualizar o el motivo, al
+  devolver el valor guardado, no avisar, leer en claro siempre, achicar la columna o sacar la restricción. Nada busca,
+  ordena ni filtra por estas columnas, y ningún otro módulo guarda copia (`chat.spi` vacío, sin eventos). Las
+  sentencias del README, ejecutadas contra la base de la app en `local`. **Gate `no hecho`:** dos aserciones de
+  `ModeracionChatIT` leen `chat_moderation_action.reason` en claro, que esta tarea deja nulo; cambiarlas necesita
+  permiso (`AGENTS.md`, "Cómo se trabaja" n.º 13).

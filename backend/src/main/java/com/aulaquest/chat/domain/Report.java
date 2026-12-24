@@ -4,17 +4,21 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
+import com.aulaquest.chat.domain.port.MessageSeal;
+import com.aulaquest.chat.domain.port.UnreadableMessages.Reason;
+import com.aulaquest.chat.domain.port.UnreadableTexts;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import org.hibernate.annotations.TenantId;
+import org.springframework.data.domain.Persistable;
 
 /**
  * El reporte de un mensaje de la sala de una cohorte. Nace pendiente; un moderador lo resuelve o lo descarta, con
@@ -22,10 +26,11 @@ import org.hibernate.annotations.TenantId;
  */
 @Entity(name = "ChatReport")
 @Table(name = "chat_report")
-public class Report {
+@EntityListeners(ReportSealing.class)
+public class Report implements Persistable<UUID> {
 
+	// El id se pone al crear: es parte de lo que ata cada valor cifrado a su fila.
 	@Id
-	@GeneratedValue(strategy = GenerationType.UUID)
 	private UUID id;
 
 	@TenantId
@@ -48,15 +53,35 @@ public class Report {
 	@Column(nullable = false, updatable = false, length = 20)
 	private ReportReason reason;
 
-	@Column(updatable = false, length = 500)
+	/** Solo lo que una base de desarrollo guardó antes del cifrado; igual las notas. */
+	@Column(name = "comment", updatable = false, length = 500)
+	private String plainComment;
+
+	@Column(name = "comment_sealed", updatable = false, length = 2_740)
+	private String sealedComment;
+
+	@Transient
 	private String comment;
 
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false, length = 10)
 	private ReportStatus status;
 
-	@Column(name = "resolution_notes", length = 500)
+	@Column(name = "resolution_notes", updatable = false, length = 500)
+	private String plainNotes;
+
+	@Column(name = "resolution_notes_sealed", length = 2_740)
+	private String sealedNotes;
+
+	@Transient
 	private String resolutionNotes;
+
+	/** Si {@link #close} dejó notas que todavía no se cifraron. */
+	@Transient
+	private boolean notesToSeal;
+
+	@Transient
+	private boolean stored;
 
 	@Column(name = "resolved_by")
 	private UUID resolvedBy;
@@ -76,6 +101,7 @@ public class Report {
 		if (Objects.requireNonNull(reason) == ReportReason.OTHER && (comment == null || comment.isBlank())) {
 			throw new ProblemException(ProblemType.VALIDATION_ERROR, "Con el motivo OTHER hay que escribir un comentario.");
 		}
+		this.id = UUID.randomUUID();
 		this.roomId = Objects.requireNonNull(roomId);
 		this.cohortId = Objects.requireNonNull(cohortId);
 		this.messageId = Objects.requireNonNull(messageId);
@@ -100,8 +126,63 @@ public class Report {
 		}
 		this.status = outcome;
 		this.resolutionNotes = Objects.requireNonNull(notes);
+		this.notesToSeal = true;
 		this.resolvedBy = Objects.requireNonNull(actor);
 		this.resolvedAt = Objects.requireNonNull(now);
+	}
+
+	/** La organización no está todavía en la entity. */
+	void sealComment(MessageSeal seal, UUID organization) {
+		sealedComment = comment == null ? null : seal.seal(comment, context("comment", organization));
+		stored = true;
+	}
+
+	void sealNotes(MessageSeal seal) {
+		if (notesToSeal) {
+			sealedNotes = seal.seal(resolutionNotes, context("resolution_notes", organizationId));
+			notesToSeal = false;
+		}
+	}
+
+	/** Descifra lo cargado. Lo que no se puede leer queda como {@link Message#UNAVAILABLE} y se avisa. */
+	void openWith(MessageSeal seal, UnreadableTexts report) {
+		stored = true;
+		notesToSeal = false;
+		comment = open(seal, report, "comment", sealedComment, plainComment);
+		resolutionNotes = open(seal, report, "resolution_notes", sealedNotes, plainNotes);
+	}
+
+	private String open(MessageSeal seal, UnreadableTexts report, String column, String sealed, String plaintext) {
+		if (sealed == null && plaintext == null) {
+			return null;
+		}
+		if (sealed == null && seal.readsPlaintext()) {
+			return plaintext;
+		}
+		if (sealed == null) {
+			report.add(id, column, Reason.PLAINTEXT, null);
+			return Message.UNAVAILABLE;
+		}
+		return seal.open(sealed, context(column, organizationId)).orElseGet(() -> {
+			String missing = seal.missingKey(sealed).orElse(null);
+			report.add(id, column, missing != null ? Reason.MISSING_KEY : Reason.NOT_AUTHENTIC, missing);
+			return Message.UNAVAILABLE;
+		});
+	}
+
+	/** Organización, columna, fila y mensaje reportado: con otro de cualquiera, el valor no se abre. */
+	private String context(String column, UUID organization) {
+		return "chat_report." + column + "|" + organization + "|" + id + "|" + messageId;
+	}
+
+	@Override
+	public UUID getId() {
+		return id;
+	}
+
+	@Override
+	public boolean isNew() {
+		return !stored;
 	}
 
 	public boolean isPending() {

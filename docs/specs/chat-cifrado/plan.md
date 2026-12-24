@@ -19,6 +19,10 @@ bits. La entity `Message` cifra al insertar y descifra al cargar, por un oyente 
   cualquier clave que sea texto UTF-8 (también una contraseña puesta como clave) salvo que haya perfiles activos y
   todos sean `local` o `test`. Una de ceros se rechaza siempre.
 
+- T3: columnas `comment_sealed`, `resolution_notes_sealed` y `reason_sealed`, `varchar(2740)`; datos autenticados
+  `chat_report.{columna}|{organización}|{reporte}|{mensaje}` y
+  `chat_moderation_action.reason|{organización}|{acción}|{mensaje}`.
+
 ## Qué se toca
 
 | Parte | Cambio |
@@ -35,6 +39,7 @@ bits. La entity `Message` cifra al insertar y descifra al cargar, por un oyente 
 | 2, 3, 4, 5 | `AesGcmMessageSealTest` (T1) |
 | 1, 2, 4, 6, 7 | `CifradoChatIT`, `MessageSealingTest` (T2) |
 | 8 | `CifradoChatIT`, `ClavesUsadasIT` (T2) |
+| 9 | `CifradoModeracionIT`, `ModerationSealingTest` (T3) |
 
 ## Riesgos
 

@@ -31,10 +31,10 @@ nota. La API del chat no cambia.
 | Dato | Decisión |
 |---|---|
 | `chat_message.body` | **Se cifra.** Es el único lugar donde queda el texto de un mensaje |
-| Comentario del reporte, notas de la resolución y motivo de ocultar (`chat_report.comment`, `resolution_notes`, `chat_moderation_action.reason`) | No. No copian el mensaje (apuntan a él por id): son lo que escribe quien reporta o modera. Puede citar el mensaje a mano: pregunta para el dueño. El viejo cifraba el contenido del mensaje (`MessageContentEncryption.java:97`) |
+| Comentario del reporte, notas de la resolución y motivo de moderación (`chat_report.comment`, `resolution_notes`, `chat_moderation_action.reason`) | **Se cifran** (T3), cada uno atado a su organización, columna, fila y mensaje. Son texto libre sobre alumnos y pueden citar el mensaje. El viejo cifraba el contenido del mensaje (`MessageContentEncryption.java:97`); estos es de más |
 | Vistas previas, avisos, eventos | No hay: la lista de salas no trae texto y `chat.spi` está vacío |
 | Auditoría de moderación | Guarda acción, motivo, actor e ids; nunca el texto |
-| Logs | En INFO, los de la aplicación no llevan el texto ni la clave: un descifrado fallido anota ids y motivos. **Con `org.springframework.web` en DEBUG sí sale el texto** que se manda (`Read ... to [SendMessageRequest[..., body=...]]`), como antes del cifrado: no se prende en producción |
+| Logs | En INFO, los de la aplicación no llevan el texto ni la clave: un descifrado fallido anota ids y motivos. **Con `org.springframework.web` en DEBUG sí sale el texto** que se manda (`Read ... to [SendMessageRequest[..., body=...]]`, y lo mismo el comentario, las notas y el motivo), como antes del cifrado: no se prende en producción |
 | `client_message_id` | No: es un identificador del cliente, no texto del mensaje |
 
 ## Qué se pierde y qué no protege
@@ -72,7 +72,7 @@ nota. La API del chat no cambia.
 
 - Reescribir lo ya guardado (en claro o con una clave anterior), como el backfill del viejo: el remaster arranca con la
   base vacía (`PLAN.md` §2). Sin eso, una clave no se puede retirar mientras queden mensajes suyos.
-- Cifrar los reportes y la moderación; los mensajes al tutor (son de `ai`).
+- Los mensajes al tutor (son de `ai`) y los reportes de `community`.
 - Guardar las claves en un gestor de claves o leerlas de un archivo.
 
 ## Criterios de aceptación
@@ -93,6 +93,9 @@ nota. La API del chat no cambia.
    lee como no disponible.
 8. Dada una lectura con mensajes ilegibles, entonces queda una línea con la cantidad y el motivo, sin texto ni clave,
    y sube la métrica; al arrancar sin una clave que se usó, queda un aviso con su id.
+9. Dado un comentario, unas notas o un motivo, entonces no quedan en claro y la API no cambia; copiados a otra fila,
+   columna, mensaje u organización no se abren; el largo máximo (500) entra; y uno ilegible llega como "[mensaje no
+   disponible]" sin impedir resolver el reporte.
 
 ## Dudas abiertas
 
