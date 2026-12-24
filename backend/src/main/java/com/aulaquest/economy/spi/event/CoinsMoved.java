@@ -8,7 +8,8 @@ import java.util.UUID;
  * Un asiento del libro de monedas.
  *
  * @param type {@code MANUAL_GRANT_CREDIT}, {@code MANUAL_GRANT_DEBIT}, {@code PURCHASE_DEBIT},
- *     {@code REVERSAL} o {@code CHALLENGE_CREDIT}
+ *     {@code REVERSAL}, {@code CHALLENGE_CREDIT}, {@code CHALLENGE_ADJUST_CREDIT} o
+ *     {@code CHALLENGE_ADJUST_DEBIT}
  * @param amount con signo
  * @param actorId quien hizo el movimiento (el docente o el administrador de un ajuste o una anulación);
  *     {@code null} cuando lo hizo el sistema (una compra, un premio). {@code notifications} lo usa para no
