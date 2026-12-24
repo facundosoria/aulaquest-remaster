@@ -70,15 +70,15 @@ public class ActivityRecorder {
 	}
 
 	/**
-	 * Un intento que entregó el alumno, corregido: es actividad, y los intentos pasan a ser los que dice
-	 * {@code challenges} ahora.
+	 * Un intento que entregó el alumno, corregido: es actividad, y los intentos, aprobados y fallados pasan a ser los que
+	 * dice {@code challenges} ahora.
 	 *
 	 * @throws ProblemException 409 si el aviso de ese intento ya llegó para otro alumno u otra cohorte
 	 */
 	public void attempted(UUID cohortId, UUID accountId, UUID attemptId, Instant at) {
 		recordOnce(CountedFact.Kind.ATTEMPT_GRADED, attemptId, cohortId, accountId, at,
 				activity -> {
-					copyAttempts(activity);
+					copyFromChallenges(activity);
 					activity.active(at, clock.instant());
 				});
 	}
@@ -89,7 +89,7 @@ public class ActivityRecorder {
 	 */
 	public void expired(UUID cohortId, UUID accountId, UUID attemptId, Instant at) {
 		recordOnce(CountedFact.Kind.ATTEMPT_GRADED, attemptId, cohortId, accountId, at,
-				this::copyAttempts);
+				this::copyFromChallenges);
 	}
 
 	/** Abrió el primer intento de un desafío: es actividad, y de paso se vuelven a preguntar intentos y resultados. */

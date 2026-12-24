@@ -156,11 +156,12 @@ ola B (`challenges`, `economy`) necesita saber dónde avisar lo que pasa.
 **Si un oyente falla** (queda en el log con los ids; no hay reintento y quien causó el hecho recibe
 su respuesta igual)
 
-- `AttemptGraded`: los intentos quedan atrasados hasta el siguiente aviso de `challenges` del alumno
-  en la cohorte, que pregunta el total. La última actividad de esa entrega **no se reconstruye**: la
+- `AttemptGraded`: los intentos, aprobados y fallados quedan atrasados hasta el siguiente aviso de `challenges` del
+  alumno en la cohorte, que los pregunta de nuevo enteros. La última actividad de esa entrega **no se reconstruye**: la
   mueve recién lo próximo que haga.
-- `ChallengeResultChanged`: aprobados y fallados quedan atrasados hasta el siguiente cambio de
-  resultado o apertura de un desafío del alumno en la cohorte, que los pregunta de nuevo enteros.
+- `ChallengeResultChanged`: aprobados y fallados quedan atrasados hasta el siguiente aviso de `challenges` del alumno
+  en la cohorte (un intento corregido, una nota cambiada, un resultado o la apertura de un desafío), que los pregunta de
+  nuevo enteros.
 - `AttemptCorrected` (una nota corregida o anulada): intentos, aprobados y fallados quedan atrasados hasta el siguiente
   aviso de `challenges` del alumno en la cohorte, que los pregunta de nuevo enteros.
 - `LivesExhausted`: esas vidas agotadas no se cuentan y no se reconstruyen. Hoy el factor está

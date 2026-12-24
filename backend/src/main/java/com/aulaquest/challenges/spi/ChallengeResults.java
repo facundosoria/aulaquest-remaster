@@ -11,7 +11,8 @@ public interface ChallengeResults {
 
 	/**
 	 * Cuántos intentos corregidos tiene el alumno en la cohorte: también los de recuperación y los que cerró el
-	 * vencimiento; no los abiertos ni los cancelados. Un corregido no deja de serlo: el total no baja.
+	 * vencimiento; no los abiertos, los cancelados
+	 * ni los anulados: anular uno baja el total.
 	 */
 	int gradedAttempts(UUID cohortId, UUID studentId);
 }
