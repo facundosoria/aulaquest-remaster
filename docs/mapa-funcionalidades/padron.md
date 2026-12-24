@@ -51,3 +51,5 @@ Tests: `PadronIT`, `PadronDeAUnoIT` y `RosterCsvTest` (`./mvnw verify -Dmodulo=c
 - Si ninguna fila es buena igual responde 200, con todo en `errors`.
 - De a uno, un dato que no sirve es 400 y uno que ya está, o la lista llena, 409; los dos primeros con
   `errors: [{field, code}]`. Borrar responde 204; una fila ya usada para inscribir es 409.
+
+De punta a punta, con la app levantada: `e2e/tests/padron.spec.ts` (importar, ver, agregar, borrar y los rechazos).
