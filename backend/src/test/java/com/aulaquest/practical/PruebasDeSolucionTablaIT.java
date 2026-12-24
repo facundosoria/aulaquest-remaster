@@ -250,6 +250,8 @@ class PruebasDeSolucionTablaIT {
 			UUID publicar = runs.saveAndFlush(ReferenceRun.publish(contenido(UUID.randomUUID()), VERSION,
 					UUID.randomUUID(), AHORA)).id();
 
+			rechazado("purpose", control, "purpose = 'OTRO'");
+			rechazado("status", control, "status = 'OTRO', finished_at = now(), next_job_at = NULL");
 			rechazado("round", control, "round = 3");
 			rechazado("round", publicar, "round = 4");
 			rechazado("job_count", control, "job_count = 4");

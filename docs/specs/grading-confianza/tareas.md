@@ -138,6 +138,9 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 | Publicar pide dos vueltas | `.para_publicar_no_aprueba_con_una_sola_vuelta` | Sacar la vuelta mínima |
 | Decide la corrida de la vuelta en curso | `.una_vuelta_encolada_y_sin_correr…`, `.sin_haber_corrido…` | No mirar que haya corrido |
 | Solo aprueba lo que terminó | `.una_corrida_que_no_termino…` | No mirar `COMPLETED` |
+| Ídem, con una falla de la máquina | `.un_aviso_repetido_de_una_falla_de_la_maquina…` | `nextJob` sin mirar la clave |
+| Horas en microsegundos; fallar sin encolar | `.las_horas_se_recortan…`, `.dar_por_fallida_vale…` | No recortar; exigir el trabajo encolado |
+| Listas de `purpose` y `status` en la base | `.la_tabla_rechaza…` | Sacar cada lista |
 | Un aviso viejo o repetido no cambia nada | `.un_aviso_repetido…`, `.el_mismo_trabajo_repetido…` | No mirar la clave; pisar con otro contenido |
 | Cantidades, imagen y horas del mismo trabajo | `.lo_anotado_es_de_la_ultima_corrida` | Conservar la imagen anterior |
 
@@ -191,6 +194,7 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
   `nextRound`, `pass`, `notPass` o `fail`; con una falla de la máquina, `nextJob` con la clave que falló. Antes de llamar
   a `ran` o a `nextJob`, con la prueba bloqueada, mirar que siga en cola y que la clave sea `requestKey()`: un aviso de
   un trabajo viejo se ignora (la entity lanza, y el oyente no puede). `ran` devuelve falso si el aviso está repetido.
+  **Lo anotado de la vuelta anterior (imagen y cantidades, para `publish`) se lee ANTES de llamar a `ran`: lo pisa.**
   Las consultas ya están en `ReferenceRuns` (esta tarea no toca `domain`): para el barrido, una de las que tienen un
   trabajo por encolar y ya es su hora, y otra de las ya encoladas; el cupo de 5 es `countByStatusAndRequestedByIsNotNull`.
   Con dos pedidos a la vez la base deja uno (`practical_reference_run_queued_key`).

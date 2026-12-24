@@ -158,6 +158,38 @@ class ReferenceRunTest {
 		assertThat(prueba.image()).isEqualTo(IMAGEN);
 	}
 
+	/** Sin nada anotado: lo único que frena el aviso repetido es la clave. */
+	@Test
+	void un_aviso_repetido_de_una_falla_de_la_maquina_no_gasta_otro_trabajo() {
+		ReferenceRun prueba = encolada(control());
+		String primera = prueba.requestKey();
+		siguienteTrabajo(prueba);
+
+		assertThatThrownBy(() -> prueba.nextJob(primera, AHORA)).isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("no es la del trabajo vigente");
+		assertThat(prueba.jobCount()).isEqualTo(2);
+	}
+
+	/** La base guarda microsegundos. */
+	@Test
+	void las_horas_se_recortan_a_microsegundos() {
+		ReferenceRun prueba = encolada(control());
+		prueba.ran(prueba.requestKey(), Outcome.COMPLETED, IMAGEN, SUITES, CANTIDADES, AHORA.plusNanos(1_999),
+				AHORA.plusNanos(2_999));
+
+		assertThat(prueba.runStartedAt()).isEqualTo(AHORA.plusNanos(1_000));
+		assertThat(prueba.runFinishedAt()).isEqualTo(AHORA.plusNanos(2_000));
+	}
+
+	@Test
+	void dar_por_fallida_vale_con_el_trabajo_sin_encolar() {
+		ReferenceRun prueba = control();
+		prueba.fail("GRADER_FAILED", AHORA);
+
+		assertThat(prueba.status()).isEqualTo(ReferenceRunStatus.FAILED);
+		assertThat(prueba.nextJobAt()).isNull();
+	}
+
 	@Test
 	void lo_anotado_es_de_la_ultima_corrida() {
 		ReferenceRun prueba = encolada(control());
