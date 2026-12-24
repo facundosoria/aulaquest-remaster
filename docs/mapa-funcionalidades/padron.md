@@ -1,0 +1,49 @@
+# Lista (padrón) de una cohorte
+
+El docente carga a quiénes espera en la cohorte desde el archivo de su planilla y ve qué entró y qué no, fila por fila.
+
+## Partes
+
+- Importar un CSV (`email`, `first_names`, `last_names` y, si se quiere, `student_number`), o ensayarlo con
+  `?dryRun=true`, que informa lo mismo y no guarda.
+- Ver la lista, de a páginas, ordenada por apellido, nombre y correo; se filtra con `?status=`.
+
+Todavía no hay invitaciones, ni agregar o borrar de a uno, ni inscripción por la lista
+(`docs/specs/courses-padron-e-invitaciones/tareas.md`).
+
+## Cómo se llega
+
+Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
+
+| Endpoint | Permiso | Quién |
+|---|---|---|
+| `POST /api/v1/courses/cohorts/{id}/roster/import` (cuerpo `text/csv`) | `courses.roster.write` | Papel `GESTOR` o `PROFESSOR` en la cohorte; el administrador en cualquiera |
+| `GET /api/v1/courses/cohorts/{id}/roster?status=&page=&size=` | `courses.enrollments.read` | Quien tiene papel en la cohorte (también el de solo lectura); el administrador en cualquiera |
+
+## Cómo se prueba
+
+Con una cohorte (ver [`cohortes.md`](cohortes.md)) y `docente.jar` con la sesión de `docente@demo.test`:
+
+```
+printf 'email;first_names;last_names\nnueva@example.com;Persona;Nueva\n' > lista.csv
+curl -b docente.jar -H 'Content-Type: text/csv' --data-binary @lista.csv \
+  http://localhost:8080/api/v1/courses/cohorts/<cohorte>/roster/import
+curl -b docente.jar http://localhost:8080/api/v1/courses/cohorts/<cohorte>/roster
+```
+
+Tests: `PadronIT` y `RosterCsvTest` (`./mvnw verify -Dmodulo=courses`).
+
+## Qué prueba que funciona
+
+- Importar responde 200 `{rows, added, duplicated, rejected, errors: [{row, field, code}]}`; las filas buenas quedan
+  en `NOT_INVITED`. Subir lo mismo otra vez agrega 0.
+- Los códigos de fila: los del archivo (`FORMULA`, `INVALID_CHARACTER`, `TOO_LONG`, `REQUIRED`, `COLUMN_COUNT`,
+  `DUPLICATE`), los de la cuenta (`invalid_email`, `domain_not_allowed`, `invalid_name`) y `ALREADY_IN_ROSTER`
+  (ese correo, o ese legajo, ya está en la lista; la fila de la lista no cambia).
+
+## Cuidados
+
+- Tiene datos personales: no van al log, a los errores ni a los tests (solo `example.com`). El archivo no se guarda.
+- El cuerpo es el archivo, no un formulario. Más de 256 KB es 413; más de 1.000 filas, 400; si con las filas nuevas
+  la lista pasaría de 350, 409 y no entra ninguna. Cohorte archivada, 409; de otra organización, 404.
+- Si ninguna fila es buena igual responde 200, con todo en `errors`.

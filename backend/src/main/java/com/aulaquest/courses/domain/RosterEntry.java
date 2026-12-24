@@ -1,0 +1,101 @@
+package com.aulaquest.courses.domain;
+
+import java.time.Instant;
+import java.util.UUID;
+
+import com.aulaquest.courses.domain.rules.RosterCsv;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+import org.hibernate.annotations.TenantId;
+
+/** Una persona que se espera en una cohorte. Tiene datos personales: no va al log ni a los errores. */
+@Entity
+@Table(name = "courses_roster_entry")
+public class RosterEntry {
+
+	/** Por cohorte, en cualquier estado. */
+	public static final int MAX_PER_COHORT = 350;
+
+	@Id
+	@GeneratedValue(strategy = GenerationType.UUID)
+	private UUID id;
+
+	@Version
+	private Integer version;
+
+	@TenantId
+	@Column(name = "organization_id", nullable = false, updatable = false)
+	private UUID organizationId;
+
+	@Column(name = "cohort_id", nullable = false, updatable = false)
+	private UUID cohortId;
+
+	@Column(nullable = false, updatable = false)
+	private String email;
+
+	@Column(name = "first_names", nullable = false)
+	private String firstNames;
+
+	@Column(name = "last_names", nullable = false)
+	private String lastNames;
+
+	@Column(name = "student_number")
+	private String studentNumber;
+
+	@Enumerated(EnumType.STRING)
+	@Column(nullable = false)
+	private RosterStatus status;
+
+	@Column(name = "created_by", nullable = false, updatable = false)
+	private UUID createdBy;
+
+	@Column(name = "created_at", nullable = false, updatable = false)
+	private Instant createdAt;
+
+	protected RosterEntry() {
+	}
+
+	/** @param row ya normalizada y comprobada */
+	public RosterEntry(UUID cohortId, RosterCsv.Row row, UUID by, Instant now) {
+		this.cohortId = cohortId;
+		this.email = row.email();
+		this.firstNames = row.firstNames();
+		this.lastNames = row.lastNames();
+		this.studentNumber = row.studentNumber();
+		this.status = RosterStatus.NOT_INVITED;
+		this.createdBy = by;
+		this.createdAt = now;
+	}
+
+	public UUID id() {
+		return id;
+	}
+
+	public String email() {
+		return email;
+	}
+
+	public String firstNames() {
+		return firstNames;
+	}
+
+	public String lastNames() {
+		return lastNames;
+	}
+
+	/** {@code null} si no vino en la lista. */
+	public String studentNumber() {
+		return studentNumber;
+	}
+
+	public RosterStatus status() {
+		return status;
+	}
+}
