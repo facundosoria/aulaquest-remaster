@@ -176,6 +176,22 @@ archivos de prueba se arman en el test: no se sube material de nadie.
   verde.
 - **Evidencia:** `ArchivosIT`; roturas: contar el cupo sin bloquear, borrar la sección sin anotar sus archivos.
 - **Tamaño estimado:** 380 líneas.
+- **Estado (2026-12-24):** hecha.
+
+  | Criterio | Estado | Test (`ArchivosIT`) | Rotura que lo pone en rojo |
+  |---|---|---|---|
+  | 8 | comprobado, también con la app levantada | `lo_que_sube_el_docente_...` | (las de T6) |
+  | 9 | comprobado; el DOCX con macros, en `FileTypesTest` | `lo_que_no_es_lo_que_dice_...` | no mirar el tipo |
+  | 10 | comprobado | `hasta_20_mb_justos_...` | la ruta con 1 MB |
+  | 11 | comprobado, con hilos | `el_cupo_es_de_la_cohorte_...`, `el_cupo_se_vuelve_a_mirar_...` | contar sin bloquear; no volver a mirar; no borrar lo rechazado |
+  | 12 | comprobado en T6 | `BajarArchivoIT` | |
+  | 13 | comprobado | `lo_que_no_es_lo_que_dice_...` | nombre sin revisar |
+  | 14: 404, cupo y anotación | comprobado; los 7 días son de T7 | `borrar_un_contenido_o_su_seccion_...` | no anotar al borrar la sección o el contenido |
+  | 16 | comprobado a mano con la app levantada: diez bajadas que no leen, la once 503 con `Retry-After: 30` y las secciones de otra cohorte en 29 ms. Los 10 minutos, en `TransferenciasTest` | | |
+  | 17 | comprobado | `solo_sube_quien_escribe_...` | |
+
+  Probado con la aplicación levantada y una carpeta en `D:`: subir, bajar idéntico con sus encabezados, los rechazos
+  (400, 403, 404, 413, 415), el cupo y el borrado.
 
 ## T7 — Borrar y limpiar
 
