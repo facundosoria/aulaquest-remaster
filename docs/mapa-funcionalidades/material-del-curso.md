@@ -1,7 +1,7 @@
 # Material del curso
 
 El docente ordena la materia de una cohorte en secciones que los alumnos ven cuando las hace visibles.
-Hoy son solo las secciones: los enlaces y los archivos vienen después (`docs/specs/courses-contenidos`).
+Cada sección lleva enlaces; los archivos vienen después (`docs/specs/courses-contenidos`).
 
 ## Partes
 
@@ -9,7 +9,10 @@ Hoy son solo las secciones: los enlaces y los archivos vienen después (`docs/sp
 - Crear (nace oculta y va al final): `POST …/cohorts/{cohortId}/sections` con `{title, description}`.
 - Editar y mostrar u ocultar: `PUT …/sections/{id}` con `{title, description, visible, version}`, donde
   `version` es la que se leyó.
-- Borrar: `DELETE …/sections/{id}`.
+- Borrar: `DELETE …/sections/{id}`, que borra también sus enlaces.
+- Agregar un enlace (va al final de la sección): `POST …/sections/{id}/links` con `{title, description, url}`.
+- Editarlo: `PUT …/contents/{id}` con `{title, description, url, version}`; borrarlo: `DELETE …/contents/{id}`.
+- Los enlaces se leen con su sección, en `contents`.
 
 ## Cómo se llega
 
@@ -21,8 +24,8 @@ Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
 | Ver también las ocultas | `courses.contents.read` | Quien tiene papel (también `PROFESSOR_READ_ONLY`) y el administrador |
 | Crear, editar y borrar | `courses.contents.write` | Papel `GESTOR` o `PROFESSOR`; administrador en cualquiera |
 
-Código: `backend/.../courses` (`SectionController`, `SectionService`, `CourseSection`, `ContentText`,
-`CohortAccess`).
+Código: `backend/.../courses` (`SectionController`, `ContentController`, `SectionService`, `ContentService`,
+`CourseSection`, `CourseContent`, `ContentText`, `LinkRules`, `CohortAccess`).
 
 ## Cómo se prueba
 
@@ -32,7 +35,7 @@ curl -b docente.jar -H 'Content-Type: application/json' -d '{"title":"Unidad 1"}
 curl -b alumno.jar http://localhost:8080/api/v1/courses/cohorts/<id>/sections
 ```
 
-El test que las recorre es `SeccionesIT`: desde `backend/`, `./mvnw verify -Dmodulo=courses`.
+Los tests que las recorren son `SeccionesIT`, `ContenidosIT` y `LinkRulesTest`: desde `backend/`, `./mvnw verify -Dmodulo=courses`.
 
 ## Qué prueba que funciona
 
@@ -43,6 +46,8 @@ El test que las recorre es `SeccionesIT`: desde `backend/`, `./mvnw verify -Dmod
 
 ## Cuidados
 
+- Un enlace es `http` o `https` con servidor, hasta 2.048, sin usuario, clave ni espacios; hasta 100 por sección.
+  Un servidor con letras fuera de ASCII o con guion bajo no se acepta.
 - Título de hasta 200 y descripción de hasta 2.000, contados ya normalizados; solo caracteres visibles.
 - Hasta 100 secciones por cohorte (409).
 - Con la cohorte archivada se lee y no se cambia (409).
