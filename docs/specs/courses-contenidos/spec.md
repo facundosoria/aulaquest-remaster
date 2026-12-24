@@ -44,6 +44,8 @@ y un enlace. Tampoco hay, en todo el sistema nuevo, un lugar donde guardar un ar
 - Para bajar daba un enlace firmado de 30 minutos (`course/services/content/CourseContentService.java:58`, `:494-505`):
   **quien recibía ese enlace bajaba el archivo sin entrar**. Un HTML nunca se mostraba, solo se descargaba
   (`course/services/storage/ObjectStorageService.java:117-127`).
+- Un archivo se podía reemplazar sin cambiar de contenido: el nuevo tomaba su lugar al confirmarse
+  (`course/services/content/CourseContentService.java:232-253`, `:280-317`).
 - No encontré ningún cupo por cohorte en `course/services/content` ni `course/services/storage`.
 
 **Quién**
@@ -88,11 +90,12 @@ enlaza lo que tenga en otro lado.
 | Tamaño | Hasta 20 MB |
 | Cupo | 500 MB por cohorte |
 | Disco | Si queda menos de 10 % libre, no se sube más; bajar sigue andando |
-| Bajar | Siempre como descarga, con la sesión de quien cursa. No hay enlaces que anden sin entrar |
-| Borrar | Desaparece en el momento; el archivo se borra del disco a los 7 días |
+| Bajar | Siempre como descarga, con la sesión de quien cursa. No hay enlaces que anden sin entrar. Hasta 2 a la vez por persona y 10 minutos cada una |
+| Borrar | Desaparece en el momento y queda anotado cuándo; el archivo se borra del disco 7 días después **de borrarlo**, no de subirlo |
 
 **Cambia respecto del viejo:** no se aceptan HTML, ni los formatos viejos de Office, ni documentos con macros: son los
 que pueden ejecutar algo en la máquina de quien los abre. SVG tampoco, como en el viejo.
+Un archivo no se reemplaza: se sube otro y se borra el anterior.
 
 ## Fuera de alcance
 
@@ -134,11 +137,13 @@ que pueden ejecutar algo en la máquina de quien los abre. SVG tampoco, como en 
 12. El que no cursa, el retirado y quien no entró no bajan nada, aunque tengan la dirección; una sección que se oculta
     deja de servir sus archivos.
 13. Un nombre con `../`, una barra, un salto de línea o comillas no escribe fuera de la carpeta ni rompe la respuesta.
-14. Borrar: 404 enseguida y se libera el cupo; a los 7 días no está en el disco. Borrar la sección hace lo mismo con
-    sus archivos.
-15. Si la aplicación se corta mientras sube, no aparece un contenido a medias, y el resto se limpia solo.
-16. Con diez bajadas lentas a la vez, la número once recibe 503 con cuándo reintentar, y el resto de la aplicación
-    responde normal.
+14. Borrar: 404 enseguida y se libera el cupo. Un archivo **subido hace 60 días** y borrado hoy sigue en el disco a los 6
+    días de borrado y no está a los 8. Borrar la sección hace lo mismo con sus archivos.
+15. Si la aplicación se corta mientras sube, no aparece un contenido a medias, y lo que quedó en el disco se borra a los 7
+    días de su fecha. Si se corta mientras limpia, la noche siguiente termina.
+16. Con diez bajadas lentas a la vez (cinco personas, dos cada una), la número once recibe 503 con `Retry-After`, y pedir
+    las secciones de otra cohorte contesta 200 en menos de un segundo. La tercera de una misma persona es 503 aunque
+    haya lugar, y una que pasa los 10 minutos se corta y libera el suyo.
 17. Sin la carpeta configurada la aplicación arranca, las secciones y enlaces andan, y subir es 503.
 18. Restaurar en una carpeta vacía la copia de la base y la de los archivos deja todo bajable. Se prueba a mano y se
     escriben los pasos.

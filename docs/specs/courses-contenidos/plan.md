@@ -18,9 +18,17 @@
 - **Bajar pasa por la aplicación**, que mira la sesión y la inscripción cada vez. La consulta termina antes de mandar
   el primer byte, así no hay una conexión a la base tomada mientras un alumno baja lento.
 - **Tope de transferencias a la vez** (10 bajadas y 4 subidas): Tomcat atiende 40 pedidos (`application.yml`), y una
-  comisión bajando el mismo apunte no puede dejar sin lugar a los demás.
-- **Borrar en dos pasos.** La fila se va ya; una tarea nocturna borra del disco lo que no tiene fila hace 7 días.
-  Sirve también para lo que dejó un corte. Esos 7 días hacen que una copia de la base de ayer encuentre sus archivos.
+  comisión bajando el mismo apunte no puede dejar sin lugar a los demás. Son de toda la instalación: por eso además hay
+  un tope de 2 por persona, y cada bajada se corta a los 10 minutos (se mira entre bloque y bloque).
+- **Borrar en dos pasos.** La fila del contenido se va ya y, **en la misma transacción**, se anota el archivo en
+  `courses_deleted_file` con la hora. También al borrar una sección, uno por archivo. Una tarea nocturna borra del disco:
+  - lo anotado hace más de 7 días, y después saca la anotación. Si se corta en el medio, un archivo que ya no está no es
+    un error: la noche siguiente saca la anotación;
+  - lo que ningún módulo usa ni tiene anotado (lo que dejó un corte al subir), si la fecha del archivo tiene más de 7
+    días.
+
+  Esos 7 días hacen que una copia de la base de ayer encuentre sus archivos. La fecha del archivo no sirve para lo
+  borrado: es la de subida, y un apunte de marzo se iría la misma noche.
 
 ## Contratos
 
@@ -42,7 +50,7 @@
 - Problemas nuevos: `file-type-not-allowed` (400), `storage-quota-exceeded` (409), `files-unavailable` y `files-busy`
   (503).
 
-### Datos (`db/migration/courses`)
+### Datos (`db/migration/courses`, con fecha posterior a la última de `develop` al juntar; hoy `V202612240100`)
 
 - `courses_section`: `id`, `version`, `organization_id`, `cohort_id`, `title varchar(200)`, `description varchar(2000)`,
   `position`, `visible`, autoría y fechas.
@@ -50,13 +58,16 @@
   `description`, `position`, `url varchar(2048)`, `file_id`, `file_name varchar(255)`, `media_type varchar(100)`,
   `size_bytes`, `sha256 char(64)`, autoría y fechas. `CHECK`: un enlace tiene solo `url`; un archivo, solo lo suyo. Las
   columnas y el `CHECK` de archivos llegan con la segunda entrega.
+- `courses_deleted_file` (segunda entrega): `file_id` (clave), `organization_id`, `cohort_id`, `deleted_at`; índice por
+  `deleted_at`.
 
 ### `spi`
 
 - `platform.spi.files.FileStore`: `store(InputStream, maxBytes, check)` → `StoredFile{id, size, sha256}`; `open(id)`;
   `delete(id)`; `available()`.
-- `platform.spi.files.FileReferences`: puerto que implementa cada módulo que guarda archivos y dice cuáles de estos ids
-  usa. La limpieza borra solo lo que **todos** dicen que no usan; si uno falla, no borra nada.
+- `platform.spi.files.FileReferences`: puerto que implementa cada módulo que guarda archivos. `usedOrDeleted(ids)` dice, de
+  cada id que conoce, si lo usa o cuándo lo borró; `deletedBefore(instant)` da lo que ya se puede borrar; `forget(ids)`
+  saca la anotación. La limpieza borra solo lo que **ninguno** usa; si uno falla, no borra nada.
 
 ### Configuración
 
@@ -79,8 +90,10 @@ ni direcciones.
 
 ## Con qué choca
 
-- **`courses-padron-e-invitaciones`:** quien queda validado por la lista ve el material. No comparten código.
-- **`challenges-notas`:** solo `PLAN.md` y el mapa.
+- **`courses-padron-e-invitaciones`:** quien queda validado por la lista ve el material. Las dos suman permisos en
+  `CoursesPermissions` y `CoursesPermissionGrants`: **T1 de esta va primero y su T2 después**, nunca en paralelo.
+- **`challenges-notas`:** solo `PLAN.md` y el mapa. Orden sugerido entre las tres: `challenges-notas` T1 a T3 y la
+  primera entrega de esta; después la lista del curso; al final `challenges-notas` T9 y los archivos.
 - **`roadmap`:** el nodo con enlace sigue igual. Que apunte a una sección es otra spec (`docs/specs/roadmap/plan.md:365`).
 - **`practical`:** `BodyLimitFilter` ya tiene una ruta suya de 5 MiB; se suma otra, no se cambia.
 - **Perfil con foto, ayuda con manuales y chat con archivos** van a querer `FileStore`: por eso vive en `platform`.
@@ -94,7 +107,7 @@ ni direcciones.
 | 8, 12, 14 | `ArchivosIT` |
 | 9, 13 | `FileTypesTest`, `DiskFileStoreTest` |
 | 10, 11, 17 | `ArchivosIT` (cupo con hilos) |
-| 15 | `DiskFileStoreTest`, `LimpiezaDeArchivosIT` |
+| 14 (los 7 días), 15 | `DiskFileStoreTest`, `LimpiezaDeArchivosIT`, con el reloj de prueba |
 | 16 | `TransferenciasTest`, y a mano con la app levantada |
 | 18 | A mano, con los pasos escritos |
 
