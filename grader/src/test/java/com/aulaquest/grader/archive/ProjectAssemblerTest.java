@@ -263,6 +263,16 @@ class ProjectAssemblerTest {
 	}
 
 	@Test
+	void lo_de_main_que_no_viaja_no_cuenta_como_perdido() throws Exception {
+		assembleSolution(tar().file("docs/x.pdf", "de main").file("src/Suma.java", "inicial"),
+				tar().file("tests/src/SumaTest.java", "prueba").file("tests/reference/docs", "suelto")
+						.file("tests/reference/src/Suma.java", "resuelto"));
+
+		assertThat(onDisk()).containsExactlyInAnyOrderEntriesOf(
+				Map.of("src/Suma.java", "resuelto", "src/SumaTest.java", "prueba"));
+	}
+
+	@Test
 	void sin_un_java_de_la_solucion_que_llegue_al_proyecto_se_rechaza() {
 		Tar main = tar().file("src/Suma.java", "inicial");
 		for (Tar tests : new Tar[] { tar().file("tests/src/SumaTest.java", "prueba"),
