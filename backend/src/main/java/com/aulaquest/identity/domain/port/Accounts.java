@@ -8,8 +8,10 @@ import java.util.UUID;
 import com.aulaquest.identity.domain.Account;
 import com.aulaquest.identity.domain.AccountStatus;
 import com.aulaquest.identity.domain.Role;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Query;
 
 /** Las cuentas de la organización del hilo: ninguna consulta de acá ve las de otra. */
 public interface Accounts {
@@ -35,6 +37,10 @@ public interface Accounts {
 			Collection<AccountStatus> statuses);
 
 	long countByStatusIn(Collection<AccountStatus> statuses);
+
+	/** Los ids mayores que {@code after} con alguno de esos estados, en orden. */
+	@Query("select a.id from Account a where a.status in :statuses and a.id > :after order by a.id")
+	List<UUID> findIdsAfter(Collection<AccountStatus> statuses, UUID after, Limit limit);
 
 	boolean existsByEmailAndDeactivatedAtIsNull(String email);
 
