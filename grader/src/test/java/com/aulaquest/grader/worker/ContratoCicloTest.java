@@ -34,7 +34,7 @@ class ContratoCicloTest {
 	@Test
 	void a_un_monolito_anterior_no_se_le_manda_nada_nuevo() throws Exception {
 		World world = new World(dir);
-		try (WorkFolders folders = world.folders) {
+		try {
 			ContainerRun failed = run(0, "\ngrader1 failed COMPILE\n\ngrader1 end 0\n");
 			ContainerRun killed = run(137, "\ngrader1 compiled\n");
 			for (int contract : new int[] { 1, 2 }) {
@@ -47,6 +47,8 @@ class ContratoCicloTest {
 			assertThat(world.submitted).extracting(Result::image).containsExactly(null, IMAGE, IMAGE);
 			assertThat(world.submitted.get(0).suites()).extracting(Result.Suite::reason).containsOnlyNulls();
 			assertThat(world.submitted.get(1).suites()).extracting(Result.Suite::reason).containsExactly("COMPILE");
+		} finally {
+			world.folders.close();
 		}
 	}
 }
