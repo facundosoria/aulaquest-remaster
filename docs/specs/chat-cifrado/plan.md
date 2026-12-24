@@ -40,6 +40,7 @@ bits. La entity `Message` cifra al insertar y descifra al cargar, por un oyente 
 | 1, 2, 4, 6, 7 | `CifradoChatIT`, `MessageSealingTest` (T2) |
 | 8 | `CifradoChatIT`, `ClavesUsadasIT` (T2) |
 | 9 | `CifradoModeracionIT`, `ModerationSealingTest` (T3) |
+| 10 | `HistorialModeracionIT`, `ModerationOpeningTest` (T4) |
 
 ## Riesgos
 

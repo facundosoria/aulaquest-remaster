@@ -102,8 +102,8 @@ filas), `AislamientoChatIT` (dos organizaciones) y `DatosChatIT` (la base).
   `NO_SHARED_ACTIVE_COHORT`.
 - Un mensaje oculto llega con `body: null` a un alumno y entero a su autor y a un moderador; restaurarlo lo devuelve.
 - La tabla `chat_moderation_action` tiene la acción, el actor, el motivo o las notas y, si fue un reporte, su id.
-  El motivo y las notas se guardan cifrados (`reason_sealed`) y ningún endpoint devuelve este registro: es la única
-  copia del motivo de ocultar y ya no se puede ver con SQL.
+  El motivo y las notas se guardan cifrados (`reason_sealed`): no se ven con SQL. El registro de la sala de una cohorte
+  lo devuelve `GET /cohorts/{id}/moderation-actions?page=&size=` a quien ve sus reportes.
 
 ## Cuidados
 
