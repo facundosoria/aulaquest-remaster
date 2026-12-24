@@ -74,17 +74,21 @@ public interface Cohorts {
 			""")
 	Page<Cohort> findAllFiltered(CohortStatus status, UUID courseBaseId, Pageable pageable);
 
-	/** Las que da la cuenta o en las que cursa ({@code validated}), con los mismos filtros. */
+	/**
+	 * Las que da la cuenta (solo si {@code teaching}: hoy su rol le deja darlas) o en las que cursa ({@code validated}),
+	 * con los mismos filtros.
+	 */
 	@Query("""
 			select c from Cohort c
 			where c.active = true
 			  and (:status is null or c.status = :status)
 			  and (:courseBaseId is null or c.courseBase.id = :courseBaseId)
-			  and (exists (select 1 from CohortProfessor p where p.cohort = c and p.accountId = :accountId)
+			  and ((:teaching = true
+			        and exists (select 1 from CohortProfessor p where p.cohort = c and p.accountId = :accountId))
 			       or exists (select 1 from Enrollment e where e.cohortId = c.id and e.accountId = :accountId
 			                  and e.active = true and e.status = :validated))
 			""")
-	Page<Cohort> findVisibleTo(UUID accountId, EnrollmentStatus validated, CohortStatus status, UUID courseBaseId,
+	Page<Cohort> findVisibleTo(UUID accountId, boolean teaching, EnrollmentStatus validated, CohortStatus status, UUID courseBaseId,
 			Pageable pageable);
 
 	/** Los papeles de la cuenta en esas cohortes, de una vez. */
