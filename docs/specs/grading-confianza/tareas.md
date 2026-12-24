@@ -162,6 +162,7 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 | 5 | `ProjectAssemblerTest.la_solucion_va_encima_de_main…`, `.la_solucion_gana…`; en contenedor, `SolucionDeReferenciaIT` | Dejar el prefijo; que `main` le gane a la solución |
 | 5, mayúsculas de `reference/` | `.la_carpeta_de_la_solucion_se_reconoce_con_cualquier_mayuscula` | Sacar el `toLowerCase` de `isReference` |
 | 5, archivo sobre carpeta | `.un_archivo_de_la_solucion_donde_main_tiene_una_carpeta_se_rechaza` | Juntar sin mirar las carpetas de `main` |
+| 5, carpeta con otras mayúsculas | `.una_carpeta_de_la_solucion_con_otras_mayusculas…`, `.las_mayusculas_de_main_tampoco_importan` | Rechazar solo el archivo sobre carpeta; comparar lo reemplazado con mayúsculas |
 | 5, sin `.java` | `.sin_un_java_de_la_solucion…`, `JavaCorridorTest.el_ciclo_le_pide_la_solucion…` | Sin `REFERENCE_EMPTY`; el ciclo sin pasar el modo |
 | 6 | `.en_una_entrega_ningun_archivo_de_la_solucion…` | Copiar `reference/` con `schema` 1 |
 | 6, el plan | `JavaCorridorTest.ningun_schema_vale_sin_lo_suyo…`, `.el_plan_de_la_solucion_pide…` | No mirar `solution` en el 2; permitirla en el 1 |
@@ -285,6 +286,8 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
   probando de nuevo: el mensaje al docente para ese motivo le dice que vuelva a probar.
 - **De la revisión de T7:** el cupo de 5 pruebas en curso es por organización y la cola es de 100 para todas: revisarlo
   al llegar a 10 organizaciones con prácticos, que serían 50 lugares.
+- **De la revisión de T4:** la prueba puede volver `REJECTED` con `REFERENCE_EMPTY` o con `REFERENCE_HIDES_FOLDER`
+  (`PLAN.md` §11 n.º 744): el docente tiene que ver los dos, cada uno con qué corregir en `tests/reference/`.
 - **Listo cuando:** 15 (lo que ve el docente) y 19 a 23 (sin `REFERENCE_SAME_AS_MAIN`) + gate con el backend completo.
 - **Roturas mínimas:** mirar la última prueba sin comparar la versión (falla 21); no bloquear el contenido en
   `notReadyReason` (falla 22 con hilos); dejar leer al alumno.

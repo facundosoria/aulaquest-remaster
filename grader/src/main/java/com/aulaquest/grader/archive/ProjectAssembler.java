@@ -7,12 +7,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -122,21 +122,18 @@ public final class ProjectAssembler {
 
 	/**
 	 * {@code main} con la solución encima: la solución reemplaza lo que tiene el mismo nombre, sin distinguir mayúsculas.
-	 * Cada archivo ya se topó al leer cada tar; acá se vuelven a contar los dos juntos, con los topes de uno. Un archivo
-	 * de la solución donde {@code main} tiene una carpeta se rechaza: la haría desaparecer sin aviso.
+	 * Cada archivo ya se topó al leer cada tar; acá se vuelven a contar los dos juntos, con los topes de uno. Si algo de
+	 * {@code main} que iba a viajar desapareciera sin que la solución lo reemplace (un archivo suyo donde había una
+	 * carpeta, o una carpeta escrita con otras mayúsculas), se rechaza.
 	 */
 	private static Map<String, byte[]> overlay(Map<String, byte[]> main, Map<String, byte[]> reference)
 			throws ArchiveRejected {
 		PathTree taken = new PathTree();
 		reference.keySet().forEach(path -> taken.add(List.of(path.split("/")), true));
-		Set<String> folders = new HashSet<>();
-		for (String path : main.keySet()) {
-			String lower = path.toLowerCase(Locale.ROOT);
-			for (int slash = lower.indexOf('/'); slash >= 0; slash = lower.indexOf('/', slash + 1)) {
-				folders.add(lower.substring(0, slash));
-			}
-		}
-		if (reference.keySet().stream().anyMatch(path -> folders.contains(path.toLowerCase(Locale.ROOT)))) {
+		Set<String> replaced = reference.keySet().stream().map(path -> path.toLowerCase(Locale.ROOT))
+				.collect(Collectors.toSet());
+		if (main.keySet().stream().anyMatch(path -> isStudentSource(path) && taken.clashes(List.of(path.split("/")))
+				&& !replaced.contains(path.toLowerCase(Locale.ROOT)))) {
 			throw new ArchiveRejected("REFERENCE_HIDES_FOLDER");
 		}
 		Map<String, byte[]> joined = new LinkedHashMap<>(reference);
