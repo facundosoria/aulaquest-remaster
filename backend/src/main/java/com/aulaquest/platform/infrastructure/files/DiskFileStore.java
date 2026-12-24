@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.NoSuchFileException;
@@ -100,9 +101,7 @@ class DiskFileStore implements FileStore {
 			check.accept(temporary);
 			Path target = path(id);
 			// Sin crear la raíz: si desapareció, falla en vez de rehacerla.
-			if (!Files.isDirectory(target.getParent())) {
-				Files.createDirectory(target.getParent());
-			}
+			createIfMissing(target.getParent());
 			Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE);
 			moved = target;
 			force(target.getParent());
@@ -118,6 +117,16 @@ class DiskFileStore implements FileStore {
 		finally {
 			discard(temporary);
 			discard(moved);
+		}
+	}
+
+	/** Dos subidas pueden estrenar a la vez la misma subcarpeta: que ya esté no es una falla. */
+	static void createIfMissing(Path directory) throws IOException {
+		try {
+			Files.createDirectory(directory);
+		}
+		catch (FileAlreadyExistsException already) {
+			// La creó otra subida.
 		}
 	}
 

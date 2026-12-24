@@ -6,7 +6,14 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
@@ -142,6 +149,28 @@ class DiskFileStoreTest {
 			}
 		}), FileProblem.FILES_UNAVAILABLE);
 		assertThat(root).doesNotExist();
+	}
+
+	@Test
+	void dos_subidas_que_estrenan_la_misma_subcarpeta_no_fallan() throws Exception {
+		int uploads = 8;
+		var barrier = new CyclicBarrier(uploads);
+		ExecutorService threads = Executors.newFixedThreadPool(uploads);
+		try {
+			Callable<Void> upload = () -> {
+				for (int i = 0; i < 200; i++) {
+					barrier.await(10, TimeUnit.SECONDS);
+					DiskFileStore.createIfMissing(dir.resolve("s" + i));
+				}
+				return null;
+			};
+			for (Future<Void> done : threads.invokeAll(Collections.nCopies(uploads, upload))) {
+				done.get();
+			}
+		}
+		finally {
+			threads.shutdownNow();
+		}
 	}
 
 	@Test
