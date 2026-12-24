@@ -28,6 +28,9 @@ paga monedas y XP y pone o devuelve la vida en juego.
 - Recompensa: aprobar paga monedas (`CHALLENGE_CREDIT`) y XP `round(máx × nota / 100)`, con tope
   `máx − 1` si la nota no es 100; solo la primera aprobación. Desaprobar con vida en juego la pierde
   (`CHALLENGE_DEBIT`).
+- El premio y la vida se deciden **al cerrar**: si otro intento normal ya tiene aprobado el desafío, este no paga ni
+  da XP, y desaprobado no pierde la vida que puso (`ALREADY_PASSED`); si el aprobado dejó de estarlo, paga. Del premio
+  se resta lo no recuperado de los otros intentos (`PrizeDue`, `challenges-notas/T2`).
 - Eventos después del commit: `AttemptGraded`, `ChallengeResultChanged`.
 
 ## Cómo se llega
@@ -53,7 +56,7 @@ curl -b alumno.jar http://localhost:8080/api/v1/economy/cohorts/<cohorte>/accoun
 ```
 
 Tests: `IntentosIT`, `IntentosConcurrentesIT` (dos aperturas y dos entregas a la vez),
-`VencimientoIT`, `AvisoOrientativoIT`, `EnCorreccionIT` y `EnCorreccionConcurrenteIT` (la corrección pendiente), `RecompensasIT` (con `EconomyInvariants`), `AttemptTest`, `AttemptBudgetTest`,
+`VencimientoIT`, `AvisoOrientativoIT`, `EnCorreccionIT` y `EnCorreccionConcurrenteIT` (la corrección pendiente), `RecompensasIT` (con `EconomyInvariants`), `PremioAlCerrarIT`, `AttemptTest`, `AttemptBudgetTest`,
 `RewardsTest`.
 
 ## Qué prueba que funciona
