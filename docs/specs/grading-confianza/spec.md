@@ -111,8 +111,12 @@ porque la máquina puede causar lo mismo.
 - Vale para una **versión**: commit de `main`, commit de `tests` (que trae pruebas y solución), plan de
   corrida, perfil y límites. Cambiar cualquiera deja sin efecto la prueba anterior. La cantidad esperada
   vale, además, para **una imagen** del corrector.
-- Hasta 10 pedidos por hora y 1 en curso por desafío (como el viejo), y hasta 5 en cola pedidas por
-  docentes en la organización.
+- Hasta 10 pedidos por hora y 1 en curso por desafío (como el viejo), y hasta 5 sin terminar pedidas
+  por docentes en la organización (cuenta también la que se reemplazó, mientras su trabajo siga en la cola).
+- **Sin corrector encendido, la prueba espera sin plazo:** el trabajo queda en la cola y nada lo vence (lo que vence
+  es un trabajo ya tomado). Mientras tanto el docente ve la prueba en curso, sin resultado; volver a pedirla devuelve
+  la misma y no puede publicar (criterio 20). Cambiar la versión y pedir otra gasta cupo: con 5 sin correr, recibe
+  429 `reference-busy` hasta que el corrector vuelva.
 - No es una entrega: no tiene alumno, intento, nota, monedas, vidas ni XP.
 
 **Comparar una entrega**
@@ -302,7 +306,7 @@ ver el contenido de `practical`, sin permisos nuevos.
 12. Dado un contenido verificado, cuando quien lo edita pide la prueba, entonces 202 y queda un trabajo sin
     alumno. Sin verificar, 409. Otro pedido con la misma versión en curso devuelve la misma prueba, también
     con dos a la vez.
-13. Dado el undécimo pedido de la hora de un desafío, o el sexto en cola de la organización, entonces 429
+13. Dado el undécimo pedido de la hora de un desafío, o el sexto sin terminar de la organización, entonces 429
     `reference-busy` con `Retry-After` y nada queda encolado.
 14. Dada una solución que aprueba dos veces con las mismas cantidades, entonces la prueba queda `PASSED` con
     la cantidad de cada suite y la imagen. Con cantidades distintas, `NOT_PASSED` con `UNSTABLE_TEST_COUNT`.

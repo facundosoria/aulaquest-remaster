@@ -205,6 +205,31 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 - **Roturas mínimas:** no bloquear el contenido al pedir (dos pruebas con dos hilos); poner al docente como alumno del
   trabajo; dar `reftests:` como código; que un `SUPERSEDED` se cierre como `PASSED`; oyente apagado (tiene que
   alcanzar el barrido); dar por fallida una prueba porque la cola estaba llena.
+- **Evidencia (2026-12-23), todo comprobado** en tests de integración, contra `FakeGitHub` y con un worker por HTTP;
+  cada rotura se probó a mano y dio rojo ese test. Va en dos pull requests (pedir; correr solo).
+
+| Criterio | Test | Roturas que atrapa |
+|---|---|---|
+| 12 | `PedidoDePruebaDeSolucionIT.sin_verificar_es_409…`, `.dos_pedidos_a_la_vez…` | No bloquear el contenido; el docente como alumno del trabajo; no devolver la que está en curso |
+| 13 | `.el_undecimo…`, `.el_sexto…` | Sin cupo por hora; sin cupo en curso |
+| 13, cola llena | `.con_la_cola_llena_el_docente…` | — |
+| 14 | `PruebaDeSolucionIT.aprueba_con_dos_corridas…`, `.con_cantidades_distintas…`, `.si_cambia_la_imagen…` | No comparar las cantidades; no repetir por cambio de imagen |
+| 16 | `.una_falla_de_la_maquina…`, `.con_la_cola_llena_la_segunda_vuelta…` | Sin barrido; dar por fallida por cola llena |
+| 17 | `.si_el_contenido_cambia…` | Cerrar como aprobada una reemplazada |
+| 18 | `.aprueba_con_dos_corridas…` | — |
+| 38 | `PedidoDePruebaDeSolucionIT.las_referencias_de_la_prueba…` | Dar la rama de pruebas como código |
+| 40, segunda vuelta | `PruebaDeSolucionIT.un_control_que_no_aprueba…` | Sin los 10 minutos |
+| Oyente: nunca lanza, repetirlo no cambia nada, se reconstruye | `.si_el_oyente_falla…`, `.el_mismo_aviso_repetido…` | Oyente apagado |
+| 13, reemplazadas con trabajo en la cola | `PedidoDePruebaDeSolucionIT.cambiar_la_version_no_libera…`, `.el_cupo_se_libera…` | No contar las reemplazadas; contar las terminadas; no contar las tomadas |
+| 13, con pedidos a la vez | `.con_pedidos_a_la_vez…` | Contar el cupo antes de encolar |
+| Conexión activa y misma cuenta | `.con_la_conexion_desactivada…` | Sin cada filtro |
+| La tarea se dispara | `PruebaDeSolucionIT.la_tarea_queda_programada…` | El job sin llamar al barrido; sin `@Scheduled` |
+| Un error no frena al resto | `.una_prueba_que_falla_no_frena…` | Sin el `try` por prueba |
+| Reloj que retrocede; corredor muerto | `.si_el_reloj_retrocede…`, `.un_corredor_que_muere…` | Sin mirar el reloj; perder el motivo |
+
+- **Para las que siguen:** `ReferenceRunService.request` no revisa quién pide (lo hace T9). Los controles automáticos,
+  con sus 10 minutos desde el anterior (`next_job_at`), los crea T10. `practical/T8` suma `src:` y `tests:` a
+  `PracticalGradingSources`.
 
 ## T8 — Enchufar el corredor y repetir en Linux nativo
 
@@ -230,6 +255,8 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 - **De la revisión de T2:** si las dos vueltas para publicar caen en días distintos y la cantidad depende de la fecha, la
   prueba queda `NOT_PASSED` con `UNSTABLE_TEST_COUNT` aunque solo cambió la fecha. No toca a ningún alumno y se arregla
   probando de nuevo: el mensaje al docente para ese motivo le dice que vuelva a probar.
+- **De la revisión de T7:** el cupo de 5 pruebas en curso es por organización y la cola es de 100 para todas: revisarlo
+  al llegar a 10 organizaciones con prácticos, que serían 50 lugares.
 - **Listo cuando:** 15 (lo que ve el docente) y 19 a 23 (sin `REFERENCE_SAME_AS_MAIN`) + gate con el backend completo.
 - **Roturas mínimas:** mirar la última prueba sin comparar la versión (falla 21); no bloquear el contenido en
   `notReadyReason` (falla 22 con hilos); dejar leer al alumno.
@@ -266,6 +293,9 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 
 - **De la revisión de T7:** una prueba vieja en cola ocupa el lugar único del desafío: antes de crear el control
   automático hay que reemplazarla (con su bloqueo), o el alta choca con el índice.
+- **De la revisión de T7:** los controles automáticos no gastan el cupo de 5: una sola organización con muchos desafíos
+  podría llenar la cola. Hace falta un tope de pruebas en cola para toda la instalación, con su test; la revisión
+  propone 50 y el número lo decide el dueño.
 
 ## T11 — Lo que ve cada uno
 

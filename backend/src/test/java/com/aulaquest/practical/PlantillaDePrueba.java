@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
+import com.aulaquest.grading.Cola;
 import com.aulaquest.platform.spi.tenant.TenantScope;
 import com.aulaquest.practical.domain.GitConnection;
 import com.aulaquest.practical.domain.PracticalContent;
@@ -16,6 +17,7 @@ import com.aulaquest.practical.domain.rules.ContentRules.ContentInput;
 import com.aulaquest.practical.domain.rules.ContentRules.SuiteInput;
 import com.aulaquest.testsupport.FakeGitHub;
 import com.aulaquest.testsupport.TestOrganizations;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * Una organización con GitHub conectado y sus desafíos con contenido verificado, sembrados como los dejará
@@ -44,6 +46,16 @@ final class PlantillaDePrueba {
 		gitHub.installation(instalacion, cuenta, "Organization");
 		en(() -> connections.saveAndFlush(new GitConnection(FakeGitHub.accountId(cuenta), cuenta, instalacion,
 				UUID.randomUUID(), AHORA)));
+	}
+
+	/**
+	 * La cola y las pruebas en curso, de todas las organizaciones, quedan cerradas: el barrido recorre todas, y lo que
+	 * dejó otro test encolaría trabajos en medio de este.
+	 */
+	static void limpiar(JdbcTemplate jdbc) {
+		Cola.vaciar(jdbc);
+		jdbc.update("UPDATE practical_reference_run SET status = 'SUPERSEDED', finished_at = now(), next_job_at = NULL"
+				+ " WHERE status = 'QUEUED'");
 	}
 
 	void en(Runnable trabajo) {
