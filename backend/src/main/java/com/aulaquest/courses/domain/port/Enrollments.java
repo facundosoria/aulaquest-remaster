@@ -33,6 +33,9 @@ public interface Enrollments {
 	/** Cualquier inscripción sin retirar de la cuenta en la cohorte, también una rechazada. */
 	boolean existsByCohortIdAndAccountIdAndActiveTrue(UUID cohortId, UUID accountId);
 
+	/** Si alguna vez lo retiraron de la cohorte y esa inscripción sigue retirada. */
+	boolean existsByCohortIdAndAccountIdAndActiveFalse(UUID cohortId, UUID accountId);
+
 	boolean existsByCohortIdAndAccountIdAndActiveTrueAndStatus(UUID cohortId, UUID accountId, EnrollmentStatus status);
 
 	boolean existsByCohortIdAndStudentNumberAndActiveTrueAndStatusIn(UUID cohortId, String studentNumber,

@@ -200,6 +200,14 @@ class RosterCsvTest {
 		assertRejected(grande, ProblemType.PAYLOAD_TOO_LARGE);
 	}
 
+	@Test
+	void una_fila_escrita_como_texto_no_lleva_datos_de_la_persona() {
+		Result result = read(HEADER + "reservado@example.com,Nombrereservado,Apellidoreservado,L-reservado\n");
+
+		assertThat(result.accepted().toString()).isEqualTo("[Row[number=2]]");
+		assertThat(result.toString()).doesNotContain("reservado");
+	}
+
 	private static void assertRejected(byte[] file, ProblemType type) {
 		assertThatThrownBy(() -> read(file)).isInstanceOfSatisfying(ProblemException.class,
 				e -> assertThat(e.type()).isEqualTo(type));
