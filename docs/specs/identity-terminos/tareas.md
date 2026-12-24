@@ -76,6 +76,20 @@ listar solo la última constancia propia y borrar las constancias al dar de baja
   sin guardar la constancia.
 - **Tamaño estimado:** 280 líneas.
 
+**Comprobada el 2026-12-24** (decisiones: `PLAN.md` §11 n.º 816 a 818). Cada rotura se hizo a propósito y el test falló.
+
+| Criterio | Test (`ActivarConTerminosIT`) | Rotura |
+|---|---|---|
+| 1 (activar) | `sin_texto_publicado_se_activa_como_siempre_...` | — |
+| 6 | `sin_el_numero_o_con_uno_viejo_...` | Gastar el enlace al rechazar; activar sin guardar la constancia |
+| 7 | `un_enlace_que_no_sirve_contesta_lo_mismo_...` | Mirar el número antes que el enlace |
+| 8 | `el_primer_administrador_y_el_alumno_de_la_lista_...` | Activar sin guardar la constancia |
+| 16 (activar) | `con_la_exigencia_apagada_...` | — |
+
+La llave apagada se prueba armando el servicio a mano: otra configuración sería otro arranque de Spring.
+Con la app levantada: sin texto se activa; publicado, 409 sin número y 204 con la vigente; el enlace inventado o usado
+da 400 igual con y sin número; con `AULAQUEST_IDENTITY_TERMS_ENFORCED=false` se activa sin número y sale el aviso.
+
 ## T4 — El freno y sus exenciones, sin prenderlo
 
 - **Depende de:** T3
