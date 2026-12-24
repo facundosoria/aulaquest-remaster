@@ -1,6 +1,6 @@
 # Tareas: términos legales
 
-**Propuesta, sin aprobar.** Identificador para el gate: `identity-terminos/T<n>`. Cada tarea es un pull request de unas 400
+**Aprobada por el dueño (2026-12-24).** Identificador para el gate: `identity-terminos/T<n>`. Cada tarea es un pull request de unas 400
 líneas con sus tests.
 
 Orden: T1 → T2 → T3 → T4 → T5 → T7. T6 va después de T2 y puede ir en paralelo con T3 a T5. **T5 no se junta sin T4:** T4
@@ -22,6 +22,17 @@ ejemplo ni documento lleva un texto que parezca legal. La fecha de la migración
   bloquear la organización, publicar sin guardar la aceptación, no mirar la revisión del borrador, no mirar
   su `id` (el caso de Ana y Bruno).
 - **Tamaño estimado:** 420 líneas.
+
+**Comprobada el 2026-12-24** (decisiones: `PLAN.md` §11 n.º 810 a 812). Cada rotura se hizo a propósito y el test falló.
+
+| Criterio | Test | Rotura |
+|---|---|---|
+| 2 | `PublicarTerminosIT` (`el_administrador_guarda_...`, `solo_el_administrador_...`) | Publicar sin guardar la aceptación |
+| 3 | `PublicarTerminosIT.lo_que_no_cumple_...`, `TermsTextTest` | — |
+| 4 | `PublicarTerminosIT.con_un_borrador_que_ya_no_es_...`, `PublicarTerminosConcurrenteIT` | No mirar la revisión; no mirar el `id`; no bloquear la organización |
+
+De la revisión (§11 n.º 842): `TermsTextTest` rechaza lo que no se ve y lo que invierte la lectura; roturas: volver a
+`isBlank()` solo y aceptar `U+202E`, y el test falló.
 
 ## T2 — Leer y aceptar
 

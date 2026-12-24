@@ -21,6 +21,7 @@ Una sección por módulo: cada uno agrega sus filas solo en la suya.
 | Cuentas (listar, ver, crear un administrador, suspender, reactivar, dar de baja, cambiar el rol y corregir el nombre propio) | Administrador y gestor | [`cuentas.md`](cuentas.md) | `backend/.../identity` (`AccountController`, `AccountService`, `AccountStatusService`, `AccountRoleService`, `OwnNameService`; `courses`: `CourseRoleCommitments`) |
 | Invitaciones (dar de alta por correo una cuenta de cualquier rol y activarla; reenviar y anular) | Administrador y gestor; activa la persona invitada | [`invitaciones.md`](invitaciones.md) | `backend/.../identity` (`AccountController`, `AuthController`, `InvitationService`, `InvitationPolicy`) |
 | Recuperar al administrador que perdió su correo (un comando del servidor emite un código) | Quien opera la instalación y ese administrador | [`primer-administrador.md`](primer-administrador.md#recuperar-a-un-administrador) | `backend/.../identity` (`RecoverAdminCommand`, `AdminRecoveryService`) |
+| Términos legales (borrador y publicación; todavía no se leen ni frenan) | Administrador | [`terminos.md`](terminos.md) | `backend/.../identity` (`TermsController`, `TermsPublishingService`) |
 | Primer administrador (crear una organización y su primer administrador con un comando del servidor) | Quien opera la instalación | [`primer-administrador.md`](primer-administrador.md) | `backend/.../identity` (`FirstAdminCommand`, `FirstAdminService`) |
 
 ### `ai`
