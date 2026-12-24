@@ -8,6 +8,7 @@ import java.util.UUID;
 
 import com.aulaquest.courses.domain.Enrollment;
 import com.aulaquest.courses.domain.EnrollmentStatus;
+import com.aulaquest.courses.spi.CohortStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -64,6 +65,14 @@ public interface Enrollments {
 			where e.accountId = :accountId and e.active = true and e.status = :status and e.cohortId in :cohortIds
 			""")
 	Set<UUID> findCohortIdsWith(UUID accountId, EnrollmentStatus status, Collection<UUID> cohortIds);
+
+	/** Si la cuenta tiene una inscripción sin retirar, con alguno de esos estados, en una cohorte sin archivar. */
+	@Query("""
+			select count(e) > 0 from Enrollment e
+			where e.accountId = :accountId and e.active = true and e.status in :statuses
+			  and exists (select 1 from Cohort c where c.id = e.cohortId and c.active = true and c.status <> :archived)
+			""")
+	boolean studiesUnarchived(UUID accountId, Collection<EnrollmentStatus> statuses, CohortStatus archived);
 
 	/** Las cohortes vivas (de cualquier estado) en que la cuenta tiene una inscripción sin retirar con ese estado. */
 	@Query("""

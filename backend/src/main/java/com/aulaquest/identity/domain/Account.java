@@ -142,6 +142,20 @@ public class Account {
 		become(AccountStatus.ACTIVE);
 	}
 
+	/**
+	 * Solo una cuenta activada y viva. Un alumno sin curso que deja de ser alumno ya no espera ninguno: queda activa.
+	 */
+	public void changeRole(Role next) {
+		if (status == AccountStatus.PENDING_EMAIL || status == AccountStatus.DEACTIVATED) {
+			throw new ProblemException(ProblemType.CONFLICT,
+					"El rol se cambia en una cuenta activada y sin dar de baja.");
+		}
+		this.role = next;
+		if (status == AccountStatus.PENDING_COURSE) {
+			become(AccountStatus.ACTIVE);
+		}
+	}
+
 	public void deactivate(Instant now) {
 		become(AccountStatus.DEACTIVATED);
 		this.deactivatedAt = now;

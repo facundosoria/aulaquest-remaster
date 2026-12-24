@@ -9,6 +9,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import com.aulaquest.identity.spi.AccountDirectory;
+import com.aulaquest.identity.spi.AccountLocks;
 import com.aulaquest.identity.spi.AccountSummary;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
@@ -23,13 +24,21 @@ class ProfessorAccounts {
 
 	private final AccountDirectory accounts;
 
-	ProfessorAccounts(AccountDirectory accounts) {
+	private final AccountLocks locks;
+
+	ProfessorAccounts(AccountDirectory accounts, AccountLocks locks) {
 		this.accounts = accounts;
+		this.locks = locks;
 	}
 
-	/** @throws ProblemException 400 si alguna no puede dar cohortes */
+	/**
+	 * Toma las cuentas antes de mirarlas: si a la vez les cambian el rol, uno espera al otro.
+	 *
+	 * @throws ProblemException 400 si alguna no puede dar cohortes
+	 */
 	void requireTeachers(Collection<UUID> accountIds) {
-		Map<UUID, AccountSummary> found = byId(accountIds);
+		Map<UUID, AccountSummary> found = locks.lockAll(accountIds).stream()
+				.collect(Collectors.toMap(AccountSummary::id, Function.identity()));
 		for (UUID id : accountIds) {
 			AccountSummary account = found.get(id);
 			if (account == null || !account.isActive() || account.isStudent()) {
