@@ -30,6 +30,33 @@ ya existen.
 - **Evidencia:** `AjusteDeLiquidacionIT`; roturas: no cortar en el saldo, no dejar constancia sin movimiento, no restar lo
   ya pagado, no asegurar la cuenta antes de ajustar.
 - **Tamaño estimado:** 320 líneas.
+- **Estado (2026-12-24):** hecha. Evidencia en `AjusteDeLiquidacionIT` (22 pruebas). Los criterios 8, 9 y 13 solo en lo de `economy`; el pedido, la vista previa y el permiso son de T3.
+
+| Qué | Test | Rotura que lo hace fallar | Estado |
+|---|---|---|---|
+| Sube: cobra lo que no había cobrado | `sube_lo_que_no_habia_cobrado` | ninguna rotura propia probada (no hay nada pagado ni tope en juego) | comprobado |
+| Baja sin gastar | `baja_sin_haber_gastado_y_saca_todo` | no restar lo ya pagado | comprobado |
+| Baja con el saldo gastado; el saldo nunca negativo | `baja_con_el_saldo_gastado_y_saca_solo_lo_que_hay` | no cortar en el saldo | comprobado |
+| Vuelve a aprobar: cobra solo lo que le sacaron | `vuelve_a_aprobar_y_cobra_solo_lo_que_le_habian_sacado` | no restar lo ya pagado | comprobado |
+| 40→45 con 50 ganados en otro lado: 0; después 30 | `lo_ganado_en_otro_desafio_no_se_toca_y_al_volver_cobra_treinta` | no cortar en el saldo | comprobado |
+| Otro intento aprueba: cobra lo que falta | `otro_intento_del_desafio_cobra_solo_lo_que_falta` | no restar lo ya pagado | comprobado |
+| Saldo en el máximo: no entra nada | `con_el_saldo_en_el_maximo_no_entra_nada_y_queda_la_constancia` | no cortar en el máximo; sin constancia | comprobado |
+| El que el máximo había cortado pierde solo lo que cobró (90→40) | `baja_el_que_el_maximo_habia_cortado_y_saca_lo_que_de_verdad_pago` | no restar lo ya pagado | comprobado |
+| Aprobado nunca saca | `aprobado_nunca_saca_aunque_corresponda_menos_de_lo_pagado` | dejar que aprobado saque | comprobado |
+| Misma revisión: no mueve; otro contenido, 409 | `la_misma_revision_no_mueve_de_nuevo_y_con_otro_contenido_es_409` | no comparar el contenido | comprobado |
+| Constancia aunque no mueva | `una_revision_que_no_movio_nada_queda_hecha` | dejar constancia solo con movimiento | comprobado |
+| Reabre la cuenta cerrada de quien cursa | `reabre_la_cuenta_cerrada_de_quien_cursa` | no asegurar la cuenta | comprobado |
+| Retirado o cohorte archivada: 409 y nada cambia | `con_el_alumno_retirado_o_la_cohorte_archivada_es_409_y_no_cambia_nada` | aceptar la cerrada si no mueve | comprobado |
+| Gastar antes o después | `un_gasto_antes_del_ajuste_le_deja_menos_para_sacar`, `un_gasto_despues_del_ajuste_ya_no_alcanza` | leer el saldo antes del bloqueo | comprobado |
+| Liquidar a la vez | `liquidar_otro_intento_a_la_vez_no_pisa_el_saldo` | no restar lo ya pagado (ninguna rotura propia del orden la hace fallar sola) | comprobado |
+| Dos revisiones y la misma dos veces a la vez | `dos_revisiones_a_la_vez_no_sacan_dos_veces`, `la_misma_revision_dos_veces_a_la_vez_deja_un_solo_asiento` | leer lo pagado o la constancia antes del bloqueo | comprobado |
+| Cierre diario antes o después | `si_el_cierre_diario_llega_antes_el_ajuste_es_409`, `si_el_ajuste_llega_antes_que_el_cierre_diario_entran_los_dos` | ninguna rotura propia probada | comprobado |
+| La hora es la de después del bloqueo | `la_hora_es_la_de_despues_del_bloqueo` | tomar la hora antes | comprobado |
+| Un pedido mal armado no entra | `un_pedido_mal_armado_no_entra` | sacar la regla de desaprobado con monedas; sacar la de negativo y decimales | comprobado |
+| Un intento es de una sola cuenta: liquidado, recuperado o ajustado en otra, no se toca | `el_liquidado_en_otra_cuenta_no_se_ajusta`, `el_recuperado_en_otra_cuenta_no_se_ajusta`, `el_ajustado_en_una_cuenta_no_se_mueve_en_otra` | una por caso: no mirar las liquidaciones, las recuperaciones o los ajustes; no mirar al liquidar ni al recuperar | comprobado |
+
+Roturas que probó además la revisión: pagar solo si el intento ya tenía algo pagado (cae `sube_lo_que_no_habia_cobrado`)
+y reabrir la cuenta sin preguntar (cae `si_el_cierre_diario_llega_antes_el_ajuste_es_409`).
 
 ## T10 — `economy` ajusta las vidas
 
@@ -44,6 +71,24 @@ Va después de T1; lleva el 10 para no cambiar los números que ya cita `grading
   gate en verde.
 - **Evidencia:** `AjusteDeVidasIT`; roturas: sacar la vida que liberó un retiro, pasar el máximo, sacar una reservada.
 - **Tamaño estimado:** 280 líneas.
+- **Estado (2026-12-24):** hecha. Evidencia en `AjusteDeVidasIT` (22 pruebas). Los criterios 10, 15, 30 y 32 solo en lo de
+  `economy`; decidir cuándo pedir cada cosa es de T2 a T4.
+
+| Qué | Test | Rotura que lo hace fallar | Estado |
+|---|---|---|---|
+| 10: la perdida se recupera; en el máximo no, y no es error | `el_que_la_habia_perdido_la_recupera_al_aprobar`, `con_las_vidas_en_el_maximo_no_la_recupera_y_no_es_error` | pasar el máximo | comprobado |
+| 10: con vida en juego y desaprobado, la pierde; sin libres, nada | `el_aprobado_con_vida_en_juego_la_pierde_al_desaprobar_y_en_el_mismo_ajuste_las_monedas`, `sin_una_vida_libre_no_saca_la_que_esta_en_juego` | sacar una reservada | comprobado |
+| 10: ir y volver nunca mueve más de una | `ir_y_volver_nunca_suma_ni_resta_mas_de_una` | no sumar los ajustes anteriores | comprobado |
+| 10: la que liberó un retiro no se saca | `la_que_libero_un_retiro_no_se_saca`, `sin_una_vida_jugada_no_se_mueve_nada` | tratar cualquier reserva liberada como aprobada | comprobado |
+| 15: anular devuelve la perdida | `anular_el_que_la_habia_perdido_la_devuelve` | rechazar `NOT_LOST` desaprobado (la probó la revisión) | comprobado |
+| 30: recuperación, se saca y se devuelve, sin monedas | `el_de_recuperacion_pierde_la_que_dio_y_la_vuelve_a_dar`, `el_de_recuperacion_que_no_habia_dado_la_da_al_aprobar_hasta_el_maximo`, `el_de_recuperacion_que_no_sumo_en_el_maximo_no_pierde_ninguna`, `el_de_recuperacion_no_saca_una_vida_en_juego` | no mirar la constancia de recuperación; pasar el máximo; sacar una reservada | comprobado |
+| 32: `keepLife` libera sin perder y corregir no la mueve | `con_keep_life_la_reserva_se_libera_sin_perderla`, `con_keep_life_el_aprobado_cobra_y_queda_como_aprobado` | que `keepLife` cobre | comprobado |
+| Misma revisión; otra vida, 409 | `la_misma_revision_no_mueve_de_nuevo_y_con_otra_vida_es_409` | repetida sin la vida | comprobado |
+| Pedido contradictorio | `un_pedido_que_no_puede_ser_no_entra` | no validar la combinación | comprobado |
+| Aviso de vidas agotadas | `sacar_la_ultima_vida_avisa_que_se_agotaron` | avisar solo con `CHALLENGE_DEBIT` (la probó la revisión) | comprobado |
+| Un intento de recuperación es de una sola cuenta | `el_de_recuperacion_de_otra_cuenta_no_mueve_vidas` | no mirar la cuenta al ajustar | comprobado |
+| Ajuste solo de vida después del cierre diario: 409 | `solo_la_vida_despues_del_cierre_diario_es_409` | sacar el control de cuenta abierta de `adjust` | comprobado |
+| Carreras con hilos reales | `dos_revisiones_a_la_vez_no_sacan_dos_vidas`, `reservar_la_ultima_antes_del_ajuste_la_deja`, `reservar_despues_del_ajuste_ya_no_encuentra_vida` | no sumar los ajustes; sacar una reservada | comprobado |
 
 ## T2 — El premio y la vida se deciden al cerrar
 
