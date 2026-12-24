@@ -1,0 +1,31 @@
+package com.aulaquest.challenges.application;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import com.aulaquest.challenges.domain.rules.CourseGrade;
+import com.aulaquest.challenges.domain.rules.GradeNotice;
+import com.aulaquest.challenges.spi.ChallengeStatus;
+import org.springframework.data.domain.Page;
+
+/** La planilla de una cohorte: las columnas y una página de filas. */
+public record GradesheetView(List<Column> challenges, Page<Row> students) {
+
+	public record Column(UUID id, String title, boolean mandatory, ChallengeStatus status) {
+	}
+
+	public record Row(UUID accountId, String firstNames, String lastNames, String studentNumber, Instant enrolledAt,
+			BigDecimal finalScore, CourseGrade.Status finalGradeStatus, List<Cell> cells) {
+	}
+
+	/**
+	 * @param attemptId el intento que da la nota, o {@code null}
+	 * @param attempts los normales que usó, sin anulados ni cancelados
+	 * @param corrected si la nota que cuenta la puso o cambió el docente
+	 */
+	public record Cell(UUID challengeId, CourseGrade.CellStatus status, BigDecimal countedScore, UUID attemptId,
+			int attempts, boolean gradingPending, boolean corrected, GradeNotice gradeNotice) {
+	}
+}

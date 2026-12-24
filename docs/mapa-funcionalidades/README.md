@@ -73,6 +73,7 @@ Una sección por módulo: cada uno agrega sus filas solo en la suya.
 | Desafíos (crear, editar, publicar con el contenido listo, archivar) | Administrador, gestor y docente; el alumno ve los publicados | [`desafios.md`](desafios.md) | `backend/.../challenges` (`ChallengeController`, `ChallengeService`, `ChallengesAccess`) |
 | Intentos (abrir, entregar, vencimiento, vida en juego, monedas y XP) | Alumno; docentes de la cohorte | [`intentos.md`](intentos.md) | `backend/.../challenges` (`AttemptController`, `AttemptService`, `AttemptCloser`, `AttemptExpirySweep`) |
 | Resultados de un desafío (por alumno, los propios, bloqueo del archivo de la cohorte) | Docentes de la cohorte; alumno | [`resultados.md`](resultados.md) | `backend/.../challenges` (`ResultController`, `ResultService`, `ChallengesSpiService`) |
+| La planilla de la cohorte (notas por desafío y nota final) | Personal de la cohorte; alumno (la suya) | [`planilla.md`](planilla.md) | `backend/.../challenges` (`GradesheetController`, `GradesheetService`, `CourseGrade`) |
 
 ### `theoretical`
 

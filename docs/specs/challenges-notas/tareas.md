@@ -273,6 +273,16 @@ Es de la primera entrega y va después de T3; lleva el 9 para no cambiar los nú
 - **Evidencia:** `PlanillaIT`; roturas: sacar el control de papel, mandar `gradeNotice` en `grades/me`.
 - **Tamaño estimado:** 420 líneas.
 
+- **Estado (2026-12-24):** hecha. Evidencia en `PlanillaIT` y `e2e/tests/planilla.spec.ts` con la app levantada.
+
+| Qué | Test | Rotura que lo hace fallar | Estado |
+|---|---|---|---|
+| 4 | `una_fila_por_alumno_...`, `un_archivado_va_solo_si_...` | mostrar borradores; mostrar todo archivado; contar recuperación; contar anulados | comprobado |
+| 5 | `la_ven_el_personal_...`, `lo_de_otra_cohorte_...`, `el_alumno_ve_solo_su_fila_...` | sacar el control de papel; dar a `me` las filas de otro; mostrarle al alumno lo archivado que no rindió | comprobado |
+| 6 | `la_pagina_tiene_tope_...` | una consulta por alumno; sin tope de página | comprobado |
+| 28, la celda | `la_nota_automatica_de_un_practico_...` | mandar `gradeNotice` en `grades/me`; no sacarlo a la nota del docente | comprobado |
+| Algo en corrección | `algo_en_correccion_...` | no marcar lo pendiente | comprobado |
+
 ## T8 — La condición final a la vista
 
 - **Depende de:** T3, T7
