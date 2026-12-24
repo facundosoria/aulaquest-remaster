@@ -186,7 +186,7 @@ docente; que el gestor nunca pueda volver a invitar.
 
   | Criterio | Test | Rotura que lo hace fallar |
   |---|---|---|
-  | 8 | `el_boton_encola_...`, `encola_quien_puede_...` | — |
+  | 8 | `el_boton_encola_...`, `encola_quien_puede_...` | Volver a encolar una fila que ya está en cola |
   | 9, el tope | `salen_veinte_por_minuto_...`, `lo_que_otra_instancia_...`, `dos_instancias_a_la_vez_...` | Contar el tope por organización |
   | 9, sin dos invitaciones | `lo_que_falla_al_marcar_...`, `si_la_base_se_cae_...` | Marcar `INVITED` en otra transacción que la cuenta |
   | 10 | `cada_correo_recibe_lo_que_corresponde_...` | Dejar en cola una fila que falló |
