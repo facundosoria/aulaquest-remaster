@@ -118,7 +118,8 @@ public final class MonolithClient implements Monolith, AutoCloseable {
 		HttpRequest request = request("/claims")
 				.header("Content-Type", "application/json")
 				.POST(HttpRequest.BodyPublishers.ofByteArray(
-						json.writeValueAsBytes(Map.of("workerId", config.workerId(), "profiles", profiles))))
+						json.writeValueAsBytes(Map.of("workerId", config.workerId(), "profiles", profiles,
+								"contract", Job.REASONS_CONTRACT))))
 				.build();
 		HttpResponse<byte[]> response = send("pedir trabajo", request, policy.requestTimeout(), MAX_CLAIM_BYTES,
 				BodySubscribers.ofByteArray());
@@ -259,11 +260,17 @@ public final class MonolithClient implements Monolith, AutoCloseable {
 					Instant.parse(text(node, "leaseExpiresAt")), text(node, "profile"),
 					new Job.Limits(cpus.doubleValue(), integer(limits, "pids"), integer(limits, "timeoutSeconds"),
 							integer(limits, "memoryMb"), !LIMITS.containsAll(limits.propertyNames())),
-					runPlan);
+					runPlan, contract(node));
 		} catch (IllegalArgumentException | DateTimeParseException e) {
 			// Sin la causa: su mensaje puede citar el lease.
 			throw protocol();
 		}
+	}
+
+	/** Un monolito anterior no lo dice, y ante algo que no se entiende se habla como con él. */
+	private static int contract(JsonNode claim) {
+		JsonNode value = claim.path("contract");
+		return value.isInt() && value.intValue() >= Job.REASONS_CONTRACT ? Job.REASONS_CONTRACT : 1;
 	}
 
 	private JsonNode parse(byte[] body) throws MonolithException {
