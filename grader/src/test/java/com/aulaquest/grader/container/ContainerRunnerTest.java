@@ -226,4 +226,29 @@ class ContainerRunnerTest {
 			never.countDown();
 		}
 	}
+
+	/** La imagen es la que dice la inspección del contenedor, no la de la configuración. */
+	@Test
+	void la_imagen_de_la_corrida_sale_del_contenedor() throws Exception {
+		String ran = "sha256:" + "b".repeat(64);
+		for (String[] expected : new String[][] { { ran, ran }, { "alpine:latest", null }, { "", null } }) {
+			docker.on("inspect", 200,
+					FakeDocker.state(false, 0, false).replaceFirst("\\{", "{\"Image\":\"" + expected[0] + "\","));
+
+			assertThat(runner(Duration.ofSeconds(30)).run(spec()).image()).isEqualTo(expected[1]);
+		}
+	}
+
+	/** El que se corta por tiempo también dice en qué imagen corrió. */
+	@Test
+	void un_trabajo_cortado_por_tiempo_dice_su_imagen() throws Exception {
+		String ran = "sha256:" + "d".repeat(64);
+		docker.on("inspect", 200,
+				FakeDocker.state(true, 0, false).replaceFirst("\\{", "{\"Image\":\"" + ran + "\","));
+
+		ContainerRun run = runner(Duration.ZERO).run(spec());
+
+		assertThat(run.ending()).isEqualTo(Ending.TIMED_OUT);
+		assertThat(run.image()).isEqualTo(ran);
+	}
 }

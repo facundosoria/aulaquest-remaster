@@ -96,14 +96,16 @@ class CohortAccessTest {
 
 	@Test
 	void cada_rol_tiene_los_permisos_de_la_spec() {
-		assertThat(grants.forRole("STUDENT")).containsExactlyInAnyOrder("courses.cohorts.read", "courses.enrollments.self");
+		assertThat(grants.forRole("STUDENT")).containsExactlyInAnyOrder("courses.cohorts.read", "courses.enrollments.self",
+				"courses.contents.read");
 		assertThat(grants.forRole("PROFESSOR")).containsExactlyInAnyOrder("courses.course-bases.read",
 				"courses.course-bases.write", "courses.cohorts.read", "courses.cohorts.create", "courses.cohorts.write",
-				"courses.enrollments.read", "courses.enrollments.write");
+				"courses.enrollments.read", "courses.enrollments.write", "courses.contents.read", "courses.contents.write",
+				"courses.roster.write");
 		assertThat(grants.forRole("GESTOR")).containsAll(grants.forRole("PROFESSOR"))
-				.contains("courses.cohorts.manage-all").hasSize(8);
+				.contains("courses.cohorts.manage-all").hasSize(11);
 		assertThat(grants.forRole("ADMIN")).containsAll(grants.forRole("GESTOR")).contains("courses.cohorts.read-all",
-				"courses.cohorts.write-all", "courses.cohorts.archive-all", "courses.enrollments.self").hasSize(12);
+				"courses.cohorts.write-all", "courses.cohorts.archive-all", "courses.enrollments.self").hasSize(15);
 	}
 
 	private CohortAccess access(String accountRole, String cohortRole) {

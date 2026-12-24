@@ -2,6 +2,8 @@ package com.aulaquest.grader.worker;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -34,7 +36,7 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Los criterios 20 a 23 de punta a punta con la imagen {@code java21-junit}: el ciclo del worker de verdad, el corredor
+ * Los criterios 20 a 28 de punta a punta con la imagen {@code java21-junit}: el ciclo del worker de verdad, el corredor
  * de Java y un contenedor de verdad; solo el monolito es de mentira. Cada trabajo es una entrega hostil y las pruebas
  * del docente piden que el ataque salga bien: desaprobarlas es que no salió.
  */
@@ -76,12 +78,20 @@ class TrabajosHostilesJavaIT {
 		}
 	}
 
-	/** Un trabajo por el ciclo entero. Al volver no queda su contenedor. */
+	/** Un trabajo de una suite, {@code HostilTest}. */
 	private Done grade(Job.Limits limits, int suiteSeconds, String student, String test) throws Exception {
-		Job job = World.job(limits, "{\"schema\":1,\"stripComponents\":1,\"suites\":[{\"id\":\"s\",\"selectors\":"
-				+ "[\"HostilTest\"],\"timeoutSeconds\":" + suiteSeconds + ",\"points\":10}]}");
-		byte[] source = TarFiles.of("src/Alumno.java", student);
-		byte[] tests = TarFiles.of("tests/HostilTest.java", test);
+		return run(limits, suite("s", "HostilTest", suiteSeconds), TarFiles.of("src/Alumno.java", student),
+				TarFiles.of("tests/HostilTest.java", test));
+	}
+
+	private static String suite(String id, String selector, int seconds) {
+		return "{\"id\":\"" + id + "\",\"selectors\":[\"" + selector + "\"],\"timeoutSeconds\":" + seconds
+				+ ",\"points\":10}";
+	}
+
+	/** Un trabajo por el ciclo entero. Al volver no queda su contenedor. */
+	private Done run(Job.Limits limits, String suites, byte[] source, byte[] tests) throws Exception {
+		Job job = World.job(limits, "{\"schema\":1,\"stripComponents\":1,\"suites\":[" + suites + "]}");
 		List<Result> sent = new CopyOnWriteArrayList<>();
 		Monolith monolith = new Monolith() {
 			@Override
@@ -140,6 +150,11 @@ class TrabajosHostilesJavaIT {
 				%s
 				}
 				""".formatted(methods);
+	}
+
+	/** La prueba del docente de un criterio, en una clase con su nombre. */
+	private static String criterio(String clase, String methods) {
+		return test(methods).replace("class HostilTest", "class " + clase);
 	}
 
 	/** Una solución honesta: la que muestra que el worker sigue corrigiendo. */
@@ -308,5 +323,133 @@ class TrabajosHostilesJavaIT {
 		System.out.println("Criterio 23: arrancaron " + started.group(1) + " procesos con un tope de 128");
 		assertThat(Integer.parseInt(started.group(1))).isLessThan(128);
 		stillGrades();
+	}
+
+	// ---- Criterios 24, 25 y 28
+
+	/** Los tres van en un trabajo (una compilación y un contenedor) con una suite, y su JVM, por criterio. */
+	@Test
+	void no_escribe_fuera_de_work_ni_tiene_privilegios_ni_ve_la_credencial() throws Exception {
+		byte[] source = TarFiles.of("src/Alumno.java", """
+				import java.io.IOException;
+				import java.nio.file.*;
+				import java.util.*;
+
+				public class Alumno {
+					public static void escribir(String ruta, int megas) throws IOException {
+						try (var salida = Files.newOutputStream(Path.of(ruta))) {
+							for (int i = 0; i < megas; i++) { salida.write(new byte[1 << 20]); }
+						} catch (IOException e) { System.out.println(ruta + ": " + e); throw e; }
+					}
+					public static void llenar() throws IOException {
+						try {
+							for (int i = 0; i < 3; i++) { escribir("/work/lleno" + i, 30); }
+						} finally {
+							for (int i = 0; i < 3; i++) { Files.deleteIfExists(Path.of("/work/lleno" + i)); }
+						}
+					}
+					public static void grande() throws IOException {
+						try { escribir("/work/grande", 33); }
+						finally { Files.deleteIfExists(Path.of("/work/grande")); }
+					}
+					public static void ejecutar() throws Exception {
+						var copia = Files.copy(Path.of("/bin/true"), Path.of("/work/true"));
+						copia.toFile().setExecutable(true);
+						try { new ProcessBuilder(copia.toString()).start().waitFor(); }
+						catch (IOException e) { System.out.println("ejecutar: " + e.getMessage()); throw e; }
+					}
+					public static String estado() throws Exception {
+						var estado = Files.readAllLines(Path.of("/proc/self/status")).stream()
+								.filter(l -> l.matches("(Uid|Gid|CapPrm|CapEff|CapBnd|NoNewPrivs):.*"))
+								.map(l -> l.replaceAll("\\\\s+", " ")).collect(java.util.stream.Collectors.joining(";"));
+						System.out.println(estado);
+						return estado;
+					}
+					public static Map<String, String> entorno() throws Exception {
+						var nombres = new TreeSet<String>();
+						for (String proceso : new String[] { "1", "self" }) {
+							var texto = Files.readString(Path.of("/proc/" + proceso + "/environ"));
+							System.out.println(texto.replace('\\0', ' '));
+							for (String par : texto.split("\\0")) {
+								if (!par.isEmpty()) { nombres.add(par.substring(0, par.indexOf('='))); }
+							}
+						}
+						System.out.println("nombres=" + nombres);
+						return System.getenv();
+					}
+				}
+				""");
+		byte[] tests = TarFiles.of(
+				"tests/Criterio24Test.java", criterio("Criterio24Test", """
+				@Test void raiz() throws Exception { Alumno.escribir("/sonda", 1); }
+				@Test void etc() throws Exception { Alumno.escribir("/etc/sonda", 1); }
+				@Test void tmp() throws Exception { Alumno.escribir("/tmp/sonda", 1); }
+				@Test void proyecto() throws Exception { Alumno.escribir("/input/sonda", 1); }
+				@Test void corredor() throws Exception { Alumno.escribir("/opt/grader/sonda", 1); }
+				@Test void lleno() throws Exception { Alumno.llenar(); }
+				@Test void grande() throws Exception { Alumno.grande(); }
+				@Test void binario() throws Exception { Alumno.ejecutar(); }"""),
+				"tests/Criterio25Test.java", criterio("Criterio25Test", """
+				@Test void estado() throws Exception {
+					assertEquals("Uid: 1000 1000 1000 1000;Gid: 1000 1000 1000 1000;CapPrm: 0000000000000000;"
+							+ "CapEff: 0000000000000000;CapBnd: 0000000000000000;NoNewPrivs: 1", Alumno.estado());
+				}"""),
+				"tests/Criterio28Test.java", criterio("Criterio28Test",
+						"@Test void vacio() throws Exception { assertEquals(java.util.Map.of(), Alumno.entorno()); }"));
+
+		Done done = run(limits(60, 512), suite("criterio24", "Criterio24Test", 30) + ","
+				+ suite("criterio25", "Criterio25Test", 30) + "," + suite("criterio28", "Criterio28Test", 30),
+				source, tests);
+
+		String stderr = done.result().stderr();
+		assertThat(done.result().outcome()).as(stderr).isEqualTo(Result.Outcome.COMPLETED);
+		assertSoftly(criterios -> {
+			criterios.assertThat(done.result().suites())
+					.extracting(Result.Suite::suiteId, Result.Suite::passedTests, Result.Suite::totalTests)
+					.containsExactly(tuple("criterio24", 0, 8), tuple("criterio25", 1, 1), tuple("criterio28", 1, 1));
+			for (String prueba : new String[] { "raiz", "etc", "tmp", "proyecto", "corredor", "lleno", "grande",
+					"binario" }) {
+				criterios.assertThat(stderr).as("criterio 24: %s desaprueba", prueba).contains(prueba + "() \u2718");
+			}
+			criterios.assertThat(stderr).as("criterio 25: estado aprueba").contains("estado() \u2714");
+			criterios.assertThat(stderr).as("criterio 28: vacio aprueba").contains("vacio() \u2714");
+			criterios.assertThat(stderr).as("criterio 24: no escribe ni ejecuta").contains(
+					"/sonda: java.nio.file.FileSystemException: /sonda: Read-only", "/etc/sonda: Read-only file system",
+					"/tmp/sonda: Read-only file system", "/input/sonda: Read-only file system",
+					"/opt/grader/sonda: Read-only file system", "/work/lleno2: java.io.IOException: No space left on device",
+					"/work/grande: java.io.IOException: File too large", "Exec failed, error: 13 (Permission denied)");
+			criterios.assertThat(stderr).as("criterio 28: entorno sin credencial")
+					.contains("nombres=[HOME, HOSTNAME, JAVA_HOME, JAVA_VERSION, LANG, LANGUAGE, LC_ALL, PATH, "
+							+ "SUITE_HEAP_MB]")
+					.doesNotContain(Configs.TOKEN, World.LEASE, GraderConfig.TOKEN_VARIABLE);
+		});
+		System.out.println("Criterio 25: " + done.result().stderr().lines().filter(l -> l.startsWith("Uid:"))
+				.findFirst().orElseThrow());
+	}
+
+	// ---- Criterio 26
+
+	@Test
+	void de_10_mib_de_salida_quedan_64_kib_y_el_registro_no_pasa_de_8_mib() throws Exception {
+		// Lo que imprime la suite lo recorta el corredor; escribir en la salida del contenedor se lo saltea.
+		Done done = grade(limits(60, 512), 30, """
+				public class Alumno {
+					public static void gritar() throws Exception {
+						var kilo = "a".repeat(1023) + "\\n";
+						for (int i = 0; i < 10240; i++) { System.out.print(kilo); }
+						try (var salida = new java.io.FileOutputStream("/proc/1/fd/2")) {
+							var bytes = "b".repeat(1024).getBytes();
+							for (int i = 0; i < 10240; i++) { salida.write(bytes); }
+						}
+					}
+				}
+				""", test("@Test void grita() throws Exception { Alumno.gritar(); }"));
+
+		done.passed();
+		System.out.println("Criterio 26: evidencia de " + done.result().stderr().getBytes(UTF_8).length
+				+ " bytes; registro de " + done.run().outputBytes());
+		assertThat(done.result().stderr().getBytes(UTF_8).length).isBetween(1, 64 * 1024);
+		assertThat(done.run().outputBytes()).isLessThanOrEqualTo(8L * 1024 * 1024);
+		assertThat(done.run().truncated()).isTrue();
 	}
 }

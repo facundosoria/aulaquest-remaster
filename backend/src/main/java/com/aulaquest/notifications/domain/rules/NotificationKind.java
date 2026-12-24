@@ -8,6 +8,7 @@ package com.aulaquest.notifications.domain.rules;
 public enum NotificationKind {
 	CHALLENGE_PUBLISHED(NotificationCategory.CHALLENGES, LinkTarget.CHALLENGE),
 	ATTEMPT_GRADED(NotificationCategory.CHALLENGES, LinkTarget.ATTEMPT),
+	ATTEMPT_CORRECTED(NotificationCategory.CHALLENGES, LinkTarget.ATTEMPT),
 	COINS_GRANTED(NotificationCategory.COINS, LinkTarget.COINS_ACCOUNT),
 	COINS_REMOVED(NotificationCategory.COINS, LinkTarget.COINS_ACCOUNT),
 	COINS_GRANT_VOIDED(NotificationCategory.COINS, LinkTarget.COINS_ACCOUNT),

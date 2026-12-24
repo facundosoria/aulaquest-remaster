@@ -23,6 +23,11 @@ public interface Corridor {
 	 */
 	List<String> command(Job job) throws PlanRejected;
 
+	/** Qué código se corre, según el plan que {@link #command} ya aceptó. */
+	default ProjectAssembler.Code code(Job job) {
+		return ProjectAssembler.Code.STUDENT;
+	}
+
 	/** Ajusta el proyecto y el contenedor, con el proyecto ya armado y antes de correr. */
 	default ContainerSpec prepare(Job job, ProjectAssembler.Project project, ContainerSpec spec) throws IOException {
 		return spec;

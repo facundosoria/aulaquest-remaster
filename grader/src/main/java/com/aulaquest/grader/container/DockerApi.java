@@ -123,6 +123,9 @@ public final class DockerApi {
 			}
 		}
 		isolated.run();
+		if (otherStore(info)) {
+			throw new ContainerException("Docker tiene que usar el almacén de imágenes de containerd.");
+		}
 		if (info.path("NCPU").asDouble(0) < maxCpus) {
 			throw new ContainerException("La máquina tiene menos CPU que el techo del worker (max-cpus).");
 		}
@@ -154,13 +157,29 @@ public final class DockerApi {
 		call("start", Request.Method.POST, "/containers/" + name + "/start", null, 204);
 	}
 
-	/** @return el {@code State} del contenedor */
-	JsonNode state(String name) throws ContainerException {
-		JsonNode state = read("inspect", "/containers/" + name + "/json").path("State");
-		if (!state.path("Running").isBoolean()) {
+	/** @return la inspección del contenedor, con su {@code State} */
+	JsonNode inspect(String name) throws ContainerException {
+		JsonNode container = read("inspect", "/containers/" + name + "/json");
+		if (!container.path("State").path("Running").isBoolean()) {
 			throw new ContainerException("Docker no dijo si el contenedor corre.");
 		}
-		return state;
+		return container;
+	}
+
+	/**
+	 * Con el almacén de containerd, el {@code Image} de un contenedor es el digest con el que se fijó la imagen; con
+	 * el clásico es el de la configuración, otro número para la misma imagen ({@code PLAN.md} §12). El monolito
+	 * compara ese identificador entre corridas, así que se exige el primero.
+	 */
+	private static boolean otherStore(JsonNode info) {
+		for (JsonNode pair : info.path("DriverStatus")) {
+			if ("driver-type".equals(pair.path(0).asString(""))
+					&& "io.containerd.snapshotter.v1".equals(pair.path(1).asString(""))) {
+				return false;
+			}
+		}
+		// El demonio de verdad siempre manda el campo, aunque sea nulo.
+		return info.has("DriverStatus");
 	}
 
 	/** Un contenedor que terminó justo antes (409) ya está muerto. */
