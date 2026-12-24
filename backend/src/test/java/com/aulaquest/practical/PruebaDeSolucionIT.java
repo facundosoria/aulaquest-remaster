@@ -34,6 +34,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 /**
  * La prueba de la solución de punta a punta, sin pantalla: se pide, un worker la corrige por HTTP y se cierra sola.
@@ -247,6 +248,8 @@ class PruebaDeSolucionIT {
 					+ "WHEN (OLD.id = '" + prueba.id() + "') EXECUTE FUNCTION prueba_no_se_toca()");
 			correr(aprobado(10, A));
 			assertThat(leer(prueba).status()).isEqualTo(ReferenceRunStatus.QUEUED);
+			// El commit del worker ya pasó; el oyente, llamado solo, tampoco deja salir la falla.
+			assertThatCode(() -> listener.on(aviso(prueba.requestKey()))).doesNotThrowAnyException();
 		}
 		finally {
 			jdbc.execute("DROP TRIGGER IF EXISTS prueba_no_se_toca ON practical_reference_run");
@@ -264,10 +267,7 @@ class PruebaDeSolucionIT {
 		String primera = prueba.requestKey();
 		correr(aprobado(10, A));
 		ReferenceRun antes = leer(prueba);
-		UUID trabajo = jdbc.queryForObject("SELECT id FROM grading_job WHERE request_key = ?", UUID.class, primera);
-
-		GradingFinished aviso = new GradingFinished(escuela.organizacion, trabajo, "practical", primera,
-				JobStatus.DONE, null, Instant.now());
+		GradingFinished aviso = aviso(primera);
 		listener.on(aviso);
 		listener.on(aviso);
 
@@ -291,6 +291,12 @@ class PruebaDeSolucionIT {
 
 		assertThat(leer(vieja).status()).isEqualTo(ReferenceRunStatus.SUPERSEDED);
 		assertThat(pedir(desafio).id()).isNotEqualTo(vieja.id());
+	}
+
+	private GradingFinished aviso(String clave) {
+		UUID trabajo = jdbc.queryForObject("SELECT id FROM grading_job WHERE request_key = ?", UUID.class, clave);
+		return new GradingFinished(escuela.organizacion, trabajo, "practical", clave, JobStatus.DONE, null,
+				Instant.now());
 	}
 
 	private Desafio publicado() {
