@@ -1,6 +1,6 @@
 # Courses-padrón-e-invitaciones: cargar la lista del curso y registrarse con el código
 
-**Estado: el dueño decidió las preguntas 2, 4 y 5 el 2026-12-24.** Siguen abiertas la 1 y la 3 (antes de T4). La 6 fue
+**Estado: el dueño decidió las preguntas 2, 4 y 5 el 2026-12-24.** Siguen abiertas la 1 y la 3 (antes de T4). La 6,
 decidido por el agente el 2026-12-24 con la opción recomendada, a confirmar por el dueño. Función n.º 2 de las que faltan. Sigue a
 `docs/specs/courses/` y a `docs/specs/identity-altas/`, que la dejaron pendiente.
 
