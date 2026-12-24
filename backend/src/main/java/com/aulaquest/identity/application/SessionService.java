@@ -27,6 +27,8 @@ import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
 import com.aulaquest.platform.spi.security.AuthenticatedUser;
 import com.aulaquest.platform.spi.tenant.TenantScope;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -41,6 +43,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class SessionService {
 
+	private static final Logger log = LoggerFactory.getLogger(SessionService.class);
 	private static final String CLOSED_BY_LOGOUT = "LOGOUT";
 	private static final String CLOSED_BY_REUSE = "REFRESH_REUSE";
 
@@ -219,13 +222,26 @@ public class SessionService {
 
 	/** Los datos de quien ya está dentro. */
 	public SessionView current(AuthenticatedUser user) {
-		return read.execute(tx -> {
+		SessionView view = read.execute(tx -> {
 			Organization organization = organizations.findById(user.organizationId()).orElseThrow(SessionService::closed);
 			Account account = accounts.findById(user.accountId()).orElseThrow(SessionService::closed);
-			SessionView view = sessionIssuer.view(organization, account);
-			return new SessionView(view.account(), view.organization(), view.permissions(),
-					pendingTerms(account.id(), clock.instant()).orElse(null));
+			return sessionIssuer.view(organization, account);
 		});
+		return new SessionView(view.account(), view.organization(), view.permissions(), termsToShow(user.accountId()));
+	}
+
+	/**
+	 * Lo que falta aceptar, para los datos propios. Si no se puede leer, van sin ese dato: la pantalla tiene que poder
+	 * arrancar, sobre todo con la exigencia apagada por una falla. En su propia transacción, para que el error no se
+	 * lleve puesto lo demás.
+	 */
+	private TermsRule.Pending termsToShow(UUID accountId) {
+		try {
+			return read.execute(tx -> pendingTerms(accountId, clock.instant()).orElse(null));
+		} catch (RuntimeException e) {
+			log.warn("No se pudo leer qué falta aceptar de los términos: {}", e.getClass().getName());
+			return null;
+		}
 	}
 
 	/** Con la exigencia apagada no se pregunta: nadie queda frenado. */

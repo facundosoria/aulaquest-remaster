@@ -166,6 +166,9 @@ class EndpointsFrenadosIT {
 					|| handler.getBeanType().getEnclosingClass() != null) {
 				return;
 			}
+			// Sin método HTTP no entraría en la vuelta de abajo, y quedaría fuera del control de las exenciones.
+			assertThat(info.getMethodsCondition().getMethods()).as("%s no declara su método HTTP", handler)
+					.isNotEmpty();
 			info.getMethodsCondition().getMethods().forEach(method -> info.getPatternValues()
 					.forEach(pattern -> endpoints.add(new Endpoint(method.name(), pattern, handler, info))));
 		});

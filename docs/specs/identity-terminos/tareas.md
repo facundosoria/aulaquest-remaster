@@ -116,6 +116,8 @@ da 400 igual con y sin número; con `AULAQUEST_IDENTITY_TERMS_ENFORCED=false` se
 | 13 (interceptor) | `EndpointAccessInterceptorTest.con_la_clave_inicial_...` | — |
 | 20 (interceptor) | `EndpointsFrenadosIT.los_cuatro_del_intento_...`, `EndpointAccessInterceptorTest.el_intento_...` | Que la marca alcance sin preguntar; aceptar ajeno, cerrado, en corrección o vencido; dejar pasar sin quien conteste o si lanza; la marca en un quinto endpoint |
 
+De la revisión: `EndpointsFrenadosIT` falla también con un endpoint declarado sin método HTTP (se probó agregando uno).
+
 Nada frena todavía: `termsPending` es falso para todos. Por eso no se probó por HTTP; lo hace T5.
 
 ## T5 — Prender el freno
@@ -143,6 +145,9 @@ Nada frena todavía: `termsPending` es falso para todos. Por eso no se probó po
 | 14 y 15 | `NadieAfueraIT` | — |
 | 16 | `FrenoDeTerminosIT.con_la_exigencia_apagada_...`, `TermsRuleTest` | Ignorar la llave |
 | 20 | `TerminarIntentoFrenadoIT` | las de T4 |
+
+De la revisión: si la consulta de los términos falla, `me` contesta sin `terms`
+(`FrenoDeTerminosIT.si_la_consulta_...`; rotura: sacar la captura del error, y el test falló).
 
 Con la app levantada: dentro del plazo `me` lo dice y todo anda; vencido, 403 `terms-not-accepted`, quien publicó sigue
 administrando, y al aceptar el pedido siguiente anda.
