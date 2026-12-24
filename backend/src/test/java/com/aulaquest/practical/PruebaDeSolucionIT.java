@@ -35,6 +35,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import org.springframework.scheduling.config.CronTask;
+import org.springframework.scheduling.config.ScheduledTask;
+import org.springframework.scheduling.config.ScheduledTaskHolder;
 
 /**
  * La prueba de la solución de punta a punta, sin pantalla: se pide, un worker la corrige por HTTP y se cierra sola.
@@ -73,6 +76,8 @@ class PruebaDeSolucionIT {
 	private PlatformTransactionManager transactions;
 	@Autowired
 	private Clock clock;
+	@Autowired
+	private List<ScheduledTaskHolder> schedulers;
 	@LocalServerPort
 	private int puerto;
 
@@ -234,6 +239,45 @@ class PruebaDeSolucionIT {
 		assertThat(leer(prueba).nextJobAt()).isNull();
 		correr(aprobado(10, A));
 		assertThat(leer(prueba).status()).isEqualTo(ReferenceRunStatus.PASSED);
+	}
+
+	// La tarea
+
+	/** En los tests las tareas no se disparan solas: acá corre lo que quedó registrado. */
+	@Test
+	void la_tarea_queda_programada_cada_minuto_y_recorre_las_pruebas() {
+		ReferenceRun prueba = pedir(escuela.verificado());
+		// Termina el trabajo sin que nadie avise.
+		Cola.vaciar(jdbc);
+		List<ScheduledTask> tareas = schedulers.stream().flatMap(holder -> holder.getScheduledTasks().stream())
+				.filter(tarea -> tarea.toString().contains("ReferenceRunJob.sweepReferenceRuns")).toList();
+		assertThat(tareas).singleElement().extracting(ScheduledTask::getTask).isInstanceOfSatisfying(CronTask.class,
+				cron -> assertThat(cron.getExpression()).isEqualTo("30 * * * * *"));
+
+		tareas.getFirst().getTask().getRunnable().run();
+
+		assertThat(leer(prueba).jobCount()).isEqualTo(2);
+	}
+
+	@Test
+	void una_prueba_que_falla_no_frena_a_las_demas_en_el_barrido() {
+		ReferenceRun rota = pedir(escuela.verificado());
+		ReferenceRun sana = pedir(escuela.verificado());
+		Cola.vaciar(jdbc);
+		jdbc.execute("CREATE FUNCTION prueba_rota() RETURNS trigger LANGUAGE plpgsql AS "
+				+ "$$ BEGIN RAISE EXCEPTION 'a propósito'; END $$");
+		try {
+			jdbc.execute("CREATE TRIGGER prueba_rota BEFORE UPDATE ON practical_reference_run FOR EACH ROW "
+					+ "WHEN (OLD.id = '" + rota.id() + "') EXECUTE FUNCTION prueba_rota()");
+			sweep.sweep(clock.instant());
+		}
+		finally {
+			jdbc.execute("DROP TRIGGER IF EXISTS prueba_rota ON practical_reference_run");
+			jdbc.execute("DROP FUNCTION prueba_rota()");
+		}
+
+		assertThat(leer(rota).jobCount()).isEqualTo(1);
+		assertThat(leer(sana).jobCount()).isEqualTo(2);
 	}
 
 	// El oyente

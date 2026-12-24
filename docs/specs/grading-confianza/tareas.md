@@ -220,6 +220,11 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 | 38 | `PedidoDePruebaDeSolucionIT.las_referencias_de_la_prueba…` | Dar la rama de pruebas como código |
 | 40, segunda vuelta | `PruebaDeSolucionIT.un_control_que_no_aprueba…` | Sin los 10 minutos |
 | Oyente: nunca lanza, repetirlo no cambia nada, se reconstruye | `.si_el_oyente_falla…`, `.el_mismo_aviso_repetido…` | Oyente apagado |
+| 13, reemplazadas con trabajo en la cola | `PedidoDePruebaDeSolucionIT.cambiar_la_version_no_libera…`, `.el_cupo_se_libera…` | No contar las reemplazadas; contar las terminadas; no contar las tomadas |
+| 13, con pedidos a la vez | `.con_pedidos_a_la_vez…` | Contar el cupo antes de encolar |
+| Conexión activa y misma cuenta | `.con_la_conexion_desactivada…` | Sin cada filtro |
+| La tarea se dispara | `PruebaDeSolucionIT.la_tarea_queda_programada…` | El job sin llamar al barrido; sin `@Scheduled` |
+| Un error no frena al resto | `.una_prueba_que_falla_no_frena…` | Sin el `try` por prueba |
 | Reloj que retrocede; corredor muerto | `.si_el_reloj_retrocede…`, `.un_corredor_que_muere…` | Sin mirar el reloj; perder el motivo |
 
 - **Para las que siguen:** `ReferenceRunService.request` no revisa quién pide (lo hace T9). Los controles automáticos,
