@@ -1,5 +1,6 @@
 package com.aulaquest.grader.worker;
 
+import com.aulaquest.grader.archive.ProjectAssembler;
 import static com.aulaquest.grader.worker.World.completed;
 import static com.aulaquest.grader.worker.World.exited;
 import static com.aulaquest.grader.worker.World.job;
@@ -138,5 +139,38 @@ class JavaCorridorTest {
 
 		assertThat(world.downloads).isEmpty();
 		assertThat(world.submitted).singleElement().extracting(Result::reason).isEqualTo("PLAN_SCHEMA");
+	}
+
+	// ---- La prueba de la solución (grading-confianza/T4)
+
+	/** Byte por byte lo que arma {@code practical} ({@code RunPlan.referenceJson}). */
+	private static final String REFERENCE_PLAN = "{\"schema\":2,\"stripComponents\":1,\"solution\":\"REFERENCE\",\"suites\":["
+			+ SUITE + "]}";
+
+	@Test
+	void el_plan_de_la_solucion_pide_la_solucion_y_el_de_una_entrega_no() throws Exception {
+		assertThat(reason(REFERENCE_PLAN)).isEqualTo("aceptado");
+		assertThat(corridor.code(job(new Job.Limits(1, 32, 60, 256), REFERENCE_PLAN)))
+				.isEqualTo(ProjectAssembler.Code.REFERENCE);
+		assertThat(corridor.code(job(new Job.Limits(1, 32, 60, 256), PLAN))).isEqualTo(ProjectAssembler.Code.STUDENT);
+	}
+
+	@Test
+	void ningun_schema_vale_sin_lo_suyo_ni_con_lo_del_otro() {
+		assertThat(reason(PLAN.replace("\"schema\":1", "\"schema\":1,\"solution\":\"REFERENCE\"")))
+				.isEqualTo("PLAN_UNKNOWN_KEY");
+		assertThat(reason(REFERENCE_PLAN.replace("\"REFERENCE\"", "\"MAIN\""))).isEqualTo("PLAN_SCHEMA");
+		assertThat(reason(REFERENCE_PLAN.replace("\"REFERENCE\"", "null"))).isEqualTo("PLAN_SCHEMA");
+		assertThat(reason(REFERENCE_PLAN.replace("\"schema\":2", "\"schema\":3"))).isEqualTo("PLAN_UNKNOWN_KEY");
+		assertThat(reason(REFERENCE_PLAN.replace("\"schema\":2", "\"schema\":\"2\""))).isEqualTo("PLAN_UNKNOWN_KEY");
+	}
+
+	@Test
+	void el_ciclo_le_pide_la_solucion_al_armador_y_sin_ella_rechaza_el_trabajo() {
+		Job job = job(new Job.Limits(1, 32, 60, 256), REFERENCE_PLAN);
+
+		world.cycle(spec -> exited(), corridor).run(job, 0, time -> false);
+
+		assertThat(world.submitted).singleElement().extracting(Result::reason).isEqualTo("REFERENCE_EMPTY");
 	}
 }
