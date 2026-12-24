@@ -92,4 +92,12 @@ Vuelta 1 de la revisión (criterios 15 y 15 bis). Cada rotura se corrió y su te
 - **Riesgo:** alto (está en `identity`).
 - **Qué hacer:** contrato del nombre.
 - **Listo cuando:** criterio 16 y `git gate` en verde.
-- **Evidencia:**
+- **Evidencia:** `comprobado`. `CorregirNombreIT`:
+
+  | Criterio | Test | Rotura |
+  |---|---|---|
+  | 16 | `cambia_solo_el_nombre_propio_...`, `el_tope_se_mide_normalizado_...` | sin NFC; sin juntar espacios; sin validar; sin tope de entrada |
+  | 16 | `cada_cambio_de_nombre_deja_constancia_y_repetirlo_no` (vuelta 1 de la revisión) | no guardar la constancia; guardarla aunque no cambie |
+
+  A mano en `local` con `curl`: un nombre descompuesto y con espacios de más queda compuesto y con uno solo, el `role`
+  mandado de más no cambia nada, y 101 caracteres dan 400.
