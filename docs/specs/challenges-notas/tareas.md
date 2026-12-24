@@ -146,6 +146,7 @@ Va después de T1; lleva el 10 para no cambiar los números que ya cita `grading
 | 11 | `sin_cambio_de_veredicto_solo_cambia_la_experiencia_...` | mover monedas sin cambio de veredicto | comprobado |
 | 12 | `motivo_y_nota_fuera_de_rango_son_400`, `la_misma_nota_un_abierto_en_correccion_o_cancelado_son_409` | ninguna propia | comprobado (anulado es de T4) |
 | 13 | `con_el_alumno_retirado_o_la_cohorte_archivada_...`, `con_la_cuenta_cerrada_de_quien_cursa_la_reabre_y_sigue` | no confirmar que cursa | comprobado |
+| Lo ya pagado sale de los asientos de `economy`, no de `coins_awarded` | `si_el_maximo_habia_cortado_el_premio_se_saca_lo_pagado_y_no_lo_que_dice_el_intento` | calcular lo que queda desde `coins_awarded` | comprobado |
 | 18 y 19 | `repetir_contesta_lo_mismo_...`, `el_mismo_pedido_dos_veces_a_la_vez_...`, `de_dos_docentes_...` | no releer tras el bloqueo; no comparar la revisión esperada | comprobado |
 | 20 | `gastar_mientras_se_corrige_...`, `si_se_corrige_antes_de_que_cierre_otro_intento_...`, `si_el_otro_intento_cierra_antes_...` | ninguna propia | comprobado |
 | 23 y 24 | `el_docente_baja_la_nota_automatica_...` | que `complete` escriba sobre un cerrado | comprobado |

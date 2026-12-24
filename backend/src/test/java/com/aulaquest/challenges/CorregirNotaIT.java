@@ -119,6 +119,40 @@ class CorregirNotaIT {
 		EconomyInvariants.assertHold(jdbc, curso.cohorte().id());
 	}
 
+	/**
+	 * El saldo máximo cortó el premio: el intento dice 100 y la cuenta recibió 60. Lo ya pagado sale de los asientos
+	 * de {@code economy}, así que bajar saca 60 y no queda nada sin recuperar.
+	 */
+	@Test
+	void si_el_maximo_habia_cortado_el_premio_se_saca_lo_pagado_y_no_lo_que_dice_el_intento() {
+		Desafios.Curso curso = curso();
+		UUID desafio = desafio(curso, 70);
+		llenar(curso, "9999999939.99");
+		UUID a = id(intentar(curso.alumno(), desafio));
+		assertThat(notas.intento(a)).containsEntry("coins_awarded", 100);
+
+		GradeCorrector.Correction baja = notas.corregir(curso, a, "40");
+
+		assertThat(baja.coinsMoved()).isEqualByComparingTo("-60");
+		assertThat(baja.coinsNotRecovered()).isZero();
+		assertThat(notas.intento(a)).containsEntry("coins_awarded", 0).containsEntry("unrecovered", "0.00");
+		assertThat(notas.saldo(curso)).isEqualTo("9999999939.99");
+		EconomyInvariants.assertHold(jdbc, curso.cohorte().id());
+	}
+
+	/** Deja el saldo en {@code monto}, con su asiento, para que el premio choque con el máximo. */
+	private void llenar(Desafios.Curso curso, String monto) {
+		assertThat(jdbc.update("""
+				INSERT INTO economy_coin_entry (id, organization_id, account_id, type, amount, balance_after, reference_id,
+				    created_at)
+				SELECT gen_random_uuid(), organization_id, id, 'MANUAL_GRANT_CREDIT', CAST(? AS numeric),
+				    balance + CAST(? AS numeric), gen_random_uuid(), clock_timestamp()
+				FROM economy_account WHERE cohort_id = ? AND student_id = ?""", monto, monto, curso.cohorte().id(),
+				curso.alumnoId())).isEqualTo(1);
+		jdbc.update("UPDATE economy_account SET balance = balance + CAST(? AS numeric) WHERE cohort_id = ?"
+				+ " AND student_id = ?", monto, curso.cohorte().id(), curso.alumnoId());
+	}
+
 	/** Criterio 8 y la primera mitad del 9: baja con el saldo gastado, y al volver cobra solo lo que le sacaron. */
 	@Test
 	void baja_con_el_saldo_gastado_y_al_volver_a_aprobar_cobra_solo_lo_que_le_sacaron() {
