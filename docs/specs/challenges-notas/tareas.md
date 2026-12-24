@@ -127,6 +127,29 @@ Va después de T1; lleva el 10 para no cambiar los números que ya cita `grading
   las revisiones.
 - **Tamaño estimado:** 620 líneas: van en dos pull requests, primero el servicio con sus tests y después los
   endpoints con `preview` y `revisions`.
+- **Estado (2026-12-24), primera mitad:** hecho el servicio (`GradeCorrector`), sin endpoints. Faltan `POST
+  corrections` con `preview`, `GET revisions`, probar con la app levantada y la rotura del `gradeNotice` en las
+  revisiones.
+
+| Qué | Test | Rotura que lo hace fallar | Estado |
+|---|---|---|---|
+| 7 | `de_desaprobado_a_aprobado_paga_el_premio_da_la_experiencia_y_aprueba_el_resultado` | ninguna propia | comprobado |
+| 8, 9 y la tabla de monedas | `baja_con_el_saldo_gastado_...`, `lo_ganado_en_otro_desafio_...`, `baja_sin_haber_gastado_...`, `otro_intento_cobra_solo_lo_no_recuperado_...` | restar lo no recuperado del mismo intento; mover sin cambio de veredicto | comprobado |
+| 10 y el acumulado de la vida | `la_vida_perdida_se_recupera_al_aprobar_y_lo_anotado_es_el_acumulado` | anotar lo de la última revisión | comprobado |
+| 11 | `sin_cambio_de_veredicto_solo_cambia_la_experiencia_...` | mover monedas sin cambio de veredicto | comprobado |
+| 12 | `motivo_y_nota_fuera_de_rango_son_400`, `la_misma_nota_un_abierto_en_correccion_o_cancelado_son_409` | ninguna propia | comprobado (anulado es de T4) |
+| 13 | `con_el_alumno_retirado_o_la_cohorte_archivada_...`, `con_la_cuenta_cerrada_de_quien_cursa_la_reabre_y_sigue` | no confirmar que cursa | comprobado |
+| 18 y 19 | `repetir_contesta_lo_mismo_...`, `el_mismo_pedido_dos_veces_a_la_vez_...`, `de_dos_docentes_...` | no releer tras el bloqueo; no comparar la revisión esperada | comprobado |
+| 20 | `gastar_mientras_se_corrige_...`, `si_se_corrige_antes_de_que_cierre_otro_intento_...`, `si_el_otro_intento_cierra_antes_...` | ninguna propia | comprobado |
+| 23 y 24 | `el_docente_baja_la_nota_automatica_...` | que `complete` escriba sobre un cerrado | comprobado |
+| 25 | `en_correccion_no_se_pone_la_nota_a_mano` | ninguna propia | comprobado |
+| 28 y 29, sin planilla ni revisiones | `CorregirPracticoIT` | que el aviso no mire quién puso la nota | comprobado en lo del servicio y los `GET` de hoy |
+| 30 | `el_de_recuperacion_...` (dos) | anotar lo de la última revisión | comprobado |
+| 31 y 32 | `con_un_intento_abierto_lo_que_se_decide_al_cerrarlo_sale_de_la_correccion` | las de T2 | comprobado |
+| 33 | `al_bajar_el_que_pago_sigue_aprobado_con_la_fecha_del_otro_...` | ninguna propia | comprobado |
+| Quién corrige | `corrige_el_personal_con_papel_de_escritura_y_nadie_mas`, `ChallengesCorrectPermissionTest` | dejar corregir al administrador | comprobado |
+| El nodo que se cierra y se abre | `el_nodo_siguiente_se_cierra_y_se_abre_con_la_correccion` | ninguna propia | comprobado |
+| Probado con la app levantada | — | — | no hecho (no hay endpoint) |
 
 Mientras no esté T5, el alumno ve el cambio y su motivo en el intento, pero no le llega aviso.
 
