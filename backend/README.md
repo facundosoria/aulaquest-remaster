@@ -114,6 +114,8 @@ escritos; si los necesitás, sacalos antes.
 
 El código por correo al entrar está prendido salvo `aulaquest.identity.second-factor.email-enabled=false` (así está en `local` y en los tests).
 
+Si una organización publicó sus términos, activar una cuenta exige aceptarlos. `aulaquest.identity.terms.enforced=false` (o `AULAQUEST_IDENTITY_TERMS_ENFORCED=false`) lo apaga: lo publicado y lo aceptado queda.
+
 ## Primer administrador
 
 En una instalación nueva no hay ninguna cuenta. La organización y su primer administrador se crean con un comando, en

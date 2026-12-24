@@ -21,6 +21,7 @@ Una sección por módulo: cada uno agrega sus filas solo en la suya.
 | Cuentas (listar, ver, crear un administrador, suspender, reactivar, dar de baja, cambiar el rol y corregir el nombre propio) | Administrador y gestor | [`cuentas.md`](cuentas.md) | `backend/.../identity` (`AccountController`, `AccountService`, `AccountStatusService`, `AccountRoleService`, `OwnNameService`; `courses`: `CourseRoleCommitments`) |
 | Invitaciones (dar de alta por correo una cuenta de cualquier rol y activarla; reenviar y anular) | Administrador y gestor; activa la persona invitada | [`invitaciones.md`](invitaciones.md) | `backend/.../identity` (`AccountController`, `AuthController`, `InvitationService`, `InvitationPolicy`) |
 | Recuperar al administrador que perdió su correo (un comando del servidor emite un código) | Quien opera la instalación y ese administrador | [`primer-administrador.md`](primer-administrador.md#recuperar-a-un-administrador) | `backend/.../identity` (`RecoverAdminCommand`, `AdminRecoveryService`) |
+| Términos legales (borrador, publicación, lectura y aceptación; todavía no frenan) | Administrador; lee y acepta cualquiera | [`terminos.md`](terminos.md) | `backend/.../identity` (`TermsController`, `AuthTermsController`, `TermsPublishingService`, `TermsReadingService`) |
 | Primer administrador (crear una organización y su primer administrador con un comando del servidor) | Quien opera la instalación | [`primer-administrador.md`](primer-administrador.md) | `backend/.../identity` (`FirstAdminCommand`, `FirstAdminService`) |
 
 ### `ai`
@@ -75,6 +76,7 @@ Una sección por módulo: cada uno agrega sus filas solo en la suya.
 | Desafíos (crear, editar, publicar con el contenido listo, archivar) | Administrador, gestor y docente; el alumno ve los publicados | [`desafios.md`](desafios.md) | `backend/.../challenges` (`ChallengeController`, `ChallengeService`, `ChallengesAccess`) |
 | Intentos (abrir, entregar, vencimiento, vida en juego, monedas y XP) | Alumno; docentes de la cohorte | [`intentos.md`](intentos.md) | `backend/.../challenges` (`AttemptController`, `AttemptService`, `AttemptCloser`, `AttemptExpirySweep`) |
 | Resultados de un desafío (por alumno, los propios, bloqueo del archivo de la cohorte) | Docentes de la cohorte; alumno | [`resultados.md`](resultados.md) | `backend/.../challenges` (`ResultController`, `ResultService`, `ChallengesSpiService`) |
+| La planilla de la cohorte (notas por desafío y nota final) | Personal de la cohorte; alumno (la suya) | [`planilla.md`](planilla.md) | `backend/.../challenges` (`GradesheetController`, `GradesheetService`, `CourseGrade`) |
 
 ### `theoretical`
 
