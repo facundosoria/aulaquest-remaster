@@ -203,7 +203,8 @@ Se evalúa en este orden:
   correrse de nuevo (3b), así que no llega al 0, ni a `UNSTABLE_TEST_COUNT`, ni a esperar.
 - La 3b termina: cada repetición gasta un trabajo, con la clave siguiente `att:…:j<k>` (otro prefijo que la vuelta 3 de
   una prueba, `ref:…:r3`: no chocan). Un control que cruza hace esperar otro, que empieza el día siguiente y ya no
-  cruza salvo que dure un día; no hay un tope numérico de controles: hay uno solo a la vez por desafío.
+  cruza salvo que dure un día (si el que cruzó venía del día de la entrega, ese siguiente ya es de otro día y lleva a la
+  fila 8: la entrega se repite igual y el control de más es solo demora); no hay un tope numérico de controles: hay uno solo a la vez por desafío.
 - Supone los relojes en hora: el día lo da la hora del servidor, no la del contenedor. El fin incluye lo que tarda en
   llegar el resultado; eso solo puede costar una corrida de más.
 - Vaciar `waiting_run_id` en la fila 8 hace que la nueva corrida se evalúe desde el principio: si empezó a más de 60

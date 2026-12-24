@@ -184,6 +184,17 @@ class CountCheckTest {
 				.isEqualTo(new Decision.UsualGrade(cantidades(10, 5)));
 	}
 
+	/** Fila 3: la que cruza no tiene recientes, ni las del día en que empezó; solo la más cercana. */
+	@Test
+	void una_entrega_que_cruza_no_coincide_con_una_reciente_que_no_es_la_mas_cercana() {
+		Run cruza = corrida(entrega(11, 5), A, CASI_MEDIANOCHE);
+		Passed reciente = aprobada(A, Instant.parse("2026-12-22T23:30:00Z"), 11, 5);
+		Passed cercana = aprobada(A, "00:01", 10, 5);
+
+		assertThat(CountCheck.decide(cruza, true, PLAN, List.of(reciente, cercana), null))
+				.isEqualTo(new Decision.RunAgain());
+	}
+
 	@Test
 	void si_cruza_todas_las_veces_la_mira_el_docente() {
 		Run cruza = corrida(entrega(11, 5), A, CASI_MEDIANOCHE);

@@ -101,6 +101,7 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 | 48 | `.una_entrega_que_cruza_la_medianoche…`, `.si_cruza_todas_las_veces…` | Tratarla como a cualquiera; pedir un control |
 | 49 | `.un_control_que_cruza_la_medianoche…` | Compararla igual; correr de nuevo la entrega en vez de esperar otro |
 | 26, "o después" | `.un_control_que_empieza_90_minutos_despues…` | Reciente hacia los dos lados |
+| 48, fila 3 | `.una_entrega_que_cruza_no_coincide_con_una_reciente…` | Comparar la que cruza con las recientes del día en que empezó |
 | Cantidad esperada | `.con_dos_a_la_misma_distancia…` | Que dependa del orden de la lista |
 | Suite repetida, máximo 0 | `.una_suite_repetida_o_sin_maximo…`, `ReferenceVerdictTest.una_suite_repetida…` | Quedarse con la última; contar la de máximo 0 |
 | Todas las filas | `.todas_las_combinaciones_tienen_una_sola_fila…` (con corridas que cruzan) | Las de arriba que cambian una fila |
@@ -196,6 +197,9 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 - **Qué hacer:** los tres endpoints de la prueba, `reference` en el contenido, los motivos nuevos de `notReadyReason` y
   de la verificación. Los tests de `practical/T6` que publican necesitan sembrar una prueba aprobada: se cambia su
   preparación, no lo que afirman, y se avisa.
+- **De la revisión de T2:** si las dos vueltas para publicar caen en días distintos y la cantidad depende de la fecha, la
+  prueba queda `NOT_PASSED` con `UNSTABLE_TEST_COUNT` aunque solo cambió la fecha. No toca a ningún alumno y se arregla
+  probando de nuevo: el mensaje al docente para ese motivo le dice que vuelva a probar.
 - **Listo cuando:** 15 (lo que ve el docente) y 19 a 23 (sin `REFERENCE_SAME_AS_MAIN`) + gate con el backend completo.
 - **Roturas mínimas:** mirar la última prueba sin comparar la versión (falla 21); no bloquear el contenido en
   `notReadyReason` (falla 22 con hilos); dejar leer al alumno.
@@ -220,7 +224,8 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 - **De la revisión de T2:** con una suite repetida en el resultado, `CountCheck` contesta `UsualGrade` pero `Score.of` no
   pone nota (devuelve vacío). Ese vacío es falla de la máquina: otro trabajo y, sin trabajos, `FAILED` con
   `GRADER_FAILED`. Con su test.
-- **Listo cuando:** 24 a 32, 39 a 41, 46 y 47 + los tests de `practical/T8` sin cambiar lo que afirman + gate.
+- **Listo cuando:** 24 a 32, 39 a 41 y 46 a 49 + un aviso en el registro (`WARN`) cuando una entrega pide su cuarto
+  control seguido, con su test (con el reloj mal puede pedir muchos, uno detrás de otro) + los tests de `practical/T8` sin cambiar lo que afirman + gate.
 - **Roturas mínimas:** poner la nota sin confirmar; pedir un control por entrega (20 a la vez con hilos); no saltear
   las que esperan en el barrido (150); corregir dos veces la misma; recalcular una nota ya puesta; pedir
   otro control en vez de correr la entrega (39 no termina); hacer heredar un control desaprobado (40); poner

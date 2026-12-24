@@ -87,7 +87,10 @@ public final class CountCheck {
 	public enum FailReason {
 		KILLED_AFTER_START, GRADER_FAILED, UNSTABLE_TEST_COUNT, REFERENCE_NOT_PASSING, REFERENCE_NOT_AVAILABLE,
 		REFERENCE_NOT_COMPARABLE,
-		/** Cada corrida de la entrega cruzó la medianoche UTC: la mira el docente. */
+		/**
+		 * La corrida con el último trabajo cruzó la medianoche UTC (no hace falta que cruzaran las anteriores): la mira el
+		 * docente.
+		 */
 		DAY_CHANGED_WHILE_RUNNING
 	}
 
