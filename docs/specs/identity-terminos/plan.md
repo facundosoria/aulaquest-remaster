@@ -16,7 +16,9 @@
 - **El intento abierto se decide en ese mismo punto,** no en una lista de rutas. El endpoint lleva
   `@AllowedForOpenAttempt("attemptId")`, que dice de qué intento habla. La anotación sola no exime: con la persona frenada,
   el interceptor le pregunta a `OpenAttempts` si ese intento **es suyo y sigue abierto**, y solo entonces deja pasar. Puesta
-  por error en otro endpoint no abre nada. Si el dato falta en la ruta, no es un id o nadie contesta, frena.
+  por error en otro endpoint abriría ese endpoint, pero solo para el intento propio en curso: por eso un test fija dónde está.
+  Si el dato falta en la ruta, no es un id o nadie contesta, frena. **Si `OpenAttempts` lanza, la excepción no se atrapa para
+  dejar pasar:** corta el pedido con un error, antes del endpoint.
   - `OpenAttempts` es un puerto de `platform.spi.security` que implementa `challenges`, como `RequestAuthenticator` lo
     implementa `identity`: `platform` no depende de nadie. Abierto es `OPEN` y **no** en corrección.
   - La consulta se hace solo si la persona está frenada: a los demás no les cuesta nada.
@@ -24,9 +26,11 @@
     `GET /theoretical/attempts/{attemptId}/questions` y `PUT …/answers/{position}`. `practical` la suma en `GET` y `PUT` de
     `…/workspace` cuando los haga.
   - **Qué lo prueba:** `EndpointsFrenadosIT` recorre los endpoints registrados en Spring, sin lista escrita a mano, y
-    comprueba tres cosas: los que no tienen anotación frenan; los que llevan `@AllowedForOpenAttempt` frenan con un intento
+    comprueba: los que no tienen anotación frenan; los que llevan `@AllowedForOpenAttempt` frenan con un intento
     ajeno, cerrado o en corrección; y todo endpoint con `{attemptId}` y permiso `*.attempts.self` la lleva. Esto último hace
-    que `practical` no se la pueda olvidar.
+    que `practical` no se la pueda olvidar. Además fija **dónde puede estar la anotación: solo en los cuatro previstos**. Esa
+    sí es una lista escrita: puesta en el tutor, por ejemplo, da rojo. La tarea de `practical` que haga `…/workspace` suma ahí
+    sus dos, y ninguna otra.
 - **El dato se lee en cada pedido,** como los permisos: aceptar tiene efecto en el acto. Es una consulta más, por índice, en
   la transacción que `SessionService.authenticate` ya abre. **Trae solo el número más alto y la fecha más cercana de lo que
   falta, nunca el texto** (serían hasta 400 KB por pedido). Sin memoria intermedia; se mide en T5.

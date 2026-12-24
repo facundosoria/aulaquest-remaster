@@ -65,7 +65,7 @@ ejemplo ni documento lleva un texto que parezca legal. La fecha de la migración
   actuales sin cambios + gate en verde.
 - **Evidencia:** `EndpointsFrenadosIT`, `EndpointAccessInterceptorTest`; roturas: sacar cada exención de a una (la de aceptar
   primero), que la anotación del intento alcance sin preguntar, aceptar un intento ajeno, cerrado o en corrección, dejar
-  pasar si nadie implementa `OpenAttempts`.
+  pasar si nadie implementa `OpenAttempts` **o si lanza**, poner la anotación en un quinto endpoint.
 - **Tamaño estimado:** 380 líneas.
 
 ## T5 — Prender el freno

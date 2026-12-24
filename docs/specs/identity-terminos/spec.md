@@ -182,9 +182,6 @@ hoy no se borra nunca (pregunta 3). Si después se hace la función de anonimiza
    sesión.
 10. Frenada, anda solo lo de la lista de "Qué sigue andando sin aceptar". Se recorren **todos** los endpoints con sesión que
     tiene la aplicación: los que no están exentos dan 403.
-20. Con el plazo vencido y un intento propio abierto, el alumno lo ve, guarda una respuesta y lo entrega. No puede empezar
-    otro, ni ver uno ajeno, uno suyo ya cerrado o en corrección, ni la revisión. Con el intento entregado, volver a guardar
-    es 403 `terms-not-accepted`.
 11. Aceptar una versión que no es la última: 409 con la vigente. Aceptar dos veces, también a la vez: una sola constancia y
     204 las dos.
 12. Con la 2 vencida y la 3 en plazo: quien aceptó la 2 o la 3 sigue; quien aceptó solo la 1 está frenado. Con la 2
@@ -209,6 +206,12 @@ hoy no se borra nunca (pregunta 3). Si después se hace la función de anonimiza
     Pendientes, suspendidas y dadas de baja no cuentan.
 19. Al publicar, cada cuenta activada recibe un aviso en la campana, menos quien publicó; con el evento repetido, no hay
     dos. Si el aviso se pierde, el dato propio igual dice que falta.
+
+**El intento abierto**
+
+20. Con el plazo vencido y un intento propio abierto, el alumno lo ve, guarda una respuesta y lo entrega. No puede empezar
+    otro, ni ver uno ajeno, uno suyo ya cerrado o en corrección, ni la revisión. Con el intento entregado, volver a guardar
+    es 403 `terms-not-accepted`.
 
 ## Preguntas para el dueño
 
