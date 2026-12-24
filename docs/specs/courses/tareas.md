@@ -422,3 +422,49 @@ tocar" pero no avisó antes de hacerlo. Queda dicho: T1 tocó también ese archi
     `community` con eso lo prueba `community.HoraDespuesDelBloqueoComunidadIT.un_voto_del_personal_que_espera_la_cohorte_mientras_se_archiva_es_409`.
   - `market` tiene el mismo hueco (publicar o editar una oferta contra el archivo de la cohorte, declarado
     en el informe de `market`) y podría usar este método; no se cambió.
+
+## T8 — Reinscribir a un retirado
+
+- **Depende de:** T7
+- **Puede tocar:** `backend/**/courses/**`; en `economy`, solo `AccountLifecycle` y `CoursesEvents`;
+  tests nuevos; `docs/specs/courses`, `docs/mapa-funcionalidades`, `PLAN.md` §11. Después de la
+  revisión, autorizado: un test nuevo en `challenges`, `docs/specs/economy/spec.md` y `plan.md` (solo
+  decir que el cierre pregunta antes a `courses`) y `docs/fallos.md`
+- **No puede tocar:** el resto de los módulos; los tests que ya existían
+- **Qué hacer:** `POST /enrollments/{id}/reactivate` y `?withdrawn=true` en la lista, con las reglas
+  de "Reinscripción" de la spec.
+- **Listo cuando:** criterios 21 a 28 + gate en verde.
+- **Evidencia:** cada criterio, su test y la rotura que lo hace fallar (todas probadas y
+  restauradas):
+
+| Criterio | Test | Rotura | Estado |
+|---|---|---|---|
+| 21 | `ReinscripcionIT.la_validada_vuelve_con_lo_que_tenia_y_se_anuncia` | la lista ignora `withdrawn`, con y sin `status` | comprobado |
+| 22 | `ReinscripcionIT.la_pendiente_vuelve_pendiente_sin_anunciarse_y_el_periodo_no_se_mira` | anunciar siempre | comprobado |
+| 23 | `ReinscripcionIT.reinscribe_quien_puede_retirar` | que alcance con poder ver las inscripciones | comprobado |
+| 24 | `ReinscripcionIT.no_vuelve_si_ya_esta_activa_si_perdio_su_lugar_o_si_la_cohorte_se_archivo` | sin cupo; sin mirar el archivo; sin mirar otra inscripción; sin mirar el legajo (en estas dos el índice único da el mismo 409: el test mira el detalle) | comprobado |
+| 25 | `ReinscripcionIT`, los cuatro "a la vez" y "espera" | sin bloqueo de la cohorte; leer la inscripción antes del bloqueo | comprobado |
+| 26 | `ReinscripcionCuentaIT.vuelve_con_lo_que_tenia_sin_premios_ni_vidas_de_mas` | sin rotura: no cambia código de `economy` | comprobado |
+| 27 | `ReinscripcionCuentaIT.un_aviso_de_retiro_atrasado_no_cierra_la_cuenta_de_quien_cursa` | el oyente cierra sin preguntar | comprobado |
+| 28 | `ReinscripcionIntentosIT.el_cancelado_no_revive_y_el_premio_no_se_paga_dos_veces` | no cancelar el intento del que no cursa; no recordar que ya aprobó | comprobado |
+
+- **Cambió respecto de lo que había:** retirar ahora también lee la inscripción después de bloquear
+  la cohorte, y el oyente del retiro de `economy` pregunta a `courses` antes de cerrar (es el camino
+  del repaso diario, `closeIfNotStudying`; se borró `AccountLifecycle.unenrolled`).
+
+## T9 — El papel de quien pasó a alumno
+
+- **Depende de:** `identity-cuentas/T2` (cambio de rol)
+- **Puede tocar:** `backend/**/courses/**`, tests nuevos, `docs/specs/courses`, la frase de
+  `docs/specs/identity-cuentas/spec.md` que lo daba por pendiente, mapa, `PLAN.md` §11, `docs/fallos.md`
+- **No puede tocar:** los demás módulos; los tests que ya existían
+- **Qué hacer:** `ProfessorAccounts` decide si el papel cuenta hoy; lo usan `CohortGuard`, la lista y
+  los docentes de `CohortService` y `CoursesSpiService`. Sin migración.
+- **Listo cuando:** criterios 29 a 31 + gate en verde.
+- **Evidencia** (`ExDocenteIT`; rojo antes del cambio y cada rotura probada y restaurada):
+
+| Criterio | Test | Rotura | Estado |
+|---|---|---|---|
+| 29 | `el_papel_de_quien_hoy_es_alumno_no_cuenta_en_ningun_lado_y_vuelve_con_su_rol` | el papel sin filtrar en la vista; en `cohortsWhereStaff`; en `staff`; en la lista de docentes; en la lista de cohortes | comprobado |
+| 30 | `el_alumno_inscripto_que_tiene_una_asignacion_ve_lo_de_un_alumno` | el papel sin filtrar en la vista y en la lista de cohortes | comprobado |
+| 31 | `la_cuenta_suspendida_o_de_baja_conserva_su_papel` | mirar además el estado | comprobado |

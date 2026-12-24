@@ -6,18 +6,15 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.stream.LongStream;
 
 import com.aulaquest.challenges.Desafios;
 import com.aulaquest.challenges.application.AttemptExpirySweep;
 import com.aulaquest.identity.application.AccountService;
 import com.aulaquest.identity.domain.Role;
+import com.aulaquest.testsupport.Consultas;
 import com.aulaquest.testsupport.IntegrationTest;
 import com.aulaquest.testsupport.TestOrganization;
 import com.aulaquest.testsupport.TestOrganizations;
-import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -37,16 +34,14 @@ class ColaCorreccionIT {
 
 	private final TestOrganizations organizations;
 	private final AttemptExpirySweep sweep;
-	private final EntityManagerFactory entityManagers;
 	private final JdbcTemplate jdbc;
 	private final Desafios desafios;
 
 	@Autowired
-	ColaCorreccionIT(TestOrganizations organizations, AttemptExpirySweep sweep, EntityManagerFactory entityManagers,
+	ColaCorreccionIT(TestOrganizations organizations, AttemptExpirySweep sweep,
 			JdbcTemplate jdbc, AccountService accounts, RestTestClient http) {
 		this.organizations = organizations;
 		this.sweep = sweep;
-		this.entityManagers = entityManagers;
 		this.jdbc = jdbc;
 		this.desafios = new Desafios(accounts, http);
 	}
@@ -196,19 +191,8 @@ class ColaCorreccionIT {
 		assertThat(consultas(curso)).isEqualTo(conUna);
 	}
 
-	/** El mínimo de tres pedidos: una tarea de fondo puede sumar consultas, no restarlas. */
 	private long consultas(Desafios.Curso curso) {
-		Statistics statistics = entityManagers.unwrap(SessionFactory.class).getStatistics();
-		statistics.setStatisticsEnabled(true);
-		try {
-			return LongStream.range(0, 3).map(i -> {
-				long antes = statistics.getPrepareStatementCount();
-				lista(curso.docente(), curso, "");
-				return statistics.getPrepareStatementCount() - antes;
-			}).min().orElseThrow();
-		} finally {
-			statistics.setStatisticsEnabled(false);
-		}
+		return Consultas.de(() -> lista(curso.docente(), curso, ""));
 	}
 
 	/** El mismo curso visto por otro alumno validado. */

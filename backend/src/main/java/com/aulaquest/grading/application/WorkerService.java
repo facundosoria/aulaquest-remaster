@@ -23,6 +23,8 @@ import com.aulaquest.grading.domain.rules.Lease;
 import com.aulaquest.grading.domain.rules.ResultLimits;
 import com.aulaquest.grading.domain.rules.ResultLimits.CheckedResult;
 import com.aulaquest.grading.domain.rules.ResultLimits.SuiteInput;
+import com.aulaquest.grading.domain.rules.WarningBudget;
+import com.aulaquest.grading.domain.rules.WarningThrottle;
 import com.aulaquest.grading.spi.GradingProfile;
 import com.aulaquest.grading.spi.GradingSources;
 import com.aulaquest.grading.spi.Outcome;
@@ -53,6 +55,9 @@ public class WorkerService {
 	/** Cuántas organizaciones prueba un pedido de trabajo si la más vieja cambió entre mirar y bloquear. */
 	static final int CLAIM_ROUNDS = 3;
 
+	/** El tope de la versión que puede declarar un worker: admite una más nueva que la del monolito, no cualquier cosa. */
+	static final int MAX_DECLARED_CONTRACT = 100;
+
 	private static final Logger log = LoggerFactory.getLogger(WorkerService.class);
 
 	private final Jobs jobs;
@@ -62,9 +67,13 @@ public class WorkerService {
 	private final ApplicationEventPublisher events;
 	private final TransactionTemplate transaction;
 	private final Clock clock;
+	private final int minContract;
+	private final WarningThrottle oldWorkers = new WarningThrottle();
+	private final WarningBudget allWarnings = new WarningBudget();
 
 	public WorkerService(Jobs jobs, QueueEntries entries, RowLocks locks, SourcesDirectory sources,
-			ApplicationEventPublisher events, PlatformTransactionManager transactions, Clock clock) {
+			ApplicationEventPublisher events, PlatformTransactionManager transactions, Clock clock,
+			WorkerSettings settings) {
 		this.jobs = jobs;
 		this.entries = entries;
 		this.locks = locks;
@@ -72,6 +81,7 @@ public class WorkerService {
 		this.events = events;
 		this.transaction = new TransactionTemplate(transactions);
 		this.clock = clock;
+		this.minContract = settings.minWorkerContract();
 	}
 
 	/** Un trabajo tomado: lo que necesita el worker para correrlo, sin el alumno, la organización ni quién encoló. */
@@ -87,15 +97,30 @@ public class WorkerService {
 
 	/** El resultado tal como llega en el cuerpo, antes de revisarlo. */
 	public record ResultInput(String outcome, String reason, List<SuiteInput> suites, String stdout, String stderr,
-			Long durationMs) {
+			Long durationMs, String image) {
 	}
 
 	/**
 	 * Le da al worker el trabajo en cola más viejo de sus perfiles, de cualquier organización, o vacío si no hay.
 	 * Con el candado de la cola tomado: dos workers a la vez no reciben el mismo trabajo (criterio 9).
+	 *
+	 * <p>Un worker que declara un contrato menor que el mínimo configurado no recibe nada: el trabajo sigue en cola sin
+	 * gastar una entrega, y queda avisado en el registro, porque si no el worker parece sano y la cola crece callada.
+	 *
+	 * @param contract la versión que declara el worker, de 1 a {@value #MAX_DECLARED_CONTRACT}, o {@code null} si no la
+	 *                 dice: es 1
 	 */
-	public Optional<Claim> claim(String workerId, List<String> profiles) {
+	public Optional<Claim> claim(String workerId, List<String> profiles, Integer contract) {
 		CheckedClaim checked = ClaimLimits.check(workerId, profiles);
+		int declared = contract == null ? 1 : contract;
+		if (declared < 1 || declared > MAX_DECLARED_CONTRACT) {
+			throw new ProblemException(ProblemType.VALIDATION_ERROR,
+					"La versión del contrato va de 1 a " + MAX_DECLARED_CONTRACT + ".");
+		}
+		if (declared < minContract) {
+			warnOldContract(checked.workerId(), declared);
+			return Optional.empty();
+		}
 		Optional<UUID> organization = entries
 				.findFirstByStatusAndProfileInOrderByQueuedAtAscJobIdAsc(EntryStatus.QUEUED, checked.profiles())
 				.map(QueueEntry::organizationId);
@@ -111,6 +136,22 @@ public class WorkerService {
 	}
 
 	private record ClaimRound(Claim claim, UUID otherOrganization) {
+	}
+
+	/** Un worker frenado pregunta cada 2 s: se avisa cada tanto por nombre, y con un tope entre todos. */
+	private void warnOldContract(String workerId, int declared) {
+		Instant now = now();
+		if (!oldWorkers.due(workerId, now)) {
+			return;
+		}
+		switch (allWarnings.take(now)) {
+			case WARN -> log.warn("El worker {} declara la versión {} del contrato y se pide la {}: no se le da trabajo",
+					workerId, declared, minContract);
+			case MORE -> log.warn("Hay más workers con un contrato anterior a la versión {}: por {} minutos no se avisa de"
+					+ " cada uno", minContract, WarningThrottle.EVERY.toMinutes());
+			case NOTHING -> {
+			}
+		}
 	}
 
 	private ClaimRound claimIn(UUID organization, CheckedClaim checked) {
@@ -206,7 +247,7 @@ public class WorkerService {
 	public ResultReceipt submitResult(UUID jobId, String leaseHash, ResultInput input) {
 		Outcome outcome = outcome(input.outcome());
 		CheckedResult checked = ResultLimits.check(outcome.name(), outcome == Outcome.REJECTED, input.reason(),
-				input.suites(), input.stdout(), input.stderr(), input.durationMs());
+				input.suites(), input.stdout(), input.stderr(), input.durationMs(), input.image());
 		UUID organization = entries.findById(jobId).map(QueueEntry::organizationId)
 				.orElseThrow(WorkerService::notFound);
 		return TenantScope.call(organization, () -> transaction.execute(status -> {

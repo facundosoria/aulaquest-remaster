@@ -37,8 +37,8 @@ Specs siguientes de `courses`, en este orden sugerido:
 1. `courses-contenidos`: secciones, subsecciones, contenidos (archivos, enlaces, HTML
    interactivo, cuestionarios), restricciones de acceso y avance del alumno.
 2. `courses-padron-e-invitaciones`: padrón de alumnos por CSV (inscripción validada al coincidir
-   el legajo), invitaciones por correo a alumnos y docentes, alertas de invitaciones sin usar,
-   reactivar una inscripción retirada.
+   el legajo), invitaciones por correo a alumnos y docentes, alertas de invitaciones sin usar.
+   (Reactivar una inscripción retirada se sacó de acá: está más abajo, "Reinscripción".)
 3. `courses-participantes`: grupos, cambio de papel de un participante, búsqueda de
    participantes, clonado de cohortes.
 4. `courses-asistencia`: clases, registro de asistencia, QR de entrada y salida, alertas de
@@ -114,6 +114,38 @@ GitHub y repositorios de contenidos (`practical`, ola C), indexado de materiales
   inscripciones validadas y activas, con la cohorte activa; un mismo alumno no se repite en el
   lote.
 
+**Reinscripción** (deshacer un retiro; `T8`, copiada del viejo:
+`services/course/.../services/enrollment/EnrollmentWithdrawalService.java:158-220`)
+
+- La hacen los mismos que retiran: papel de gestor o docente con escritura en la cohorte, o el
+  administrador (`:175-178`). El gestor de la organización sin papel, no.
+- Con la cohorte archivada, 409 (`:179`). Solo una retirada; una activa es 409 (`:181-184`).
+- Si la cuenta tiene otra inscripción sin retirar en la cohorte (se inscribió de nuevo), 409
+  (`:186-191`).
+- Vuelve a ocupar lugar: con la cohorte llena, 409 (`:192`, `:212-219`). El período de inscripción
+  no se mira (`:208-209`).
+- Vuelve con el estado, el legajo, el tipo y la condición final que tenía (`:195-198`). El registro
+  del retiro queda. Solo una validada publica `StudentEnrolled` (`:200-202`).
+- *Cambia:* si otro alumno tomó el legajo mientras tanto, 409 (el legajo es único entre las
+  inscripciones que ocupan lugar; el viejo no lo revisaba).
+- *Cambia:* para ver a quién reinscribir, la lista de la cohorte acepta `?withdrawn=true`. El viejo
+  no las daba en la lista de inscripciones, que trae solo las activas
+  (`services/course/.../repositories/EnrollmentRepository.java:128-141`, usada en
+  `services/enrollment/EnrollmentService.java:116`); las mostraba la lista de participantes, con estado
+  `WITHDRAWN` (`controllers/CourseCohortsApi.java:805`).
+
+Qué pasa en los otros módulos, que preguntan la inscripción en el momento o escuchan el evento:
+
+- `economy`: la misma cuenta se reabre con su saldo, sus vidas y sus ítems, sin asientos nuevos. La
+  vida que estaba en juego se liberó con el retiro y no vuelve a jugarse: desaprobar ese intento
+  después no la cuesta (queda así; pendiente del dueño). Si el aviso de la reapertura se pierde, la
+  abre el primer uso; si antes de eso se archiva la cohorte, queda como la de un retirado.
+- `challenges`: un intento cancelado sigue cancelado (y cuenta para los reintentos); uno que seguía
+  abierto se puede entregar; los resultados y premios ya dados no se repiten.
+- `roadmap` (avance y experiencia), `chat`, `community`, `market`, `notifications` y `reporting` no
+  borran nada al retirar: miran la inscripción al pedir, así que vuelve a ver lo que tenía. El
+  retiro y la reinscripción no mandan avisos.
+
 **Quién puede qué** (del catálogo de permisos viejo; papel = asignación en la cohorte)
 
 Para el administrador y el gestor sin papel, lo mismo que el sistema viejo. Ahí, cada acción sobre
@@ -136,7 +168,7 @@ Los paquetes por rol están en `platform/registry/services.yml:655-661` y `:843-
 | Activar, dar de baja y manejar docentes (y ver la lista) | papel de gestor o docente en la cohorte; o administrador o gestor de la organización, en cualquiera |
 | Archivar | papel de gestor o docente en la cohorte; o administrador, en cualquiera (`CourseCohortArchiveService.java:109`) |
 | Ver las inscripciones de una cohorte | cualquier papel en la cohorte (también solo lectura); o administrador, en cualquiera (`EnrollmentService.java:112-113`) |
-| Aprobar, rechazar, retirar, cargar condición final | papel de gestor o docente en la cohorte; o administrador, en cualquiera, también con papel de solo lectura (`enrollment/EnrollmentService.java:155-157`, `EnrollmentWithdrawalService.java:97`, `FinalAcademicStatusService.java:101`) |
+| Aprobar, rechazar, retirar, reinscribir, cargar condición final | papel de gestor o docente en la cohorte; o administrador, en cualquiera, también con papel de solo lectura (`enrollment/EnrollmentService.java:155-157`, `EnrollmentWithdrawalService.java:97`, `FinalAcademicStatusService.java:101`) |
 | Inscribirse y ver las propias | alumno (y administrador, como hoy) |
 
 ## Criterios de aceptación
@@ -197,6 +229,32 @@ Los paquetes por rol están en `platform/registry/services.yml:655-661` y `:843-
 20. Dado un módulo que pregunta por `courses.spi` los alumnos validados de una cohorte, entonces
     recibe solo los validados y activos, con nombre y legajo; y el papel de una cuenta en una
     cohorte es el que tiene asignado.
+
+**Reinscripción**
+
+21. Dada una validada retirada, cuando el docente la reinscribe, entonces vuelve activa con su
+    estado, legajo y condición final, se publica `StudentEnrolled` y el alumno vuelve a ver la
+    cohorte. Antes aparece en `?withdrawn=true`.
+22. Dada una pendiente retirada, con el período ya cerrado, cuando la reinscriben, entonces vuelve
+    pendiente y no se publica nada.
+23. Reinscribe quien puede retirar; el de solo lectura, el docente sin papel, el gestor sin papel y
+    el alumno reciben 403; desde otra organización, 404.
+24. Ya activa, con otra inscripción de la cuenta, con el legajo tomado, sin lugar o con la cohorte
+    archivada, responde 409 y no cambia nada.
+25. Dos reinscripciones a la vez: una 200 y otra 409, un solo evento. Reinscribir a la vez que se
+    retira, o que otro toma el último lugar, espera y decide con lo que quedó.
+26. La cuenta del reinscripto es la misma, con lo que tenía, sin asientos nuevos.
+27. El aviso de un retiro que llega después de la reinscripción no cierra su cuenta.
+28. Al volver, el intento cancelado sigue cancelado y el premio de un desafío ya aprobado no se paga de
+    nuevo.
+
+**Ex docentes** (`T9`; `PLAN.md` §11 n.º 585 a 587)
+
+29. Dado quien daba una cohorte archivada y hoy es alumno, entonces no la ve ni la lista, no ve sus
+    docentes ni su sala de chat, y no figura en la lista de docentes ni en `courses.spi`. Si vuelve a
+    ser docente, recupera su lugar.
+30. Un alumno inscripto ve lo de un alumno aunque tenga una asignación en esa cohorte.
+31. La cuenta suspendida o de baja conserva su papel.
 
 ## Dudas abiertas
 

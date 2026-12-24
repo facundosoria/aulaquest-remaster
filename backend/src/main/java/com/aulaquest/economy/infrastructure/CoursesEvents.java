@@ -39,7 +39,7 @@ class CoursesEvents {
 	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
 	public void on(StudentUnenrolled event) {
 		safely(event, () -> TenantScope.run(event.organizationId(),
-				() -> lifecycle.unenrolled(event.cohortId(), event.accountId())));
+				() -> lifecycle.closeIfNotStudying(event.cohortId(), event.accountId())));
 	}
 
 	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)

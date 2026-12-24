@@ -7,7 +7,8 @@ import java.util.UUID;
 
 /**
  * Qué es una cuenta en una cohorte. El papel es por cohorte y no sale del rol de la cuenta: un
- * docente puede ser de solo lectura en una y docente en otra. Una cohorte dada de baja no cuenta.
+ * docente puede ser de solo lectura en una y docente en otra. Pero el papel de quien hoy es alumno no
+ * cuenta en ninguna de las consultas de docentes. Una cohorte dada de baja no cuenta.
  * Sin organización en el hilo lanza {@link IllegalStateException}.
  */
 public interface CohortMemberships {

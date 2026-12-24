@@ -17,6 +17,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.TaskScheduler;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
@@ -97,6 +98,12 @@ public class PostgresTestConfiguration {
 	@Bean(name = "mailExecutor")
 	Executor mailExecutor() {
 		return Runnable::run;
+	}
+
+	/** Las tareas programadas quedan registradas y no se disparan solas: el test que las necesita las corre. */
+	@Bean
+	TaskScheduler taskScheduler() {
+		return new TareasQuietas();
 	}
 
 	private static void createDatabase(String database) {

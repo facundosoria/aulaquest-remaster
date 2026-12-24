@@ -3,6 +3,7 @@ package com.aulaquest.theoretical.api;
 import java.util.List;
 import java.util.UUID;
 
+import com.aulaquest.platform.spi.json.BrokenTextMessage;
 import com.aulaquest.platform.spi.security.Authenticated;
 import com.aulaquest.platform.spi.security.CurrentUser;
 import com.aulaquest.platform.spi.security.RequirePermission;
@@ -44,6 +45,8 @@ public class AttemptContentController {
 
 	@RequirePermission(TheoreticalPermissions.ATTEMPTS_SELF)
 	@PutMapping("/answers/{position}")
+	@BrokenTextMessage("La respuesta tiene un carácter cortado (por ejemplo, medio emoji). Borralo o escribilo de nuevo y "
+			+ "guardá otra vez.")
 	public AnswerResponse answer(@PathVariable UUID attemptId, @PathVariable int position,
 			@RequestBody AnswerRequest request) {
 		AttemptContentService.SavedAnswer saved = attempts.save(CurrentUser.require(), attemptId, position,

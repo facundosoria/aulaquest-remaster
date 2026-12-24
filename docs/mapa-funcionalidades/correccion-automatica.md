@@ -116,7 +116,8 @@ recorrido entero (encolar, pedir, bajar, mandar, vencer) lo hacen los tests de i
 Un proceso Java aparte, en una máquina solo para él, con Docker. Cada uno de sus 2 lugares pide un trabajo, lo
 revisa contra su techo, baja el código y las pruebas, arma el proyecto, lo corre en un contenedor nuevo sin red
 y manda el resultado. **Todavía no corre nada en serio**: el corredor de Java (`grading/T7e`) y la lectura de sus
-resultados (`T7f`) están, sin enchufar; falta la imagen (`T7g`) y lo de "Antes de habilitar el worker"; hasta
+resultados (`T7f`) están, sin enchufar; la imagen está en
+`grader/images/java21-junit` (`T7g`, n.º 520); falta lo de "Antes de habilitar el worker"; hasta
 entonces comprueba la máquina, barre y sale sin pedir trabajos.
 
 El corredor (`runner`, con `worker.JavaCorridor` del lado del worker) compila todo el `.java` del proyecto y corre
