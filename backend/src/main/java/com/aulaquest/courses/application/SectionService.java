@@ -91,6 +91,11 @@ public class SectionService {
 	@Transactional
 	public void delete(AuthenticatedUser user, UUID sectionId) {
 		CourseSection section = lockedForWrite(user, sectionId);
+		for (CourseContent content : contents.findBySectionIdOrderByPositionAscIdAsc(sectionId)) {
+			if (content.kind() == ContentKind.FILE) {
+				deletedFiles.save(DeletedFile.of(content, time.now()));
+			}
+		}
 		contents.deleteBySectionId(sectionId);
 		sections.delete(section);
 	}
