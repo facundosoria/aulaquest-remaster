@@ -4,15 +4,17 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
+import com.aulaquest.chat.domain.port.MessageSeal;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import org.hibernate.annotations.TenantId;
+import org.springframework.data.domain.Persistable;
 
 /**
  * El registro de lo que hizo un moderador: ocultar y restaurar un mensaje, resolver o descartar un reporte. Solo se
@@ -21,10 +23,10 @@ import org.hibernate.annotations.TenantId;
  */
 @Entity(name = "ChatModerationAction")
 @Table(name = "chat_moderation_action")
-public class ModerationAction {
+@EntityListeners(ActionSealing.class)
+public class ModerationAction implements Persistable<UUID> {
 
 	@Id
-	@GeneratedValue(strategy = GenerationType.UUID)
 	private UUID id;
 
 	@TenantId
@@ -44,8 +46,15 @@ public class ModerationAction {
 	@Column(nullable = false, updatable = false, length = 20)
 	private ModerationKind action;
 
-	@Column(updatable = false, length = 500)
+	@Column(name = "reason_sealed", updatable = false, length = 2_740)
+	private String sealedReason;
+
+	/** El texto; solo lo tiene la instancia recién creada ({@link ActionSealing}). */
+	@Transient
 	private String reason;
+
+	@Transient
+	private boolean stored;
 
 	@Column(name = "actor_id", nullable = false, updatable = false)
 	private UUID actorId;
@@ -62,6 +71,7 @@ public class ModerationAction {
 		if (aboutReport != (reportId != null)) {
 			throw new IllegalArgumentException("Resolver o descartar lleva el reporte; ocultar y restaurar, no");
 		}
+		this.id = UUID.randomUUID();
 		this.roomId = Objects.requireNonNull(roomId);
 		this.messageId = Objects.requireNonNull(messageId);
 		this.reportId = reportId;
@@ -69,6 +79,23 @@ public class ModerationAction {
 		this.reason = reason;
 		this.actorId = Objects.requireNonNull(actorId);
 		this.createdAt = Objects.requireNonNull(now);
+	}
+
+	void sealWith(MessageSeal seal, UUID organization) {
+		sealedReason = reason == null ? null
+				: seal.seal(reason, "chat_moderation_action.reason|" + organization + "|" + id + "|" + messageId + "|"
+						+ actorId + "|" + action);
+		stored = true;
+	}
+
+	@Override
+	public UUID getId() {
+		return id;
+	}
+
+	@Override
+	public boolean isNew() {
+		return !stored;
 	}
 
 	public UUID id() {

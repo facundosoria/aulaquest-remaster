@@ -54,6 +54,20 @@ jobs:
           if [ -n "$DATOS_REALES" ]; then
             printf '%s\n' "$DATOS_REALES" > "$RUNNER_TEMP/privado/datos-reales.txt"
           fi
+
+      # Las imágenes con las que prueba el paso "grader": bajarlas (unos 28 s) no es probar, y contaba en su
+      # límite de tiempo. Se leen de los tests, para no repetir los digest acá. Si algo falla no corta nada: los
+      # tests las bajan solos, como antes. Solo cuando el cambio toca grader/ o no se puede saber.
+      - name: Imágenes del corrector
+        env:
+          DESDE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if cambios=$(git diff --name-only "$DESDE" HEAD 2>/dev/null) && ! printf '%s\n' "$cambios" | grep -q '^grader/'; then
+            echo "sin cambios en grader/"; exit 0
+          fi
+          grep -rhoE '[a-z0-9./-]+@sha256:[0-9a-f]{64}' grader/src/test | sort -u | while read -r imagen; do
+            { docker pull -q "$imagen" && docker run --rm --network none "$imagen" true; } || echo "no se pudo preparar $imagen"
+          done
       # ---------------------------------------------------------------------------------------
 
       - name: Gate

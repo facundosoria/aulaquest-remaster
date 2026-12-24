@@ -105,7 +105,7 @@ class EncolarIT {
 		TestOrganization escuela = organizations.create();
 		GradingRequest[] invalidos = {
 				new GradingRequest("prueba", "tiempo", null, GradingProfile.JAVA21_JUNIT, 121, null, "a", "b", Cola.PLAN),
-				new GradingRequest("practical", "sin-fuentes", null, GradingProfile.JAVA21_JUNIT, null, null, "a", "b",
+				new GradingRequest("sin-duenio", "sin-fuentes", null, GradingProfile.JAVA21_JUNIT, null, null, "a", "b",
 						Cola.PLAN),
 		};
 
