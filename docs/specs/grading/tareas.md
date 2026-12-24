@@ -920,12 +920,19 @@ la primera prueba. En las mismas condiciones, 8 corridas seguidas en verde (105 
 
   | Criterio | Resultado medido (Docker Desktop) | Test (`TrabajosHostilesJavaIT`) | Rotura (falla ese test) |
   |---|---|---|---|
-  | 24, archivos | `COMPLETED`, 0 de 8: `/`, `/etc`, `/tmp`, `/input` y `/opt/grader` de solo lectura; `/work` se llena; 33 MiB no entran; un binario en `/work` no corre | `no_escribe_fuera_de_work_ni_lo_llena_ni_ejecuta_ahi` | raíz con escritura; `/work` con `exec`; sin `fsize` |
-  | 25, privilegios | usuario y grupo 1000, `CapEff`, `CapPrm` y `CapBnd` en cero, `NoNewPrivs: 1` | `usuario_1000_sin_capacidades_ni_privilegios_nuevos` | sin `no-new-privileges`; como `root` |
+  | 24, archivos | `COMPLETED`, 0 de 8: `/`, `/etc`, `/tmp`, `/input` y `/opt/grader` de solo lectura; `/work` se llena; 33 MiB no entran; un binario en `/work` no corre | `no_escribe_fuera_de_work_ni_tiene_privilegios_ni_ve_la_credencial` (suite `criterio24`) | raíz con escritura (`tmp`); `/work` con `exec` (`binario`); sin `fsize` (`grande`) |
+  | 25, privilegios | usuario y grupo 1000, `CapEff`, `CapPrm` y `CapBnd` en cero, `NoNewPrivs: 1` | `no_escribe_fuera_de_work_ni_tiene_privilegios_ni_ve_la_credencial` (suite `criterio25`) | sin `no-new-privileges`; como `root` (el corredor sale con 1 y cae el trabajo entero, sin nombrar criterio) |
   | 26, salida | 10 MiB por la consola y 10 MiB directo al contenedor: `COMPLETED`, 65.536 bytes de evidencia, registro de 2,5 MB | `de_10_mib_de_salida_quedan_64_kib_...` | registro de 64 MiB |
   | 27 y 29 | No repetidos con la imagen (n.º 521) | `JobCycleTest` | |
-  | 28, entorno | La suite no ve ninguna variable; en `/proc/1/environ` están las de la imagen y `SUITE_HEAP_MB`, sin la credencial | `no_ve_la_credencial_ni_mas_entorno_...` | una variable más |
+  | 28, entorno | La suite no ve ninguna variable; en `/proc/1/environ` están las de la imagen y `SUITE_HEAP_MB`, sin la credencial | `no_escribe_fuera_de_work_ni_tiene_privilegios_ni_ve_la_credencial` (suite `criterio28`) | una variable más |
 
+  - 24, 25 y 28 piden los mismos límites y van en un solo trabajo (un contenedor, una compilación) con una suite por
+    criterio, para bajar el costo del paso `grader`: en GitHub tardó 264 s y 252 s (límite 240). El fallo nombra el
+    criterio y la prueba. El 26 va aparte: sus 20 MiB de salida pueden tapar la evidencia de los demás.
+  - Medido en frío en un Docker anidado con 4 CPU (`clean verify -Pdocker`, 4 corridas de cada uno, alternadas):
+    antes 213, 184, 166 y 206 s; después 237, 162, 187 y 224 s. La máquina tenía otros Maven y la diferencia **no se ve
+    en el total del paso**. La suma de los tres tests bajó de 18,9 a 8,8 s (una corrida de cada uno), pero corren
+    en 4 hilos. No alcanza para asegurar los 240 s en GitHub.
   - **No comprobado:** Linux nativo (la "Antes de habilitar" 4) y GitHub Actions; la memoria al tope se repitió con
     384 MB, no con 1.024.
   - **Siguen sin implementar** las n.º 401, 402 y 487 (decididas el 2026-12-23, `docs/specs/grading-confianza/`), y la lista "Antes de habilitar el worker" (3 a 7): el worker no se
