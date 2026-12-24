@@ -208,7 +208,8 @@ Es de la primera entrega y va después de T3; lleva el 9 para no cambiar los nú
 | Qué | Test | Rotura que lo hace fallar | Estado |
 |---|---|---|---|
 | 14 | `anular_el_unico_aprobado_...` | contar el anulado en el presupuesto, en el resultado, en los calificados o como aprobado para otros módulos; dejar la experiencia o lo no recuperado en 0; no recalcular los usados | comprobado (la planilla es de T7) |
-| 15 | `anular_uno_que_habia_perdido_una_vida_...` | ninguna propia | comprobado |
+| 15 | `anular_uno_que_habia_perdido_una_vida_...`, `anular_un_aprobado_que_seguia_con_la_vida_perdida_...` | decidir la vida solo por el veredicto | comprobado |
+| El anulado no es "ya aprobó" ni cuenta al cerrar ni en los gratis | `despues_de_anular_el_aprobado_corregir_otro_...`, `despues_de_anular_el_unico_aprobado_un_desaprobado_...`, `el_alumno_recupera_el_intento_gratis_...` | volver a contar el anulado en cada uno de los tres | comprobado |
 | 16 | `anular_el_que_pago_...` | que el anulado siga en el resultado | comprobado |
 | 17 | `se_sigue_viendo_con_su_motivo_...` | dejar anular otra vez | comprobado |
 | 18 y 19 | `el_mismo_pedido_dos_veces_a_la_vez_...` | ninguna propia (los bloqueos son los de corregir) | comprobado |
