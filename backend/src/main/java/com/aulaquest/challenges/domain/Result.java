@@ -77,9 +77,9 @@ public class Result {
 		this.updatedAt = now;
 	}
 
-	/** Abrió el intento {@code number}. */
-	public void opened(int number, Instant now) {
-		attempts = Math.max(attempts, number);
+	/** Abrió un intento y con él lleva {@code used} usados. */
+	public void opened(int used, Instant now) {
+		attempts = Math.max(attempts, used);
 		lastAttemptAt = now;
 		updatedAt = now;
 	}
@@ -122,6 +122,12 @@ public class Result {
 		this.countedAttemptId = countedAttemptId;
 		this.countedScore = countedScore;
 		this.updatedAt = now;
+	}
+
+	/** Anularon un intento: le quedan {@code used} usados. */
+	public void annulled(int used, Instant now) {
+		attempts = used;
+		updatedAt = now;
 	}
 
 	public boolean hasPassed() {

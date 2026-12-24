@@ -58,7 +58,7 @@ public class ResultService {
 		// Los de la página cuya nota que cuenta la puso el docente: esa no lleva el aviso.
 		Set<UUID> corrected = attempts
 				.findByIdIn(found.stream().map(Result::countedAttemptId).filter(Objects::nonNull).toList()).stream()
-				.filter(attempt -> attempt.revision() > 0).map(Attempt::id).collect(Collectors.toSet());
+				.filter(Attempt::gradedByTeacher).map(Attempt::id).collect(Collectors.toSet());
 		return found.map(result -> ResultDetails.of(result, students.get(result.studentId()), GradeNotice.of(
 				challenge.kind(), result.countedScore(), true, corrected.contains(result.countedAttemptId()))));
 	}

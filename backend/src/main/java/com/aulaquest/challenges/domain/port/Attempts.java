@@ -27,7 +27,12 @@ public interface Attempts {
 	/** Los del alumno en el desafío, el más nuevo primero. */
 	List<Attempt> findByChallengeIdAndStudentIdOrderByNumberDesc(UUID challengeId, UUID studentId);
 
-	List<Attempt> findByChallengeIdAndStudentIdAndStatus(UUID challengeId, UUID studentId, AttemptStatus status);
+	/** Con {@code GRADED}, los que cuentan para el resultado. */
+	List<Attempt> findByChallengeIdAndStudentIdAndStatusAndAnnulledAtIsNull(UUID challengeId, UUID studentId,
+			AttemptStatus status);
+
+	/** Los usados, de cualquier tipo: un anulado no cuenta. */
+	int countByChallengeIdAndStudentIdAndAnnulledAtIsNull(UUID challengeId, UUID studentId);
 
 	Optional<Attempt> findFirstByChallengeIdAndStudentIdAndStatus(UUID challengeId, UUID studentId, AttemptStatus status);
 
@@ -38,11 +43,12 @@ public interface Attempts {
 
 	boolean existsByChallengeIdAndStatus(UUID challengeId, AttemptStatus status);
 
-	/** Los intentos de ese tipo del alumno en el desafío: los de recuperación no cuentan para los gratis. */
-	int countByChallengeIdAndStudentIdAndKind(UUID challengeId, UUID studentId, AttemptKind kind);
+	/** Los de ese tipo del alumno en el desafío, sin los anulados: los de recuperación no cuentan para los gratis. */
+	int countByChallengeIdAndStudentIdAndKindAndAnnulledAtIsNull(UUID challengeId, UUID studentId, AttemptKind kind);
 
 	/** Si aprobó un intento de ese tipo: aprobar uno de recuperación no cuenta como "ya aprobó". */
-	boolean existsByChallengeIdAndStudentIdAndKindAndPassedTrue(UUID challengeId, UUID studentId, AttemptKind kind);
+	boolean existsByChallengeIdAndStudentIdAndKindAndPassedTrueAndAnnulledAtIsNull(UUID challengeId, UUID studentId,
+			AttemptKind kind);
 
 	/**
 	 * Lo no recuperado de los intentos del alumno en el desafío, sin contar {@code exceptId}; 0 si no hay. Se lee con
@@ -53,13 +59,13 @@ public interface Attempts {
 	BigDecimal unrecoveredCoins(UUID challengeId, UUID studentId, UUID exceptId);
 
 	/** Si aprobó otro intento de ese tipo, sin contar {@code exceptId}: para corregir ese. */
-	boolean existsByChallengeIdAndStudentIdAndKindAndPassedTrueAndIdNot(UUID challengeId, UUID studentId,
-			AttemptKind kind, UUID exceptId);
+	boolean existsByChallengeIdAndStudentIdAndKindAndPassedTrueAndAnnulledAtIsNullAndIdNot(UUID challengeId,
+			UUID studentId, AttemptKind kind, UUID exceptId);
 
 	long countByCohortIdAndStatus(UUID cohortId, AttemptStatus status);
 
 	/** Para {@code ChallengeResults.gradedAttempts}. */
-	int countByCohortIdAndStudentIdAndStatus(UUID cohortId, UUID studentId, AttemptStatus status);
+	int countByCohortIdAndStudentIdAndStatusAndAnnulledAtIsNull(UUID cohortId, UUID studentId, AttemptStatus status);
 
 	/**
 	 * La XP que le dieron al alumno sus intentos en cada desafío de la cohorte; un desafío sin intentos no aparece.
