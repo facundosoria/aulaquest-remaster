@@ -270,7 +270,7 @@ class AjusteDeLiquidacionIT {
 		for (Callable<Object> mal : List.<Callable<Object>>of(() -> ajustar(curso, a, false, "1"),
 				() -> ajustar(curso, a, true, "-1"), () -> ajustar(curso, a, true, "0.001"),
 				() -> ajustar(curso, new SettlementAdjustment(UUID.randomUUID(), a, curso.cohorte().id(), curso.alumno(),
-						false, BigDecimal.ZERO, LifeOutcome.LOST, null)))) {
+						true, BigDecimal.ZERO, LifeOutcome.LOST, null)))) {
 			assertThatThrownBy(mal::call).isInstanceOf(IllegalArgumentException.class);
 		}
 		assertThat(constancias(curso)).isZero();
