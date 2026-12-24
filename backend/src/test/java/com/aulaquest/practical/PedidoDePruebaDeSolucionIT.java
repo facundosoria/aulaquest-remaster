@@ -78,8 +78,8 @@ class PedidoDePruebaDeSolucionIT {
 
 	@BeforeEach
 	@AfterEach
-	void vaciarLaCola() {
-		Cola.vaciar(jdbc);
+	void limpiar() {
+		PlantillaDePrueba.limpiar(jdbc);
 	}
 
 	@Test

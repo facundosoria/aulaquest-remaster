@@ -79,13 +79,13 @@ class PruebaDeSolucionIT {
 
 	@BeforeEach
 	void preparar() {
-		Cola.vaciar(jdbc);
+		PlantillaDePrueba.limpiar(jdbc);
 		escuela = new PlantillaDePrueba(organizations, gitHub, connections, contents);
 	}
 
 	@AfterEach
-	void vaciarLaCola() {
-		Cola.vaciar(jdbc);
+	void limpiar() {
+		PlantillaDePrueba.limpiar(jdbc);
 	}
 
 	// Criterio 14
