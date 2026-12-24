@@ -62,8 +62,8 @@ nota. La API del chat no cambia.
   la **sala** y la **cohorte**, el estado y las horas. No entran en lo autenticado. Quién resolvió entra en las notas,
   no en el comentario, que se cifra antes de que alguien resuelva.
 - La **sala** de un registro de moderación no está en lo cifrado. Quien escribe en la base puede cambiar a la vez la
-  sala del registro y la de su mensaje, y el historial de esa otra cohorte los muestra. Sumarla pide cambiar el formato
-  de lo ya guardado.
+  sala del registro y la de su mensaje, y el historial de esa otra cohorte muestra el motivo (el mensaje no: su sala sí
+  entra en lo cifrado). Sumarla pide cambiar el formato de lo ya guardado.
 - Con un nonce al azar, una clave sirve hasta 2^32 mensajes (NIST SP 800-38D): mucho antes se rota. Un id de clave no
   se reusa con otra clave.
 
