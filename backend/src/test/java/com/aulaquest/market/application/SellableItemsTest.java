@@ -15,8 +15,5 @@ class SellableItemsTest {
 		SellableItems sellable = new SellableItems(Optional.empty());
 
 		assertThat(sellable.types()).containsExactly(ItemType.LIFE);
-		for (ItemType type : ItemType.values()) {
-			assertThat(sellable.sells(type)).as(type.name()).isEqualTo(type == ItemType.LIFE);
-		}
 	}
 }

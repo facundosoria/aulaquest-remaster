@@ -11,10 +11,7 @@ import com.aulaquest.platform.spi.tenant.TenantScope;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 
-/**
- * En los tests se venden los cuatro tipos, para seguir probando la entrega de ítems; en las organizaciones que un test
- * marque vale la lista de producción.
- */
+/** En los tests se venden los cuatro tipos, salvo en las organizaciones que uno marque con la de producción. */
 @TestConfiguration(proxyBeanMethods = false)
 public class SellableTestBeans {
 

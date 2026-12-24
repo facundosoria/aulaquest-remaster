@@ -216,8 +216,7 @@ Comprar pedía la inscripción aunque el permiso lo tuvieran también el adminis
 
 **Tipos sin efecto** (`T6`; `PLAN.md` §11 n.º 588, 589 y 676 a 679)
 
-Ningún módulo consume todavía un escudo ni un multiplicador, así que no se venden: la lista de lo que
-se vende es solo `LIFE`. La entrega de ítems sigue en el código y se prueba con una lista de test.
+Nada consume todavía un escudo ni un multiplicador, así que la lista de lo que se vende es solo `LIFE`.
 
 16. Sin otra lista, solo se vende `LIFE`: publicar un escudo o un multiplicador, activo o no, es 409
     `conflict` con `reason: NO_EFFECT_YET`. Plantillas y ofertas dicen `sellable`.

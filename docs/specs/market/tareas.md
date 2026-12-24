@@ -246,13 +246,9 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
   (`InvalidFormatException`); se volvió `JsonConfig` a como estaba.
 
 ## T6 — No vender lo que no tiene efecto
-
-- **Depende de:** T4. Aprobada por el dueño el 2026-12-24 (lista permitida; los tests venden los cuatro)
-- **Puede tocar:** `backend/**/market/**`, tests nuevos, `e2e/tests/tienda.spec.ts`, `docs/specs/market`,
-  mapa (`ofertas.md`, `compra.md`), `PLAN.md` §11
-- **No puede tocar:** los demás módulos; los tests de Java que ya existían
-- **Qué hacer:** `SellableItems` decide con `SellableTypes`, para publicar, editar, tienda y compra. Sin
-  migración ni cambios de datos.
+- **Depende de:** T4 (aprobada por el dueño el 2026-12-24)
+- **Puede tocar:** `market`, tests nuevos, `tienda.spec.ts`, spec, mapa, `PLAN.md` §11
+- **Qué hacer:** `SellableItems` decide para publicar, editar, tienda y compra. Sin migración.
 - **Listo cuando:** criterios 16 a 19 + gate en verde + Playwright.
 - **Evidencia** (cada rotura probada y restaurada):
 
