@@ -144,12 +144,12 @@ practical_reference_run (@TenantId)
   id, challenge_id, purpose      -- PUBLISH | CONTROL
   status                         -- QUEUED | PASSED | NOT_PASSED | FAILED | SUPERSEDED
   main_sha, tests_sha, plan_hash -- la versión
-  round, job_count, request_key  -- vuelta 1..2, trabajo 1..3 de esa vuelta, clave del trabajo vigente
+  round, job_count, request_key  -- vuelta 1..3 (la 3 repite la primera), trabajo 1..3 de esa vuelta, clave del trabajo vigente
   next_job_at                    -- si falta encolar el trabajo vigente: desde cuándo
   image, suite_counts jsonb      -- [{suiteId, totalTests}]
   suites jsonb, outcome, reason   -- (2.ª) notes jsonb
   requested_by                   -- null si la pidió el sistema
-  created_at, run_started_at, finished_at
+  created_at, run_started_at, run_finished_at, finished_at
   -- único parcial: una sola QUEUED por (organization_id, challenge_id)
 ```
 
@@ -179,7 +179,9 @@ Columnas en `practical_submission`: `reference_run_id`, `waiting_run_id` y `suit
 motivo de un `FAILED` va en la columna `reason`, que ya existe: hoy `Submission.fail(now)` la deja vacía, y T10 le suma
 `fail(reason, now)`.
 
-`CountCheck` es una función pura. Entran el resultado de la entrega, cuántos trabajos le quedan, el plan, las pruebas
+`CountCheck` es una función pura. Entran el resultado de la entrega (con su comienzo y su fin: `startedAt` y
+`finishedAt` de `GradingJobView`, que pone el servidor), de cada prueba su comienzo y su fin (`run_started_at` y
+`run_finished_at`), cuántos trabajos le quedan, el plan, las pruebas
 `PASSED` de la misma versión e imagen, y **la que esperó**, si esperó una, con la imagen que sea; sale una decisión.
 Se evalúa en este orden:
 
@@ -188,15 +190,32 @@ Se evalúa en este orden:
 | 0 | `REJECTED` con `KILLED_AFTER_START` | Como `INFRA_FAILED`: otro trabajo, hasta 3. Si el último es este, `FAILED` con ese motivo; si es de la máquina, `FAILED` con `GRADER_FAILED`. Nunca 0 |
 | 1 | No terminó `COMPLETED`, o no suma nada | Nota de siempre |
 | 2 | El resultado no trae imagen | Como `INFRA_FAILED`: otro trabajo, hasta 3 |
-| 3 | Coincide con la `PASSED` más cercana en el tiempo en todas las suites que sumarían | Nota de siempre |
+| 3 | Coincide, en todas las suites que sumarían, con la `PASSED` más cercana en el tiempo **o** con la **reciente** más cercana (una de las dos entera; §11 n.º 685) | Nota de siempre |
+| 3b | La entrega empezó un día (UTC) y terminó otro | Correr de nuevo **la entrega**, como en la fila 8, sin pedir control; sin trabajos, `FAILED` con `DAY_CHANGED_WHILE_RUNNING` |
 | 4 | Hay una `PASSED` reciente y una suite que difiere también varía entre las `PASSED` **del mismo día** | `FAILED` con `UNSTABLE_TEST_COUNT` |
 | 5 | La que esperó terminó `NOT_PASSED` (dos vueltas) / `FAILED` | `FAILED` con `REFERENCE_NOT_PASSING` / `REFERENCE_NOT_AVAILABLE` |
-| 6 | Hay una `PASSED` reciente y difiere | 0 en esas suites; nota con el resto |
-| 7 | No esperó ninguna | Esperar un `CONTROL` |
+| 6 | Hay una `PASSED` reciente y difiere de la reciente más cercana, que da la cantidad esperada que se guarda y se muestra | 0 en esas suites; nota con el resto |
+| 7 | No esperó ninguna, o la que esperó es `PASSED`, de la misma imagen, y es del mismo día pero no es reciente (§11 n.º 686) o cruzó las 00:00 (n.º 690) | Esperar (otro) `CONTROL` |
 | 8 | La que esperó es `PASSED` con otra imagen u otro día | Correr de nuevo **la entrega**, con el trabajo siguiente, **y vaciar `waiting_run_id`**; sin trabajos, `FAILED` con `REFERENCE_NOT_COMPARABLE` |
 
+- **Una corrida tiene día solo si empezó y terminó en el mismo** (§11 n.º 690). Una `PASSED` que lo cruza se saca antes de
+  las filas 3 a 6. Una entrega que lo cruza no tiene `PASSED` de su día ni reciente: solo puede coincidir (fila 3) o
+  correrse de nuevo (3b), así que no llega al 0, ni a `UNSTABLE_TEST_COUNT`, ni a esperar.
+- La 3b termina: cada repetición gasta un trabajo, con la clave siguiente `att:…:j<k>` (otro prefijo que la vuelta 3 de
+  una prueba, `ref:…:r3`: no chocan). Un control que cruza hace esperar otro, que empieza el día siguiente y ya no
+  cruza salvo que dure un día (si el que cruzó venía del día de la entrega, ese siguiente ya es de otro día y lleva a la
+  fila 8: la entrega se repite igual y el control de más es solo demora); no hay un tope numérico de controles: hay uno solo a la vez por desafío.
+- Supone los relojes en hora: el día lo da la hora del servidor, no la del contenedor. El fin incluye lo que tarda en
+  llegar el resultado; eso solo puede costar una corrida de más.
 - Vaciar `waiting_run_id` en la fila 8 hace que la nueva corrida se evalúe desde el principio: si empezó a más de 60
   minutos de ese control, cae en la 7 y pide otro. Termina igual: cada vuelta gasta un trabajo.
+- En la fila 7 con una esperada vieja no se gasta un trabajo: el resultado de la entrega sirve y falta un control. Termina:
+  la esperada terminó después de que terminó el trabajo de la entrega, así que el control siguiente empieza después de la
+  entrega y es reciente, o cae en la 8 (otro día u otra imagen).
+- La fila 0 toma también `INFRA_FAILED`; la fila 2 sin trabajos es `FAILED` con `GRADER_FAILED`; si dos `PASSED` están a la
+  misma distancia, alcanza con que coincida una entera (§11 n.º 687).
+- La hora de una `PASSED` es la del comienzo del trabajo que dio las cantidades (§11 n.º 688), y su fin, el de ese mismo
+  trabajo (no el `finished_at` de la prueba, que el barrido puede poner más tarde).
 - "Reciente": misma imagen, mismo día y empezada hasta 60 minutos antes que la entrega, o después. Haberla esperado no
   alcanza. El día, en la hora del contenedor (UTC: el worker no le pasa zona; lo comprueba T10).
 - La fila 4 es la versión más chica que evita un 0 injusto por azar: solo el mismo día y la misma imagen. Un cambio por
@@ -301,7 +320,7 @@ test, sin pantalla ni GitHub real. **El worker no se habilita en producción has
 | 14 | `ReferenceVerdictTest`, `PruebaDeSolucionIT` | T2, T7 |
 | 15 | `ReferenceVerdictTest`; en contenedor, `CorredorIT` | T2, T5 |
 | 19 a 23 | `PruebaDeSolucionApiIT`, `ContenidoIT` (22, con hilos) | T9 |
-| 24 a 29, 32, 39 a 41 | `CountCheckTest` (la tabla, fila por fila), `CompararEntregasIT`; el 41, también `JavaResultsTest` | T2, T5, T10 |
+| 24 a 29, 32, 39 a 41, 46 a 49 | `CountCheckTest` (la tabla, fila por fila), `CompararEntregasIT`; el 41, también `JavaResultsTest` | T2, T5, T10 |
 | 30, 31 | `CompararEntregasIT` | T10 |
 | 33, 34 | `AvisosIT` | T11 |
 | 35 (2.ª) | `ParaMirarIT` | T16 |
