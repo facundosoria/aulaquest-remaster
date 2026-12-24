@@ -132,6 +132,13 @@ aulaquest:
     jwt:
       # Clave de firma del token de acceso: 32 bytes o más. Cambiarla cierra todas las sesiones.
       secret: ${AULAQUEST_JWT_SECRET}
+  chat:
+    encryption:
+      # El texto de los mensajes se guarda cifrado (AES-256-GCM). Claves "id:base64,...", de 32 bytes al azar cada una
+      # (openssl rand -base64 32), y el id de la que escribe. Sin ellas la aplicación no arranca. Para rotar: sumar una,
+      # hacerla la activa y dejar la anterior, que sigue leyendo lo suyo.
+      keys: ${AULAQUEST_CHAT_ENCRYPTION_KEYS:}
+      active-key: ${AULAQUEST_CHAT_ENCRYPTION_ACTIVE_KEY:}
   practical:
     github:
       # La GitHub App de la instalación. Todo vacío: Git queda apagado. A medias: la aplicación no arranca.

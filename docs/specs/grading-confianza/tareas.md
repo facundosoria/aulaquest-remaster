@@ -81,6 +81,34 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
   23:50 y 00:05); dar 0 sin prueba reciente; contar una salteada como aprobada; usar pruebas de otra imagen; dar por
   buena la que esperó sin mirar imagen ni día (falla 39); mirar variaciones de otro día (falla 27); cobrar una
   muerte del corredor (falla 41); no vaciar la prueba que esperó al correr de nuevo (39, a 61 minutos).
+- **Evidencia (2026-12-23).** Todo comprobado, en tests unitarios; cada rotura se probó a mano y dio rojo ese test. La
+  tabla tenía dos huecos (criterios 46 y 47, §11 n.º 685 y 686). La revisión encontró que una corrida que cruzaba las
+00:00 UTC podía dejar un 0 injusto (criterios 48 y 49, n.º 690).
+
+| Criterio | Test | Roturas que atrapa |
+|---|---|---|
+| 24, 25 | `CountCheckTest.con_las_cantidades_esperadas…`, `.otra_cantidad_confirmada…` | "menos" en vez de "distinta" |
+| 26 | `.sin_prueba_reciente_se_espera_un_control` | Sacar "del mismo día"; dar 0 sin prueba reciente |
+| 27 | `.el_cambio_de_un_dia_a_otro…` | Mirar variaciones de otro día |
+| 28, 29 | `.una_imagen_sin_prueba_espera…` | Usar pruebas de otra imagen |
+| 32 | `.lo_que_no_suma_no_se_compara` | Comparar una corrida cortada |
+| 39 | `.si_el_control_salio_con_otra_imagen_u_otro_dia…` | Dar por buena la esperada sin mirar imagen ni día |
+| 40 | `ReferenceVerdictTest.un_solo_control_desaprobado_no_decide` | Que decida la primera vuelta |
+| 41 | `.la_falla_de_la_maquina…` | Cobrar la muerte del corredor |
+| 46 | `.coincidir_con_la_reciente_alcanza…` | Mirar solo la más cercana; aceptar una suite de cada una |
+| 47 | `.si_el_control_esperado_quedo_viejo…` | Correr de nuevo la entrega |
+| 14, 15 | `ReferenceVerdictTest` | Contar una salteada; no comparar las cantidades de las dos vueltas |
+| 48 | `.una_entrega_que_cruza_la_medianoche…`, `.si_cruza_todas_las_veces…` | Tratarla como a cualquiera; pedir un control |
+| 49 | `.un_control_que_cruza_la_medianoche…` | Compararla igual; correr de nuevo la entrega en vez de esperar otro |
+| 26, "o después" | `.un_control_que_empieza_90_minutos_despues…` | Reciente hacia los dos lados |
+| 48, fila 3 | `.una_entrega_que_cruza_no_coincide_con_una_reciente…` | Comparar la que cruza con las recientes del día en que empezó |
+| Cantidad esperada | `.con_dos_a_la_misma_distancia…` | Que dependa del orden de la lista |
+| Suite repetida, máximo 0 | `.una_suite_repetida_o_sin_maximo…`, `ReferenceVerdictTest.una_suite_repetida…` | Quedarse con la última; contar la de máximo 0 |
+| Todas las filas | `.todas_las_combinaciones_tienen_una_sola_fila…` (con corridas que cruzan) | Las de arriba que cambian una fila |
+| Plan `schema` 1 y 2 | `RunPlanTest` | — |
+| Versión | `ContentVersionTest` | Juntar campos sin su largo; dejar el nombre de la plantilla fuera del hash |
+
+  "No vaciar la prueba que esperó" es de T10: acá la decisión es `RunAgain`.
 
 ## T3 — La tabla de pruebas de la solución
 
@@ -90,6 +118,10 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 - **No puede tocar:** `Submission` (sus columnas van en T10), `application`
 - **Qué hacer:** la tabla del plan con sus `CHECK`, el único parcial, la clave foránea al contenido por organización y
   `lockReferenceRun`. Las transiciones viven en la entity y no se sale de un estado final.
+- **De T2:** `round` va de 1 a 3 (la 3 repite la primera cuando cambió la imagen; `SourceRef.ReferenceKey`, §11 n.º 689) y
+  `run_started_at` se reescribe con cada trabajo: es la del que dio las cantidades (n.º 688).
+- **De T2 (n.º 690):** suma `run_finished_at`, el fin del trabajo que dio las cantidades, junto a `run_started_at` y
+  reescrito con cada uno.
 - **Listo cuando:** dos `QUEUED` del mismo desafío chocan y de dos organizaciones no; los valores más largos entran
   en sus columnas; cada transición inválida lanza + gate.
 - **Roturas mínimas:** único sin `organization_id`; dejar pasar de `SUPERSEDED` a `PASSED`.
@@ -135,6 +167,10 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
   contenido sembrado por el test, que hace de worker por HTTP. Bajar archivos, sin transacción. El oyente nunca lanza.
 - **Aviso a `practical/T8`:** hay un solo `GradingSources` con `requester` `practical`; esa tarea le suma `att:` y
   `tests:` al que deja esta, no crea otro.
+- **De T2:** `ReferenceVerdict.round` lee cada trabajo, y `publish` y `control` deciden. Con `REPEAT_FIRST` la corrida
+  nueva usa la vuelta 3. `run_started_at` es la del trabajo que dio las cantidades.
+- **De T2 (n.º 690):** `run_finished_at` sale del `finishedAt` de ese mismo trabajo (`GradingJobView`), no de la hora en que
+  se cierra la prueba.
 - **Listo cuando:** 12, 13, 14, 16 a 18, 38 y la segunda vuelta del 40 + gate.
 - **Roturas mínimas:** no bloquear el contenido al pedir (dos pruebas con dos hilos); poner al docente como alumno del
   trabajo; dar `reftests:` como código; que un `SUPERSEDED` se cierre como `PASSED`; oyente apagado (tiene que
@@ -161,6 +197,9 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 - **Qué hacer:** los tres endpoints de la prueba, `reference` en el contenido, los motivos nuevos de `notReadyReason` y
   de la verificación. Los tests de `practical/T6` que publican necesitan sembrar una prueba aprobada: se cambia su
   preparación, no lo que afirman, y se avisa.
+- **De la revisión de T2:** si las dos vueltas para publicar caen en días distintos y la cantidad depende de la fecha, la
+  prueba queda `NOT_PASSED` con `UNSTABLE_TEST_COUNT` aunque solo cambió la fecha. No toca a ningún alumno y se arregla
+  probando de nuevo: el mensaje al docente para ese motivo le dice que vuelva a probar.
 - **Listo cuando:** 15 (lo que ve el docente) y 19 a 23 (sin `REFERENCE_SAME_AS_MAIN`) + gate con el backend completo.
 - **Roturas mínimas:** mirar la última prueba sin comparar la versión (falla 21); no bloquear el contenido en
   `notReadyReason` (falla 22 con hilos); dejar leer al alumno.
@@ -173,7 +212,20 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 - **No puede tocar:** `challenges`, `grading`, `Score`, `practical/api`
 - **Qué hacer:** "Comparar" del plan, con el motivo en `Submission.fail`. Las dependencias de `CountCheck` se leen con
   el contenido y la entrega bloqueados. Comprobar que el contenedor corre en UTC.
-- **Listo cuando:** 24 a 32 y 39 a 41 + los tests de `practical/T8` sin cambiar lo que afirman + gate.
+- **De T2:** `CountCheck.decide` toma también `INFRA_FAILED` (fila 0): el reintento de `practical/T8` pasa por ahí.
+  `WaitControl` puede llegar **con** una prueba esperada ya terminada (fila 7, criterio 47): hay que reemplazar
+  `waiting_run_id` por el control nuevo, sin encolar la entrega ni gastar un trabajo. `RunAgain` vacía `waiting_run_id`.
+  `UsualGrade` y `Zero` traen la cantidad esperada para `suite_checks` (la de la fila 6 es la reciente más cercana).
+  La prueba esperada entra solo terminada (`PASSED`, `NOT_PASSED` o `FAILED`): una `SUPERSEDED` no debería existir con
+  el contenido congelado.
+- **De T2 (n.º 690):** `Run` y `Passed` llevan comienzo y fin: `startedAt` y `finishedAt` de `GradingJobView` (ya los expone
+  `grading.spi`) y `run_started_at` y `run_finished_at`. `RunAgain` llega también por una entrega que cruzó las 00:00, sin
+  control esperado; sin trabajos es `DAY_CHANGED_WHILE_RUNNING`. Suma a lo que hay que cumplir los criterios 48 y 49.
+- **De la revisión de T2:** con una suite repetida en el resultado, `CountCheck` contesta `UsualGrade` pero `Score.of` no
+  pone nota (devuelve vacío). Ese vacío es falla de la máquina: otro trabajo y, sin trabajos, `FAILED` con
+  `GRADER_FAILED`. Con su test.
+- **Listo cuando:** 24 a 32, 39 a 41 y 46 a 49 + un aviso en el registro (`WARN`) cuando una entrega pide su cuarto
+  control seguido, con su test (con el reloj mal puede pedir muchos, uno detrás de otro) + los tests de `practical/T8` sin cambiar lo que afirman + gate.
 - **Roturas mínimas:** poner la nota sin confirmar; pedir un control por entrega (20 a la vez con hilos); no saltear
   las que esperan en el barrido (150); corregir dos veces la misma; recalcular una nota ya puesta; pedir
   otro control en vez de correr la entrega (39 no termina); hacer heredar un control desaprobado (40); poner
