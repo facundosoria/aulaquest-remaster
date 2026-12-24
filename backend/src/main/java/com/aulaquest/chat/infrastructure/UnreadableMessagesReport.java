@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import com.aulaquest.chat.domain.port.UnreadableActions;
 import com.aulaquest.chat.domain.port.UnreadableMessages;
 import com.aulaquest.chat.domain.port.UnreadableTexts;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -23,7 +24,7 @@ import io.micrometer.core.instrument.MeterRegistry;
  * registro de la aplicación: hoy actuator solo publica {@code health}.
  */
 @Component
-class UnreadableMessagesReport implements UnreadableMessages, UnreadableTexts {
+class UnreadableMessagesReport implements UnreadableMessages, UnreadableTexts, UnreadableActions {
 
 	static final String METRIC = "chat.encryption.decrypt.failures";
 	/** Tope de ids de mensajes y de ids de clave en la línea: los dos salen de lo que hay en la base. */
@@ -44,6 +45,11 @@ class UnreadableMessagesReport implements UnreadableMessages, UnreadableTexts {
 	@Override
 	public void add(UUID reportId, String column, Reason reason, String keyId) {
 		add(reportId + " (" + column + " del reporte)", false, reason, keyId);
+	}
+
+	@Override
+	public void addAction(UUID actionId, Reason reason, String keyId) {
+		add(actionId + " (motivo del registro de moderación)", false, reason, keyId);
 	}
 
 	private void add(String id, boolean message, Reason reason, String keyId) {

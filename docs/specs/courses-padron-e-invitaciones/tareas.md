@@ -26,6 +26,19 @@ Los correos de los tests son de `example.com`.
 - **Evidencia:** `RosterCsvTest`; roturas: partir por renglón sin mirar comillas, aceptar `=`, dejar pasar un
   carácter nulo.
 - **Tamaño estimado:** 350 líneas.
+- **Evidencia entregada (2026-12-24), `RosterCsvTest` (43 casos, `./mvnw test -Drapido=courses`):** comprobado lo del
+  archivo de los criterios 1 a 4 y 19; que entre en la base y lo que contesta `identity` (correo, nombres, dominio,
+  "Juan (h)", largos de 100 y 255) queda para T2 y T3. `RosterCsv.read(bytes, comprobación)`: T2 le pasa
+  `problemsWith`.
+
+  | Rotura | Test que falla |
+  |---|---|
+  | Cortar la fila en el salto de línea de adentro de las comillas | `un_nulo_un_control_o_un_salto_de_linea_...` |
+  | Aceptar `=` | `una_celda_que_empieza_como_formula_...` |
+  | Dejar pasar un nulo | `un_nulo_un_control_...` |
+  | Sacar el tope de bytes; subir el de filas en 1 | `pasar_de_256_KB_...`; `entran_1000_filas_...` |
+  | No componer (NFC); subir el tope del legajo en 1 | `la_cuenta_se_comprueba_...`; `el_legajo_de_30_...` |
+  | Reservar el correo de una fila rechazada | `una_fila_rechazada_no_le_saca_el_lugar_...` |
 
 ## T2 — La lista: importar y ver
 

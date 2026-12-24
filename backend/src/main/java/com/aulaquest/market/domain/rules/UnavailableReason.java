@@ -9,5 +9,7 @@ public enum UnavailableReason {
 	/** Pasó su vencimiento. */
 	EXPIRED,
 	/** No le queda stock. */
-	SOLD_OUT
+	SOLD_OUT,
+	/** Su tipo no está en la lista de {@link SellableTypes}. */
+	NO_EFFECT_YET
 }
