@@ -1,0 +1,102 @@
+package com.aulaquest.courses.application;
+
+import java.util.List;
+import java.util.UUID;
+
+import com.aulaquest.courses.domain.CohortAccess;
+import com.aulaquest.courses.domain.CourseSection;
+import com.aulaquest.courses.domain.port.Sections;
+import com.aulaquest.courses.spi.CohortStatus;
+import com.aulaquest.platform.spi.error.ProblemException;
+import com.aulaquest.platform.spi.error.ProblemType;
+import com.aulaquest.platform.spi.security.AuthenticatedUser;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Las secciones del material. Toda escritura toma la cohorte hasta el final: el tope, el lugar en la lista y la
+ * versión se deciden de a uno, y archivar espera o se ve.
+ */
+@Service
+public class SectionService {
+
+	private final Sections sections;
+	private final CohortGuard guard;
+	private final CoursesTime time;
+
+	public SectionService(Sections sections, CohortGuard guard, CoursesTime time) {
+		this.sections = sections;
+		this.guard = guard;
+		this.time = time;
+	}
+
+	@Transactional(readOnly = true)
+	public List<SectionView> list(AuthenticatedUser user, UUID cohortId) {
+		CohortAccess access = guard.require(cohortId, user, CohortAccess::canReadContents).access();
+		List<CourseSection> found = access.seesHiddenContents()
+				? sections.findByCohortIdOrderByPositionAscIdAsc(cohortId)
+				: sections.findByCohortIdAndVisibleTrueOrderByPositionAscIdAsc(cohortId);
+		return found.stream().map(SectionView::of).toList();
+	}
+
+	/** Una oculta, para el alumno, no existe. */
+	@Transactional(readOnly = true)
+	public SectionView get(AuthenticatedUser user, UUID sectionId) {
+		CourseSection section = sections.findById(sectionId).orElseThrow(SectionService::noSuchSection);
+		CohortAccess access = guard.require(section.cohortId(), user, CohortAccess::canReadContents).access();
+		if (!section.isVisible() && !access.seesHiddenContents()) {
+			throw noSuchSection();
+		}
+		return SectionView.of(section);
+	}
+
+	@Transactional
+	public SectionView create(AuthenticatedUser user, UUID cohortId, String title, String description) {
+		lockForWrite(user, cohortId);
+		if (sections.countByCohortId(cohortId) >= CourseSection.MAX_PER_COHORT) {
+			throw new ProblemException(ProblemType.CONFLICT,
+					"La cohorte ya tiene " + CourseSection.MAX_PER_COHORT + " secciones.");
+		}
+		int position = sections.findLastPosition(cohortId).map(last -> last + 1).orElse(0);
+		return SectionView.of(sections.saveAndFlush(
+				new CourseSection(cohortId, title, description, position, user.accountId(), time.now())));
+	}
+
+	/** @param version la que leyó quien edita: si la sección cambió desde entonces, 409 */
+	@Transactional
+	public SectionView update(AuthenticatedUser user, UUID sectionId, String title, String description,
+			Boolean visible, Integer version) {
+		if (visible == null || version == null) {
+			throw new ProblemException(ProblemType.VALIDATION_ERROR, "Faltan \"visible\" o \"version\".");
+		}
+		CourseSection section = lockedForWrite(user, sectionId);
+		if (section.version() != version) {
+			throw new ProblemException(ProblemType.CONFLICT,
+					"Otra persona cambió la sección. Volvé a cargarla antes de guardar.");
+		}
+		section.update(title, description, visible, user.accountId(), time.now());
+		return SectionView.of(sections.saveAndFlush(section));
+	}
+
+	@Transactional
+	public void delete(AuthenticatedUser user, UUID sectionId) {
+		sections.delete(lockedForWrite(user, sectionId));
+	}
+
+	/** La sección leída después de tener la cohorte: lo que confirmó quien la tenía ya se ve. */
+	private CourseSection lockedForWrite(AuthenticatedUser user, UUID sectionId) {
+		lockForWrite(user, sections.findCohortIdOf(sectionId).orElseThrow(SectionService::noSuchSection));
+		return sections.findById(sectionId).orElseThrow(SectionService::noSuchSection);
+	}
+
+	private void lockForWrite(AuthenticatedUser user, UUID cohortId) {
+		if (guard.requireLocked(cohortId, user, CohortAccess::canWriteContents).cohort()
+				.status() == CohortStatus.ARCHIVED) {
+			throw new ProblemException(ProblemType.CONFLICT, "La cohorte está archivada: su material no cambia.");
+		}
+	}
+
+	private static ProblemException noSuchSection() {
+		return new ProblemException(ProblemType.NOT_FOUND, "No existe esa sección.");
+	}
+}
