@@ -198,7 +198,7 @@ Qué módulo se tocó sale de git, no lo declara el agente (`scripts/gate-alcanc
 
 El gate no usa rutas de esta máquina: tiene que poder correr igual en una máquina limpia de Linux, que es lo que va a hacer GitHub Actions. Como esa salida puede quedar en un registro público, los pasos "ip publicas" y "nombres reales" muestran dónde está el dato y nunca el dato.
 
-Límite del gate: 240 s si el cambio prueba hasta tres módulos, contando los que dependen de los tocados (`scripts/gate-arrastre`), y 15 minutos si prueba más o corre todo. Cada corrida queda en `.git/agent-kit/gate-corridas.tsv`, con quién la corrió y para qué tarea. Ese archivo no está versionado: hay que copiarlo a un lugar seguro al cerrar cada etapa.
+Límite del gate: 240 s si el cambio prueba hasta tres módulos, contando los que dependen de los tocados (`scripts/gate-arrastre`), 400 s si además cambia `grader/`, y 15 minutos si prueba más o corre todo. Cada corrida queda en `.git/agent-kit/gate-corridas.tsv`, con quién la corrió y para qué tarea. Ese archivo no está versionado: hay que copiarlo a un lugar seguro al cerrar cada etapa.
 
 Objetivos: módulo en menos de 2 minutos, completo en menos de 15. Se confirman o se corrigen con el piloto.
 
@@ -943,6 +943,7 @@ los n.º 7 a 10 de `challenges` son alineaciones ya resueltas con otras specs):
 | 777 | `identity`: para que **nadie quede afuera**, quien publica acepta en la misma transacción, un administrador frenado siempre puede aceptar, y `aulaquest.identity.terms.enforced=false` apaga la exigencia sin borrar nada | El caso de dejar sin administradores a una organización no se arregla desde la web | Exceptuar a los administradores |
 | 778 | `identity`: la constancia lleva cuenta, versión, hora y paso, **sin dirección IP**, y no se borra ni con la baja (pregunta 3 de la spec). Retirar la aceptación no se trae (pregunta 4) | El viejo tampoco guardaba la IP (`us-mig/V111__terms_acceptances.sql`); guardar menos es lo conservador | Guardar IP y navegador; un vencimiento |
 | 779 | `identity`: publicar usa el permiso `identity.accounts.create`, que tiene solo el administrador | Uno nuevo cambia la lista exacta que comprueban `SesionIT` y `SessionIssuerTest`, como en la n.º 560 | Permiso `identity.terms.publish` |
+| 787 | El límite del gate es de 400 s como mínimo cuando cambia `grader/`; sin `grader/` sigue en 240, y el de 900 no cambia. Lo aprobó el dueño el 2026-12-24 | Las pruebas del corrector levantan contenedores: con las imágenes ya bajadas, el mismo commit tardó 165 y 240 s en GitHub (252 y 264 antes de bajarlas aparte) | Subir el límite de todos; sacar pruebas |
 
 Las decisiones 770 a 779 son **propuestas** de `docs/specs/identity-terminos`, que define sus rutas abreviadas; valen cuando el dueño apruebe la spec.
 
