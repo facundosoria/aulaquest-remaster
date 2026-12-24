@@ -971,6 +971,7 @@ los n.º 7 a 10 de `challenges` son alineaciones ya resueltas con otras specs):
 | 810 | `identity`: el texto legal se guarda como llegó; `\r\n` cuenta como salto de línea y un `\r` suelto es un carácter de control | "Queda con el texto idéntico" (criterio 2) | Normalizar los saltos |
 | 811 | `identity`: guardar, descartar y publicar los términos toman antes la organización | Dos administradores van de a uno, también al crear el primer borrador | Dejar que lo resuelva el índice único o la versión |
 | 812 | `identity`: sin borrador, `GET /terms/draft` es 404; mandar solo `id` o solo `revision` es 400 | La spec no lo decía | 200 con el borrador vacío |
+| 842 | `identity`: el texto y el resumen legales necesitan algo que se vea (un blanco de ancho cero o duro no cuenta) y no admiten los caracteres que invierten la lectura (`U+202A` a `U+202E`, `U+2066` a `U+2069`) | Lo publicado no se corrige, y lo que se lee tiene que ser lo que se guarda | Solo `isBlank()`; rechazar todo carácter de formato, que deja afuera emojis compuestos |
 
 Las decisiones 770 a 779 son **propuestas** de `docs/specs/identity-terminos`, que define sus rutas abreviadas; valen cuando el dueño apruebe la spec.
 

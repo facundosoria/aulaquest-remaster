@@ -26,6 +26,22 @@ class TermsTextTest {
 		assertThatThrownBy(() -> TermsText.content(text)).isInstanceOf(ProblemException.class);
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {"\u200B", "\u00A0", "\u00A0\u200B \n\u2060\uFEFF", "\u3000\u2007", "\u3164\u115F", "\u2800",
+			"\u200D\u0301"})
+	void un_texto_o_un_resumen_que_no_se_ve_no_entra(String text) {
+		assertThatThrownBy(() -> TermsText.content(text)).isInstanceOf(ProblemException.class);
+		assertThatThrownBy(() -> TermsText.summary(text)).isInstanceOf(ProblemException.class);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"a\u202Ab", "a\u202Bb", "a\u202Cb", "a\u202Db", "a\u202Eb", "a\u2066b", "a\u2067b", "a\u2068b",
+			"a\u2069b"})
+	void los_caracteres_que_invierten_la_lectura_no_entran(String text) {
+		assertThatThrownBy(() -> TermsText.content(text)).isInstanceOf(ProblemException.class);
+		assertThatThrownBy(() -> TermsText.summary(text)).isInstanceOf(ProblemException.class);
+	}
+
 	@Test
 	void los_largos_se_cuentan_en_caracteres_y_entran_justos() {
 		String emojis = "🙂".repeat(TermsText.MAX_CONTENT);

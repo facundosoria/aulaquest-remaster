@@ -31,6 +31,9 @@ ejemplo ni documento lleva un texto que parezca legal. La fecha de la migración
 | 3 | `PublicarTerminosIT.lo_que_no_cumple_...`, `TermsTextTest` | — |
 | 4 | `PublicarTerminosIT.con_un_borrador_que_ya_no_es_...`, `PublicarTerminosConcurrenteIT` | No mirar la revisión; no mirar el `id`; no bloquear la organización |
 
+De la revisión (§11 n.º 842): `TermsTextTest` rechaza lo que no se ve y lo que invierte la lectura; roturas: volver a
+`isBlank()` solo y aceptar `U+202E`, y el test falló.
+
 ## T2 — Leer y aceptar
 
 - **Depende de:** T1
