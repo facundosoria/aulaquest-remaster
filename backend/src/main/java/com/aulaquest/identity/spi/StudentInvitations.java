@@ -17,6 +17,18 @@ public interface StudentInvitations {
 	List<Problem> problemsWith(String email, String firstNames, String lastNames);
 
 	/**
+	 * La misma comprobación que {@link #problemsWith}, para muchas filas: lo de la organización se consulta una sola
+	 * vez, al pedirla. Vale para esta operación: no se guarda para otra.
+	 */
+	Check check();
+
+	/** Ver {@link #check}. */
+	interface Check {
+
+		List<Problem> problemsWith(String email, String firstNames, String lastNames);
+	}
+
+	/**
 	 * Crea la cuenta pendiente y le manda su enlace, o le manda uno nuevo a la que ya estaba pendiente (el anterior
 	 * deja de servir; hasta 3 veces cada 15 minutos por cuenta, después no manda nada y sigue valiendo el último).
 	 * Los nombres de una cuenta que ya existe no se cambian.

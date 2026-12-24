@@ -1,14 +1,18 @@
 package com.aulaquest.identity.application;
 
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
-import java.util.Set;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 import com.aulaquest.identity.domain.Account;
+import com.aulaquest.identity.domain.AccountStatus;
+import com.aulaquest.identity.domain.Role;
 import com.aulaquest.identity.domain.port.Accounts;
 import com.aulaquest.identity.spi.AccountDirectory;
 import com.aulaquest.identity.spi.AccountSummary;
@@ -45,6 +49,30 @@ public class AccountDirectoryService implements AccountDirectory {
 			return List.of();
 		}
 		return accounts.findByIdIn(ids).stream().map(AccountDirectoryService::summary).toList();
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public Set<String> activatedStudents(Collection<String> emails) {
+		requireOrganization();
+		if (emails.size() > MAX_EMAILS) {
+			throw new IllegalArgumentException("Se preguntan hasta " + MAX_EMAILS + " correos de una vez");
+		}
+		Set<String> asked = emails.stream().filter(Objects::nonNull).map(AccountDirectoryService::normalized)
+				.collect(Collectors.toSet());
+		if (asked.isEmpty()) {
+			return Set.of();
+		}
+		Set<String> found = accounts
+				.findByEmailInAndRoleAndStatusIn(asked, Role.STUDENT, EnumSet.of(AccountStatus.PENDING_COURSE,
+						AccountStatus.ACTIVE, AccountStatus.SUSPENDED))
+				.stream().map(Account::email).collect(Collectors.toSet());
+		return emails.stream().filter(email -> email != null && found.contains(normalized(email)))
+				.collect(Collectors.toSet());
+	}
+
+	private static String normalized(String email) {
+		return email.strip().toLowerCase(Locale.ROOT);
 	}
 
 	/** Sin organización el filtro no deja ver nada: devolver vacío escondería un error de programación. */

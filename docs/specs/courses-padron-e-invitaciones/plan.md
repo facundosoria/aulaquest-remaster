@@ -68,6 +68,8 @@
   `NOT_A_STUDENT`, `INVALID` (no pasa `problemsWith`) o `BLOCKED` (suspendida o dada de baja). Las tres últimas son
   `CANNOT_INVITE` en la fila, sin decir cuál. `MANDATORY`. Usa lo que ya hace `InvitationService`; con la cuenta
   pendiente, cambia el enlace. Siempre rol alumno: quien llama no elige el rol.
+- `identity.spi.AccountDirectory.activatedStudents(emails)` → cuáles de hasta 350 correos son de un alumno que ya activó
+  su cuenta, sin decir por qué los demás no (T3c). Con eso el listado muestra `ACTIVATED`.
 - `identity.spi.StudentRegistrationSource` (lo implementa `courses`):
   `Optional<Registrant> find(invitationCode, email)`, solo lectura, cohorte activa.
 
