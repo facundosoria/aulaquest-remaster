@@ -5,8 +5,7 @@ import com.aulaquest.platform.spi.tenant.TenantScope;
 import jakarta.persistence.PrePersist;
 
 /**
- * Cifra el motivo de una {@link ModerationAction} al insertarla. No hay descifrado al cargar: el registro solo se
- * agrega y ningún camino de la aplicación lo lee.
+ * Cifra el motivo de una {@link ModerationAction} al insertarla; lo descifra {@link ActionOpening}.
  */
 public class ActionSealing {
 

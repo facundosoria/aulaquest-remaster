@@ -26,6 +26,19 @@ Los correos de los tests son de `example.com`.
 - **Evidencia:** `RosterCsvTest`; roturas: partir por renglón sin mirar comillas, aceptar `=`, dejar pasar un
   carácter nulo.
 - **Tamaño estimado:** 350 líneas.
+- **Evidencia entregada (2026-12-24), `RosterCsvTest` (43 casos, `./mvnw test -Drapido=courses`):** comprobado lo del
+  archivo de los criterios 1 a 4 y 19; que entre en la base y lo que contesta `identity` (correo, nombres, dominio,
+  "Juan (h)", largos de 100 y 255) queda para T2 y T3. `RosterCsv.read(bytes, comprobación)`: T2 le pasa
+  `problemsWith`.
+
+  | Rotura | Test que falla |
+  |---|---|
+  | Cortar la fila en el salto de línea de adentro de las comillas | `un_nulo_un_control_o_un_salto_de_linea_...` |
+  | Aceptar `=` | `una_celda_que_empieza_como_formula_...` |
+  | Dejar pasar un nulo | `un_nulo_un_control_...` |
+  | Sacar el tope de bytes; subir el de filas en 1 | `pasar_de_256_KB_...`; `entran_1000_filas_...` |
+  | No componer (NFC); subir el tope del legajo en 1 | `la_cuenta_se_comprueba_...`; `el_legajo_de_30_...` |
+  | Reservar el correo de una fila rechazada | `una_fila_rechazada_no_le_saca_el_lugar_...` |
 
 ## T2 — La lista: importar y ver
 
@@ -80,6 +93,10 @@ Los correos de los tests son de `example.com`.
 | Criterio 19 en `identity`; `INVALID`, sin transacción, organización suspendida | `ReglasDeAlumnoTest`, `no_invita_con_datos_invalidos_sin_transaccion_ni_en_una_organizacion_suspendida` | No mirar el dominio |
 | Dos invitaciones a la vez | `dos_invitaciones_a_la_vez_dejan_una_cuenta_y_un_solo_enlace` | No tomar la organización |
 | Baja confirmada mientras se espera la cuenta | `una_baja_que_se_confirma_mientras_espera_la_deja_afuera` | No mirar el estado después del bloqueo |
+| Un primer reenvío a mano a la vez: falla sin mandar nada y volver a llamar da `INVITED` (revisión, H1) | `un_primer_reenvio_a_la_vez_hace_fallar_invite_y_alcanza_con_volver_a_llamar` | No contar el cupo |
+
+La revisión probó además estas roturas, y un test las atrapa: no mirar el rol; no mirar la suspensión; crear con rol
+docente; que el gestor nunca pueda volver a invitar.
 
 **Segunda parte, comprobada el 2026-12-24.** Decidido por el agente, a confirmar por el dueño (pregunta 6).
 
@@ -100,6 +117,8 @@ Los correos de los tests son de `example.com`.
 - **Listo cuando:** criterios 8 a 11, 20 y 21 + gate en verde.
 - **Evidencia:** `InvitarPadronIT`; roturas: marcar `INVITED` en otra transacción que la cuenta, contar el tope por
   organización, dejar en cola una fila que falló.
+- **Reintento (revisión de T3, H1):** ante el 409 o la `DataIntegrityViolationException` de `StudentInvitations.invite`,
+  reintentar **una vez** en una transacción nueva antes de marcar la fila, con su test.
 - **Tamaño estimado:** 350 líneas.
 
 ## T5 — Quien está en la lista queda validado
@@ -125,6 +144,8 @@ Los correos de los tests son de `example.com`.
 - **Listo cuando:** criterios 12, 13 y 14, y 21 en el registro + gate en verde.
 - **Evidencia:** `RegistroPropioIT`, que compara estado, cuerpo y encabezados de todos los casos; roturas: buscar
   antes de contestar, contar solo los que están en la lista, contestar otra cosa con la cola llena.
+- **Reintento (revisión de T3, H1):** ante el 409 o la `DataIntegrityViolationException` de `StudentInvitations.invite`,
+  reintentar **una vez** en una transacción nueva antes de dar el pedido por fallado, con su test.
 - **Tamaño estimado:** 380 líneas.
 
 ## T7 — De punta a punta

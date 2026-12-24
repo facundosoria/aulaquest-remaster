@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { NADIE, armarCurso, clientes, crear, darMonedas, enDias, miCuenta, ok, rechaza, sinSesion, unico } from '../apoyo/api';
+import { NADIE, armarCurso, armarDesafio, clientes, crear, darMonedas, enDias, miCuenta, ok, rechaza, rendir, sinSesion, unico } from '../apoyo/api';
 
 /** `docs/mapa-funcionalidades/{ofertas,compra,inventario}.md` y `docs/specs/market/spec.md`. */
 const M = '/api/v1/market';
@@ -14,12 +14,16 @@ test('el docente publica y edita ofertas; el alumno compra y lo ve en su inventa
 
   expect((await ok(c.docente.get(`${M}/templates`))).map((t: any) => t.key)).toContain('tpl-shield-base');
   await rechaza(c.alumno.get(`${M}/templates`), 403);
-  const datos = { templateKey: 'tpl-shield-base', name: 'Escudo', price: 350, totalStock: 2 };
-  for (const malo of [{ price: 0 }, { price: 349.99 }, { price: '350' }, { totalStock: 501 }, { name: 'x'.repeat(51) }, { livesGranted: 1 }, { expiresAt: enDias(-1) }]) {
+  // Hoy solo se vende la vida: los demás tipos todavía no tienen efecto (criterio 16).
+  for (const templateKey of ['tpl-shield-base', 'tpl-boost-xp', 'tpl-boost-coins']) {
+    expect((await rechaza(c.docente.post(ofertas, { data: { templateKey, name: 'Sin efecto', price: 1 } }), 409)).reason).toBe('NO_EFFECT_YET');
+  }
+  const datos = { templateKey: 'tpl-life-potion', name: 'Vida', price: 350, totalStock: 2 };
+  for (const malo of [{ price: 0 }, { price: 349.99 }, { price: '350' }, { totalStock: 501 }, { name: 'x'.repeat(51) }, { uses: 1 }, { expiresAt: enDias(-1) }]) {
     await rechaza(c.docente.post(ofertas, { data: { ...datos, ...malo } }), 400);
   }
   const oferta = await crear(c.docente, ofertas, datos);
-  expect(oferta).toMatchObject({ itemType: 'SHIELD', uses: 2, challengeScope: 'PRACTICAL_ONLY', availableStock: 2, unitsSold: 0 });
+  expect(oferta).toMatchObject({ itemType: 'LIFE', livesGranted: 1, sellable: true, availableStock: 2, unitsSold: 0 });
   const pocion = await crear(c.administrador, ofertas, { templateKey: 'tpl-life-potion', name: 'Poción', price: 10 });
   const ruta = `${ofertas}/${oferta.id}`;
   await ok(c.docente.get(ofertas));
@@ -50,16 +54,19 @@ test('el docente publica y edita ofertas; el alumno compra y lo ve en su inventa
     c.alumno.post(ordenes, { data: { offerId, idempotencyKey: `${corrida} ${clave}` } });
   await rechaza(comprar(oferta.id, 'c1'), 409, 'insufficient-funds');
   await darMonedas(c.docente, cohorte, [alumno], 800);
+  // Las vidas ya están en el máximo: la poción se rechaza y no se cobra. Se pierden dos (el primer intento es gratis).
+  await rechaza(comprar(pocion.id, 'c2'), 409, 'life-cap-reached');
+  const cuenta = `/api/v1/economy/cohorts/${cohorte}/accounts/me`;
+  const perder = await armarDesafio(c.docente, cohorte, { retries: 0 });
+  for (let i = 0; i < 3; i++) await rendir(c.alumno, perder.id, false);
+  const vidas = (await ok(c.alumno.get(cuenta))).lives;
   const compra = await ok(comprar(oferta.id, 'c1'), 201);
   expect(compra).toMatchObject({ price: 350, status: 'CONFIRMED', quantity: 1 });
   expect((await ok(comprar(oferta.id, 'c1'), 200)).id).toBe(compra.id);
   await rechaza(comprar(pocion.id, 'c1'), 409);
-  // Las vidas ya están en el máximo: la poción se rechaza y no se cobra.
-  await rechaza(comprar(pocion.id, 'c2'), 409, 'life-cap-reached');
-  const cuenta = `/api/v1/economy/cohorts/${cohorte}/accounts/me`;
-  expect((await ok(c.alumno.get(cuenta))).balance).toBe(450);
-  const inventario = (await ok(c.alumno.get(`${cuenta}/items`))).items;
-  expect(inventario).toEqual([expect.objectContaining({ itemType: 'SHIELD', remainingUses: 2, status: 'AVAILABLE', orderId: compra.id })]);
+  expect(await ok(c.alumno.get(cuenta))).toMatchObject({ balance: 450, lives: vidas + 1 });
+  // La vida no es un ítem del inventario.
+  expect((await ok(c.alumno.get(`${cuenta}/items`))).items).toEqual([]);
   expect(await ok(c.docente.get(ruta))).toMatchObject({ availableStock: 1, unitsSold: 1 });
   await rechaza(c.docente.patch(ruta, { data: { totalStock: 0 } }), 400);
 

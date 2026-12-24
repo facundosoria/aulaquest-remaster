@@ -41,8 +41,8 @@ nota. La API del chat no cambia.
 
 - **Se pierde** buscar o filtrar por texto desde la base (consultas, índices, soporte con SQL). Hoy ningún endpoint
   busca texto; una búsqueda futura se hace en la aplicación, descifrando.
-- **Se pierde ver por qué se ocultó un mensaje.** `chat_moderation_action.reason` es la única copia de ese motivo y
-  ningún endpoint la devuelve: hasta ahora se miraba con SQL y cifrada ya no se puede. Verlo pide escribir código.
+- **El motivo de ocultar ya no se ve con SQL.** `chat_moderation_action.reason` es su única copia; se ve con el
+  historial de moderación (criterio 10).
 - **No protege** de quien tiene el servidor, la memoria del proceso, las variables de entorno o la clave; ni de quien
   usa la API con una sesión que puede leer la sala.
 - **No protege quién puede leer.** Quien escribe en la base puede cambiar las dos cuentas de un directo
@@ -61,6 +61,9 @@ nota. La API del chat no cambia.
 - En un reporte, quien escribe en la base puede cambiar sin que se note: el **motivo elegido** (`chat_report.reason`),
   la **sala** y la **cohorte**, el estado y las horas. No entran en lo autenticado. Quién resolvió entra en las notas,
   no en el comentario, que se cifra antes de que alguien resuelva.
+- La **sala** de un registro de moderación no está en lo cifrado. Quien escribe en la base puede cambiar a la vez la
+  sala del registro y la de su mensaje, y el historial de esa otra cohorte muestra el motivo (el mensaje no: su sala sí
+  entra en lo cifrado). Sumarla pide cambiar el formato de lo ya guardado.
 - Con un nonce al azar, una clave sirve hasta 2^32 mensajes (NIST SP 800-38D): mucho antes se rota. Un id de clave no
   se reusa con otra clave.
 
@@ -102,6 +105,11 @@ nota. La API del chat no cambia.
 9. Dado un comentario, unas notas o un motivo, entonces no quedan en claro y la API no cambia; copiados a otra fila,
    columna, mensaje u organización, o cambiado quién reportó, quién moderó o qué hizo (y en las notas, quién resolvió), no se abren; el largo máximo (500) entra; y uno ilegible llega como "[mensaje no
    disponible]" sin impedir resolver el reporte.
+10. Dado quien modera la cohorte, entonces ve el registro de moderación de su sala, de lo más nuevo a lo más viejo y
+   paginado (hasta 100): acción, cuándo, quién, el mensaje, el reporte si lo hubo y el motivo o las notas. Un alumno, un
+   docente de solo lectura o de otra cohorte reciben 403, y otra organización 404. Un motivo ilegible llega como
+   "[mensaje no disponible]" sin impedir ver el resto, y deja la línea de log del criterio 8. Un registro cuyo mensaje
+    no es de su sala no muestra el mensaje ni el motivo.
 
 ## Dudas abiertas
 
