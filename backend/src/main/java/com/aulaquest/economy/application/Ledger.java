@@ -22,6 +22,7 @@ import com.aulaquest.economy.domain.LedgerSource;
 import com.aulaquest.economy.domain.LifeEntry;
 import com.aulaquest.economy.domain.LifeEntryType;
 import com.aulaquest.economy.domain.LifeHold;
+import com.aulaquest.economy.domain.LifeRecoveryRecord;
 import com.aulaquest.economy.domain.Settlement;
 import com.aulaquest.economy.domain.port.AccountLocks;
 import com.aulaquest.economy.domain.port.Accounts;
@@ -30,6 +31,7 @@ import com.aulaquest.economy.domain.port.CoinEntries;
 import com.aulaquest.economy.domain.port.Items;
 import com.aulaquest.economy.domain.port.LifeEntries;
 import com.aulaquest.economy.domain.port.LifeHolds;
+import com.aulaquest.economy.domain.port.LifeRecoveryRecords;
 import com.aulaquest.economy.domain.port.Settlements;
 import com.aulaquest.economy.domain.rules.Coins;
 import com.aulaquest.economy.domain.rules.LivesCap;
@@ -69,12 +71,13 @@ class Ledger {
 	private final Settlements settlements;
 	private final Items items;
 	private final AdjustmentRecords adjustments;
+	private final LifeRecoveryRecords recoveries;
 	private final ApplicationEventPublisher events;
 	private final Clock clock;
 
 	Ledger(Accounts accounts, AccountLocks locks, CoinEntries coins, LifeEntries lives, LifeHolds holds,
-			Settlements settlements, Items items, AdjustmentRecords adjustments, ApplicationEventPublisher events,
-			Clock clock) {
+			Settlements settlements, Items items, AdjustmentRecords adjustments, LifeRecoveryRecords recoveries,
+			ApplicationEventPublisher events, Clock clock) {
 		this.accounts = accounts;
 		this.locks = locks;
 		this.coins = coins;
@@ -83,6 +86,7 @@ class Ledger {
 		this.settlements = settlements;
 		this.items = items;
 		this.adjustments = adjustments;
+		this.recoveries = recoveries;
 		this.events = events;
 		this.clock = clock;
 	}
@@ -248,11 +252,9 @@ class Ledger {
 	Settled settle(UUID accountId, UUID attemptId, boolean passed, BigDecimal prize, String description) {
 		Account account = lock(accountId);
 		Instant now = now();
+		requireSameAccount(accountId, attemptId);
 		Optional<Settlement> before = settlements.findByAttemptId(attemptId);
 		if (before.isPresent()) {
-			if (!before.get().accountId().equals(accountId)) {
-				throw new IllegalArgumentException("El intento " + attemptId + " se liquidó en otra cuenta");
-			}
 			return new Settled(before.get().coinEntryId(), before.get().lifeEntryId(), account.balance(),
 					account.lives(), true);
 		}
@@ -302,6 +304,7 @@ class Ledger {
 			}
 			return new Adjusted(done.coinsMoved(), done.coinsKept(), true);
 		}
+		requireSameAccount(accountId, attemptId);
 		requireOpen(account);
 		BigDecimal paid = paidBy(accountId, attemptId);
 		BigDecimal wanted = target.subtract(paid);
@@ -319,6 +322,23 @@ class Ledger {
 		adjustments.saveAndFlush(new AdjustmentRecord(revisionId, accountId, attemptId, passed, target, lifeOutcome,
 				move, kept, coinEntry, now));
 		return new Adjusted(move, kept, false);
+	}
+
+	/** Si algún ajuste del intento se hizo sobre otra cuenta. */
+	boolean adjustedElsewhere(UUID accountId, UUID attemptId) {
+		return adjustments.findByAttemptId(attemptId).stream().anyMatch(a -> !a.accountId().equals(accountId));
+	}
+
+	/**
+	 * Un intento es de una sola cuenta: lo pagado se suma por intento, así que liquidarlo o ajustarlo en otra
+	 * pagaría de más. Se mira con la cuenta bloqueada, antes de mover algo.
+	 */
+	private void requireSameAccount(UUID accountId, UUID attemptId) {
+		if (settlements.findByAttemptId(attemptId).filter(s -> !s.accountId().equals(accountId)).isPresent()
+				|| recoveries.findByAttemptId(attemptId).filter(r -> !r.accountId().equals(accountId)).isPresent()
+				|| adjustedElsewhere(accountId, attemptId)) {
+			throw new IllegalArgumentException("El intento " + attemptId + " tiene movimientos en otra cuenta");
+		}
 	}
 
 	/** Lo que el intento tiene pagado: su premio y lo que sumaron o sacaron los ajustes anteriores. */
