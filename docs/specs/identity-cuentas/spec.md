@@ -82,12 +82,17 @@ Recuperación (T3):
     administrador activo de la organización; otro comando anula el anterior.
 14. Con el código se elige correo y clave nuevos; se cierran las sesiones y se avisa al correo anterior y a los
     demás administradores. El código no queda en el log ni en la base en claro, y queda constancia de la emisión y del uso.
-15. Usado, vencido, anulado, o de una cuenta que ya no es un administrador activo: el mismo 400.
+15. Usado, vencido, anulado, o de una cuenta que ya no es un administrador activo: el mismo 400. Suspender, dar de
+    baja o cambiar el rol anulan el código pendiente.
+15 bis. Quien entra con la clave anterior mientras se cambia (por recuperación, con sesión o con el enlace) no queda
+    con una sesión: recibe el mismo 401 que con la clave incorrecta. Un desafío de antes del cambio no abre sesión.
+    Al recuperar se anulan los desafíos y los enlaces de clave, y los avisos se guardan junto con el cambio.
 
 Nombre (T4):
 
 16. Cada persona corrige sus nombres y apellidos y nada más; se guardan normalizados (NFC, un solo espacio), con
-    hasta 100 caracteres cada uno y la misma lista de caracteres que una cuenta nueva.
+    hasta 100 caracteres cada uno y la misma lista de caracteres que una cuenta nueva. Cada cambio deja quién, cuándo,
+    antes y después; mandar el mismo nombre no deja nada. Un nombre repetido entre cuentas se acepta.
 
 ## Dudas abiertas (preguntas para el dueño, ninguna frena)
 
