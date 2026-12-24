@@ -24,6 +24,10 @@ Solo backend. Invitar, reenviar y anular piden sesión y el permiso `identity.ac
 
 La tabla está en un solo lugar: `InvitationPolicy`.
 
+**Volver a invitar a alguien dado de baja** (decidido por el agente, a confirmar por el dueño): el gestor puede si la
+última baja de ese correo la hizo quien hoy es gestor; si no, o si la hizo un comando del servidor, solo un
+administrador (el gestor recibe 409). Una invitación anulada no es una baja. Tests: `VolverAInvitarIT`.
+
 ## Cómo se prueba
 
 Con la app levantada (ver el índice), después de entrar como `admin@demo.test`:

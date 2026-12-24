@@ -63,6 +63,7 @@ Los tests que la recorren son `CuentasIT`, `EstadoDeCuentaIT`, `CambiarRolIT` y 
   se lo quita de la cohorte.
 - A quien suspendió un administrador, solo un administrador la reactiva: el gestor recibe 403.
 - Solo se suspende una cuenta activa. La baja no se deshace, no borra datos y libera el correo.
+  Quién puede volver a invitar ese correo depende de quién la dio de baja: ver [`invitaciones.md`](invitaciones.md).
 
 - El correo, los nombres y los apellidos solo aceptan lo de la lista (ver
   [`invitaciones.md`](invitaciones.md)); las cuentas que ya existían se siguen encontrando como están.

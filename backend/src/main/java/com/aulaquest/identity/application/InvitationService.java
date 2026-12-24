@@ -10,6 +10,7 @@ import com.aulaquest.administration.spi.ParameterKeys;
 import com.aulaquest.administration.spi.Parameters;
 import com.aulaquest.identity.domain.Account;
 import com.aulaquest.identity.domain.AccountChange;
+import com.aulaquest.identity.domain.AccountManagementPolicy;
 import com.aulaquest.identity.domain.AccountStatus;
 import com.aulaquest.identity.domain.AttemptLimit;
 import com.aulaquest.identity.domain.InvitationPolicy;
@@ -99,8 +100,16 @@ public class InvitationService implements StudentInvitations {
 		accounts.findByEmailAndDeactivatedAtIsNull(normalizedEmail).ifPresent(existing -> {
 			throw alreadyExists(existing.status() == AccountStatus.PENDING_EMAIL);
 		});
+		lastDeactivationOf(normalizedEmail).ifPresent(deactivation -> requireMayReinvite(inviter, deactivation));
 		invitePending(organizations.findById(inviter.organizationId()).orElseThrow(), account, now);
 		return AccountView.of(account);
+	}
+
+	/** Quién hizo la baja sale de la constancia; sin actor, la hizo un comando del servidor. */
+	private void requireMayReinvite(AuthenticatedUser inviter, AccountChange deactivation) {
+		Role deactivator = Optional.ofNullable(deactivation.actorId()).flatMap(accounts::findById).map(Account::role)
+				.orElse(null);
+		AccountManagementPolicy.requireMayReinvite(Role.valueOf(inviter.role()), deactivator);
 	}
 
 	@Override
