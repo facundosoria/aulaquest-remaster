@@ -64,7 +64,8 @@ public class RosterService {
 	public RosterImport importFile(AuthenticatedUser user, UUID cohortId, byte[] file, boolean dryRun) {
 		// Antes de leer nada: a quien no puede cargar la lista no se le dice qué está mal en su archivo.
 		write.executeWithoutResult(tx -> requireOpen(guard.require(cohortId, user, CohortAccess::canWriteRoster)));
-		RosterCsv.Result read = RosterCsv.read(file, row -> students
+		StudentInvitations.Check accounts = students.check();
+		RosterCsv.Result read = RosterCsv.read(file, row -> accounts
 				.problemsWith(row.email(), row.firstNames(), row.lastNames())
 				.stream()
 				.map(problem -> new RosterCsv.Problem(problem.field(), problem.code()))

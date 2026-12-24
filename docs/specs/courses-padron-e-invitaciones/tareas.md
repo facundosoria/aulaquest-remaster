@@ -76,6 +76,10 @@ Los correos de los tests son de `example.com`.
 - **Evidencia:** `PadronDeAUnoIT`; rotura: borrar una ya usada.
 - **Tamaño estimado:** 180 líneas.
 
+De la revisión: los dominios permitidos se consultan una vez por archivo (`StudentInvitations.check`,
+`PadronIT.los_dominios_permitidos_se_consultan_una_vez_por_archivo`) y `RosterCsv.Row` como texto no lleva datos de la
+persona (`RosterCsvTest.una_fila_escrita_como_texto_no_lleva_datos_de_la_persona`).
+
 ## T3 — `identity` invita alumnos para otro módulo
 
 - **Depende de:** ninguna

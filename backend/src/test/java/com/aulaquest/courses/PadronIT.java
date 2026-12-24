@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit;
 import com.aulaquest.administration.spi.OrganizationSettings;
 import com.aulaquest.identity.application.AccountService;
 import com.aulaquest.identity.domain.Role;
+import com.aulaquest.testsupport.Consultas;
 import com.aulaquest.testsupport.IntegrationTest;
 import com.aulaquest.testsupport.TestOrganization;
 import com.aulaquest.testsupport.TestOrganizations;
@@ -100,6 +101,16 @@ class PadronIT {
 				.satisfies(row -> assertThat(row).containsEntry("firstNames", "Ana María")
 						.containsEntry("lastNames", "Núñez").containsEntry("studentNumber", "L-1")
 						.containsEntry("status", "NOT_INVITED"));
+	}
+
+	@Test
+	void los_dominios_permitidos_se_consultan_una_vez_por_archivo() {
+		Aula aula = aula();
+		Runnable two = () -> ensayarSinExigir(aula, filas(2)).expectStatus().isOk();
+		Runnable forty = () -> ensayarSinExigir(aula, filas(40)).expectStatus().isOk();
+		two.run();
+
+		assertThat(Consultas.de(forty)).isEqualTo(Consultas.de(two));
 	}
 
 	@Test
@@ -249,6 +260,15 @@ class PadronIT {
 				.expectStatus().isEqualTo(409);
 
 		assertThat(output.getAll()).doesNotContainIgnoringCase("reservad");
+	}
+
+	/** Un archivo con tantas filas buenas. */
+	private static String filas(int cuantas) {
+		StringBuilder file = new StringBuilder(HEADER);
+		for (int i = 0; i < cuantas; i++) {
+			file.append("f").append(i).append("@example.com,Ana,Paz,\n");
+		}
+		return file.toString();
 	}
 
 	private record Aula(TestOrganization escuela, RestTestClient docente, Cursos.Activa activa) {
