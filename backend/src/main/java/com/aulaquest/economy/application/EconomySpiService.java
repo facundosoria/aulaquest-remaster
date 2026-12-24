@@ -158,7 +158,8 @@ public class EconomySpiService implements EconomyAccounts, EconomyLedger, Challe
 		}
 		String description = description(settlement.description());
 		UUID accountId = ensured(settlement.cohortId(), settlement.studentId());
-		Ledger.Settled settled = ledger.settle(accountId, settlement.attemptId(), settlement.passed(), prize, description);
+		Ledger.Settled settled = ledger.settle(accountId, settlement.attemptId(), settlement.passed(), prize,
+				settlement.keepLife(), description);
 		return new SettlementReceipt(settled.coinEntryId(), settled.lifeEntryId(), settled.balance(), settled.lives(),
 				settled.lifeEntryId() != null, settled.repeated());
 	}
@@ -178,14 +179,24 @@ public class EconomySpiService implements EconomyAccounts, EconomyLedger, Challe
 		if (!adjustment.passed() && target.signum() > 0) {
 			throw new IllegalArgumentException("A un intento desaprobado no le corresponden monedas: " + target);
 		}
-		if (required(adjustment.lifeOutcome(), "qué pasa con la vida") != LifeOutcome.UNTOUCHED) {
-			throw new IllegalArgumentException("Todavía no se ajustan vidas: " + adjustment.lifeOutcome());
+		boolean fits = switch (required(adjustment.lifeOutcome(), "qué pasa con la vida")) {
+			// NOT_LOST vale en los dos: anular un intento que la había perdido la devuelve.
+			case UNTOUCHED, NOT_LOST -> true;
+			case LOST -> !adjustment.passed();
+			// Uno de recuperación no mueve monedas.
+			case RECOVERED -> adjustment.passed() && target.signum() == 0;
+			case NOT_RECOVERED -> !adjustment.passed();
+		};
+		if (!fits) {
+			throw new IllegalArgumentException("Ese resultado no puede dejar la vida en " + adjustment.lifeOutcome());
 		}
 		String description = description(adjustment.description());
 		UUID accountId = ensured(adjustment.cohortId(), adjustment.studentId());
 		Ledger.Adjusted adjusted = ledger.adjust(accountId, adjustment.revisionId(), adjustment.attemptId(),
-				adjustment.passed(), target.setScale(Coins.SCALE), adjustment.lifeOutcome().name(), description);
-		return new AdjustmentReceipt(adjusted.coinsMoved(), adjusted.coinsKept(), 0, adjusted.repeated());
+				adjustment.passed(), target.setScale(Coins.SCALE), adjustment.lifeOutcome(), parameters.current().max(),
+				description);
+		return new AdjustmentReceipt(adjusted.coinsMoved(), adjusted.coinsKept(), adjusted.livesMoved(),
+				adjusted.repeated());
 	}
 
 	@Override
