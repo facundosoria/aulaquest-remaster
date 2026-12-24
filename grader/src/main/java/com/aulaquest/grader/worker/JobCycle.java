@@ -111,7 +111,7 @@ public final class JobCycle {
 			monolith.download(job, FileKind.TESTS, tests);
 			ProjectAssembler.Project project;
 			try (InputStream code = Files.newInputStream(source); InputStream hidden = Files.newInputStream(tests)) {
-				project = ProjectAssembler.assemble(code, hidden, folder.resolve("project"));
+				project = ProjectAssembler.assemble(code, hidden, folder.resolve("project"), corridor.code(job));
 			} catch (ArchiveRejected e) {
 				return Result.rejected(e.reason());
 			}
