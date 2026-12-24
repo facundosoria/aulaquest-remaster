@@ -233,6 +233,7 @@ class PedidoDePruebaDeSolucionIT {
 
 		// El más viejo es de una reemplazada: termina.
 		Trabajador.Tomado terminado = worker.tomar("w1", "java21-junit");
+		assertThat(rechazo(escuela, id)).isEqualTo(PracticalProblem.REFERENCE_BUSY);
 		assertThat(worker.mandar(terminado.jobId(), terminado.lease(),
 				Trabajador.completado("basicos", "100", "100", 10, 10)).status()).isEqualTo(200);
 
