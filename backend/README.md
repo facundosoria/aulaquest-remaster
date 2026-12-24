@@ -36,7 +36,7 @@ Fuera de `local` hacen falta, además de las tres variables de la base (`AULAQUE
 | `AULAQUEST_ALLOWED_ORIGINS` | Orígenes del front, separados por coma. Un pedido que modifica desde otro origen se rechaza. |
 | `AULAQUEST_FRONT_URL` | Dirección del front. Con ella se arman los enlaces de los correos. |
 | `AULAQUEST_MAIL_FROM` | Remitente de los correos. |
-| `AULAQUEST_CHAT_ENCRYPTION_KEYS` | Claves con las que se cifran los mensajes del chat, como `id:base64` separadas por coma (id de 1 a 32 letras, números o guiones). Cada una son 32 bytes al azar en Base64 (ver abajo cómo generarla). Perder una es perder los mensajes escritos con ella. |
+| `AULAQUEST_CHAT_ENCRYPTION_KEYS` | Claves con las que se cifran los mensajes del chat y los textos de su moderación, como `id:base64` separadas por coma (id de 1 a 32 letras, números o guiones). Cada una son 32 bytes al azar en Base64 (ver abajo cómo generarla). Perder una es perder los mensajes escritos con ella. |
 | `AULAQUEST_CHAT_ENCRYPTION_ACTIVE_KEY` | El id de la clave con la que se escribe. Para rotar: sumar una clave nueva, ponerla acá y dejar las anteriores, que siguen leyendo lo suyo. |
 | `AULAQUEST_SMTP_HOST` | Servidor de correo. El puerto es 587 salvo `AULAQUEST_SMTP_PORT`; usuario y clave, `SPRING_MAIL_USERNAME` y `SPRING_MAIL_PASSWORD`. Exige STARTTLS; `AULAQUEST_SMTP_STARTTLS=false` lo apaga para un servidor que no cifra. |
 
@@ -54,14 +54,17 @@ con la anterior dejaría de leerse. Con un nonce al azar, una clave sirve hasta 
 antes de eso se rota.
 
 Para **retirar** una clave. Mientras su id esté anotado en la tabla `chat_key_use`, cada arranque sin ella avisa,
-también si se la sacó a propósito. Sacarla solo es seguro cuando no queda ningún mensaje cifrado con ella (hoy no hay
-herramienta que los reescriba con otra): esta consulta tiene que dar 0, con el id en lugar de `k1`.
+también si se la sacó a propósito. Sacarla solo es seguro cuando no queda nada cifrado con ella (hoy no hay herramienta que
+lo reescriba con otra): las cuatro filas de esta consulta tienen que dar 0, con el id en lugar de `k1`.
 
 ```sql
-SELECT count(*) FROM chat_message WHERE body_sealed LIKE 'v1:k1:%';
+SELECT 'mensajes' AS donde, count(*) FROM chat_message WHERE body_sealed LIKE 'v1:k1:%'
+UNION ALL SELECT 'comentarios', count(*) FROM chat_report WHERE comment_sealed LIKE 'v1:k1:%'
+UNION ALL SELECT 'notas', count(*) FROM chat_report WHERE resolution_notes_sealed LIKE 'v1:k1:%'
+UNION ALL SELECT 'motivos', count(*) FROM chat_moderation_action WHERE reason_sealed LIKE 'v1:k1:%';
 ```
 
-Con 0, y con otra clave como activa en todas las instancias: sacar `k1` de `AULAQUEST_CHAT_ENCRYPTION_KEYS`,
+Con todo en 0, y con otra clave como activa en todas las instancias: sacar `k1` de `AULAQUEST_CHAT_ENCRYPTION_KEYS`,
 reiniciar y borrar su fila. El id no se vuelve a usar.
 
 ```sql

@@ -1,6 +1,7 @@
 package com.aulaquest.courses.domain.rules;
 
 import java.text.Normalizer;
+import java.util.Set;
 
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
@@ -9,8 +10,9 @@ import com.aulaquest.platform.spi.error.ProblemType;
  * El único punto que revisa los textos del material: los normaliza (NFC, saltos de línea {@code \n}, tabuladores como
  * espacios, sin espacios en las puntas) y los acepta por la lista de lo permitido: letras, marcas, números,
  * puntuación, símbolos, el espacio, el unificador de emojis y, en una descripción, el salto de línea. Quedan afuera
- * los de control, los que invierten la dirección o no se ven, y los demás. El largo se cuenta después de normalizar y
- * en puntos de código, como {@code varchar} de PostgreSQL.
+ * los de control, los que invierten la dirección, los de formato y los demás. Además el texto tiene que mostrar algo: los
+ * rellenos hangul y el braille en blanco, que Unicode cuenta como letra o símbolo, valen en el medio y no solos. El
+ * largo se cuenta después de normalizar y en puntos de código, como {@code varchar} de PostgreSQL.
  */
 public final class ContentText {
 
@@ -20,6 +22,12 @@ public final class ContentText {
 	/** Antes de normalizar no se mira nada más largo que esto por cada carácter permitido. */
 	private static final int RAW_FACTOR = 8;
 	private static final int ZERO_WIDTH_JOINER = 0x200D;
+	/**
+	 * Letras y símbolos que se dibujan en blanco: los rellenos hangul (U+115F, U+1160, U+3164 y U+FFA0, que son
+	 * {@code Default_Ignorable_Code_Point}, propiedad que Java no expone), el braille en blanco (U+2800) y la cabeza de
+	 * nota nula (U+1D159).
+	 */
+	private static final Set<Integer> BLANK = Set.of(0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800, 0x1D159);
 
 	private ContentText() {
 	}
@@ -54,8 +62,9 @@ public final class ContentText {
 				|| lines && point == '\n' || isVisible(point))) {
 			throw invalid(what + " tiene un carácter que no se acepta.");
 		}
-		// Solo marcas o unificadores no dicen nada: es lo mismo que vacío.
-		return text.codePoints().anyMatch(point -> isVisible(point) && !isMark(point)) ? text : null;
+		// Solo marcas, unificadores o blancos no dicen nada: es lo mismo que vacío.
+		return text.codePoints().anyMatch(point -> isVisible(point) && !isMark(point) && !BLANK.contains(point))
+				? text : null;
 	}
 
 	private static boolean isVisible(int point) {
