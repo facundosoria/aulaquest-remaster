@@ -73,7 +73,7 @@ DELETE FROM chat_key_use WHERE key_id = 'k1';
 
 El código por correo al entrar está prendido salvo `aulaquest.identity.second-factor.email-enabled=false` (así está en `local` y en los tests).
 
-Si una organización publicó sus términos, activar una cuenta exige aceptarlos. `aulaquest.identity.terms.enforced=false` (o `AULAQUEST_IDENTITY_TERMS_ENFORCED=false`) lo apaga: lo publicado y lo aceptado queda.
+Si una organización publicó sus términos, activar una cuenta exige aceptarlos. `aulaquest.identity.terms.enforced=false` (o `AULAQUEST_IDENTITY_TERMS_ENFORCED=false`) lo apaga: lo publicado y lo aceptado queda. Al volver a prenderlo, quien no aceptó y ya tiene el plazo vencido queda frenado en el acto: conviene avisar antes.
 
 ## Primer administrador
 

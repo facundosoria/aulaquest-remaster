@@ -1,12 +1,17 @@
 package com.aulaquest.identity;
 
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Proxy;
 import java.util.Arrays;
 import java.util.Map;
 
 import com.aulaquest.identity.application.SessionService;
+import com.aulaquest.identity.application.SessionView;
 import com.aulaquest.identity.application.TermsSettings;
 import com.aulaquest.identity.domain.Role;
+import com.aulaquest.identity.domain.port.TermsVersions;
+import com.aulaquest.platform.spi.security.AuthenticatedUser;
+import com.aulaquest.platform.spi.tenant.TenantScope;
 import com.aulaquest.testsupport.IntegrationTest;
 import com.aulaquest.testsupport.TestOrganization;
 import com.aulaquest.testsupport.TestOrganizations;
@@ -127,14 +132,43 @@ class FrenoDeTerminosIT {
 		publishText(escuela.as(Role.ADMIN), "Texto de prueba", null);
 		TestSession session = escuela.signIn(Role.PROFESSOR);
 		deadline(escuela, 1, "-1 day");
-		Constructor<?> constructor = SessionService.class.getConstructors()[0];
-		Object[] parts = Arrays.stream(constructor.getParameterTypes())
-				.map(type -> type == TermsSettings.class ? new TermsSettings(false) : context.getBean(type)).toArray();
-		SessionService off = (SessionService) constructor.newInstance(parts);
+		SessionService off = service(context, false, null);
 
 		assertThat(off.authenticate(session.accessToken()).orElseThrow().user().termsPending()).isFalse();
 
 		blocked(use(escuela.as(Role.PROFESSOR)));
+	}
+
+	/** La consulta falla de verdad, contra la base: la transacción en la que corre queda inservible. */
+	@Test
+	void si_la_consulta_de_los_terminos_falla_los_datos_propios_salen_sin_ese_dato(
+			@Autowired ApplicationContext context) throws ReflectiveOperationException {
+		TestOrganization escuela = organizations.create();
+		publishText(escuela.as(Role.ADMIN), "Texto de prueba", null);
+		TestSession session = escuela.signIn(Role.PROFESSOR);
+		TermsVersions broken = (TermsVersions) Proxy.newProxyInstance(TermsVersions.class.getClassLoader(),
+				new Class<?>[] { TermsVersions.class },
+				(proxy, method, arguments) -> jdbc.queryForList("select * from tabla_que_no_existe"));
+		SessionService off = service(context, false, broken);
+		AuthenticatedUser user = off.authenticate(session.accessToken()).orElseThrow().user();
+
+		assertThat(me(escuela.as(Role.PROFESSOR))).containsKey("terms");
+		SessionView view = TenantScope.call(escuela.id(), () -> off.current(user));
+
+		assertThat(view.account().id()).isEqualTo(escuela.user(Role.PROFESSOR).id());
+		assertThat(view.terms()).isNull();
+	}
+
+	private static SessionService service(ApplicationContext context, boolean enforced, TermsVersions versions)
+			throws ReflectiveOperationException {
+		Constructor<?> constructor = SessionService.class.getConstructors()[0];
+		Object[] parts = Arrays.stream(constructor.getParameterTypes()).map(type -> {
+			if (type == TermsSettings.class) {
+				return new TermsSettings(enforced);
+			}
+			return type == TermsVersions.class && versions != null ? versions : context.getBean(type);
+		}).toArray();
+		return (SessionService) constructor.newInstance(parts);
 	}
 
 	/** Algo de la aplicación que cualquiera con sesión puede usar. */
