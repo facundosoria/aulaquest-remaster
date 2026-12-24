@@ -23,7 +23,7 @@ import org.hibernate.annotations.TenantId;
 /**
  * Un intento de un alumno en un desafío, fijado a la versión que estaba publicada al abrirlo. Abierto,
  * corregido o cancelado ({@code PLAN.md} §11 n.º 137): se cierra una sola vez. Las monedas y la XP que
- * puede ganar se congelan al abrirlo, y también su tipo: uno de recuperación ({@code roadmap/T7}) no pone vida,
+ * puede ganar se congelan al abrirlo (si las cobra se decide al cerrarlo), y también su tipo: uno de recuperación ({@code roadmap/T7}) no pone vida,
  * no paga ni da XP, y aprobado devuelve una vida.
  *
  * <p>Abierto puede estar <b>en corrección</b> ({@code practical/T1}): se entregó o venció y el contenido todavía no
@@ -88,7 +88,7 @@ public class Attempt {
 	@Column(name = "reward_xp_max", nullable = false, updatable = false)
 	private int rewardXpMax;
 
-	@Column(name = "rewards_suppressed", nullable = false, updatable = false)
+	@Column(name = "rewards_suppressed", nullable = false)
 	private boolean rewardsSuppressed;
 
 	@Column(name = "coins_awarded")
@@ -113,6 +113,20 @@ public class Attempt {
 	@Enumerated(EnumType.STRING)
 	@Column(name = "grading_requested_by", length = 20)
 	private ClosedBy gradingRequestedBy;
+
+	/** Cuántas veces se revisó su nota. */
+	@Column(nullable = false)
+	private int revision;
+
+	/** Lo que no se le pudo sacar porque el alumno ya lo había gastado. */
+	@Column(name = "unrecovered_coins", nullable = false, precision = 12, scale = 2)
+	private BigDecimal unrecoveredCoins = BigDecimal.ZERO;
+
+	@Column(name = "annulled_at")
+	private Instant annulledAt;
+
+	@Column(name = "annulled_by")
+	private UUID annulledBy;
 
 	protected Attempt() {
 	}
@@ -153,6 +167,18 @@ public class Attempt {
 		this.rewardCoins = rewardCoins;
 		this.rewardXpMax = rewardXpMax;
 		this.rewardsSuppressed = rewardsSuppressed;
+	}
+
+	/**
+	 * Lo que vale al cerrarlo, que puede no ser lo que valía al abrirlo: si otro intento normal ya tiene aprobado el
+	 * desafío, este no paga. Se llama antes de {@link #grade}, con el resultado bloqueado.
+	 */
+	public void decideRewards(boolean passedElsewhere) {
+		requireOpen();
+		if (kind == AttemptKind.RECOVERY && passedElsewhere) {
+			throw new IllegalArgumentException("Uno de recuperación no depende de los demás: no paga nunca");
+		}
+		this.rewardsSuppressed = passedElsewhere;
 	}
 
 	/**
@@ -200,6 +226,79 @@ public class Attempt {
 		this.closedBy = Objects.requireNonNull(by);
 		this.closedAt = Objects.requireNonNull(now);
 		clearGradingRequest();
+	}
+
+	/**
+	 * La nota que pone el docente a un intento ya corregido. Lo que eso movió en la cuenta se anota con
+	 * {@link #adjusted}.
+	 *
+	 * @param xp la que da hoy; 0 si desaprueba
+	 * @param passedElsewhere si otro intento normal tiene aprobado el desafío
+	 */
+	public void correct(BigDecimal score, boolean passed, int xp, boolean passedElsewhere) {
+		if (status != AttemptStatus.GRADED || isAnnulled()) {
+			throw new IllegalStateException("Solo se corrige un intento corregido y sin anular, no uno " + status);
+		}
+		if (xp < 0 || !passed && xp > 0 || kind == AttemptKind.RECOVERY && (xp != 0 || passedElsewhere)) {
+			throw new IllegalArgumentException("Esa experiencia no le corresponde a este intento: " + xp);
+		}
+		this.score = score.setScale(2, RoundingMode.UNNECESSARY);
+		this.passed = passed;
+		this.xpAwarded = xp;
+		this.rewardsSuppressed = passedElsewhere;
+		this.revision++;
+	}
+
+	/**
+	 * Lo anula: deja de contar para la nota, el resultado, los intentos usados y el premio de los demás, y ya no da
+	 * experiencia. La nota y el veredicto quedan como estaban, a la vista. Es definitivo.
+	 */
+	public void annul(UUID by, Instant now) {
+		if (status != AttemptStatus.GRADED || isAnnulled()) {
+			throw new IllegalStateException("Solo se anula un intento corregido y sin anular, no uno " + status);
+		}
+		this.annulledAt = Objects.requireNonNull(now);
+		this.annulledBy = Objects.requireNonNull(by);
+		this.xpAwarded = 0;
+		this.revision++;
+	}
+
+	/** Si cuenta: corregido y sin anular. Las consultas de {@code Attempts} que dicen "sin anular" usan lo mismo. */
+	public boolean counts() {
+		return status == AttemptStatus.GRADED && !isAnnulled();
+	}
+
+	/** Si la nota que se muestra la puso el docente: anular es una revisión que no la cambia. */
+	public boolean gradedByTeacher() {
+		return revision > (isAnnulled() ? 1 : 0);
+	}
+
+	public boolean isAnnulled() {
+		return annulledAt != null;
+	}
+
+	public Instant annulledAt() {
+		return annulledAt;
+	}
+
+	/**
+	 * Lo que quedó después de acomodar la cuenta.
+	 *
+	 * @param kept las monedas que este intento sigue teniendo pagadas
+	 * @param livesMoved las vidas que se movieron <b>en esta revisión</b>: -1, 0 o 1. {@code life_lost} y
+	 *     {@code life_recovered} dicen cómo quedó después de todas
+	 */
+	public void adjusted(BigDecimal kept, int livesMoved) {
+		this.coinsAwarded = kept.setScale(0, RoundingMode.DOWN).intValueExact();
+		this.unrecoveredCoins = passed && !isAnnulled() ? BigDecimal.ZERO : kept;
+		if (livesMoved == 0) {
+			return;
+		}
+		if (kind == AttemptKind.RECOVERY) {
+			this.lifeRecovered = livesMoved > 0;
+		} else {
+			this.lifeLost = livesMoved < 0;
+		}
 	}
 
 	/** Lo cierra sin nota (el alumno ya no cursa), una sola vez. */
@@ -329,6 +428,14 @@ public class Attempt {
 
 	public boolean rewardsSuppressed() {
 		return rewardsSuppressed;
+	}
+
+	public int revision() {
+		return revision;
+	}
+
+	public BigDecimal unrecoveredCoins() {
+		return unrecoveredCoins;
 	}
 
 	public Integer coinsAwarded() {

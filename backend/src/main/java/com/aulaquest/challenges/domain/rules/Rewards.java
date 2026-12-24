@@ -53,8 +53,8 @@ public final class Rewards {
 	}
 
 	/**
-	 * @param suppressed el alumno ya había aprobado el desafío cuando abrió el intento
-	 * @param coins las congeladas al abrir
+	 * @param suppressed el desafío ya está aprobado en otro intento
+	 * @param coins las que le corresponden ({@link PrizeDue})
 	 * @param xpMax la congelada al abrir
 	 */
 	public static Award award(boolean passed, boolean suppressed, int coins, int xpMax, BigDecimal score) {

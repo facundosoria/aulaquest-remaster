@@ -198,7 +198,8 @@ public class ChallengeService {
 	}
 
 	private ChallengeDetails forStudent(Challenge challenge, AuthenticatedUser user) {
-		int opened = attempts.countByChallengeIdAndStudentIdAndKind(challenge.id(), user.accountId(), AttemptKind.NORMAL);
+		int opened = attempts.countByChallengeIdAndStudentIdAndKindAndAnnulledAtIsNull(challenge.id(), user.accountId(),
+				AttemptKind.NORMAL);
 		return ChallengeDetails.forStudent(challenge, versionNumber(challenge),
 				AttemptBudget.freeAttemptsLeft(opened, challenge.settings().retries()));
 	}
