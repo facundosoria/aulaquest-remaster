@@ -133,9 +133,36 @@ docente; que el gestor nunca pueda volver a invitar.
 | Sin actor, o quien la dio ya no es gestor | `sin_saber_quien_la_dio_o_si_ya_no_es_gestor_decide_un_administrador` | Permitir cuando no hay actor |
 | Vale la última baja; una anulada no es baja | `vale_la_ultima_baja_y_anular_una_invitacion_no_es_una_baja` | Tomar la primera baja |
 
+## T3c — `identity` dice qué alumnos ya activaron
+
+- **Depende de:** ninguna
+- **Puede tocar:** `identity/spi/AccountDirectory`, su implementación, una consulta de solo lectura en
+  `identity/domain/port`, sus tests, `invitaciones.md` del mapa
+- **No puede tocar:** `courses`, nada que escriba en `identity`
+- **Riesgo:** alto, datos de cuentas; lectura completa
+- **Qué hacer:** `activatedStudents(correos)` en la organización del hilo. Es lo que necesita el listado de la lista para
+  mostrar `ACTIVATED` (criterio de `plan.md`, "Contratos"); T4 lo usa y sigue sin tocar `identity`.
+- **Listo cuando:**
+  - a. Devuelve los alumnos que ya activaron (sin curso, activos y suspendidos), sin mirar mayúsculas ni espacios, y
+    escritos como llegaron.
+  - b. No devuelve, ni distingue entre sí: sin cuenta, sin activar, personal de cualquier rol, dada de baja y de otra
+    organización.
+  - c. Con 350 correos contesta; con 351 falla. Vacío o con nulos, sin error.
+  - d. Sin organización en el hilo, falla.
+- **Evidencia:** `CuentasActivadasIT`; roturas: no filtrar por rol, contar las pendientes, sacar el tope.
+- **Tamaño estimado:** 120 líneas.
+- **Evidencia entregada (2026-12-24), `CuentasActivadasIT`** (decisiones: `PLAN.md` §11 n.º 767 a 769):
+
+  | Criterio | Test | Rotura que lo hace fallar |
+  |---|---|---|
+  | a | `solo_los_alumnos_que_activaron_...` | No filtrar por rol |
+  | b | `solo_los_alumnos_que_activaron_...` | Contar las pendientes; no filtrar por rol |
+  | c | `se_preguntan_hasta_350_...` | Sacar el tope |
+  | d | `se_preguntan_hasta_350_...` | — |
+
 ## T4 — Mandar las invitaciones de a poco
 
-- **Depende de:** T2, T3
+- **Depende de:** T2, T3, T3c (el listado muestra `ACTIVATED` con `AccountDirectory.activatedStudents`)
 - **Puede tocar:** `courses`, sus tests, mapa
 - **No puede tocar:** `platform`, `identity`
 - **Riesgo:** alto, manda correos a personas
@@ -145,6 +172,8 @@ docente; que el gestor nunca pueda volver a invitar.
   organización, dejar en cola una fila que falló.
 - **Reintento (revisión de T3, H1):** ante el 409 o la `DataIntegrityViolationException` de `StudentInvitations.invite`,
   reintentar **una vez** en una transacción nueva antes de marcar la fila, con su test.
+- **`ACTIVATED` (revisión de T3c):** solo se pregunta por las filas `INVITED`. En una `CANNOT_INVITE` no se muestra:
+  "no se puede invitar" junto con "activó" delataría que la cuenta está suspendida. Con su test.
 - **Tamaño estimado:** 350 líneas.
 
 ## T5 — Quien está en la lista queda validado

@@ -3,6 +3,7 @@ package com.aulaquest.identity.spi;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -11,6 +12,9 @@ import java.util.UUID;
  * no aparece. Se pregunta en el momento y dentro de la transacción de quien llama.
  */
 public interface AccountDirectory {
+
+	/** Cuántos correos se pueden preguntar de una vez en {@link #activatedStudents}: la lista de una cohorte. */
+	int MAX_EMAILS = 350;
 
 	/**
 	 * @return la cuenta, o vacío si no existe en la organización del hilo
@@ -23,4 +27,15 @@ public interface AccountDirectory {
 	 * @throws IllegalStateException si el hilo no tiene organización
 	 */
 	List<AccountSummary> findAll(Collection<UUID> accountIds);
+
+	/**
+	 * De esos correos, cuáles son de un alumno de la organización del hilo que ya activó su cuenta (eligió su clave),
+	 * aunque después lo hayan suspendido. No dice por qué los demás no están: sin cuenta, sin activar, de personal, dado
+	 * de baja o de otra organización se ven igual. No distingue mayúsculas ni espacios alrededor.
+	 *
+	 * @return los que cumplen, escritos como llegaron
+	 * @throws IllegalArgumentException con más de {@value #MAX_EMAILS}
+	 * @throws IllegalStateException si el hilo no tiene organización
+	 */
+	Set<String> activatedStudents(Collection<String> emails);
 }
