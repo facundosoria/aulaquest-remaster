@@ -252,6 +252,14 @@ Es de la primera entrega y va después de T3; lleva el 9 para no cambiar los nú
 - **Evidencia:** `CourseGradeTest`; rotura: contar 0 lo no rendido.
 - **Tamaño estimado:** 200 líneas.
 
+- **Estado (2026-12-24):** hecha; el dueño respondió la pregunta 3.
+
+| Qué | Test | Rotura que lo hace fallar | Estado |
+|---|---|---|---|
+| 1 | `CourseGradeTest.promedia_solo_los_obligatorios` | promediar todos | comprobado |
+| 2 | `.lo_no_rendido_no_baja_la_nota_...` | contar 0 lo no rendido | comprobado |
+| 3 | `.con_algo_abierto_o_en_correccion_...` | mirar en corrección solo los obligatorios; aprobar con más de 60 | comprobado |
+
 ## T7 — La planilla
 
 - **Depende de:** T6. No va en paralelo con T4: las dos cambian qué intentos se leen
