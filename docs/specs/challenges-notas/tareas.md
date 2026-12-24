@@ -30,6 +30,29 @@ ya existen.
 - **Evidencia:** `AjusteDeLiquidacionIT`; roturas: no cortar en el saldo, no dejar constancia sin movimiento, no restar lo
   ya pagado, no asegurar la cuenta antes de ajustar.
 - **Tamaño estimado:** 320 líneas.
+- **Estado (2026-12-24):** hecha. Evidencia en `AjusteDeLiquidacionIT` (22 pruebas). Los criterios 8, 9 y 13 solo en lo de `economy`; el pedido, la vista previa y el permiso son de T3.
+
+| Qué | Test | Rotura que lo hace fallar | Estado |
+|---|---|---|---|
+| Sube: cobra lo que no había cobrado | `sube_lo_que_no_habia_cobrado` | restar de más o de menos lo pagado | comprobado |
+| Baja sin gastar | `baja_sin_haber_gastado_y_saca_todo` | no restar lo ya pagado | comprobado |
+| Baja con el saldo gastado; el saldo nunca negativo | `baja_con_el_saldo_gastado_y_saca_solo_lo_que_hay` | no cortar en el saldo | comprobado |
+| Vuelve a aprobar: cobra solo lo que le sacaron | `vuelve_a_aprobar_y_cobra_solo_lo_que_le_habian_sacado` | no restar lo ya pagado | comprobado |
+| 40→45 con 50 ganados en otro lado: 0; después 30 | `lo_ganado_en_otro_desafio_no_se_toca_y_al_volver_cobra_treinta` | no cortar en el saldo | comprobado |
+| Otro intento aprueba: cobra lo que falta | `otro_intento_del_desafio_cobra_solo_lo_que_falta` | no restar lo ya pagado | comprobado |
+| Saldo en el máximo: no entra nada | `con_el_saldo_en_el_maximo_no_entra_nada_y_queda_la_constancia` | no cortar en el máximo; sin constancia | comprobado |
+| El que el máximo había cortado pierde solo lo que cobró (90→40) | `baja_el_que_el_maximo_habia_cortado_y_saca_lo_que_de_verdad_pago` | no restar lo ya pagado | comprobado |
+| Aprobado nunca saca | `aprobado_nunca_saca_aunque_corresponda_menos_de_lo_pagado` | dejar que aprobado saque | comprobado |
+| Misma revisión: no mueve; otro contenido, 409 | `la_misma_revision_no_mueve_de_nuevo_y_con_otro_contenido_es_409` | no comparar el contenido | comprobado |
+| Constancia aunque no mueva | `una_revision_que_no_movio_nada_queda_hecha` | dejar constancia solo con movimiento | comprobado |
+| Reabre la cuenta cerrada de quien cursa | `reabre_la_cuenta_cerrada_de_quien_cursa` | no asegurar la cuenta | comprobado |
+| Retirado o cohorte archivada: 409 y nada cambia | `con_el_alumno_retirado_o_la_cohorte_archivada_es_409_y_no_cambia_nada` | aceptar la cerrada si no mueve | comprobado |
+| Gastar antes o después | `un_gasto_antes_del_ajuste_le_deja_menos_para_sacar`, `un_gasto_despues_del_ajuste_ya_no_alcanza` | leer el saldo antes del bloqueo | comprobado |
+| Liquidar a la vez | `liquidar_otro_intento_a_la_vez_no_pisa_el_saldo` | no restar lo ya pagado (ninguna rotura propia del orden la hace fallar sola) | comprobado |
+| Dos revisiones y la misma dos veces a la vez | `dos_revisiones_a_la_vez_no_sacan_dos_veces`, `la_misma_revision_dos_veces_a_la_vez_deja_un_solo_asiento` | leer lo pagado o la constancia antes del bloqueo | comprobado |
+| Cierre diario antes o después | `si_el_cierre_diario_llega_antes_el_ajuste_es_409`, `si_el_ajuste_llega_antes_que_el_cierre_diario_entran_los_dos` | ninguna rotura propia probada | comprobado |
+| La hora es la de después del bloqueo | `la_hora_es_la_de_despues_del_bloqueo` | tomar la hora antes | comprobado |
+| Un pedido mal armado no entra | `un_pedido_mal_armado_no_entra` | ninguna rotura probada | comprobado |
 
 ## T10 — `economy` ajusta las vidas
 
