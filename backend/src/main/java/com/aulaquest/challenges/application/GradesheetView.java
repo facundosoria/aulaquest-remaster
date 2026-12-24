@@ -21,11 +21,13 @@ public record GradesheetView(List<Column> challenges, Page<Row> students) {
 	}
 
 	/**
+	 * @param title como {@code mandatory}, solo en la fila propia: el personal los tiene en las columnas, y el alumno no
+	 *            puede pedir un desafío archivado
 	 * @param attemptId el intento que da la nota, o {@code null}
 	 * @param attempts los normales que usó, sin anulados ni cancelados
 	 * @param corrected si la nota que cuenta la puso o cambió el docente
 	 */
-	public record Cell(UUID challengeId, CourseGrade.CellStatus status, BigDecimal countedScore, UUID attemptId,
+	public record Cell(UUID challengeId, String title, Boolean mandatory, CourseGrade.CellStatus status, BigDecimal countedScore, UUID attemptId,
 			int attempts, boolean gradingPending, boolean corrected, GradeNotice gradeNotice) {
 	}
 }

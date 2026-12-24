@@ -4,8 +4,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import com.aulaquest.courses.spi.CohortRoster;
 import com.aulaquest.identity.application.AccountService;
 import com.aulaquest.identity.domain.Role;
+import com.aulaquest.platform.spi.tenant.TenantScope;
 import com.aulaquest.testsupport.Consultas;
 import com.aulaquest.testsupport.IntegrationTest;
 import com.aulaquest.testsupport.TestOrganizations;
@@ -34,6 +36,9 @@ class PlanillaIT {
 	private final DesafiosIT.Contenido teorico;
 	private final ContenidoPractico practico;
 	private final JdbcTemplate jdbc;
+
+	@Autowired
+	private CohortRoster padron;
 
 	@Autowired
 	PlanillaIT(TestOrganizations organizations, AccountService accounts, RestTestClient http,
@@ -117,6 +122,97 @@ class PlanillaIT {
 
 		assertThat(fila).containsEntry("finalScore", 90.0).containsEntry("finalGradeStatus", "IN_PROGRESS");
 		assertThat(celdas(fila).get(1)).containsEntry("status", "IN_PROGRESS").containsEntry("gradingPending", true);
+	}
+
+	/** Lo que está en corrección frena la nota aunque sea de recuperación, que no cuenta como intento. */
+	@Test
+	void una_recuperacion_en_correccion_tambien_deja_la_cursada_en_curso() {
+		Desafios.Curso curso = curso();
+		intentar(curso.alumno(), obligatorio(curso, "Alfa", 90));
+		UUID optativo = publicado(curso, teorico, Map.of("title", "Beta", "mandatory", false), 90);
+		teorico.programar(optativo).notaPendiente();
+		UUID intento = Desafios.id(abrir(curso.alumno(), optativo).expectStatus().isCreated());
+		recuperacion(intento);
+		entregar(curso.alumno(), intento).expectStatus().isOk();
+
+		Map<String, Object> fila = filas(planilla(curso.docente(), curso)).getFirst();
+
+		assertThat(fila).containsEntry("finalGradeStatus", "IN_PROGRESS");
+		assertThat(celdas(fila).get(1)).containsEntry("status", "NOT_STARTED").containsEntry("attempts", 0)
+				.containsEntry("gradingPending", true);
+	}
+
+	@Test
+	void con_un_intento_abierto_la_celda_sigue_en_curso_aunque_no_le_queden_gratis() {
+		Desafios.Curso curso = curso();
+		UUID desafio = publicado(curso, teorico, Map.of("title", "Alfa", "mandatory", true, "retries", 0), 30, 30);
+		intentar(curso.alumno(), desafio);
+		assertThat(celdas(filas(planilla(curso.docente(), curso)).getFirst()).getFirst())
+				.containsEntry("status", "FAILED");
+
+		abrir(curso.alumno(), desafio).expectStatus().isCreated();
+
+		Map<String, Object> fila = filas(planilla(curso.docente(), curso)).getFirst();
+		assertThat(fila).containsEntry("finalGradeStatus", "IN_PROGRESS");
+		assertThat(celdas(fila).getFirst()).containsEntry("status", "IN_PROGRESS").containsEntry("attempts", 2);
+	}
+
+	/** Un archivado con solo anulados, cancelados o de recuperación no se rindió: ni para el personal ni para él. */
+	@Test
+	void un_archivado_sin_un_intento_que_cuente_no_es_columna() {
+		Desafios.Curso curso = curso();
+		UUID anulado = obligatorio(curso, "Anulado", 90);
+		UUID aAnular = UUID.fromString((String) intentar(curso.alumno(), anulado).get("id"));
+		Desafios.post(curso.docente(), Desafios.BASE + "/attempts/{id}/annulment",
+				Map.of("id", UUID.randomUUID(), "expectedRevision", 0, "reason", "x"), aAnular).expectStatus().isOk();
+		UUID cancelado = obligatorio(curso, "Cancelado");
+		jdbc.update("UPDATE challenges_attempt SET status = 'CANCELLED', closed_at = now(), closed_by = 'STUDENT'"
+				+ " WHERE id = ?", Desafios.id(abrir(curso.alumno(), cancelado).expectStatus().isCreated()));
+		UUID recuperado = obligatorio(curso, "Recuperación", 90);
+		UUID intento = Desafios.id(abrir(curso.alumno(), recuperado).expectStatus().isCreated());
+		recuperacion(intento);
+		entregar(curso.alumno(), intento).expectStatus().isOk();
+		for (UUID desafio : List.of(anulado, cancelado, recuperado)) {
+			Desafios.archivar(curso.docente(), desafio).expectStatus().isOk();
+		}
+
+		assertThat(columnas(planilla(curso.docente(), curso))).isEmpty();
+		assertThat(celdas(body(Desafios.get(curso.alumno(), MIA, curso.cohorte().id()).expectStatus().isOk())))
+				.isEmpty();
+	}
+
+	/** Un archivado ya no se puede pedir: la fila propia dice de qué es cada celda. */
+	@Test
+	void la_fila_propia_dice_el_titulo_y_si_era_obligatorio() {
+		Desafios.Curso curso = curso();
+		UUID archivado = obligatorio(curso, "Alfa", 70);
+		intentar(curso.alumno(), archivado);
+		Desafios.archivar(curso.docente(), archivado).expectStatus().isOk();
+		publicado(curso, teorico, Map.of("title", "Beta", "mandatory", false), 100);
+
+		Map<String, Object> mia = body(Desafios.get(curso.alumno(), MIA, curso.cohorte().id()).expectStatus().isOk());
+
+		assertThat(celdas(mia)).extracting(c -> c.get("title"), c -> c.get("mandatory"))
+				.containsExactly(tuple("Alfa", true), tuple("Beta", false));
+		assertThat(celdas(filas(planilla(curso.docente(), curso)).getFirst()).getFirst())
+				.doesNotContainKeys("title", "mandatory");
+	}
+
+	/** Lo mismo que la lista: ni un pendiente ni alguien pedido desde otra organización. */
+	@Test
+	void pedir_un_alumno_del_padron_da_lo_mismo_que_la_lista() {
+		Desafios.Curso curso = curso();
+		Desafios.Cuenta pendiente = desafios.cuenta(curso.escuela(), Role.STUDENT, "Pendiente");
+		Desafios.inscribir(pendiente.client(), curso.cohorte(), "P-1");
+		UUID cohorte = curso.cohorte().id();
+
+		TenantScope.run(curso.escuela().id(), () -> {
+			assertThat(padron.validatedStudent(cohorte, curso.alumnoId()))
+					.contains(padron.validatedStudents(cohorte).getFirst());
+			assertThat(padron.validatedStudent(cohorte, pendiente.id())).isEmpty();
+		});
+		assertThat(TenantScope.call(organizations.create().id(),
+				() -> padron.validatedStudent(cohorte, curso.alumnoId()))).isEmpty();
 	}
 
 	/** Criterio 5. */
@@ -230,6 +326,11 @@ class PlanillaIT {
 		}
 		assertThat(filas(body(Desafios.get(curso.docente(), PLANILLA + "?page=9", curso.cohorte().id())
 				.expectStatus().isOk()))).isEmpty();
+	}
+
+	private void recuperacion(UUID intento) {
+		jdbc.update("UPDATE challenges_attempt SET kind = 'RECOVERY', life_at_stake = false, reward_coins = 0,"
+				+ " reward_xp_max = 0 WHERE id = ?", intento);
 	}
 
 	private Desafios.Curso curso() {

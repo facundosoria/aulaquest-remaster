@@ -27,13 +27,17 @@ public record GradesheetResponse(List<Column> challenges, PageResponse<Row> stud
 		}
 	}
 
-	/** {@code gradeNotice}: solo para el personal y junto a la nota automática de un práctico. */
-	public record Cell(UUID challengeId, CourseGrade.CellStatus status, BigDecimal countedScore, UUID attemptId,
+	/**
+	 * {@code gradeNotice}: solo para el personal y junto a la nota automática de un práctico. {@code title} y
+	 * {@code mandatory}: solo en la fila propia.
+	 */
+	public record Cell(UUID challengeId, @JsonInclude(JsonInclude.Include.NON_NULL) String title,
+			@JsonInclude(JsonInclude.Include.NON_NULL) Boolean mandatory, CourseGrade.CellStatus status, BigDecimal countedScore, UUID attemptId,
 			int attempts, boolean gradingPending, boolean corrected,
 			@JsonInclude(JsonInclude.Include.NON_NULL) GradeNotice gradeNotice) {
 
 		static Cell of(GradesheetView.Cell cell) {
-			return new Cell(cell.challengeId(), cell.status(), cell.countedScore(), cell.attemptId(), cell.attempts(),
+			return new Cell(cell.challengeId(), cell.title(), cell.mandatory(), cell.status(), cell.countedScore(), cell.attemptId(), cell.attempts(),
 					cell.gradingPending(), cell.corrected(), cell.gradeNotice());
 		}
 	}

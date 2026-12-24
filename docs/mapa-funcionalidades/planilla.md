@@ -9,7 +9,8 @@ Alumnos por desafíos, con la nota final y el estado de cada cursada. Se calcula
   `finalGradeStatus` (`NOT_STARTED`, `IN_PROGRESS`, `APPROVED`, `FAILED`) y una celda por desafío: `{challengeId,
   status, countedScore, attemptId, attempts, gradingPending, corrected, gradeNotice}`. Una fila por alumno validado,
   en el orden en que se inscribió; hasta 100 por página.
-- La propia del alumno que cursa: `GET .../grades/me` → su fila, sin `gradeNotice`.
+- La propia del alumno que cursa: `GET .../grades/me` → su fila, sin `gradeNotice`; cada celda suma `title` y
+  `mandatory`.
 - Columnas: los publicados y los archivados que alguien rindió (en la del alumno, los que rindió él), por título.
 - Nota final: promedio de las notas que cuentan de los obligatorios, se aprueba con 60; lo no rendido no baja la nota y
   deja la cursada en curso (`CourseGrade`).
@@ -30,7 +31,7 @@ curl -b docente.jar "http://localhost:8080/api/v1/challenges/cohorts/<cohorte>/g
 curl -b alumno.jar http://localhost:8080/api/v1/challenges/cohorts/<cohorte>/grades/me
 ```
 
-Tests: `PlanillaIT`, `CourseGradeTest`, `e2e/tests/planilla.spec.ts`.
+Tests: `PlanillaIT`, `FilaPropiaIT`, `CourseGradeTest`, `e2e/tests/planilla.spec.ts`.
 
 ## Qué prueba que funciona
 
