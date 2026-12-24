@@ -218,6 +218,27 @@ class ProjectAssemblerTest {
 	}
 
 	@Test
+	void la_carpeta_de_la_solucion_se_reconoce_con_cualquier_mayuscula() throws Exception {
+		assembleSolution(tar().file("src/Suma.java", "inicial"), tar().file("tests/src/SumaTest.java", "prueba")
+				.file("tests/REFERENCE/src/Suma.java", "resuelto"));
+
+		assertThat(onDisk()).containsExactlyInAnyOrderEntriesOf(
+				Map.of("src/Suma.java", "resuelto", "src/SumaTest.java", "prueba"));
+	}
+
+	@Test
+	void un_archivo_de_la_solucion_donde_main_tiene_una_carpeta_se_rechaza() {
+		Tar main = tar().file("src/app/Suma.java", "inicial");
+		for (String loose : new String[] { "tests/reference/src", "tests/reference/SRC/App" }) {
+			Tar tests = tar().file("tests/src/SumaTest.java", "prueba").file(loose, "suelto");
+
+			assertThatThrownBy(() -> assembleSolution(main, tests)).isInstanceOfSatisfying(ArchiveRejected.class,
+					e -> assertThat(e.reason()).isEqualTo("REFERENCE_HIDES_FOLDER"));
+			assertThat(work.resolve("p")).doesNotExist();
+		}
+	}
+
+	@Test
 	void sin_un_java_de_la_solucion_que_llegue_al_proyecto_se_rechaza() {
 		Tar main = tar().file("src/Suma.java", "inicial");
 		for (Tar tests : new Tar[] { tar().file("tests/src/SumaTest.java", "prueba"),

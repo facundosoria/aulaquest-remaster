@@ -155,11 +155,13 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 - **Listo cuando:** 5 y 6 + en contenedor, una solución que aprueba y un `main` sin tocar que no + gate.
 - **Roturas mínimas:** copiar `reference/` con `schema` 1 (falla 6); dejar el prefijo; contar los límites antes.
 
-- **Evidencia (2026-12-24), todo comprobado**; cada rotura se probó a mano y dio rojo ese test. §11 n.º 740 a 743.
+- **Evidencia (2026-12-24), todo comprobado**; cada rotura se probó a mano y dio rojo ese test. §11 n.º 740 a 744.
 
 | Criterio | Test | Rotura que atrapa |
 |---|---|---|
 | 5 | `ProjectAssemblerTest.la_solucion_va_encima_de_main…`, `.la_solucion_gana…`; en contenedor, `SolucionDeReferenciaIT` | Dejar el prefijo; que `main` le gane a la solución |
+| 5, mayúsculas de `reference/` | `.la_carpeta_de_la_solucion_se_reconoce_con_cualquier_mayuscula` | Sacar el `toLowerCase` de `isReference` |
+| 5, archivo sobre carpeta | `.un_archivo_de_la_solucion_donde_main_tiene_una_carpeta_se_rechaza` | Juntar sin mirar las carpetas de `main` |
 | 5, sin `.java` | `.sin_un_java_de_la_solucion…`, `JavaCorridorTest.el_ciclo_le_pide_la_solucion…` | Sin `REFERENCE_EMPTY`; el ciclo sin pasar el modo |
 | 6 | `.en_una_entrega_ningun_archivo_de_la_solucion…` | Copiar `reference/` con `schema` 1 |
 | 6, el plan | `JavaCorridorTest.ningun_schema_vale_sin_lo_suyo…`, `.el_plan_de_la_solucion_pide…` | No mirar `solution` en el 2; permitirla en el 1 |
