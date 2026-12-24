@@ -42,6 +42,7 @@ import com.aulaquest.platform.spi.tenant.TenantScope;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
 
 /**
  * El único que cambia la nota de un intento ya corregido ({@code challenges-notas/spec.md}), y con ella lo que esa
@@ -116,6 +117,20 @@ public class GradeCorrector {
 	 */
 	@Transactional
 	public Correction correct(AuthenticatedUser user, UUID attemptId, Command command) {
+		return apply(user, attemptId, command, true);
+	}
+
+	/**
+	 * La vista previa: valida, bloquea y calcula lo mismo que {@link #correct}, y deshace la transacción. No publica los
+	 * eventos de {@code challenges}; los de {@code economy} no salen porque sus oyentes corren después del commit.
+	 */
+	@Transactional
+	public Correction preview(AuthenticatedUser user, UUID attemptId, Command command) {
+		TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+		return apply(user, attemptId, command, false);
+	}
+
+	private Correction apply(AuthenticatedUser user, UUID attemptId, Command command, boolean publish) {
 		// Solo dice de qué alumno y desafío es: nada de lo que se lee acá se usa para decidir.
 		Attempt found = attempts.findById(attemptId).orElseThrow(AttemptService::notFound);
 		ChallengesAccess access = guard.of(found.cohortId(), user).access();
@@ -179,12 +194,14 @@ public class GradeCorrector {
 						result.status(), passedElsewhere),
 				user.accountId(), now));
 
-		UUID organization = TenantScope.current().orElseThrow();
-		events.publishEvent(new AttemptCorrected(organization, attemptId, command.id(), attempt.cohortId(),
-				attempt.challengeId(), attempt.studentId(), false, now));
-		if (previous != result.status()) {
-			events.publishEvent(new ChallengeResultChanged(organization, attempt.cohortId(), attempt.challengeId(),
-					attempt.studentId(), previous, result.status(), result.countedScore(), now));
+		if (publish) {
+			UUID organization = TenantScope.current().orElseThrow();
+			events.publishEvent(new AttemptCorrected(organization, attemptId, command.id(), attempt.cohortId(),
+					attempt.challengeId(), attempt.studentId(), false, now));
+			if (previous != result.status()) {
+				events.publishEvent(new ChallengeResultChanged(organization, attempt.cohortId(), attempt.challengeId(),
+						attempt.studentId(), previous, result.status(), result.countedScore(), now));
+			}
 		}
 		return answer(challenge, revision);
 	}
