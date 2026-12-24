@@ -1,6 +1,7 @@
 package com.aulaquest.practical.domain;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -87,6 +88,9 @@ public class ReferenceRun implements Persistable<UUID> {
 	@Column(name = "next_job_at")
 	private Instant nextJobAt;
 
+	@Column(name = "run_key", length = 100)
+	private String runKey;
+
 	@Column(length = 71)
 	private String image;
 
@@ -168,57 +172,81 @@ public class ReferenceRun implements Persistable<UUID> {
 	}
 
 	/**
-	 * Anota lo que dijo la corrida del trabajo vigente, pisando lo anterior: las cantidades, la imagen y las horas son
-	 * siempre las del mismo trabajo. Una falla de la máquina no se anota.
+	 * Anota lo que dijo la corrida del trabajo vigente, pisando la de un trabajo anterior: las cantidades, la imagen y las
+	 * horas son siempre las del mismo trabajo. Una falla de la máquina no se anota.
 	 *
+	 * @param key        la clave del trabajo que terminó
 	 * @param counts     cuántas pruebas hubo en cada suite; vacío si no aprobó
 	 * @param startedAt  cuando el worker tomó ese trabajo, con la hora del servidor
 	 * @param finishedAt cuando terminó ese trabajo, ídem
+	 * @return falso si ese trabajo ya estaba anotado con lo mismo: es un aviso repetido y no hay nada que hacer
+	 * @throws IllegalStateException    si la clave no es la del trabajo vigente, o ya estaba anotado con otra cosa
+	 * @throws IllegalArgumentException si el fin es anterior al comienzo
 	 */
-	public void ran(Outcome outcome, String image, List<SuiteRun> runSuites, Map<String, Integer> counts,
+	public boolean ran(String key, Outcome outcome, String image, List<SuiteRun> runSuites, Map<String, Integer> counts,
 			Instant startedAt, Instant finishedAt) {
 		requireEnqueued("anotar la corrida de");
+		requireCurrent(key);
 		if (finishedAt.isBefore(startedAt)) {
 			throw new IllegalArgumentException("Una corrida no termina antes de empezar.");
 		}
+		// Como los guarda la base: si no, el mismo aviso después de releer parecería otro.
+		Instant started = startedAt.truncatedTo(ChronoUnit.MICROS);
+		Instant finished = finishedAt.truncatedTo(ChronoUnit.MICROS);
+		if (key.equals(runKey)) {
+			if (this.outcome == outcome && Objects.equals(this.image, image) && suites().equals(runSuites)
+					&& suiteCounts().equals(counts) && runStartedAt.equals(started) && runFinishedAt.equals(finished)) {
+				return false;
+			}
+			throw new IllegalStateException("El trabajo " + key + " ya está anotado con otro contenido.");
+		}
+		this.runKey = key;
 		this.outcome = Objects.requireNonNull(outcome);
 		this.image = image;
 		this.suites = ReferenceRunJson.suites(runSuites);
 		this.suiteCounts = ReferenceRunJson.counts(counts);
-		this.runStartedAt = startedAt;
-		this.runFinishedAt = finishedAt;
+		this.runStartedAt = started;
+		this.runFinishedAt = finished;
+		return true;
 	}
 
-	/** Falló la máquina: otro trabajo de la misma vuelta, hasta 3. */
-	public void nextJob(Instant jobAt) {
+	/** El trabajo {@code failedKey} falló por la máquina: otro de la misma vuelta, hasta 3. */
+	public void nextJob(String failedKey, Instant jobAt) {
 		requireEnqueued("dar otro trabajo a");
+		requireCurrent(failedKey);
+		if (failedKey.equals(runKey)) {
+			throw new IllegalStateException("El trabajo " + failedKey + " ya anotó su corrida: no falló la máquina.");
+		}
 		if (jobCount >= SourceRef.MAX_JOBS) {
 			throw new IllegalStateException("La prueba " + id + " no tiene más trabajos en esta vuelta.");
 		}
 		job(round, jobCount + 1, jobAt);
 	}
 
-	/** La vuelta siguiente, desde su primer trabajo: hasta 3 para publicar y 2 en un control. */
+	/** La vuelta siguiente, desde su primer trabajo, si esta ya corrió: hasta 3 para publicar y 2 en un control. */
 	public void nextRound(Instant jobAt) {
-		requireEnqueued("dar otra vuelta a");
+		requireRun("dar otra vuelta a");
 		if (round >= purpose.maxRounds()) {
 			throw new IllegalStateException("La prueba " + id + " no tiene más vueltas.");
 		}
 		job(round + 1, 1, jobAt);
 	}
 
-	/** La solución aprobó: quedan las cantidades de la última corrida. */
+	/** La solución aprobó, con la corrida del trabajo vigente; para publicar, no antes de la segunda vuelta. */
 	public void pass(Instant now) {
-		requireEnqueued("aprobar");
-		if (image == null || suiteCounts == null) {
+		requireRun("aprobar");
+		if (outcome != Outcome.COMPLETED || image == null || suiteCounts == null) {
 			throw new IllegalStateException("La prueba " + id + " no tiene una corrida aprobada.");
+		}
+		if (purpose == ReferenceRunPurpose.PUBLISH && round < 2) {
+			throw new IllegalStateException("Para publicar la solución corre dos veces.");
 		}
 		close(ReferenceRunStatus.PASSED, null, now);
 	}
 
-	/** La solución no aprobó. */
+	/** La solución no aprobó, según la corrida del trabajo vigente. */
 	public void notPass(String reason, Instant now) {
-		require("desaprobar");
+		requireRun("desaprobar");
 		close(ReferenceRunStatus.NOT_PASSED, Objects.requireNonNull(reason), now);
 	}
 
@@ -258,6 +286,20 @@ public class ReferenceRun implements Persistable<UUID> {
 		require(action);
 		if (nextJobAt != null) {
 			throw new IllegalStateException("No se puede " + action + " la prueba " + id + " sin su trabajo encolado.");
+		}
+	}
+
+	private void requireCurrent(String key) {
+		if (!requestKey.equals(key)) {
+			throw new IllegalStateException("La clave " + key + " no es la del trabajo vigente de la prueba " + id + ".");
+		}
+	}
+
+	/** Lo que decide algo: que el trabajo vigente haya corrido. */
+	private void requireRun(String action) {
+		requireEnqueued(action);
+		if (!requestKey.equals(runKey)) {
+			throw new IllegalStateException("No se puede " + action + " la prueba " + id + " sin la corrida vigente.");
 		}
 	}
 
@@ -313,6 +355,11 @@ public class ReferenceRun implements Persistable<UUID> {
 	/** Desde cuándo encolar el trabajo vigente; {@code null} si ya está encolado o la prueba terminó. */
 	public Instant nextJobAt() {
 		return nextJobAt;
+	}
+
+	/** La clave del trabajo cuya corrida está anotada; {@code null} si ninguna. */
+	public String runKey() {
+		return runKey;
 	}
 
 	public String image() {

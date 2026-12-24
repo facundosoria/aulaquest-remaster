@@ -39,39 +39,123 @@ class ReferenceRunTest {
 
 	@Test
 	void tiene_3_trabajos_por_vuelta_y_3_vueltas_para_publicar_o_2_en_un_control() {
-		ReferenceRun publicar = encolada(ReferenceRun.publish(UUID.randomUUID(), VERSION, UUID.randomUUID(), AHORA));
+		ReferenceRun publicar = encolada(publicar());
 		siguienteTrabajo(publicar);
 		siguienteTrabajo(publicar);
 		assertThat(publicar.requestKey()).endsWith(":r1:j3");
-		assertThatThrownBy(() -> publicar.nextJob(AHORA)).isInstanceOf(IllegalStateException.class);
+		assertThatThrownBy(() -> publicar.nextJob(publicar.requestKey(), AHORA)).isInstanceOf(IllegalStateException.class);
 		siguienteVuelta(publicar);
 		assertThat(publicar.requestKey()).endsWith(":r2:j1");
 		siguienteVuelta(publicar);
+		correr(publicar);
 		assertThatThrownBy(() -> publicar.nextRound(AHORA)).isInstanceOf(IllegalStateException.class);
 		assertThat(publicar.requestKey()).endsWith(":r3:j1");
 
 		ReferenceRun control = encolada(control());
 		siguienteVuelta(control);
+		correr(control);
 		assertThatThrownBy(() -> control.nextRound(AHORA)).isInstanceOf(IllegalStateException.class);
 		assertThat(control.round()).isEqualTo(2);
 	}
 
 	@Test
-	void con_el_trabajo_sin_encolar_no_avanza_ni_aprueba_y_no_se_encola_dos_veces() {
+	void con_el_trabajo_sin_encolar_no_avanza_ni_decide_y_no_se_encola_dos_veces() {
 		ReferenceRun prueba = control();
 
 		for (Consumer<ReferenceRun> accion : List.<Consumer<ReferenceRun>>of(ReferenceRunTest::correr,
-				p -> p.nextJob(AHORA), p -> p.nextRound(AHORA), p -> p.pass(AHORA))) {
-			assertThatThrownBy(() -> accion.accept(prueba)).isInstanceOf(IllegalStateException.class);
+				p -> p.nextJob(p.requestKey(), AHORA), p -> p.nextRound(AHORA), p -> p.pass(AHORA),
+				p -> p.notPass("NOT_ALL_PASSED", AHORA))) {
+			assertThatThrownBy(() -> accion.accept(prueba)).isInstanceOf(IllegalStateException.class)
+					.hasMessageContaining("sin su trabajo encolado");
 		}
 		prueba.enqueued();
 		assertThatThrownBy(prueba::enqueued).isInstanceOf(IllegalStateException.class);
-		// Sin una corrida aprobada anotada no hay qué aprobar.
+	}
+
+	@Test
+	void sin_haber_corrido_no_se_decide_ni_se_da_otra_vuelta() {
+		ReferenceRun prueba = encolada(control());
+
+		for (Consumer<ReferenceRun> accion : List.<Consumer<ReferenceRun>>of(p -> p.pass(AHORA),
+				p -> p.notPass("NOT_ALL_PASSED", AHORA), p -> p.nextRound(AHORA))) {
+			assertThatThrownBy(() -> accion.accept(prueba)).isInstanceOf(IllegalStateException.class)
+					.hasMessageContaining("sin la corrida vigente");
+		}
+	}
+
+	@Test
+	void para_publicar_no_aprueba_con_una_sola_vuelta() {
+		ReferenceRun prueba = encolada(publicar());
+		correr(prueba);
+
+		assertThatThrownBy(() -> prueba.pass(AHORA)).isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("dos veces");
+		siguienteVuelta(prueba);
+		correr(prueba);
+		prueba.pass(AHORA);
+		assertThat(prueba.status()).isEqualTo(ReferenceRunStatus.PASSED);
+	}
+
+	@Test
+	void una_vuelta_encolada_y_sin_correr_no_aprueba_con_lo_de_la_anterior() {
+		ReferenceRun prueba = encolada(publicar());
+		correr(prueba);
+		siguienteVuelta(prueba);
+
 		assertThatThrownBy(() -> prueba.pass(AHORA)).isInstanceOf(IllegalStateException.class);
-		prueba.ran(Outcome.COMPLETED, IMAGEN, SUITES, Map.of(), AHORA, AHORA);
+		assertThatThrownBy(() -> prueba.notPass("UNSTABLE_TEST_COUNT", AHORA)).isInstanceOf(IllegalStateException.class);
+		assertThat(prueba.status()).isEqualTo(ReferenceRunStatus.QUEUED);
+	}
+
+	@Test
+	void una_corrida_que_no_termino_o_sin_cantidades_no_aprueba() {
+		for (Consumer<ReferenceRun> corrida : List.<Consumer<ReferenceRun>>of(
+				p -> p.ran(p.requestKey(), Outcome.TIMEOUT, IMAGEN, SUITES, CANTIDADES, AHORA, AHORA),
+				p -> p.ran(p.requestKey(), Outcome.COMPLETED, IMAGEN, SUITES, Map.of(), AHORA, AHORA),
+				p -> p.ran(p.requestKey(), Outcome.COMPLETED, null, SUITES, CANTIDADES, AHORA, AHORA))) {
+			ReferenceRun prueba = encolada(control());
+			corrida.accept(prueba);
+
+			assertThatThrownBy(() -> prueba.pass(AHORA)).isInstanceOf(IllegalStateException.class)
+					.hasMessageContaining("corrida aprobada");
+		}
+	}
+
+	@Test
+	void un_aviso_repetido_de_la_vuelta_anterior_no_pasa_por_la_nueva() {
+		ReferenceRun prueba = encolada(publicar());
+		String primera = prueba.requestKey();
+		correr(prueba);
+		siguienteVuelta(prueba);
+
+		assertThatThrownBy(() -> correr(prueba, primera)).isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("no es la del trabajo vigente");
+		assertThatThrownBy(() -> prueba.nextJob(primera, AHORA)).isInstanceOf(IllegalStateException.class);
 		assertThatThrownBy(() -> prueba.pass(AHORA)).isInstanceOf(IllegalStateException.class);
-		assertThatThrownBy(() -> prueba.ran(Outcome.COMPLETED, IMAGEN, SUITES, CANTIDADES, AHORA, AHORA.minusNanos(1)))
-				.isInstanceOf(IllegalArgumentException.class);
+		assertThat(prueba.jobCount()).isEqualTo(1);
+	}
+
+	@Test
+	void el_mismo_trabajo_repetido_no_cambia_nada_y_con_otro_contenido_no_pisa() {
+		ReferenceRun prueba = encolada(control());
+		Instant fino = AHORA.plusNanos(1_234_567);
+		assertThat(prueba.ran(prueba.requestKey(), Outcome.COMPLETED, IMAGEN, SUITES, CANTIDADES, fino, fino)).isTrue();
+
+		assertThat(prueba.ran(prueba.requestKey(), Outcome.COMPLETED, IMAGEN, SUITES, CANTIDADES, fino, fino)).isFalse();
+		for (Consumer<ReferenceRun> otra : List.<Consumer<ReferenceRun>>of(
+				p -> p.ran(p.requestKey(), Outcome.TIMEOUT, IMAGEN, SUITES, CANTIDADES, fino, fino),
+				p -> p.ran(p.requestKey(), Outcome.COMPLETED, "sha256:otra", SUITES, CANTIDADES, fino, fino),
+				p -> p.ran(p.requestKey(), Outcome.COMPLETED, IMAGEN, List.of(), CANTIDADES, fino, fino),
+				p -> p.ran(p.requestKey(), Outcome.COMPLETED, IMAGEN, SUITES, Map.of("basicos", 11), fino, fino),
+				p -> p.ran(p.requestKey(), Outcome.COMPLETED, IMAGEN, SUITES, CANTIDADES, AHORA, fino),
+				p -> p.ran(p.requestKey(), Outcome.COMPLETED, IMAGEN, SUITES, CANTIDADES, fino, fino.plusSeconds(1)))) {
+			assertThatThrownBy(() -> otra.accept(prueba)).isInstanceOf(IllegalStateException.class)
+					.hasMessageContaining("otro contenido");
+		}
+		// Ya anotó: no fue una falla de la máquina.
+		assertThatThrownBy(() -> prueba.nextJob(prueba.requestKey(), AHORA)).isInstanceOf(IllegalStateException.class);
+		assertThat(prueba.suiteCounts()).isEqualTo(CANTIDADES);
+		assertThat(prueba.image()).isEqualTo(IMAGEN);
 	}
 
 	@Test
@@ -80,14 +164,18 @@ class ReferenceRunTest {
 		correr(prueba);
 		siguienteVuelta(prueba);
 		Instant despues = AHORA.plusSeconds(700);
-		prueba.ran(Outcome.TIMEOUT, null, List.of(), Map.of(), despues, despues.plusSeconds(120));
+		prueba.ran(prueba.requestKey(), Outcome.TIMEOUT, null, List.of(), Map.of(), despues, despues.plusSeconds(120));
 
+		assertThat(prueba.runKey()).isEqualTo(prueba.requestKey());
 		assertThat(prueba.outcome()).isEqualTo(Outcome.TIMEOUT);
 		assertThat(prueba.image()).isNull();
 		assertThat(prueba.suiteCounts()).isEmpty();
 		assertThat(prueba.suites()).isEmpty();
 		assertThat(prueba.runStartedAt()).isEqualTo(despues);
 		assertThat(prueba.runFinishedAt()).isEqualTo(despues.plusSeconds(120));
+		ReferenceRun otra = encolada(control());
+		assertThatThrownBy(() -> otra.ran(otra.requestKey(), Outcome.COMPLETED, IMAGEN, SUITES, CANTIDADES, AHORA,
+				AHORA.minusNanos(1))).isInstanceOf(IllegalArgumentException.class);
 	}
 
 	@Test
@@ -107,7 +195,7 @@ class ReferenceRunTest {
 				assertThatThrownBy(() -> cierre.accept(prueba)).isInstanceOf(IllegalStateException.class);
 			}
 			for (Consumer<ReferenceRun> accion : List.<Consumer<ReferenceRun>>of(ReferenceRun::enqueued,
-					ReferenceRunTest::correr, p -> p.nextJob(AHORA), p -> p.nextRound(AHORA))) {
+					ReferenceRunTest::correr, p -> p.nextJob(p.requestKey(), AHORA), p -> p.nextRound(AHORA))) {
 				assertThatThrownBy(() -> accion.accept(prueba)).isInstanceOf(IllegalStateException.class);
 			}
 			assertThat(prueba.status()).isEqualTo(finales.get(i));
@@ -127,21 +215,33 @@ class ReferenceRunTest {
 		return ReferenceRun.control(UUID.randomUUID(), VERSION, null, AHORA, AHORA);
 	}
 
+	private static ReferenceRun publicar() {
+		return ReferenceRun.publish(UUID.randomUUID(), VERSION, UUID.randomUUID(), AHORA);
+	}
+
 	private static ReferenceRun encolada(ReferenceRun prueba) {
 		prueba.enqueued();
 		return prueba;
 	}
 
 	private static void correr(ReferenceRun prueba) {
-		prueba.ran(Outcome.COMPLETED, IMAGEN, SUITES, CANTIDADES, AHORA, AHORA.plusSeconds(30));
+		correr(prueba, prueba.requestKey());
+	}
+
+	private static void correr(ReferenceRun prueba, String clave) {
+		prueba.ran(clave, Outcome.COMPLETED, IMAGEN, SUITES, CANTIDADES, AHORA, AHORA.plusSeconds(30));
 	}
 
 	private static void siguienteTrabajo(ReferenceRun prueba) {
-		prueba.nextJob(AHORA);
+		prueba.nextJob(prueba.requestKey(), AHORA);
 		prueba.enqueued();
 	}
 
+	/** Corre la vuelta vigente, si falta, y pasa a la siguiente. */
 	private static void siguienteVuelta(ReferenceRun prueba) {
+		if (!prueba.requestKey().equals(prueba.runKey())) {
+			correr(prueba);
+		}
 		prueba.nextRound(AHORA);
 		prueba.enqueued();
 	}

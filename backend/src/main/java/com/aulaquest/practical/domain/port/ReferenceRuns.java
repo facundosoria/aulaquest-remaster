@@ -37,8 +37,15 @@ public interface ReferenceRuns {
 	List<ReferenceRun> findTop100ByChallengeIdAndStatusAndMainShaAndTestsShaAndPlanHashOrderByRunStartedAtDescIdDesc(
 			UUID challengeId, ReferenceRunStatus status, String mainSha, String testsSha, String planHash);
 
-	/** En ese estado, las más viejas primero; hasta 100: para el barrido. */
-	List<ReferenceRun> findTop100ByStatusOrderByCreatedAtAscIdAsc(ReferenceRunStatus status);
+	/**
+	 * Para el barrido: las que tienen un trabajo por encolar cuya hora ya llegó, la más atrasada primero; hasta 100. Las
+	 * que todavía esperan no entran.
+	 */
+	List<ReferenceRun> findTop100ByStatusAndNextJobAtLessThanEqualOrderByNextJobAtAscIdAsc(ReferenceRunStatus status,
+			Instant now);
+
+	/** Para el barrido: las que ya encolaron su trabajo, para ver si terminó; las más viejas primero, hasta 100. */
+	List<ReferenceRun> findTop100ByStatusAndNextJobAtIsNullOrderByCreatedAtAscIdAsc(ReferenceRunStatus status);
 
 	/** Las que pidió una persona para el desafío después de esa hora: el cupo por hora. */
 	long countByChallengeIdAndRequestedByIsNotNullAndCreatedAtAfter(UUID challengeId, Instant after);
