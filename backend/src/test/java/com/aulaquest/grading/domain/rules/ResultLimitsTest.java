@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ResultLimitsTest {
 
 	private static final List<SuiteInput> UNA = List.of(suite("basicos", "7.5", "10", 3, 4));
+	private static final String IMAGEN = "sha256:" + "0123456789abcdef".repeat(4);
 
 	@Test
 	void un_resultado_valido_pasa_con_sus_suites() {
@@ -145,6 +146,56 @@ class ResultLimitsTest {
 		assertThat(completed(UNA, "o", "e2").hash()).isNotEqualTo(base);
 		assertThat(completed(List.of(suite("basicos", "7.5", "10", 4, 4)), "o", "e").hash()).isNotEqualTo(base);
 		assertThat(ResultLimits.check("TIMEOUT", false, null, UNA, "o", "e", 1L).hash()).isNotEqualTo(base);
+	}
+
+	/** Criterio 2 de grading-confianza: la forma de la imagen. */
+	@Test
+	void la_imagen_es_sha256_y_64_hexadecimales_en_minuscula() {
+		assertThat(conImagen(IMAGEN).image()).isEqualTo(IMAGEN);
+		assertThat(conImagen(null).image()).isNull();
+		for (String mala : List.of("", IMAGEN.substring(0, IMAGEN.length() - 1), IMAGEN + "a",
+				IMAGEN.replace("sha256:", "sha512:"), "sha256:" + "A".repeat(64), "sha256:" + "g".repeat(64),
+				"sha256:" + "a".repeat(63) + " ", "imagen@" + IMAGEN)) {
+			invalido(() -> conImagen(mala));
+		}
+	}
+
+	/** Criterio 2 de grading-confianza: se mira la forma del motivo de una suite, no una lista. */
+	@Test
+	void el_motivo_de_una_suite_llega_a_100_y_uno_desconocido_pasa() {
+		assertThat(completed(conMotivo("A".repeat(100)), null, null).suites().getFirst().reason()).hasSize(100);
+		assertThat(completed(conMotivo("ALGO_QUE_NADIE_CONOCE"), null, null).suites().getFirst().reason())
+				.isEqualTo("ALGO_QUE_NADIE_CONOCE");
+		for (String malo : List.of("", "A".repeat(101), "no_whole", "NOT WHOLE", "E404", "AÑO")) {
+			invalido(() -> completed(conMotivo(malo), null, null));
+		}
+	}
+
+	/** Criterio 3: el número es el que daba el código antes de sumar la imagen y los motivos. */
+	@Test
+	void el_hash_de_un_resultado_sin_los_campos_nuevos_es_el_de_antes() {
+		assertThat(completed(UNA, "salida", "errores").hash())
+				.isEqualTo("13a0894d8f500bfae884efc165300d632bfe5f270d512c69aaf3b39c8d7829fe");
+	}
+
+	@Test
+	void la_imagen_y_el_motivo_cambian_el_hash() {
+		String base = completed(UNA, null, null).hash();
+		String conImagen = conImagen(IMAGEN).hash();
+		String conMotivo = completed(conMotivo("NOT_WHOLE"), null, null).hash();
+
+		assertThat(conImagen).isNotEqualTo(base);
+		assertThat(conImagen("sha256:" + "b".repeat(64)).hash()).isNotEqualTo(conImagen);
+		assertThat(conMotivo).isNotEqualTo(base);
+		assertThat(completed(conMotivo("NO_TESTS"), null, null).hash()).isNotEqualTo(conMotivo);
+	}
+
+	private static CheckedResult conImagen(String imagen) {
+		return ResultLimits.check("COMPLETED", false, null, UNA, null, null, 1L, imagen);
+	}
+
+	private static List<SuiteInput> conMotivo(String motivo) {
+		return List.of(new SuiteInput("basicos", new BigDecimal("7.5"), BigDecimal.TEN, 3, 4, motivo));
 	}
 
 	private static CheckedResult completed(List<SuiteInput> suites, String stdout, String stderr) {

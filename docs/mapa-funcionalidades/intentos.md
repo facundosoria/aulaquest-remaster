@@ -19,7 +19,8 @@ paga monedas y XP y pone o devuelve la vida en juego.
   desafío y de la cohorte. Se cierra cuando el contenido avisa (`AttemptCompletion.complete`) o si
   otra entrega encuentra la nota lista. Hoy ningún módulo contesta `PENDING`: llega con `practical`.
 - Ver: `GET /api/v1/challenges/attempts/{id}` (el dueño o el personal con papel) y
-  `GET .../challenges/{id}/attempts/me`.
+  `GET .../challenges/{id}/attempts/me`. Cuando el personal ve el intento de un práctico con nota, trae
+  `gradeNotice: "ORIENTATIVE"`; al alumno el campo no le llega.
 - Vencimiento: con tiempo o fecha límite, `expiresAt`. La tarea `AttemptExpiryJob` (cada minuto)
   los cierra corregidos (`closedBy: EXPIRY`) o los deja en corrección; el primer acceso a uno vencido
   también.
@@ -52,7 +53,7 @@ curl -b alumno.jar http://localhost:8080/api/v1/economy/cohorts/<cohorte>/accoun
 ```
 
 Tests: `IntentosIT`, `IntentosConcurrentesIT` (dos aperturas y dos entregas a la vez),
-`VencimientoIT`, `EnCorreccionIT` y `EnCorreccionConcurrenteIT` (la corrección pendiente), `RecompensasIT` (con `EconomyInvariants`), `AttemptTest`, `AttemptBudgetTest`,
+`VencimientoIT`, `AvisoOrientativoIT`, `EnCorreccionIT` y `EnCorreccionConcurrenteIT` (la corrección pendiente), `RecompensasIT` (con `EconomyInvariants`), `AttemptTest`, `AttemptBudgetTest`,
 `RewardsTest`.
 
 ## Qué prueba que funciona

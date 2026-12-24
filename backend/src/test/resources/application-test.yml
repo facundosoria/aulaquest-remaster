@@ -12,6 +12,12 @@ spring:
     host: sin-uso.invalid
   main:
     banner-mode: off
+  jpa:
+    properties:
+      hibernate:
+        session_factory:
+          # Para contar consultas en los tests (Consultas).
+          statement_inspector: com.aulaquest.testsupport.Consultas
 
 aulaquest:
   security:
@@ -35,6 +41,11 @@ aulaquest:
       secret: clave-de-los-tests-que-no-es-un-secreto
     # BCrypt con el costo de producción tarda ~250 ms por clave: acá no se prueba BCrypt.
     bcrypt-strength: 4
+  chat:
+    encryption:
+      # De texto: fuera de local y test la aplicación la rechaza.
+      keys: test:Y2xhdmUtZGUtbG9zLXRlc3RzLWRlbC1jaGF0LW5vISE=
+      active-key: test
   grading:
     worker-token: credencial-del-worker-de-los-tests-no-es-un-secreto
   ai:

@@ -879,6 +879,43 @@ En qué se simplifica respecto del viejo, y **qué se pierde**:
   - **Para `practical`:** un docente que apague una clase o una parametrizada deja esa suite en 0 para todos; lo vería
     al probar su solución, que hoy no existe (n.º 402).
 
+### Las pruebas con Docker del corrector, a la vez (antes de T7g, 2026-12-23)
+
+El paso `grader` del gate tardaba entre 203 y 216 s de 240. Ahora los `*IT` corren a la vez con un tope de 4
+pruebas (`grader/pom.xml`, perfil `docker`); las clases que usan la imagen de sondeo van de a una
+(`ProbeImage.LOCK`). Antes y después: 326 pruebas unitarias (1 salteada) y 47 de integración. `./mvnw clean verify
+-Pdocker` pasó de 182 s a 93, 100 y 113 s en tres corridas seguidas, con un máximo de 4 contenedores a la vez.
+En un corredor de 4 CPU (GitHub Actions): `no pude comprobar`.
+
+**Falla intermitente** (la vio la revisión): con 4 CPU y sin imágenes bajadas fallaban el plazo del bucle infinito
+(tope 41 s) y el `create` de una prueba (30 s). **Causa:** en un Docker anidado con 4 CPU y nada corriendo, el primer
+`docker create` después de bajar `eclipse-temurin` tardó 11,8, 1,5, 8,4, 1,5 y 23,4 s, y en ese rato Docker atiende
+tarde lo demás. Pasa también sin el paralelo (17,7 s en una de 6 corridas de `develop`), pero ahí ninguna prueba que
+mire el tiempo corría encima. **Arreglo:** `PreparaDocker` baja las imágenes y crea un contenedor de cada una antes de
+la primera prueba. En las mismas condiciones, 8 corridas seguidas en verde (105 a 131 s), con el bucle en 31,2 a
+31,5 s; en una, el contenedor de preparación tardó 32,5 s.
+
+- **Tiempo del paso `grader` con T7g** (2026-12-23). Con 4 CPU en un Docker anidado y sin imágenes, alternando las dos
+  versiones con la misma carga ajena: antes de T7g 181, 205 y 192 s; con T7g 209, 200 y 215 s (+8 %). Para que las clases
+  no esperen un `@ResourceLock` ocupando hilos del pool, `ProbeImage` ya no toca los campos estáticos de
+  `TrabajosHostilesIT` (reemplaza lo que dice arriba sobre `ProbeImage.LOCK`): corren 4 contenedores a la vez y no 2.
+  **Estimación para GitHub Actions: 215 a 230 s** de un límite de 240; el objetivo de 200 `no hecho`. Con las imágenes
+  ya bajadas la misma corrida tardó 135, 141 y 168 s: bajarlas en el paso "Preparar" de `gate.yml` es lo que más saca.
+
+- **T7g, 1 de 2** (sonnet-medio, 2026-12-23; `tarea/grader-t7g`): la imagen (`PLAN.md` §11 n.º 520) y los criterios
+  20 a 23 con `java21-junit`, de punta a punta: `JobCycle`, `JavaCorridor`, la imagen y un contenedor de verdad; el
+  monolito es de mentira. `GraderMain.corridor()` sigue vacío: el worker **no está habilitado**.
+
+  | Criterio | Resultado medido (Docker Desktop) | Test (`TrabajosHostilesJavaIT`) | Rotura (falla ese test) |
+  |---|---|---|---|
+  | 20, red | `COMPLETED`, 0 de 4: sin interfaz, `Network is unreachable` a 192.0.2.1 (reservada para documentación: hace de IP pública) y al host, `UnknownHostException` | `sin_red_la_prueba_desaprueba` | `NetworkMode` `bridge` y sin `NetworkDisabled` |
+  | 21, memoria (heap y nativa) | `MEMORY_LIMIT` las dos, con 384 MB; el trabajo siguiente sale bien | `pasarse_de_memoria_es_memory_limit_...` | nativa: el cuádruple de memoria; heap: sin `-XX:+ExitOnOutOfMemoryError` |
+  | 22, tiempo de la suite | `TIMEOUT`, suite de 5 s: 7 a 10 s en total | `un_bucle_infinito_se_corta_al_tiempo_de_la_suite` | límite de la suite por 6 (30 s) |
+  | 22, plazo del trabajo | `TIMEOUT`, trabajo de 5 s: 35,4 a 36,3 s con crear y borrar (el plazo corta a los 35) | `un_bucle_infinito_se_mata_al_plazo_...` | margen de 60 s |
+  | 23, procesos | `COMPLETED` desaprobado: 49 procesos con un tope de 128 (cuenta también los hilos) | `una_bomba_de_procesos_no_pasa_del_tope` | sin `PidsLimit` |
+  | Sin programas setuid ni setgid en la imagen (n.º 520) | `COMPLETED` aprobado | `la_imagen_no_trae_programas_que_cambien_de_usuario` | sin el `chmod a-s` |
+  | La consola, por SHA-256 | Con otro SHA-256 la imagen no se construye | `TrabajosHostilesJavaIT.build` | cambiar un dígito |
+
 ## T8 — Circuito completo y cierre
 
 - **Depende de:** T6, T7 y la tarea de `practical` que implementa `GradingSources` y encola

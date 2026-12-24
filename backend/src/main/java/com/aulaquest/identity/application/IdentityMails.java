@@ -48,6 +48,14 @@ final class IdentityMails {
 				OneTimeToken.Purpose.ACTIVATION.ttl().toDays()));
 	}
 
+	static Mail accessRecovered(String to, Account recovered) {
+		return new Mail(to, "Se recuperó el acceso de un administrador de AulaQuest", """
+				Se recuperó el acceso de la cuenta de administrador de %s %s: cambiaron su correo o su contraseña \
+				con un código emitido desde el servidor, y se cerraron sus sesiones. Si no lo esperabas, avisá ya a \
+				quien opera la instalación.
+				""".formatted(recovered.firstNames(), recovered.lastNames()));
+	}
+
 	static Mail passwordChanged(Account account) {
 		return new Mail(account.email(), "Cambió tu contraseña de AulaQuest", """
 				Hola %s:
