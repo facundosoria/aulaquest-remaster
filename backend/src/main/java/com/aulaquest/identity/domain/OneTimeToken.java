@@ -25,7 +25,9 @@ public class OneTimeToken {
 	public enum Purpose {
 		PASSWORD_RESET(Duration.ofMinutes(15)),
 		/** El enlace de una invitación: la persona elige su clave. */
-		ACTIVATION(Duration.ofDays(7));
+		ACTIVATION(Duration.ofDays(7)),
+		/** El código que emite quien opera el servidor para un administrador que perdió su correo. */
+		ADMIN_RECOVERY(Duration.ofMinutes(15));
 
 		private final Duration ttl;
 
