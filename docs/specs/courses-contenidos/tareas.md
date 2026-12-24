@@ -109,6 +109,10 @@ archivos de prueba se arman en el test: no se sube material de nadie.
   | Macros u OLE declarados como otra cosa | comprobado | `cada_parte_empieza_...`, `solo_valen_las_relaciones_...`, `el_libro_incrustado_...` | no mirar OLE ni `MZ`; no mirar XML ni imagen; sin lista de relaciones; no abrir el incrustado; dos niveles |
   | Índice y nombres tramposos | comprobado | `el_indice_las_entradas_...` | `.rels` con otro tipo; entradas repetidas; unidad en el nombre; sin `PK`; sin `WEBP` |
   | Afuera solo enlace y plantilla local, y el motivo | comprobado | `afuera_solo_apuntan_...`, `una_imagen_enlazada_...` | destino absoluto interno; cualquier plantilla; modo raro; sin motivo |
+  | Un ZIP disfrazado de fuente, impresora, propiedad o video | comprobado | `un_zip_solo_entra_como_el_libro_...` | no mirar `PK` |
+  | Tope a índice y relaciones juntos | comprobado | `el_indice_y_las_relaciones_juntos_...` | sin tope a la suma |
+  | Enlaces: web, correo o el mismo documento | comprobado | `un_enlace_solo_lleva_...` | aceptar cualquier enlace |
+  | Windows-1252 solo si no es UTF-8 | comprobado | `un_texto_en_windows_1252_...` | probarlo también tras un control |
   | Windows-1252 | comprobado | `un_texto_en_windows_1252_...` | solo UTF-8 |
   | Con el corpus público de Apache POI (659 DOCX, XLSX y PPTX, fuera del repo) | comprobado: 529 aceptados, ninguna excepción | | |
   | Con documentos reales de Word, Excel o PowerPoint | no pude comprobar | | |

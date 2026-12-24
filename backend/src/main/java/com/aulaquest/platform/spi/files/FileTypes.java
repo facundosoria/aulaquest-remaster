@@ -21,7 +21,7 @@ import com.aulaquest.platform.spi.error.ProblemException;
  * trae tiene que ser de ese tipo. Lo que declara quien lo manda no se mira.
  *
  * <p>De PDF e imágenes se miran los primeros bytes; de Office, el ZIP entero ({@link OfficeDocument}); un texto tiene
- * que ser UTF-8, o Windows-1252 (lo que guarda Excel en castellano), sin caracteres de control.
+ * que ser UTF-8 o, si no es UTF-8 válido, Windows-1252 (lo que guarda Excel en castellano), sin caracteres de control.
  */
 public final class FileTypes {
 
@@ -43,8 +43,7 @@ public final class FileTypes {
 				case JPEG -> startsWith(content, 0, 0xFF, 0xD8, 0xFF);
 				case WEBP -> startsWith(content, 0, 'R', 'I', 'F', 'F') && startsWith(content, 8, 'W', 'E', 'B', 'P');
 				case DOCX, XLSX, PPTX -> startsWith(content, 0, 'P', 'K', 3, 4) && OfficeDocument.is(type, content);
-				case CSV, TXT, MARKDOWN -> isText(content, StandardCharsets.UTF_8)
-						|| isText(content, Charset.forName("windows-1252"));
+				case CSV, TXT, MARKDOWN -> isText(content);
 			};
 		}
 		catch (IOException e) {
@@ -82,25 +81,41 @@ public final class FileTypes {
 		}
 	}
 
-	/** No vacío, válido en esa codificación y sin más controles que tabulador, salto de línea, retorno y de página. */
-	private static boolean isText(Path content, Charset charset) throws IOException {
+	private enum Text {
+		PLAIN, NOT_PLAIN, NOT_IN_CHARSET
+	}
+
+	/**
+	 * Windows-1252 se prueba solo cuando el archivo no es UTF-8: uno válido con un control se rechaza, y leído de otra
+	 * forma ese control pasaría por dos letras.
+	 */
+	private static boolean isText(Path content) throws IOException {
+		Text text = read(content, StandardCharsets.UTF_8);
+		if (text == Text.NOT_IN_CHARSET) {
+			text = read(content, Charset.forName("windows-1252"));
+		}
+		return text == Text.PLAIN;
+	}
+
+	/** Plano: no vacío y sin más controles que tabulador, salto de línea, retorno y salto de página. */
+	private static Text read(Path content, Charset charset) throws IOException {
 		var decoder = charset.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
 				.onUnmappableCharacter(CodingErrorAction.REPORT);
 		try (Reader reader = new InputStreamReader(Files.newInputStream(content), decoder)) {
 			char[] block = new char[8192];
 			boolean any = false;
+			boolean controls = false;
+			// Hasta el final aunque ya haya un control: lo que sigue decide si la codificación es esta.
 			for (int read = reader.read(block); read >= 0; read = reader.read(block)) {
 				for (int i = 0; i < read; i++) {
-					if (Character.isISOControl(block[i]) && "\t\n\r\f".indexOf(block[i]) < 0) {
-						return false;
-					}
+					controls |= Character.isISOControl(block[i]) && "\t\n\r\f".indexOf(block[i]) < 0;
 				}
 				any |= read > 0;
 			}
-			return any;
+			return any && !controls ? Text.PLAIN : Text.NOT_PLAIN;
 		}
 		catch (CharacterCodingException invalid) {
-			return false;
+			return Text.NOT_IN_CHARSET;
 		}
 	}
 
