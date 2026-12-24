@@ -6,7 +6,7 @@ import java.util.UUID;
  * Las vidas en juego, el premio y la vida recuperada de un desafío, para {@code challenges}. Corre en la
  * transacción de quien llama ({@code Propagation.MANDATORY}), como {@link EconomyLedger}. Solo escribe asientos
  * {@code CHALLENGE_CREDIT} y {@code CHALLENGE_DEBIT}, {@code RECOVERY_CREDIT} solo desde {@link #recoverLife}, y
- * {@code CHALLENGE_ADJUST_CREDIT} y {@code CHALLENGE_ADJUST_DEBIT} solo desde {@link #adjust}.
+ * {@code CHALLENGE_ADJUST_CREDIT} y {@code CHALLENGE_ADJUST_DEBIT} (de monedas y de vidas) solo desde {@link #adjust}.
  *
  * @see com.aulaquest.economy.spi
  */
@@ -23,19 +23,23 @@ public interface ChallengeStakes {
 	/**
 	 * Cierra el intento, una sola vez: otra vez devuelve lo mismo con {@code repeated}. Aprobado: libera
 	 * la reserva y acredita el premio, cortado en el saldo máximo. Desaprobado: con reserva, pierde la
-	 * vida ({@code CHALLENGE_DEBIT} de -1); sin reserva, nada. {@code account-closed} si la cuenta se
-	 * cerró. Desaprobado con monedas lanza {@code IllegalArgumentException}.
+	 * vida ({@code CHALLENGE_DEBIT} de -1); sin reserva, nada; con {@code keepLife}, la libera sin perderla.
+	 * {@code account-closed} si la cuenta se cerró. Desaprobado con monedas lanza {@code IllegalArgumentException}.
 	 */
 	SettlementReceipt settle(ChallengeSettlement settlement);
 
 	/**
-	 * Acomoda las monedas de un intento cuya nota cambió de veredicto: mueve lo que corresponde menos lo que el
+	 * Acomoda las monedas y la vida de un intento cuya nota cambió de veredicto. De monedas mueve lo que corresponde menos lo que el
 	 * intento tiene pagado en el libro. Aprobado nunca saca, y el crédito se corta en el saldo máximo;
 	 * desaprobado saca hasta donde alcance el saldo, que no queda negativo. Cada revisión deja constancia aunque
 	 * no mueva nada: la misma con los mismos datos devuelve lo de la primera con {@code repeated}; con otros, es
 	 * {@code conflict}. Asegura y reabre la cuenta como {@link #settle}; cerrada por retiro o archivo,
 	 * {@code account-closed}. No mira si {@code courses} sigue diciendo que cursa una cuenta abierta: quien llama
 	 * lo confirma antes.
+	 *
+	 * <p>De vidas mueve como mucho una, lo que falte para dejar el intento como pide {@link LifeOutcome}, según
+	 * su reserva o su recuperación y los ajustes anteriores. No saca una vida puesta en juego ni pasa el máximo de
+	 * {@code PAR-12}, y la que liberó un retiro, una cancelación o {@code keepLife} no se toca.
 	 */
 	AdjustmentReceipt adjust(SettlementAdjustment adjustment);
 

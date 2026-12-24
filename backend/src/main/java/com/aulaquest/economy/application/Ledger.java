@@ -30,10 +30,12 @@ import com.aulaquest.economy.domain.port.CoinEntries;
 import com.aulaquest.economy.domain.port.Items;
 import com.aulaquest.economy.domain.port.LifeEntries;
 import com.aulaquest.economy.domain.port.LifeHolds;
+import com.aulaquest.economy.domain.port.LifeRecoveryRecords;
 import com.aulaquest.economy.domain.port.Settlements;
 import com.aulaquest.economy.domain.rules.Coins;
 import com.aulaquest.economy.domain.rules.LivesCap;
 import com.aulaquest.economy.spi.ItemDelivery;
+import com.aulaquest.economy.spi.LifeOutcome;
 import com.aulaquest.economy.spi.event.CoinsMoved;
 import com.aulaquest.economy.spi.event.LivesExhausted;
 import com.aulaquest.economy.spi.event.LivesMoved;
@@ -69,12 +71,13 @@ class Ledger {
 	private final Settlements settlements;
 	private final Items items;
 	private final AdjustmentRecords adjustments;
+	private final LifeRecoveryRecords recoveries;
 	private final ApplicationEventPublisher events;
 	private final Clock clock;
 
 	Ledger(Accounts accounts, AccountLocks locks, CoinEntries coins, LifeEntries lives, LifeHolds holds,
-			Settlements settlements, Items items, AdjustmentRecords adjustments, ApplicationEventPublisher events,
-			Clock clock) {
+			Settlements settlements, Items items, AdjustmentRecords adjustments,
+			LifeRecoveryRecords recoveries, ApplicationEventPublisher events, Clock clock) {
 		this.accounts = accounts;
 		this.locks = locks;
 		this.coins = coins;
@@ -83,6 +86,7 @@ class Ledger {
 		this.settlements = settlements;
 		this.items = items;
 		this.adjustments = adjustments;
+		this.recoveries = recoveries;
 		this.events = events;
 		this.clock = clock;
 	}
@@ -245,7 +249,8 @@ class Ledger {
 	 * no mueva nada (desaprobado sin vida en juego, aprobado sin premio o con el saldo en el máximo). La
 	 * segunda la encuentra y devuelve lo mismo sin mover nada, sea cual sea el resultado que traiga.
 	 */
-	Settled settle(UUID accountId, UUID attemptId, boolean passed, BigDecimal prize, String description) {
+	Settled settle(UUID accountId, UUID attemptId, boolean passed, BigDecimal prize, boolean keepLife,
+			String description) {
 		Account account = lock(accountId);
 		Instant now = now();
 		Optional<Settlement> before = settlements.findByAttemptId(attemptId);
@@ -271,6 +276,12 @@ class Ledger {
 						attemptId, null, null, description, true).entry();
 				coinEntry = entry == null ? null : entry.id();
 			}
+		} else if (keepLife) {
+			hold.filter(LifeHold::isPending).ifPresent(pending -> {
+				pending.release(HoldReleaseReason.ALREADY_PASSED, now);
+				account.releaseLife(now);
+				holds.saveAndFlush(pending);
+			});
 		} else if (hold.isPresent() && hold.get().isPending()) {
 			int after = account.loseReservedLife(now);
 			LifeEntry entry = lives.saveAndFlush(
@@ -285,22 +296,25 @@ class Ledger {
 	}
 
 	/**
-	 * Acomoda las monedas de un intento, una vez por revisión ({@code docs/specs/challenges-notas/spec.md}, "La
+	 * Acomoda las monedas y la vida de un intento, una vez por revisión ({@code docs/specs/challenges-notas/spec.md}, "La
 	 * cuenta de las monedas"): lo que corresponde ({@code target}) menos lo que el intento tiene pagado, que sale
 	 * de sus asientos. Aprobado nunca saca; desaprobado saca hasta donde alcance el saldo. Deja su constancia
 	 * aunque no mueva nada; la repetida la devuelve, también con la cuenta cerrada, como {@link #settle}.
+	 * La vida, según {@link #lifeMove}: un asiento de una, con la revisión de referencia.
+	 *
+	 * @param maxLives el máximo de {@code PAR-12}
 	 */
 	Adjusted adjust(UUID accountId, UUID revisionId, UUID attemptId, boolean passed, BigDecimal target,
-			String lifeOutcome, String description) {
+			LifeOutcome lifeOutcome, int maxLives, String description) {
 		Account account = lock(accountId);
 		Instant now = now();
 		Optional<AdjustmentRecord> before = adjustments.findByRevisionId(revisionId);
 		if (before.isPresent()) {
 			AdjustmentRecord done = before.get();
-			if (!done.sameRequest(accountId, attemptId, passed, target, lifeOutcome)) {
+			if (!done.sameRequest(accountId, attemptId, passed, target, lifeOutcome.name())) {
 				throw new ProblemException(ProblemType.CONFLICT, "Esa revisión ya se hizo con otros datos.");
 			}
-			return new Adjusted(done.coinsMoved(), done.coinsKept(), true);
+			return new Adjusted(done.coinsMoved(), done.coinsKept(), done.livesMoved(), true);
 		}
 		requireOpen(account);
 		BigDecimal paid = paidBy(accountId, attemptId);
@@ -316,9 +330,56 @@ class Ledger {
 					false).entry().id();
 		}
 		BigDecimal kept = paid.add(move);
-		adjustments.saveAndFlush(new AdjustmentRecord(revisionId, accountId, attemptId, passed, target, lifeOutcome,
-				move, kept, coinEntry, now));
-		return new Adjusted(move, kept, false);
+		int life = lifeMove(account, attemptId, lifeOutcome, maxLives);
+		UUID lifeEntry = life == 0 ? null : writeLives(account, LedgerSource.CHALLENGES,
+				life > 0 ? LifeEntryType.CHALLENGE_ADJUST_CREDIT : LifeEntryType.CHALLENGE_ADJUST_DEBIT, life, revisionId,
+				now).id();
+		adjustments.saveAndFlush(new AdjustmentRecord(revisionId, accountId, attemptId, passed, target,
+				lifeOutcome.name(), move, kept, coinEntry, life, lifeEntry, now));
+		return new Adjusted(move, kept, life, false);
+	}
+
+	/**
+	 * La vida que hay que mover para dejar el intento como pide {@code outcome}: nunca queda en más de una perdida
+	 * ni en más de una dada. Sacar solo si hay una sin poner en juego, y dar solo por debajo del máximo: si no,
+	 * 0, y no es un error.
+	 *
+	 * <p>En uno normal sale de su reserva: liberada por aprobar ({@code PASSED}) no perdió nada, cumplida
+	 * ({@code COMMITTED}) perdió una; sin reserva, pendiente, o liberada por cancelar, por cerrar la cuenta o
+	 * porque el desafío ya estaba aprobado, no se toca. En uno de recuperación, de si devolvió una. En los dos se
+	 * suma lo que ya movieron sus ajustes.
+	 */
+	private int lifeMove(Account account, UUID attemptId, LifeOutcome outcome, int maxLives) {
+		return switch (outcome) {
+			case UNTOUCHED -> 0;
+			case LOST, NOT_LOST -> {
+				Optional<LifeHold> hold = holdOf(account.id(), attemptId).filter(h -> h.status() == HoldStatus.COMMITTED
+						|| h.releaseReason() == HoldReleaseReason.PASSED);
+				if (hold.isEmpty()) {
+					yield 0;
+				}
+				int lives = (hold.get().status() == HoldStatus.COMMITTED ? -1 : 0) + adjustedLives(attemptId);
+				yield outcome == LifeOutcome.LOST ? take(account, lives == 0) : give(account, lives < 0, maxLives);
+			}
+			case RECOVERED, NOT_RECOVERED -> {
+				int recovered = recoveries.findByAttemptId(attemptId)
+						.filter(r -> r.accountId().equals(account.id()) && r.lifeEntryId() != null).isPresent() ? 1 : 0;
+				int lives = recovered + adjustedLives(attemptId);
+				yield outcome == LifeOutcome.RECOVERED ? give(account, lives == 0, maxLives) : take(account, lives > 0);
+			}
+		};
+	}
+
+	private int adjustedLives(UUID attemptId) {
+		return adjustments.findByAttemptId(attemptId).stream().mapToInt(AdjustmentRecord::livesMoved).sum();
+	}
+
+	private static int give(Account account, boolean due, int maxLives) {
+		return due && account.lives() < maxLives ? 1 : 0;
+	}
+
+	private static int take(Account account, boolean due) {
+		return due && account.availableLives() > 0 ? -1 : 0;
 	}
 
 	/** Lo que el intento tiene pagado: su premio y lo que sumaron o sacaron los ajustes anteriores. */
@@ -405,7 +466,7 @@ class Ledger {
 	record Staked(LifeHold hold, Account account, boolean repeated) {
 	}
 
-	record Adjusted(BigDecimal coinsMoved, BigDecimal coinsKept, boolean repeated) {
+	record Adjusted(BigDecimal coinsMoved, BigDecimal coinsKept, int livesMoved, boolean repeated) {
 	}
 
 	/**

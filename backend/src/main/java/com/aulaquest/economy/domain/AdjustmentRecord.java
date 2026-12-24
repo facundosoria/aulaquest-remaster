@@ -58,15 +58,25 @@ public class AdjustmentRecord {
 	@Column(name = "coin_entry_id", updatable = false)
 	private UUID coinEntryId;
 
+	@Column(name = "lives_moved", nullable = false, updatable = false)
+	private int livesMoved;
+
+	@Column(name = "life_entry_id", updatable = false)
+	private UUID lifeEntryId;
+
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
 	protected AdjustmentRecord() {
 	}
 
-	/** @param coinEntryId el asiento, si se movió algo */
+	/**
+	 * @param coinEntryId el asiento de monedas, si se movió algo
+	 * @param lifeEntryId el asiento de la vida, si se movió
+	 */
 	public AdjustmentRecord(UUID revisionId, UUID accountId, UUID attemptId, boolean passed, BigDecimal targetCoins,
-			String lifeOutcome, BigDecimal coinsMoved, BigDecimal coinsKept, UUID coinEntryId, Instant now) {
+			String lifeOutcome, BigDecimal coinsMoved, BigDecimal coinsKept, UUID coinEntryId, int livesMoved,
+			UUID lifeEntryId, Instant now) {
 		this.revisionId = Objects.requireNonNull(revisionId);
 		this.accountId = Objects.requireNonNull(accountId);
 		this.attemptId = Objects.requireNonNull(attemptId);
@@ -76,6 +86,8 @@ public class AdjustmentRecord {
 		this.coinsMoved = Objects.requireNonNull(coinsMoved);
 		this.coinsKept = Objects.requireNonNull(coinsKept);
 		this.coinEntryId = coinEntryId;
+		this.livesMoved = livesMoved;
+		this.lifeEntryId = lifeEntryId;
 		this.createdAt = Objects.requireNonNull(now);
 	}
 
@@ -95,5 +107,10 @@ public class AdjustmentRecord {
 
 	public BigDecimal coinsKept() {
 		return coinsKept;
+	}
+
+	/** -1, 0 o 1. */
+	public int livesMoved() {
+		return livesMoved;
 	}
 }
