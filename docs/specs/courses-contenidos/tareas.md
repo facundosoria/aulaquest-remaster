@@ -85,6 +85,8 @@ archivos de prueba se arman en el test: no se sube material de nadie.
 - **Listo cuando:** pasa contra la app levantada + gate en verde.
 - **Evidencia:** `e2e/tests/material-del-curso.spec.ts`.
 - **Tamaño estimado:** 150 líneas.
+- **Estado (2026-12-24):** hecha. Contra la app levantada con base nueva: `material-del-curso.spec.ts` y `material.spec.ts`, dos
+  corridas en verde y sin `ERROR` en el log. El gate va en el pull request.
 
 ## T4 — Reconocer el tipo de un archivo
 
