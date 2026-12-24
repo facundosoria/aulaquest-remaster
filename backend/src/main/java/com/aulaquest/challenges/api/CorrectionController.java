@@ -9,6 +9,8 @@ import com.aulaquest.challenges.api.dto.RevisionResponse;
 import com.aulaquest.challenges.application.GradeCorrector;
 import com.aulaquest.challenges.application.GradeHistory;
 import com.aulaquest.challenges.domain.ChallengesPermissions;
+import com.aulaquest.platform.spi.error.ProblemException;
+import com.aulaquest.platform.spi.error.ProblemType;
 import com.aulaquest.platform.spi.security.Authenticated;
 import com.aulaquest.platform.spi.security.CurrentUser;
 import com.aulaquest.platform.spi.security.RequirePermission;
@@ -33,14 +35,28 @@ public class CorrectionController {
 		this.history = history;
 	}
 
-	/** Con {@code preview=true} contesta lo que pasaría y no cambia nada. */
+	/** Con {@code preview=true} contesta lo que pasaría y no cambia nada. Ver {@link #isPreview}. */
 	@RequirePermission(ChallengesPermissions.RESULTS_CORRECT)
 	@PostMapping("/attempts/{attemptId}/corrections")
-	public CorrectionResponse correct(@PathVariable UUID attemptId, @RequestParam(defaultValue = "false") boolean preview,
+	public CorrectionResponse correct(@PathVariable UUID attemptId, @RequestParam(required = false) String preview,
 			@RequestBody CorrectionRequest request) {
-		return CorrectionResponse.of(preview
+		return CorrectionResponse.of(isPreview(preview)
 				? corrector.preview(CurrentUser.require(), attemptId, request.command())
 				: corrector.correct(CurrentUser.require(), attemptId, request.command()));
+	}
+
+	/**
+	 * Solo ausente, {@code true} o {@code false}. Un {@code ?preview} sin valor, vacío o repetido (llega
+	 * como {@code "true,false"}) es 400: tomarlo como {@code false} escribiría lo que se quería mirar.
+	 */
+	private static boolean isPreview(String preview) {
+		if (preview == null || preview.equals("false")) {
+			return false;
+		}
+		if (preview.equals("true")) {
+			return true;
+		}
+		throw new ProblemException(ProblemType.VALIDATION_ERROR, "El parámetro 'preview' solo admite true o false.");
 	}
 
 	/** El dueño, o el personal con papel en la cohorte. */
