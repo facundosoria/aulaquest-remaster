@@ -174,6 +174,12 @@ docente; que el gestor nunca pueda volver a invitar.
   reintentar **una vez** en una transacción nueva antes de marcar la fila, con su test.
 - **`ACTIVATED` (revisión de T3c):** solo se pregunta por las filas `INVITED`. En una `CANNOT_INVITE` no se muestra:
   "no se puede invitar" junto con "activó" delataría que la cuenta está suspendida. Con su test.
+- **Ya inscriptos (revisión de T5):** al encolar y otra vez al enviar, saltear a quien ya tiene una inscripción en esa
+  cohorte, activa o retirada: aprobar a mano no marca la fila. No hay búsqueda de cuentas por correo y T4 no toca
+  `identity`: se llega desde las inscripciones de la cohorte con `AccountDirectory.findAll` y se compara el correo. Con
+  su test.
+- **La fila bloqueada (revisión de T5):** la tarea de envío toma la fila sin la cohorte, así que T4 lleva su propio test
+  de una confirmación y un envío a la vez sobre la misma fila.
 - **Tamaño estimado:** 350 líneas.
 
 ## T5 — Quien está en la lista queda validado
@@ -187,6 +193,16 @@ docente; que el gestor nunca pueda volver a invitar.
 - **Evidencia:** `InscripcionConPadronIT`; roturas: validar por legajo, no mirar si la fila está usada, no publicar
   `StudentEnrolled`, sacar `requireStillStudent`.
 - **Tamaño estimado:** 350 líneas.
+
+**Comprobada el 2026-12-24** (decisiones: `PLAN.md` §11 n.º 780 a 783). Cada rotura se hizo a propósito y el test falló.
+
+| Criterio | Test (`InscripcionConPadronIT`) | Rotura |
+|---|---|---|
+| 15 | `ve_la_cohorte_que_lo_espera_...`, `sin_legajo_en_la_lista_...` | No publicar `StudentEnrolled`; que mande el legajo escrito |
+| 16 | `fuera_de_la_lista_queda_pendiente_aunque_coincida_el_legajo` | Validar por legajo |
+| 17 | `una_fila_usada_..._no_se_validan_solos`, `con_la_cohorte_llena_...` | No mirar si la fila está usada; no mirar el retiro |
+| n.º 782 | `con_una_inscripcion_pendiente_o_aprobada_...`, `si_el_legajo_de_la_lista_...` | Ofrecer con inscripción; ofrecer con el legajo tomado |
+| 18 | `dos_confirmaciones_a_la_vez_...`, `si_deja_de_ser_alumno_mientras_confirma_...` | Sacar `requireStillStudent` |
 
 ## T6 — El registro con código
 

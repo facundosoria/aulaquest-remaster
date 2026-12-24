@@ -9,8 +9,8 @@ El docente carga a quiénes espera en la cohorte desde el archivo de su planilla
 - Agregar una persona (`{email, firstNames, lastNames, studentNumber}`) y borrar una fila sin usar.
 - Ver la lista, de a páginas, ordenada por apellido, nombre y correo; se filtra con `?status=`.
 
-Todavía no hay invitaciones ni inscripción por la lista
-(`docs/specs/courses-padron-e-invitaciones/tareas.md`).
+Quien está en la lista queda validado al inscribirse ([`inscripcion.md`](inscripcion.md)) y su fila pasa a `ENROLLED`.
+Todavía no hay invitaciones (`docs/specs/courses-padron-e-invitaciones/tareas.md`).
 
 ## Cómo se llega
 
