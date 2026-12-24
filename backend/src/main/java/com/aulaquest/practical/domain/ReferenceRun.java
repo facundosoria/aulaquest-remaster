@@ -1,6 +1,7 @@
 package com.aulaquest.practical.domain;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -8,6 +9,7 @@ import java.util.UUID;
 
 import com.aulaquest.grading.spi.Outcome;
 import com.aulaquest.practical.domain.rules.ContentVersion;
+import com.aulaquest.practical.domain.rules.SourceRef;
 import com.aulaquest.practical.domain.rules.SourceRef.ReferenceKey;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -25,7 +27,9 @@ import org.springframework.data.domain.Persistable;
 
 /**
  * Una prueba de la solución para una versión del contenido ({@code grading-confianza/plan.md}, "practical: prueba de la
- * solución"). Nace en cola, con su primer trabajo por encolar.
+ * solución"). Nace en cola, con su primer trabajo por encolar; avanza por trabajos (falló la máquina) y vueltas, y se
+ * cierra una sola vez. Qué decide cada corrida lo dicen las reglas ({@code ReferenceVerdict}), no esta clase. Se cambia
+ * con la fila bloqueada.
  *
  * <p>Su id lo pone ella, porque la clave de sus trabajos lo lleva: es {@link Persistable} para que guardarla la primera
  * vez inserte.
@@ -158,11 +162,145 @@ public class ReferenceRun implements Persistable<UUID> {
 		return new ReferenceRun(challengeId, ReferenceRunPurpose.CONTROL, version, requestedBy, jobAt, now);
 	}
 
+	/** El trabajo vigente ya está en la cola de {@code grading}. */
+	public void enqueued() {
+		require("encolar");
+		if (nextJobAt == null) {
+			throw new IllegalStateException("La prueba " + id + " ya encoló su trabajo.");
+		}
+		this.nextJobAt = null;
+	}
+
+	/**
+	 * Anota lo que dijo la corrida del trabajo vigente, pisando la de un trabajo anterior: las cantidades, la imagen y las
+	 * horas son siempre las del mismo trabajo. Una falla de la máquina no se anota.
+	 *
+	 * @param key        la clave del trabajo que terminó
+	 * @param counts     cuántas pruebas hubo en cada suite; vacío si no aprobó
+	 * @param startedAt  cuando el worker tomó ese trabajo, con la hora del servidor
+	 * @param finishedAt cuando terminó ese trabajo, ídem
+	 * @return falso si ese trabajo ya estaba anotado con lo mismo: es un aviso repetido y no hay nada que hacer
+	 * @throws IllegalStateException    si la clave no es la del trabajo vigente, o ya estaba anotado con otra cosa
+	 * @throws IllegalArgumentException si el fin es anterior al comienzo
+	 */
+	public boolean ran(String key, Outcome outcome, String image, List<SuiteRun> runSuites, Map<String, Integer> counts,
+			Instant startedAt, Instant finishedAt) {
+		requireEnqueued("anotar la corrida de");
+		requireCurrent(key);
+		if (finishedAt.isBefore(startedAt)) {
+			throw new IllegalArgumentException("Una corrida no termina antes de empezar.");
+		}
+		// Como los guarda la base: si no, el mismo aviso después de releer parecería otro.
+		Instant started = startedAt.truncatedTo(ChronoUnit.MICROS);
+		Instant finished = finishedAt.truncatedTo(ChronoUnit.MICROS);
+		if (key.equals(runKey)) {
+			if (this.outcome == outcome && Objects.equals(this.image, image) && suites().equals(runSuites)
+					&& suiteCounts().equals(counts) && runStartedAt.equals(started) && runFinishedAt.equals(finished)) {
+				return false;
+			}
+			throw new IllegalStateException("El trabajo " + key + " ya está anotado con otro contenido.");
+		}
+		this.runKey = key;
+		this.outcome = Objects.requireNonNull(outcome);
+		this.image = image;
+		this.suites = ReferenceRunJson.suites(runSuites);
+		this.suiteCounts = ReferenceRunJson.counts(counts);
+		this.runStartedAt = started;
+		this.runFinishedAt = finished;
+		return true;
+	}
+
+	/** El trabajo {@code failedKey} falló por la máquina: otro de la misma vuelta, hasta 3. */
+	public void nextJob(String failedKey, Instant jobAt) {
+		requireEnqueued("dar otro trabajo a");
+		requireCurrent(failedKey);
+		if (failedKey.equals(runKey)) {
+			throw new IllegalStateException("El trabajo " + failedKey + " ya anotó su corrida: no falló la máquina.");
+		}
+		if (jobCount >= SourceRef.MAX_JOBS) {
+			throw new IllegalStateException("La prueba " + id + " no tiene más trabajos en esta vuelta.");
+		}
+		job(round, jobCount + 1, jobAt);
+	}
+
+	/** La vuelta siguiente, desde su primer trabajo, si esta ya corrió: hasta 3 para publicar y 2 en un control. */
+	public void nextRound(Instant jobAt) {
+		requireRun("dar otra vuelta a");
+		if (round >= purpose.maxRounds()) {
+			throw new IllegalStateException("La prueba " + id + " no tiene más vueltas.");
+		}
+		job(round + 1, 1, jobAt);
+	}
+
+	/** La solución aprobó, con la corrida del trabajo vigente; para publicar, no antes de la segunda vuelta. */
+	public void pass(Instant now) {
+		requireRun("aprobar");
+		if (outcome != Outcome.COMPLETED || image == null || suiteCounts == null) {
+			throw new IllegalStateException("La prueba " + id + " no tiene una corrida aprobada.");
+		}
+		if (purpose == ReferenceRunPurpose.PUBLISH && round < 2) {
+			throw new IllegalStateException("Para publicar la solución corre dos veces.");
+		}
+		close(ReferenceRunStatus.PASSED, null, now);
+	}
+
+	/** La solución no aprobó, según la corrida del trabajo vigente. */
+	public void notPass(String reason, Instant now) {
+		requireRun("desaprobar");
+		close(ReferenceRunStatus.NOT_PASSED, Objects.requireNonNull(reason), now);
+	}
+
+	/** No se pudo correr. */
+	public void fail(String reason, Instant now) {
+		require("dar por fallida");
+		close(ReferenceRunStatus.FAILED, Objects.requireNonNull(reason), now);
+	}
+
+	public void supersede(Instant now) {
+		require("reemplazar");
+		close(ReferenceRunStatus.SUPERSEDED, null, now);
+	}
+
+	private void close(ReferenceRunStatus end, String why, Instant now) {
+		this.finishedAt = Objects.requireNonNull(now);
+		this.status = end;
+		this.reason = why;
+		this.nextJobAt = null;
+	}
+
 	private void job(int nextRound, int job, Instant jobAt) {
 		this.requestKey = new ReferenceKey(id, nextRound, job).format();
 		this.round = nextRound;
 		this.jobCount = job;
 		this.nextJobAt = Objects.requireNonNull(jobAt);
+	}
+
+	private void require(String action) {
+		if (status != ReferenceRunStatus.QUEUED) {
+			throw new IllegalStateException("No se puede " + action + " la prueba " + id + " en " + status + ".");
+		}
+	}
+
+	/** Lo que necesita un trabajo ya encolado. */
+	private void requireEnqueued(String action) {
+		require(action);
+		if (nextJobAt != null) {
+			throw new IllegalStateException("No se puede " + action + " la prueba " + id + " sin su trabajo encolado.");
+		}
+	}
+
+	private void requireCurrent(String key) {
+		if (!requestKey.equals(key)) {
+			throw new IllegalStateException("La clave " + key + " no es la del trabajo vigente de la prueba " + id + ".");
+		}
+	}
+
+	/** Lo que decide algo: que el trabajo vigente haya corrido. */
+	private void requireRun(String action) {
+		requireEnqueued(action);
+		if (!requestKey.equals(runKey)) {
+			throw new IllegalStateException("No se puede " + action + " la prueba " + id + " sin la corrida vigente.");
+		}
 	}
 
 	@PostLoad

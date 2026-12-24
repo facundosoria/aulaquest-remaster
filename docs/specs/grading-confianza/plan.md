@@ -176,7 +176,8 @@ practical_reference_run (@TenantId)
 ### `practical`: comparar
 
 Columnas en `practical_submission`: `reference_run_id`, `waiting_run_id` y `suite_checks jsonb`
-(`[{suiteId, totalTests, expectedTests, reason}]`, hasta 20). Con `waiting_run_id`, la entrega sigue `QUEUED`. El
+(`[{suiteId, totalTests, expectedTests, reason}]`, hasta 50, como las suites de un contenido, con un tope de 65.536
+bytes en la base). Con `waiting_run_id`, la entrega sigue `QUEUED`. El
 motivo de un `FAILED` va en la columna `reason`, que ya existe: hoy `Submission.fail(now)` la deja vacía, y T10 le suma
 `fail(reason, now)`.
 

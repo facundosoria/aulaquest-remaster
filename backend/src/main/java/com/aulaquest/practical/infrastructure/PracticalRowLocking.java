@@ -7,6 +7,7 @@ import java.util.UUID;
 import com.aulaquest.practical.domain.GitConnection;
 import com.aulaquest.practical.domain.GitInstallFlow;
 import com.aulaquest.practical.domain.PracticalContent;
+import com.aulaquest.practical.domain.ReferenceRun;
 import com.aulaquest.practical.domain.Submission;
 import com.aulaquest.practical.domain.Workspace;
 import com.aulaquest.practical.domain.port.RowLocks;
@@ -26,16 +27,19 @@ class PracticalRowLocking implements RowLocks {
 	private final PracticalContentRepository contents;
 	private final PracticalWorkspaceRepository workspaces;
 	private final PracticalSubmissionRepository submissions;
+	private final PracticalReferenceRunRepository referenceRuns;
 	private final EntityManager entityManager;
 
 	PracticalRowLocking(PracticalGitConnectionRepository connections, PracticalGitInstallFlowRepository flows,
 			PracticalContentRepository contents, PracticalWorkspaceRepository workspaces,
-			PracticalSubmissionRepository submissions, EntityManager entityManager) {
+			PracticalSubmissionRepository submissions, PracticalReferenceRunRepository referenceRuns,
+			EntityManager entityManager) {
 		this.connections = connections;
 		this.flows = flows;
 		this.contents = contents;
 		this.workspaces = workspaces;
 		this.submissions = submissions;
+		this.referenceRuns = referenceRuns;
 		this.entityManager = entityManager;
 	}
 
@@ -52,6 +56,11 @@ class PracticalRowLocking implements RowLocks {
 	@Override
 	public Optional<PracticalContent> lockContent(UUID challengeId) {
 		return contents.findForUpdateByChallengeId(challengeId).map(this::reread);
+	}
+
+	@Override
+	public Optional<ReferenceRun> lockReferenceRun(UUID runId) {
+		return referenceRuns.findForUpdateById(runId).map(this::reread);
 	}
 
 	@Override
