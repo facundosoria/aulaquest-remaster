@@ -3,9 +3,17 @@ package com.aulaquest.platform.infrastructure.files;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
@@ -101,12 +109,67 @@ class DiskFileStoreTest {
 	@Test
 	void sin_carpeta_o_si_no_se_puede_escribir_arranca_apagado() throws IOException {
 		Path file = Files.writeString(dir.resolve("ocupado"), "x");
-		for (String configured : new String[] { null, "", "  ", file.toString() }) {
+		Path missing = dir.resolve("sin-montar");
+		for (String configured : new String[] { null, "", "  ", file.toString(), missing.toString() }) {
 			DiskFileStore store = new DiskFileStore(configured, root -> new DiskFileStore.Space(GB, GB));
 			assertThat(store.available()).isFalse();
 			is(() -> store.store(stream("abc"), 10, ANY), FileProblem.FILES_UNAVAILABLE);
 			is(() -> store.open(java.util.UUID.randomUUID()), FileProblem.FILES_UNAVAILABLE);
 			is(() -> store.delete(java.util.UUID.randomUUID()), FileProblem.FILES_UNAVAILABLE);
+		}
+	}
+
+	@Test
+	void una_carpeta_que_no_existe_no_se_crea() {
+		Path missing = dir.resolve("sin-montar");
+
+		assertThat(new DiskFileStore(missing.toString(), root -> new DiskFileStore.Space(GB, GB)).available())
+				.isFalse();
+		assertThat(missing).doesNotExist();
+	}
+
+	@Test
+	void una_falla_del_disco_al_subir_es_503_y_no_un_error_del_servidor() throws IOException {
+		DiskFileStore store = store();
+		is(() -> store.store(stream("abc"), 10, file -> {
+			throw new UncheckedIOException(new IOException("No space left on device"));
+		}), FileProblem.FILES_UNAVAILABLE);
+		assertThat(files()).isEmpty();
+		// La carpeta entera desaparece con la subida a medias: no se rehace.
+		Path root = Files.createDirectory(dir.resolve("volumen"));
+		var gone = new DiskFileStore(root.toString(), path -> new DiskFileStore.Space(GB, GB));
+		is(() -> gone.store(stream("abc"), 10, received -> {
+			try {
+				Files.delete(received);
+				Files.delete(received.getParent());
+				Files.delete(root);
+			}
+			catch (IOException e) {
+				throw new AssertionError(e);
+			}
+		}), FileProblem.FILES_UNAVAILABLE);
+		assertThat(root).doesNotExist();
+	}
+
+	@Test
+	void dos_subidas_que_estrenan_la_misma_subcarpeta_no_fallan() throws Exception {
+		int uploads = 8;
+		var barrier = new CyclicBarrier(uploads);
+		ExecutorService threads = Executors.newFixedThreadPool(uploads);
+		try {
+			Callable<Void> upload = () -> {
+				for (int i = 0; i < 200; i++) {
+					barrier.await(10, TimeUnit.SECONDS);
+					DiskFileStore.createIfMissing(dir.resolve("s" + i));
+				}
+				return null;
+			};
+			for (Future<Void> done : threads.invokeAll(Collections.nCopies(uploads, upload))) {
+				done.get();
+			}
+		}
+		finally {
+			threads.shutdownNow();
 		}
 	}
 

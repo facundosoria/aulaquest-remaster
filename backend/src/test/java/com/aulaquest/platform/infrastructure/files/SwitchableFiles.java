@@ -1,6 +1,9 @@
 package com.aulaquest.platform.infrastructure.files;
 
+import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -27,6 +30,13 @@ public class SwitchableFiles implements FileStore {
 
 	/** Con carpeta y con el disco siempre holgado; cerrar lo apaga. */
 	public AutoCloseable on() {
+		try {
+			// La aplicación no crea la carpeta: tiene que estar.
+			Files.createDirectories(DIR);
+		}
+		catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
 		current = new DiskFileStore(DIR.toString(), root -> new DiskFileStore.Space(1L << 40, 1L << 40));
 		return () -> current = configured;
 	}

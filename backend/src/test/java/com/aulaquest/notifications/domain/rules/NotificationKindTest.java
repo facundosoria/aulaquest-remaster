@@ -8,9 +8,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 class NotificationKindTest {
 
 	@Test
-	void son_los_doce_del_plan_y_sus_nombres_entran_en_la_columna() {
+	void son_los_trece_del_plan_y_sus_nombres_entran_en_la_columna() {
 		assertThat(NotificationKind.values()).extracting(Enum::name).containsExactly("CHALLENGE_PUBLISHED",
-				"ATTEMPT_GRADED", "COINS_GRANTED", "COINS_REMOVED", "COINS_GRANT_VOIDED", "COMMUNITY_ANSWER",
+				"ATTEMPT_GRADED", "ATTEMPT_CORRECTED", "COINS_GRANTED", "COINS_REMOVED", "COINS_GRANT_VOIDED", "COMMUNITY_ANSWER",
 				"COMMUNITY_COMMENT", "COMMUNITY_ANSWER_ACCEPTED", "COMMUNITY_VALIDATED", "COMMUNITY_HIDDEN",
 				"COMMUNITY_REPORT", "COMMUNITY_REPORT_RESOLVED");
 		for (NotificationKind kind : NotificationKind.values()) {

@@ -75,8 +75,8 @@ public class FileController {
 		// El lugar y el archivo, antes de escribir nada: hasta acá un error sale como cualquier otro.
 		try (var transfer = transfers.download(user.accountId());
 				InputStream content = transfer.limit(files.open(file.fileId()))) {
-			response.setContentType(file.mediaType()
-					+ (file.mediaType().startsWith("text/") ? ";charset=UTF-8" : ""));
+			// Sin charset: un texto puede venir en UTF-8 o en Windows-1252.
+			response.setContentType(file.mediaType());
 			response.setContentLengthLong(file.size());
 			response.setHeader(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
 					.filename(file.fileName(), StandardCharsets.UTF_8).build().toString());
