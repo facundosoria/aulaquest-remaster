@@ -212,6 +212,22 @@ class FileTypesTest {
 			parts.put("word/_rels/document.xml.rels", relationships(entry(REL + "package", null, "embeddings/libro.bin")));
 			rejected("guia.docx", zip(parts));
 		}
+		// Con algo delante ya no empieza como un ZIP: igual no puede ser un paquete, que es solo un libro.
+		var hidden = with(word(), "word/embeddings/libro.bin", "application/x-fontdata");
+		hidden.put("word/embeddings/libro.bin", " " + macros);
+		hidden.put("word/_rels/document.xml.rels",
+				relationships(entry(REL + "package", null, "embeddings/libro.bin")));
+		rejected("guia.docx", zip(hidden));
+
+		var chart = embedding(word(), document("xl/workbook.xml", "spreadsheetml.sheet.main+xml"));
+		for (String target : List.of("../embeddings/libro.xlsx", "/word/embeddings/libro.xlsx")) {
+			chart.put("word/charts/_rels/chart1.xml.rels", relationships(entry(REL + "package", null, target)));
+			assertThat(check("guia.docx", zip(chart))).isEqualTo(FileType.DOCX);
+		}
+		for (String target : List.of("../embeddings/no-esta.xlsx", "embeddings/libro.xlsx", "../styles.xml")) {
+			chart.put("word/charts/_rels/chart1.xml.rels", relationships(entry(REL + "package", null, target)));
+			rejected("guia.docx", zip(chart));
+		}
 	}
 
 	@Test

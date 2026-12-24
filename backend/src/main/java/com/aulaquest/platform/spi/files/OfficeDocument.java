@@ -7,14 +7,17 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -159,7 +162,13 @@ final class OfficeDocument {
 					return false;
 				}
 				if (relationships) {
-					if (!allowedRelationships(budget.xml(zip, part.getValue(), "Relationships"))) {
+					// De dónde salen las rutas relativas: la carpeta de la parte dueña de estas relaciones.
+					String base = part.getKey().substring(0, Math.max(0, part.getKey().lastIndexOf("_rels/")));
+					Predicate<String> workbook = target -> {
+						String name = resolve(base, target);
+						return parts.containsKey(name) && WORKBOOK.equals(types.of(name));
+					};
+					if (!allowedRelationships(budget.xml(zip, part.getValue(), "Relationships"), workbook)) {
 						return false;
 					}
 				}
@@ -301,11 +310,27 @@ final class OfficeDocument {
 		return new Types(byExtension, byPart);
 	}
 
-	private static boolean allowedRelationships(List<Map<String, String>> relationships) {
-		return relationships != null && relationships.stream().allMatch(OfficeDocument::isAllowedRelationship);
+	/** El nombre de la parte a la que apunta una ruta interna, en minúsculas como las entradas. */
+	private static String resolve(String base, String target) {
+		String path = target.startsWith("/") ? target.substring(1) : base + target;
+		Deque<String> segments = new ArrayDeque<>();
+		for (String segment : path.toLowerCase(Locale.ROOT).split("/")) {
+			if (segment.equals("..")) {
+				segments.pollLast();
+			}
+			else if (!segment.equals(".")) {
+				segments.addLast(segment);
+			}
+		}
+		return String.join("/", segments);
 	}
 
-	private static boolean isAllowedRelationship(Map<String, String> relationship) {
+	private static boolean allowedRelationships(List<Map<String, String>> relationships, Predicate<String> workbook) {
+		return relationships != null
+				&& relationships.stream().allMatch(relationship -> isAllowedRelationship(relationship, workbook));
+	}
+
+	private static boolean isAllowedRelationship(Map<String, String> relationship, Predicate<String> workbook) {
 		if (!relationship.get("").equals("Relationship")) {
 			return false;
 		}
@@ -323,6 +348,10 @@ final class OfficeDocument {
 			return isAllowedLink(mode, target);
 		}
 		if (mode.isEmpty() || mode.equals("Internal")) {
+			// Un paquete metido adentro es solo el libro de un gráfico, que se revisa entero.
+			if (name.equals("package") && !workbook.test(target)) {
+				return false;
+			}
 			// Adentro del documento se apunta con una ruta: ni esquema, ni unidad, ni servidor.
 			int colon = target.indexOf(':');
 			return !target.startsWith("//") && !target.startsWith("\\")
