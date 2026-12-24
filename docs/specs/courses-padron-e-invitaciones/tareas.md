@@ -81,6 +81,15 @@ Los correos de los tests son de `example.com`.
 | Dos invitaciones a la vez | `dos_invitaciones_a_la_vez_dejan_una_cuenta_y_un_solo_enlace` | No tomar la organización |
 | Baja confirmada mientras se espera la cuenta | `una_baja_que_se_confirma_mientras_espera_la_deja_afuera` | No mirar el estado después del bloqueo |
 
+**Segunda parte, comprobada el 2026-12-24.** Decidido por el agente, a confirmar por el dueño (pregunta 6).
+
+| Qué (criterio 22) | Test (`VolverAInvitarIT`) | Rotura |
+|---|---|---|
+| Docente dado de baja por un gestor: otro gestor lo invita | `a_un_docente_que_dio_de_baja_un_gestor_lo_vuelve_a_invitar_otro_gestor` | — |
+| Docente y alumno dados de baja por un administrador: 409 al gestor | `a_quien_dio_de_baja_un_administrador_solo_lo_invita_un_administrador` | Dejar que el gestor invite igual |
+| Sin actor, o quien la dio ya no es gestor | `sin_saber_quien_la_dio_o_si_ya_no_es_gestor_decide_un_administrador` | Permitir cuando no hay actor |
+| Vale la última baja; una anulada no es baja | `vale_la_ultima_baja_y_anular_una_invitacion_no_es_una_baja` | Tomar la primera baja |
+
 ## T4 — Mandar las invitaciones de a poco
 
 - **Depende de:** T2, T3
