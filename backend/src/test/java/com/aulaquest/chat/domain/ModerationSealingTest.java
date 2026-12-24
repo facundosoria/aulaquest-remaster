@@ -76,6 +76,23 @@ class ModerationSealingTest {
 	}
 
 	@Test
+	void las_notas_llevan_ademas_quien_resolvio() throws Exception {
+		UUID organizacion = UUID.randomUUID();
+		UUID moderador = UUID.randomUUID();
+		Sello sello = new Sello(false);
+		Report reporte = reporte(null);
+		var campo = Report.class.getDeclaredField("organizationId");
+		campo.setAccessible(true);
+		campo.set(reporte, organizacion);
+		reporte.close(ReportStatus.RESOLVED, "unas notas", moderador, NOW);
+
+		new ReportSealing(sello, (id, columna, motivo, clave) -> { }).sealNotes(reporte);
+
+		assertThat(sello.contextos).containsExactly("chat_report.resolution_notes|" + organizacion + "|" + reporte.getId()
+				+ "|" + reporte.messageId() + "|" + reporte.reporterId() + "|" + moderador);
+	}
+
+	@Test
 	void sin_comentario_no_se_cifra_nada() {
 		Sello sello = new Sello(false);
 

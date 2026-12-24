@@ -58,8 +58,9 @@ nota. La API del chat no cambia.
   mismo con las dos versiones andando a la vez. Con los reportes: el código anterior muestra vacíos los comentarios y
   las notas cifrados (parece que no hubo comentario) y guarda **en claro** las notas y los motivos nuevos.
 - **Perder una clave** es perder para siempre lo escrito con ella.
-- En un reporte, quien escribe en la base puede cambiar **quién lo resolvió**, el estado y las horas sin que se note:
-  cambian después de guardar el comentario y no entran en lo autenticado.
+- En un reporte, quien escribe en la base puede cambiar sin que se note: el **motivo elegido** (`chat_report.reason`),
+  la **sala** y la **cohorte**, el estado y las horas. No entran en lo autenticado. Quién resolvió entra en las notas,
+  no en el comentario, que se cifra antes de que alguien resuelva.
 - Con un nonce al azar, una clave sirve hasta 2^32 mensajes (NIST SP 800-38D): mucho antes se rota. Un id de clave no
   se reusa con otra clave.
 
@@ -99,7 +100,7 @@ nota. La API del chat no cambia.
 8. Dada una lectura con mensajes ilegibles, entonces queda una línea con la cantidad y el motivo, sin texto ni clave,
    y sube la métrica; al arrancar sin una clave que se usó, queda un aviso con su id.
 9. Dado un comentario, unas notas o un motivo, entonces no quedan en claro y la API no cambia; copiados a otra fila,
-   columna, mensaje u organización, o cambiado quién reportó, quién moderó o qué hizo, no se abren; el largo máximo (500) entra; y uno ilegible llega como "[mensaje no
+   columna, mensaje u organización, o cambiado quién reportó, quién moderó o qué hizo (y en las notas, quién resolvió), no se abren; el largo máximo (500) entra; y uno ilegible llega como "[mensaje no
    disponible]" sin impedir resolver el reporte.
 
 ## Dudas abiertas

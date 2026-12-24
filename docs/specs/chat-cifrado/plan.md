@@ -20,7 +20,7 @@ bits. La entity `Message` cifra al insertar y descifra al cargar, por un oyente 
   todos sean `local` o `test`. Una de ceros se rechaza siempre.
 
 - T3: columnas `comment_sealed`, `resolution_notes_sealed` y `reason_sealed`, `varchar(2740)`; datos autenticados
-  `chat_report.{columna}|{organización}|{reporte}|{mensaje}|{quién reportó}` y
+  `chat_report.{columna}|{organización}|{reporte}|{mensaje}|{quién reportó}` (las notas suman `|{quién resolvió}`) y
   `chat_moderation_action.reason|{organización}|{registro}|{mensaje}|{quién moderó}|{acción}`.
 
 ## Qué se toca

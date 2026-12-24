@@ -139,7 +139,7 @@ public class Report implements Persistable<UUID> {
 
 	void sealNotes(MessageSeal seal) {
 		if (notesToSeal) {
-			sealedNotes = seal.seal(resolutionNotes, context("resolution_notes", organizationId));
+			sealedNotes = seal.seal(resolutionNotes, notesContext());
 			notesToSeal = false;
 		}
 	}
@@ -148,11 +148,12 @@ public class Report implements Persistable<UUID> {
 	void openWith(MessageSeal seal, UnreadableTexts report) {
 		stored = true;
 		notesToSeal = false;
-		comment = open(seal, report, "comment", sealedComment, plainComment);
-		resolutionNotes = open(seal, report, "resolution_notes", sealedNotes, plainNotes);
+		comment = open(seal, report, "comment", sealedComment, plainComment, context("comment", organizationId));
+		resolutionNotes = open(seal, report, "resolution_notes", sealedNotes, plainNotes, notesContext());
 	}
 
-	private String open(MessageSeal seal, UnreadableTexts report, String column, String sealed, String plaintext) {
+	private String open(MessageSeal seal, UnreadableTexts report, String column, String sealed, String plaintext,
+			String context) {
 		if (sealed == null && plaintext == null) {
 			return null;
 		}
@@ -163,7 +164,7 @@ public class Report implements Persistable<UUID> {
 			report.add(id, column, Reason.PLAINTEXT, null);
 			return Message.UNAVAILABLE;
 		}
-		return seal.open(sealed, context(column, organizationId)).orElseGet(() -> {
+		return seal.open(sealed, context).orElseGet(() -> {
 			String missing = seal.missingKey(sealed).orElse(null);
 			report.add(id, column, missing != null ? Reason.MISSING_KEY : Reason.NOT_AUTHENTIC, missing);
 			return Message.UNAVAILABLE;
@@ -173,6 +174,11 @@ public class Report implements Persistable<UUID> {
 	/** Organización, columna, fila, mensaje y quién reportó: con otro de cualquiera, el valor no se abre. */
 	private String context(String column, UUID organization) {
 		return "chat_report." + column + "|" + organization + "|" + id + "|" + messageId + "|" + reporterId;
+	}
+
+	/** Las notas se cifran en la actualización que guarda quién resolvió, así que además llevan esa cuenta. */
+	private String notesContext() {
+		return context("resolution_notes", organizationId) + "|" + resolvedBy;
 	}
 
 	@Override

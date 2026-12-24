@@ -135,6 +135,13 @@ class CifradoModeracionIT {
 		ocultar(caso.curso().docente(), caso.mensaje(), "el motivo").expectStatus().isOk();
 		resolver(caso.curso().docente(), caso.reporte(), "RESOLVED", "las notas").expectStatus().isOk();
 
+		// Las notas no pueden quedar a nombre de otro moderador; el comentario no depende de quién resolvió.
+		Object moderador = jdbc.queryForObject("SELECT resolved_by FROM chat_report WHERE id = ?", UUID.class,
+				caso.reporte());
+		jdbc.update("UPDATE chat_report SET resolved_by = reporter_id WHERE id = ?", caso.reporte());
+		assertThat(listado(caso, "RESOLVED", caso.reporte())).containsEntry("resolutionNotes", NO_DISPONIBLE)
+				.containsEntry("comment", "lo que conté");
+		jdbc.update("UPDATE chat_report SET resolved_by = ? WHERE id = ?", moderador, caso.reporte());
 		// El comentario no puede quedar a nombre de otra cuenta.
 		jdbc.update("UPDATE chat_report SET reporter_id = resolved_by WHERE id = ?", caso.reporte());
 		assertThat(listado(caso, "RESOLVED", caso.reporte())).containsEntry("comment", NO_DISPONIBLE);
