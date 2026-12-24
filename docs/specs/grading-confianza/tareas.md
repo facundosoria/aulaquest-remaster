@@ -189,6 +189,20 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 - **Aviso:** la n.º 484 no cambia: esas salidas siguen sin cobrarse, solo se dice el motivo. Los tests que afirman "no
   deja resultado" siguen valiendo sin `contract: 2`; si alguno no se puede dejar como está, frenar y avisar.
 
+- **Evidencia (2026-12-24), todo comprobado**; cada rotura se probó a mano y dio rojo. §11 n.º 745 a 749, medición en §12.
+
+| Criterio | Test | Rotura que atrapa |
+|---|---|---|
+| 4 | `ContratoClientTest.habla_el_contrato_2_solo_si…`, `ContratoCicloTest` | Mandar siempre los campos; perder el `contract` leído |
+| 4, el pedido | `MonolithClientTest.pide_trabajo_de_sus_perfiles…`, con `"contract":2` | No declararlo |
+| 7 | `JavaResultsTest.una_suite_que_no_se_conto_dice_por_que` | Perder un motivo de la tabla |
+| 15 | `MotivosIT` | Perder `NOT_WHOLE` |
+| 41, el worker | `JavaResultsTest.morir_despues_de_compiled…`, `ContratoCicloTest` | Informarlo sin `compiled`, con 70 o 255, o a un monolito viejo |
+| Imagen | `ContainerRunnerTest.la_imagen_de_la_corrida…`, `MotivosIT` | Tomarla de la configuración; mandarla sin validar |
+| Almacén | `BarridoTest.con_otro_almacen_de_imagenes_no_sirve` | No exigir containerd |
+
+  `MotivosIT` suma 2 contenedores y unos 18 s de un hilo al paso `grader` (unos 5 s de reloj con 4 hilos).
+
 ## T7 — Correr la solución, sin pantalla
 
 - **Depende de:** T3
@@ -249,12 +263,13 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 
 ## T8 — Enchufar el corredor y repetir en Linux nativo
 
-- **Depende de:** T4, T5
+- **Depende de:** T4, T5; y, si `practical/T8` ya está, su condición sobre `KILLED_AFTER_START` o T10
 - **Puede tocar:** `grader/` (`GraderMain.corridor()`, tests), `docs/specs/grading/tareas.md`
 - **No puede tocar:** `backend/`, nada de producción
 - **Qué hacer:** enchufar `JavaCorridor` y repetir en Linux nativo lo que hoy se midió en Docker Desktop (el punto 4
   de "Antes de habilitar el worker" y los criterios 20 a 28 de `docs/specs/grading/spec.md`).
-- **Listo cuando:** los tests en contenedor pasan en Linux nativo con la imagen real + gate.
+- **Listo cuando:** los tests en contenedor pasan en Linux nativo con la imagen real + gate + una muerte que no se cobra
+  nunca es 0: antes de enchufar el corredor está en verde el test de `practical/T8` o el de T10 que lo dice.
 - **Evidencia:** la salida de esa corrida, con la versión de Docker y del núcleo. Sin una máquina, `no pude comprobar` y
   la tarea no se cierra.
 
@@ -281,7 +296,7 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 
 ## T10 — Comparar las entregas
 
-- **Depende de:** T9, `practical/T8`
+- **Depende de:** T9, `practical/T8` (con su condición sobre `KILLED_AFTER_START`)
 - **Puede tocar:** `practical` (`Submission` y sus columnas con su migración, el oyente y `PracticalGradingSweep`, la
   consulta de entregas en cola), tests
 - **No puede tocar:** `challenges`, `grading`, `Score`, `practical/api`
@@ -302,7 +317,8 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
   pone nota (devuelve vacío). Ese vacío es falla de la máquina: otro trabajo y, sin trabajos, `FAILED` con
   `GRADER_FAILED`. Con su test.
 - **Listo cuando:** 24 a 32, 39 a 41 y 46 a 49 + un aviso en el registro (`WARN`) cuando una entrega pide su cuarto
-  control seguido, con su test (con el reloj mal puede pedir muchos, uno detrás de otro) + los tests de `practical/T8` sin cambiar lo que afirman + gate.
+  control seguido, con su test (con el reloj mal puede pedir muchos, uno detrás de otro) + un test de que una muerte que no se cobra (`REJECTED` `KILLED_AFTER_START`) nunca es 0, por ningún camino que ponga
+  nota + los tests de `practical/T8` sin cambiar lo que afirman + gate.
 - **Roturas mínimas:** poner la nota sin confirmar; pedir un control por entrega (20 a la vez con hilos); no saltear
   las que esperan en el barrido (150); corregir dos veces la misma; recalcular una nota ya puesta; pedir
   otro control en vez de correr la entrega (39 no termina); hacer heredar un control desaprobado (40); poner

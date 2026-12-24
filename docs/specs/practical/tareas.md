@@ -534,7 +534,7 @@ el primer acceso. Para `ai/T6`: `ContenidoPractico` y `Correccion.practicoPublic
 
 ## T8 — Entrega, corrección y nota
 
-- **Depende de:** T7, `grading/T4` y `grading/T5`
+- **Depende de:** T7, `grading/T4` y `grading/T5`. Con la condición de abajo mientras no esté `grading-confianza/T10`
 - **Puede tocar:** `backend/**/practical/**` (menos `infrastructure/github`), tests de `practical`
 - **No puede tocar:** otros módulos (si `grading` necesita un cambio, se avisa a su tarea)
 - **Qué hacer:** `startGrading` y `grade` (tabla de "Entre módulos"); encolar con el plan de corrida;
@@ -549,7 +549,11 @@ el primer acceso. Para `ai/T6`: `ContenidoPractico` y `Correccion.practicoPublic
   - Al fallar una entrega y encolar otra en la misma transacción, guardar la fallada (`saveAndFlush`) antes: si no,
     choca con el índice de una en cola.
   - Tests con transacciones reales de la entrega por id y por clave y del único en cola.
-- **Listo cuando:** criterios 17 a 25 + gate en verde.
+- **Condición (revisión de `grading-confianza/T5`):** el worker informa `REJECTED` `KILLED_AFTER_START` en las muertes
+  que no se cobran (`PLAN.md` §11 n.º 484), y `Score.of` le pone 0 a todo lo que no es `COMPLETED`. A ese resultado no
+  se le pide nota: se trata como una falla de la máquina. `Score` no se cambia.
+- **Listo cuando:** criterios 17 a 25 + un test de que una muerte que no se cobra nunca deja la entrega en 0 + gate en
+  verde.
 - **Evidencia:** resultado de `EntregaIT`, `ReconstruccionIT`, `VencimientoPracticoIT` y
   `GradingSourcesIT`; la salida de la carrera del criterio 18; el asiento de monedas único del 22 en
   `EconomyInvariants`. Roturas a propósito: usar los puntos que informa el worker (falla el 19 con un
