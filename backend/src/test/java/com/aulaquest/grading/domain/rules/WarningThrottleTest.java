@@ -22,6 +22,11 @@ class WarningThrottleTest {
 	}
 
 	@Test
+	void dos_pedidos_a_la_vez_no_entran_juntos() throws InterruptedException {
+		Candado.haceEsperar(freno, () -> freno.due("uno", AHORA));
+	}
+
+	@Test
 	void recuerda_hasta_100_workers_y_olvida_al_que_hace_mas_que_no_pregunta() {
 		for (int i = 0; i < WarningThrottle.MAX_WORKERS; i++) {
 			assertThat(freno.due("w" + i, AHORA)).isTrue();

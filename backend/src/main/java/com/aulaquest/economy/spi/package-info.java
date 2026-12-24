@@ -16,7 +16,7 @@
  *       ({@link com.aulaquest.economy.spi.LivesReceipt}) y entregar un ítem
  *       ({@link com.aulaquest.economy.spi.ItemReceipt}). Idempotentes por referencia u orden.</li>
  *   <li>{@link com.aulaquest.economy.spi.ChallengeStakes}: poner una vida en juego, liquidar el
- *       intento y liberar la reserva, para {@code challenges}. Cada intento se liquida una sola vez,
+ *       intento, ajustarlo si cambia su nota y liberar la reserva, para {@code challenges}. Cada intento se liquida una sola vez,
  *       aunque no mueva nada: la segunda liquidación devuelve lo mismo, marcada como repetida.</li>
  * </ul>
  *

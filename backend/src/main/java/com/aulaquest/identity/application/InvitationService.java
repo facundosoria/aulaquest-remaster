@@ -2,13 +2,15 @@ package com.aulaquest.identity.application;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.aulaquest.administration.spi.ParameterKeys;
 import com.aulaquest.administration.spi.Parameters;
 import com.aulaquest.identity.domain.Account;
+import com.aulaquest.identity.domain.AccountChange;
+import com.aulaquest.identity.domain.AccountManagementPolicy;
 import com.aulaquest.identity.domain.AccountStatus;
 import com.aulaquest.identity.domain.AttemptLimit;
 import com.aulaquest.identity.domain.InvitationPolicy;
@@ -17,11 +19,13 @@ import com.aulaquest.identity.domain.Organization;
 import com.aulaquest.identity.domain.PasswordPolicy;
 import com.aulaquest.identity.domain.Role;
 import com.aulaquest.identity.domain.SecretToken;
+import com.aulaquest.identity.domain.port.AccountChanges;
 import com.aulaquest.identity.domain.port.Accounts;
 import com.aulaquest.identity.domain.port.OneTimeTokens;
 import com.aulaquest.identity.domain.port.Organizations;
 import com.aulaquest.identity.domain.port.PasswordHasher;
 import com.aulaquest.identity.domain.port.RowLocks;
+import com.aulaquest.identity.spi.StudentInvitations;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
 import com.aulaquest.platform.spi.mail.MailSender;
@@ -31,6 +35,7 @@ import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -39,10 +44,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  * invitación es la cuenta pendiente, y quien la recibe elige su clave con el enlace.
  */
 @Service
-public class InvitationService {
+public class InvitationService implements StudentInvitations {
 
 	private final Organizations organizations;
 	private final Accounts accounts;
+	private final AccountChanges changes;
 	private final OneTimeTokens tokens;
 	private final Parameters parameters;
 	private final RowLocks locks;
@@ -58,11 +64,12 @@ public class InvitationService {
 	 */
 	private final String unusableHash;
 
-	public InvitationService(Organizations organizations, Accounts accounts, OneTimeTokens tokens,
-			Parameters parameters, RowLocks locks, PasswordHasher passwordHasher, AttemptGuard attempts, MailSender mail,
+	public InvitationService(Organizations organizations, Accounts accounts, AccountChanges changes,
+			OneTimeTokens tokens, Parameters parameters, RowLocks locks, PasswordHasher passwordHasher, AttemptGuard attempts, MailSender mail,
 			IdentitySettings settings, Clock clock, PlatformTransactionManager transactions) {
 		this.organizations = organizations;
 		this.accounts = accounts;
+		this.changes = changes;
 		this.tokens = tokens;
 		this.parameters = parameters;
 		this.locks = locks;
@@ -84,8 +91,7 @@ public class InvitationService {
 	@Transactional
 	public AccountView invite(AuthenticatedUser inviter, String email, String firstNames, String lastNames,
 			String roleName) {
-		Role role = Arrays.stream(Role.values()).filter(candidate -> candidate.name().equals(roleName)).findFirst()
-				.orElseThrow(() -> new ProblemException(ProblemType.VALIDATION_ERROR, "El rol no es válido."));
+		Role role = Role.named(roleName);
 		InvitationPolicy.requireMayInvite(Role.valueOf(inviter.role()), role);
 		String normalizedEmail = Account.normalizeEmail(email);
 		requireAllowedDomain(normalizedEmail);
@@ -94,8 +100,82 @@ public class InvitationService {
 		accounts.findByEmailAndDeactivatedAtIsNull(normalizedEmail).ifPresent(existing -> {
 			throw alreadyExists(existing.status() == AccountStatus.PENDING_EMAIL);
 		});
+		lastDeactivationOf(normalizedEmail).ifPresent(deactivation -> requireMayReinvite(inviter, deactivation));
 		invitePending(organizations.findById(inviter.organizationId()).orElseThrow(), account, now);
 		return AccountView.of(account);
+	}
+
+	/** Quién hizo la baja sale de la constancia; sin actor, la hizo un comando del servidor. */
+	private void requireMayReinvite(AuthenticatedUser inviter, AccountChange deactivation) {
+		Role deactivator = Optional.ofNullable(deactivation.actorId()).flatMap(accounts::findById).map(Account::role)
+				.orElse(null);
+		AccountManagementPolicy.requireMayReinvite(Role.valueOf(inviter.role()), deactivator);
+	}
+
+	@Override
+	public List<Problem> problemsWith(String email, String firstNames, String lastNames) {
+		List<?> domains = parameters.effective(ParameterKeys.EMAIL_DOMAINS, List.class);
+		return Account.problemsWith(email, firstNames, lastNames, domains).stream()
+				.map(problem -> new Problem(problem.field(), problem.code()))
+				.toList();
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Result invite(String email, String firstNames, String lastNames) {
+		UUID organizationId = TenantScope.current()
+				.orElseThrow(() -> new IllegalStateException("No hay una organización en el hilo."));
+		// Con la organización tomada, las invitaciones de este camino van de a una: la segunda ya ve la cuenta que
+		// creó la primera, en vez de chocar con el índice único y arruinar la transacción de quien llama.
+		Organization organization = locks.lockOrganization(organizationId).orElseThrow();
+		if (!organization.isActive()) {
+			return Result.BLOCKED;
+		}
+		if (!problemsWith(email, firstNames, lastNames).isEmpty()) {
+			return Result.INVALID;
+		}
+		String normalizedEmail = Account.normalizeEmail(email);
+		// Si la dieron de baja mientras se esperaba la fila, ya no es la cuenta viva de ese correo.
+		Optional<Account> live = accounts.findByEmailAndDeactivatedAtIsNull(normalizedEmail)
+				.flatMap(found -> locks.lockAccount(found.id()))
+				.filter(account -> account.status() != AccountStatus.DEACTIVATED);
+		if (live.isPresent()) {
+			return inviteExisting(organization, live.get());
+		}
+		if (lastDeactivationOf(normalizedEmail).isPresent()) {
+			return Result.BLOCKED;
+		}
+		Instant now = clock.instant();
+		invitePending(organization, pendingAccount(normalizedEmail, firstNames, lastNames, Role.STUDENT, now), now);
+		return Result.INVITED;
+	}
+
+	/** Con la cuenta tomada. */
+	private Result inviteExisting(Organization organization, Account account) {
+		if (account.status() == AccountStatus.SUSPENDED) {
+			return Result.BLOCKED;
+		}
+		if (account.role() != Role.STUDENT) {
+			return Result.NOT_A_STUDENT;
+		}
+		if (account.status() != AccountStatus.PENDING_EMAIL) {
+			return Result.ALREADY_ACTIVE;
+		}
+		// El mismo cupo que el reenvío a mano. Agotado no se manda nada y el último enlace sigue sirviendo.
+		if (!attempts.exceeded(organization.id(), AttemptLimit.INVITATION_RESEND, account.id().toString())) {
+			replaceLink(organization, account);
+		}
+		return Result.INVITED;
+	}
+
+	/**
+	 * La última baja de una cuenta con ese correo, en la organización del hilo. Una invitación anulada también
+	 * desactiva la cuenta, pero no deja esa constancia.
+	 */
+	private Optional<AccountChange> lastDeactivationOf(String email) {
+		List<UUID> gone = accounts.findByEmailAndDeactivatedAtIsNotNull(email).stream().map(Account::id).toList();
+		return gone.isEmpty() ? Optional.empty() : changes
+				.findFirstByAccountIdInAndActionOrderByCreatedAtDesc(gone, AccountChange.Action.DEACTIVATED);
 	}
 
 	/** Una cuenta pendiente sin guardar. Rechaza el correo o los nombres que no pasan la lista. */

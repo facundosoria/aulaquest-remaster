@@ -69,6 +69,8 @@ Los tests que la recorren son `InscripcionIT`, `ReinscripcionIT`, `Reinscripcion
 
 ## Cuidados
 
+- El lector del archivo del padrón ya está (`domain/rules/RosterCsv`, `RosterCsvTest`), todavía sin endpoint ni lista
+  guardada: la inscripción no lo usa (`docs/specs/courses-padron-e-invitaciones`).
 - El código se compara sin espacios ni mayúsculas, dentro de la organización de la sesión.
 - Un alumno rechazado no se vuelve a inscribir con el código; uno retirado, sí. El legajo no se
   repite entre las pendientes y validadas de la cohorte.

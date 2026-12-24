@@ -9,13 +9,17 @@ public enum LifeEntryType {
 	/** La vida en juego que se pierde al desaprobar un desafío: siempre una. */
 	CHALLENGE_DEBIT,
 	/** La vida que devuelve aprobar un intento de recuperación ({@code ChallengeStakes.recoverLife}): siempre una. */
-	RECOVERY_CREDIT;
+	RECOVERY_CREDIT,
+	/** La vida que se devuelve al corregir la nota de un intento, o al anularlo: siempre una. */
+	CHALLENGE_ADJUST_CREDIT,
+	/** La que se saca al corregirla: siempre una. */
+	CHALLENGE_ADJUST_DEBIT;
 
-	/** Si esa cantidad vale para este tipo: el débito es siempre -1, la recuperación siempre +1, los demás suman. */
+	/** Si esa cantidad vale para este tipo: los débitos son siempre -1; la recuperación y el ajuste que da, +1; los demás suman. */
 	public boolean admits(int quantity) {
 		return switch (this) {
-			case CHALLENGE_DEBIT -> quantity == -1;
-			case RECOVERY_CREDIT -> quantity == 1;
+			case CHALLENGE_DEBIT, CHALLENGE_ADJUST_DEBIT -> quantity == -1;
+			case RECOVERY_CREDIT, CHALLENGE_ADJUST_CREDIT -> quantity == 1;
 			default -> quantity > 0;
 		};
 	}

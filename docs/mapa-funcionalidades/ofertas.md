@@ -1,7 +1,7 @@
 # Ofertas de la tienda
 
-El docente publica en la tienda de su cohorte ofertas de escudos, impulsos y pociones de vida,
-armadas desde una plantilla, con precio, stock y vencimiento, y las edita o las desactiva.
+El docente publica en la tienda de su cohorte ofertas de pociones de vida (los escudos e impulsos
+todavía no tienen efecto y no se venden), armadas desde una plantilla, con precio, stock y vencimiento, y las edita o las desactiva.
 
 ## Partes
 
@@ -53,7 +53,7 @@ Como `docente@demo.test` (cookies en `docente.jar`), en una cohorte activa suya:
 ```
 curl -b docente.jar http://localhost:8080/api/v1/market/templates
 curl -b docente.jar -H 'Content-Type: application/json' \
-  -d '{"templateKey":"tpl-shield-base","name":"Escudo","price":350,"totalStock":10}' \
+  -d '{"templateKey":"tpl-life-potion","name":"Vida","price":350,"totalStock":10}' \
   http://localhost:8080/api/v1/market/cohorts/<cohorte>/offers
 curl -b docente.jar -X PATCH -H 'Content-Type: application/json' -d '{"price":300}' \
   http://localhost:8080/api/v1/market/cohorts/<cohorte>/offers/<oferta>
@@ -68,13 +68,16 @@ desde `backend/`, `./mvnw verify -Dmodulo=market`.
 
 ## Qué prueba que funciona
 
-- Publicar un escudo desde `tpl-shield-base` responde 201 con `itemType: SHIELD`, `uses: 2`,
-  `challengeScope: PRACTICAL_ONLY`, `availableStock` igual al total y `unitsSold: 0`, y la oferta
+- Publicar una poción desde `tpl-life-potion` responde 201 con `itemType: LIFE`, `livesGranted: 1`,
+  `sellable: true`, `availableStock` igual al total y `unitsSold: 0`, y la oferta
   aparece en la tienda del alumno (ver [`compra.md`](compra.md)).
 - Con 3 vendidas de 10, poner el total en 2 es 400 y en 5 deja `availableStock: 2`.
 - La tabla `market_offer` tiene la fila, con `available_stock = total_stock - units_sold`.
 
 ## Cuidados
+
+- Hoy solo se vende `LIFE` (`application/SellableItems`, `SinEfectoIT`): publicar o dejar activa una
+  oferta de escudo o multiplicador es 409 `NO_EFFECT_YET`; plantillas y ofertas dicen `sellable`.
 
 - La oferta es de una cohorte: con el id de otra cohorte, o de otra organización, es 404.
 - Editar toma la oferta con bloqueo de fila: una edición que espera una venta ve lo vendido de

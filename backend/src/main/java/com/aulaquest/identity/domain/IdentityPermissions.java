@@ -7,7 +7,10 @@ public final class IdentityPermissions {
 
 	public static final String ACCOUNTS_READ = "identity.accounts.read";
 	public static final String ACCOUNTS_CREATE = "identity.accounts.create";
-	/** Invitar, reenviar y anular. Qué rol puede invitar a cuál lo decide {@link InvitationPolicy}. */
+	/**
+	 * Invitar, reenviar, anular, suspender, reactivar y dar de baja. Qué rol puede sobre cuál lo deciden
+	 * {@link InvitationPolicy} y {@link AccountManagementPolicy}.
+	 */
 	public static final String ACCOUNTS_INVITE = "identity.accounts.invite";
 
 	private IdentityPermissions() {
