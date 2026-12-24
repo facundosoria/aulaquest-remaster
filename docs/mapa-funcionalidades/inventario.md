@@ -27,8 +27,8 @@ Código: `backend/.../economy` (`EconomyAccountController`, `EconomyAccountServi
 
 ## Cómo se prueba
 
-Un ítem llega al inventario cuando el alumno compra un escudo o un impulso en la tienda (ver
-[`compra.md`](compra.md)). Los tests son
+Un ítem llega al inventario por la compra de un escudo o un impulso, que hoy no se venden (ver
+[`compra.md`](compra.md)): contra la app solo se ven los ya comprados. Los tests son
 `EconomiaSpiIT.un_item_entregado_se_ve_en_el_inventario_y_la_misma_orden_no_lo_repite` e
 `ItemTest`, desde `backend/`: `./mvnw verify -Dmodulo=economy`, y `CompraIT` con
 `./mvnw verify -Dmodulo=market`. Contra la app levantada, después de una compra:
