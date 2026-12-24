@@ -59,6 +59,9 @@ De la revisión (§11 n.º 842): `TermsTextTest` rechaza lo que no se ve y lo qu
 
 "Leer la versión de otra organización" no se probó rompiéndolo: lo impide `@TenantId`.
 
+Roturas sumadas tras la revisión (criterios 5 y 17): un `DELETE` de una versión, devolver la vigente cuando se pide otra,
+listar solo la última constancia propia y borrar las constancias al dar de baja. El test falló en las cuatro.
+
 ## T3 — Aceptar al activar la cuenta
 
 - **Depende de:** T2
