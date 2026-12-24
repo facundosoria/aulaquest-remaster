@@ -68,7 +68,7 @@ Compatible en los dos sentidos. **Primero se despliega el monolito.**
   o con un monolito anterior, no manda nada, como hoy.
 - `image` sale del campo `Image` de la inspección **del contenedor**. Según el almacén de Docker ese valor puede ser otro
   para la misma imagen: el worker exige el de containerd, como la construcción de `java21-junit`, y no arranca con otro.
-  Todos los workers usan la misma imagen. No está comprobado: lo mide T5.
+  Todos los workers usan la misma imagen. Lo midió T5 (`PLAN.md` §12).
 - `reason` se valida **por su forma, no por una lista**: un código nuevo en el worker no puede hacer
   que el monolito rechace un resultado y se pierda una corrección. Quien los muestra traduce los que
   conoce; los otros, como "otro".

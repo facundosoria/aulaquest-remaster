@@ -3,6 +3,7 @@ package com.aulaquest.courses.api;
 import java.util.List;
 import java.util.UUID;
 
+import com.aulaquest.courses.api.dto.OrderRequest;
 import com.aulaquest.courses.api.dto.SectionRequest;
 import com.aulaquest.courses.application.SectionService;
 import com.aulaquest.courses.application.SectionView;
@@ -56,6 +57,18 @@ public class SectionController {
 	public SectionView update(@PathVariable UUID id, @RequestBody SectionRequest request) {
 		return sections.update(CurrentUser.require(), id, request.title(), request.description(), request.visible(),
 				request.version());
+	}
+
+	@RequirePermission(CoursesPermissions.CONTENTS_WRITE)
+	@PutMapping("/cohorts/{cohortId}/sections/order")
+	public List<SectionView> reorder(@PathVariable UUID cohortId, @RequestBody OrderRequest request) {
+		return sections.reorder(CurrentUser.require(), cohortId, request.ids());
+	}
+
+	@RequirePermission(CoursesPermissions.CONTENTS_WRITE)
+	@PutMapping("/sections/{id}/contents/order")
+	public SectionView reorderContents(@PathVariable UUID id, @RequestBody OrderRequest request) {
+		return sections.reorderContents(CurrentUser.require(), id, request.ids());
 	}
 
 	@RequirePermission(CoursesPermissions.CONTENTS_WRITE)

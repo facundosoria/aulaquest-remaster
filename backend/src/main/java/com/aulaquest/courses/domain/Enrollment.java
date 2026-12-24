@@ -97,6 +97,17 @@ public class Enrollment {
 		return enrollment;
 	}
 
+	/**
+	 * El alumno figuraba en la lista de la cohorte con el correo de su cuenta: nace validada, sin que nadie apruebe y
+	 * sin motivo.
+	 */
+	public static Enrollment fromRoster(UUID cohortId, UUID accountId, String studentNumber, Instant now) {
+		Enrollment enrollment = pending(cohortId, accountId, studentNumber, now);
+		enrollment.type = EnrollmentType.ROSTER;
+		enrollment.status = EnrollmentStatus.VALIDATED;
+		return enrollment;
+	}
+
 	/** El legajo como se guarda y se compara: sin espacios alrededor, de 1 a 30 caracteres. */
 	public static String studentNumber(String raw) {
 		return Texts.required(raw, MAX_STUDENT_NUMBER, "El número de legajo");
