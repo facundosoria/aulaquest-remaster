@@ -948,6 +948,9 @@ los n.º 7 a 10 de `challenges` son alineaciones ya resueltas con otras specs):
 | 813 | `identity`: aceptar sin ningún texto publicado es 409 `terms-outdated` sin `currentVersion` | No hay vigente que informar y el front ya trata ese tipo | 404 |
 | 814 | `identity`: las aceptaciones propias y las versiones del administrador van de la versión más nueva a la más vieja | La que importa es la última | Por fecha ascendente |
 | 815 | `identity`: `publishedBy` es el id de la cuenta, sin nombre | El front ya resuelve cuentas y así la respuesta no copia datos personales | Nombre y correo |
+| 816 | `identity`: al activar, la versión vigente se lee con la cuenta y el enlace tomados y sin tomar la organización; una publicación simultánea puede dejar aceptada la anterior | La nueva tiene su plazo de al menos 7 días, y activar no hace fila detrás de publicar | Bloquear la organización en cada activación |
+| 817 | `identity`: sin ningún texto publicado, `termsVersion` se ignora al activar | Criterio 1: anda igual que antes | 409 si llega un número |
+| 818 | `identity`: el aviso de la exigencia apagada sale en WARN al armar `InvitationService` | Lo pide el plan y así se prueba sin otro arranque | Un bean aparte |
 
 Las decisiones 770 a 779 son **propuestas** de `docs/specs/identity-terminos`, que define sus rutas abreviadas; valen cuando el dueño apruebe la spec.
 

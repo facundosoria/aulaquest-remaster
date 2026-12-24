@@ -1,8 +1,8 @@
 # Términos legales
 
 El administrador de una organización escribe el texto que le da la institución y lo publica. Lo publicado no se edita ni
-se borra. Cualquiera lo puede leer y quien tiene sesión lo puede aceptar. Todavía no se pide al activar ni frena a nadie
-(`docs/specs/identity-terminos/tareas.md`).
+se borra. Cualquiera lo puede leer y quien tiene sesión lo puede aceptar. Se pide al activar la cuenta; a quien ya
+entró todavía no lo frena (`docs/specs/identity-terminos/tareas.md`).
 
 ## Partes
 
@@ -16,6 +16,8 @@ se borra. Cualquiera lo puede leer y quien tiene sesión lo puede aceptar. Todav
   `GET /api/v1/auth/terms/{n}?organization=`.
 - Aceptar y ver lo aceptado: `POST` y `GET /api/v1/auth/terms/acceptances`. El `POST` lleva `{version}`.
 - Publicar anuncia `identity.spi.event.TermsPublished`.
+- Activar (`POST /api/v1/auth/activation`) lleva `termsVersion` si hay texto publicado, y guarda la constancia junto
+  con la activación. `aulaquest.identity.terms.enforced=false` apaga la exigencia.
 
 ## Cómo se llega
 
@@ -34,7 +36,7 @@ curl -b alumno.jar -H 'Content-Type: application/json' -d '{"version":1}' \
   http://localhost:8080/api/v1/auth/terms/acceptances
 ```
 
-Tests: `TerminosIT`, `AceptarTerminosIT`, `ConstanciaDeTerminosIT`, `PublicarTerminosIT`, `PublicarTerminosConcurrenteIT` y `TermsTextTest` (`./mvnw verify -Dmodulo=identity`).
+Tests: `TerminosIT`, `AceptarTerminosIT`, `ConstanciaDeTerminosIT`, `PublicarTerminosIT`, `PublicarTerminosConcurrenteIT`, `ActivarConTerminosIT` y `TermsTextTest` (`./mvnw verify -Dmodulo=identity`).
 
 ## Qué prueba que funciona
 
@@ -42,6 +44,8 @@ Tests: `TerminosIT`, `AceptarTerminosIT`, `ConstanciaDeTerminosIT`, `PublicarTer
 - Otro `id` u otra `revision` que la leída, 409. Sin aceptar, plazo fuera de 7 a 90 días, o sin resumen desde la segunda
   versión, 400.
 - Aceptar la vigente es 204, también repetido; otra, 409 `terms-outdated` con `currentVersion`.
+- Activar sin el número o con uno viejo: 409 `terms-outdated` y el mismo enlace sirve después. Con un enlace que no
+  sirve, la respuesta es la de siempre.
 
 ## Cuidados
 

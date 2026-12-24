@@ -132,6 +132,9 @@ aulaquest:
     jwt:
       # Clave de firma del token de acceso: 32 bytes o más. Cambiarla cierra todas las sesiones.
       secret: ${AULAQUEST_JWT_SECRET}
+    terms:
+      # Si hay un texto publicado, activar una cuenta exige aceptarlo. En false nadie queda frenado.
+      enforced: true
   chat:
     encryption:
       # El texto de los mensajes se guarda cifrado (AES-256-GCM). Claves "id:base64,...", de 32 bytes al azar cada una
