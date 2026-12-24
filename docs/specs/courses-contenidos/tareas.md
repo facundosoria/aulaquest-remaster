@@ -22,6 +22,17 @@ archivos de prueba se arman en el test: no se sube material de nadie.
 - **Listo cuando:** criterios 1, 4, 5, 6 y 7 en lo de secciones + gate en verde.
 - **Evidencia:** `SeccionesIT`; rotura: mostrar las ocultas al alumno.
 - **Tamaño estimado:** 380 líneas.
+- **Estado (2026-12-24):** hecha; los criterios, en lo de secciones.
+
+  | Criterio | Estado | Test (`SeccionesIT`) | Rotura que lo pone en rojo |
+  |---|---|---|---|
+  | 1 | comprobado | `nace_oculta_...` | mostrar las ocultas en la lista; la oculta sin 404 por su dirección |
+  | 4 | comprobado | `la_seccion_101_...`, `los_textos_...` | tope corrido en uno; contar sin normalizar; aceptar cualquier carácter |
+  | 5 | comprobado | `el_material_lo_ven_...`, `quien_daba_la_cohorte_...` | leer sin papel ni inscripción; que el de solo lectura escriba |
+  | 6 | comprobado | `con_la_cohorte_archivada_...`, `editar_mientras_se_borra_...` | no mirar el estado |
+  | 7 | comprobado | `de_dos_que_editan_...` | no mirar la versión; escribir sin bloquear la cohorte |
+
+  Se sumó `GET /sections/{id}`, que no está en la tabla de `plan.md`: el criterio 1 pide el 404 por su dirección.
 
 ## T2 — Enlaces
 
