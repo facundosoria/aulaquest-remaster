@@ -26,8 +26,15 @@ public final class CoursesPermissions {
 	public static final String COHORTS_ARCHIVE_ALL = "courses.cohorts.archive-all";
 	public static final String ENROLLMENTS_READ = "courses.enrollments.read";
 	public static final String ENROLLMENTS_WRITE = "courses.enrollments.write";
+	/** Cargar la lista (padrón) de una cohorte: además, donde pueda resolver inscripciones. */
+	public static final String ROSTER_WRITE = "courses.roster.write";
 	/** Inscribirse y ver las propias. */
 	public static final String ENROLLMENTS_SELF = "courses.enrollments.self";
+
+	/** Leer el material: quien da la cohorte, quien la cursa y quien ve todas. */
+	public static final String CONTENTS_READ = "courses.contents.read";
+	/** Cambiar el material: donde pueda editar la cohorte. */
+	public static final String CONTENTS_WRITE = "courses.contents.write";
 
 	private CoursesPermissions() {
 	}

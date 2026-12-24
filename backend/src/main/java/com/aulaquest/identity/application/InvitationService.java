@@ -132,8 +132,13 @@ public class InvitationService implements StudentInvitations {
 
 	@Override
 	public List<Problem> problemsWith(String email, String firstNames, String lastNames) {
+		return check().problemsWith(email, firstNames, lastNames);
+	}
+
+	@Override
+	public Check check() {
 		List<?> domains = parameters.effective(ParameterKeys.EMAIL_DOMAINS, List.class);
-		return Account.problemsWith(email, firstNames, lastNames, domains).stream()
+		return (email, firstNames, lastNames) -> Account.problemsWith(email, firstNames, lastNames, domains).stream()
 				.map(problem -> new Problem(problem.field(), problem.code()))
 				.toList();
 	}

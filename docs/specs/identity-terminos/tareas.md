@@ -31,6 +31,9 @@ ejemplo ni documento lleva un texto que parezca legal. La fecha de la migración
 | 3 | `PublicarTerminosIT.lo_que_no_cumple_...`, `TermsTextTest` | — |
 | 4 | `PublicarTerminosIT.con_un_borrador_que_ya_no_es_...`, `PublicarTerminosConcurrenteIT` | No mirar la revisión; no mirar el `id`; no bloquear la organización |
 
+De la revisión (§11 n.º 842): `TermsTextTest` rechaza lo que no se ve y lo que invierte la lectura; roturas: volver a
+`isBlank()` solo y aceptar `U+202E`, y el test falló.
+
 ## T2 — Leer y aceptar
 
 - **Depende de:** T1
@@ -55,6 +58,9 @@ ejemplo ni documento lleva un texto que parezca legal. La fecha de la migración
 | 18 | `ConstanciaDeTerminosIT.se_cuentan_...` | No contar la posterior; contar pendientes, suspendidas y bajas |
 
 "Leer la versión de otra organización" no se probó rompiéndolo: lo impide `@TenantId`.
+
+Roturas sumadas tras la revisión (criterios 5 y 17): un `DELETE` de una versión, devolver la vigente cuando se pide otra,
+listar solo la última constancia propia y borrar las constancias al dar de baja. El test falló en las cuatro.
 
 ## T3 — Aceptar al activar la cuenta
 

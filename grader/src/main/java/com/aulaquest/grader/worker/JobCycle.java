@@ -111,7 +111,7 @@ public final class JobCycle {
 			monolith.download(job, FileKind.TESTS, tests);
 			ProjectAssembler.Project project;
 			try (InputStream code = Files.newInputStream(source); InputStream hidden = Files.newInputStream(tests)) {
-				project = ProjectAssembler.assemble(code, hidden, folder.resolve("project"));
+				project = ProjectAssembler.assemble(code, hidden, folder.resolve("project"), corridor.code(job));
 			} catch (ArchiveRejected e) {
 				return Result.rejected(e.reason());
 			}
@@ -122,8 +122,12 @@ public final class JobCycle {
 			ContainerRun run = containers.run(spec);
 			long millis = Duration.ofNanos(nanos.getAsLong() - start).toMillis();
 			Result read = corridor.result(job, run);
-			return new Result(read.outcome(), read.reason(), read.suites(), fit(read.stdout()), fit(read.stderr()),
-					millis);
+			// A un monolito anterior no se le manda ningún campo que no conozca: rechazaría el resultado entero.
+			List<Result.Suite> suites = job.takesReasons() ? read.suites()
+					: read.suites().stream().map(suite -> new Result.Suite(suite.suiteId(), suite.earned(), suite.max(),
+							suite.passedTests(), suite.totalTests())).toList();
+			return new Result(read.outcome(), read.reason(), suites, fit(read.stdout()), fit(read.stderr()), millis,
+					job.takesReasons() ? run.image() : null);
 		} finally {
 			folders.delete(folder);
 		}

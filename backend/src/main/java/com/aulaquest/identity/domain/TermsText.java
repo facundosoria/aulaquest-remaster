@@ -5,7 +5,9 @@ import com.aulaquest.platform.spi.error.ProblemType;
 
 /**
  * Qué texto legal se puede guardar. Los largos se cuentan como la base: un emoji es un carácter. No se toca nada del
- * texto: queda como llegó.
+ * texto: queda como llegó. Tiene que haber algo que se vea (lo publicado no se corrige, así que un texto en blanco
+ * quedaría para siempre) y no entran los caracteres que invierten la lectura ({@code U+202A} a {@code U+202E},
+ * {@code U+2066} a {@code U+2069}): lo que se lee tiene que ser lo que se guarda.
  */
 public final class TermsText {
 
@@ -51,8 +53,29 @@ public final class TermsText {
 			if (Character.isISOControl(c) && c != '\t' && !lineBreak) {
 				throw invalid(what + " no puede llevar caracteres de control.");
 			}
+			if (c >= '\u202A' && c <= '\u202E' || c >= '\u2066' && c <= '\u2069') {
+				throw invalid(what + " no puede llevar caracteres que cambian el sentido de la lectura.");
+			}
+		}
+		if (raw.codePoints().noneMatch(TermsText::isVisible)) {
+			throw invalid(what + " no tiene nada que se pueda leer.");
 		}
 		return raw;
+	}
+
+	/** Si se ve: letra, número, puntuación o símbolo. Hay unas letras y un símbolo que se dibujan en blanco. */
+	private static boolean isVisible(int point) {
+		if (point == 0x115F || point == 0x1160 || point == 0x3164 || point == 0xFFA0 || point == 0x2800) {
+			return false;
+		}
+		return Character.isLetter(point) || switch (Character.getType(point)) {
+			case Character.DECIMAL_DIGIT_NUMBER, Character.LETTER_NUMBER, Character.OTHER_NUMBER,
+					Character.CONNECTOR_PUNCTUATION, Character.DASH_PUNCTUATION, Character.START_PUNCTUATION,
+					Character.END_PUNCTUATION, Character.INITIAL_QUOTE_PUNCTUATION,
+					Character.FINAL_QUOTE_PUNCTUATION, Character.OTHER_PUNCTUATION, Character.MATH_SYMBOL,
+					Character.CURRENCY_SYMBOL, Character.MODIFIER_SYMBOL, Character.OTHER_SYMBOL -> true;
+			default -> false;
+		};
 	}
 
 	private static ProblemException invalid(String detail) {

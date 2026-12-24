@@ -8,9 +8,15 @@ package com.aulaquest.grader.container;
  * @param stderr      ídem
  * @param truncated   alguna de las dos se cortó acá
  * @param outputBytes cuánta salida conservaba el registro del contenedor, entre las dos
+ * @param image       el identificador de la imagen con la que Docker creó el contenedor; nulo si no lo dijo
  */
 public record ContainerRun(Ending ending, int exitCode, String stdout, String stderr, boolean truncated,
-		long outputBytes) {
+		long outputBytes, String image) {
+
+	public ContainerRun(Ending ending, int exitCode, String stdout, String stderr, boolean truncated,
+			long outputBytes) {
+		this(ending, exitCode, stdout, stderr, truncated, outputBytes, null);
+	}
 
 	public enum Ending {
 		EXITED, TIMED_OUT, OOM_KILLED

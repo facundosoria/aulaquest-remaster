@@ -48,6 +48,20 @@ public final class NotificationTexts {
 						data(challengeTitle), "»."));
 	}
 
+	/** Sin las notas, el motivo ni quién fue: se leen en el historial del intento, con las reglas de {@code challenges}. */
+	public static Text attemptCorrected(boolean annulled, String challengeTitle) {
+		if (annulled) {
+			return new Text(
+					compose(MAX_TITLE, "Anularon tu intento de ", data(challengeTitle)),
+					compose(MAX_BODY, "Se anuló un intento tuyo del desafío «", data(challengeTitle),
+							"». Entrá al intento para ver el motivo y la fecha."));
+		}
+		return new Text(
+				compose(MAX_TITLE, "Cambió tu nota en ", data(challengeTitle)),
+				compose(MAX_BODY, "Se corrigió la nota de un intento tuyo del desafío «", data(challengeTitle),
+						"». Entrá al intento para ver la nota anterior, la nueva, el motivo y la fecha."));
+	}
+
 	/**
 	 * Un ajuste de monedas. {@code COINS_GRANTED} y {@code COINS_REMOVED} dicen el monto sin signo (el tipo dice si
 	 * suma o resta); {@code COINS_GRANT_VOIDED} lo dice con el signo con que se movió el saldo, porque anular un

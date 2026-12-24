@@ -8,6 +8,7 @@ import com.aulaquest.courses.api.dto.EnrollmentResponse;
 import com.aulaquest.courses.api.dto.FinalStatusesRequest;
 import com.aulaquest.courses.api.dto.FinalStatusesResponse;
 import com.aulaquest.courses.api.dto.ReasonRequest;
+import com.aulaquest.courses.application.AvailableCohort;
 import com.aulaquest.courses.application.EnrollmentService;
 import com.aulaquest.courses.domain.CoursesPermissions;
 import com.aulaquest.courses.domain.EnrollmentStatus;
@@ -47,6 +48,13 @@ public class EnrollmentController {
 	@GetMapping("/enrollments/me")
 	public List<EnrollmentResponse> mine() {
 		return enrollments.mine(CurrentUser.require()).stream().map(EnrollmentResponse::of).toList();
+	}
+
+	/** Las cohortes en cuya lista está y todavía no confirmó. */
+	@RequirePermission(CoursesPermissions.ENROLLMENTS_SELF)
+	@GetMapping("/enrollments/available")
+	public List<AvailableCohort> available() {
+		return enrollments.available(CurrentUser.require());
 	}
 
 	@RequirePermission(CoursesPermissions.ENROLLMENTS_READ)

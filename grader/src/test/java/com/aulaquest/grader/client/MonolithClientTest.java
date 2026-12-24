@@ -93,7 +93,7 @@ class MonolithClientTest {
 		assertThat(request.path()).isEqualTo("/api/v1/grading/worker/claims");
 		assertThat(request.headers().getFirst("Authorization")).isEqualTo("Bearer " + Configs.TOKEN);
 		assertThat(new JsonMapper().readTree(request.body())).isEqualTo(new JsonMapper()
-				.readTree("{\"workerId\":\"grader-1\",\"profiles\":[\"java21-junit\"]}"));
+				.readTree("{\"workerId\":\"grader-1\",\"profiles\":[\"java21-junit\"],\"contract\":2}"));
 	}
 
 	@Test
