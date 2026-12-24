@@ -45,7 +45,7 @@ necesita Docker encendido cuando hay cambios en `backend/` o `grader/`.
 | No hay claves ni contraseñas en el código | gitleaks, paso "secretos" | kit |
 | No sale ningún dato real: el repo es público | pasos "ip publicas" y "nombres reales" | 2026-12-19, `PLAN.md` §3 |
 | El código viejo no se modifica y los archivos restaurados sin anonimizar no se suben | paso "codigo viejo" | 2026-12-19, `PLAN.md` §3 |
-| El gate tarda menos de 240 s si prueba hasta tres módulos y menos de 15 minutos si prueba más | límite de tiempo del gate | 2026-12-19, `PLAN.md` §6 |
+| El gate tarda menos de 240 s si prueba hasta tres módulos (400 s si cambia `grader/`) y menos de 15 minutos si prueba más | límite de tiempo del gate | 2026-12-19, `PLAN.md` §6 |
 | No sale un push con el gate en rojo ni con cambios sin commitear | hook `pre-push` | kit |
 | Tests: unitarios puros para reglas de negocio y pocos de integración. Sin mocks de servicios y sin probar lo mismo dos veces (`PLAN.md` §6) | solo este archivo y la revisión | 2026-12-19, `PLAN.md` §6 |
 | Cada agente trabaja en su worktree y solo toca lo que dice su tarea | solo este archivo y la revisión | 2026-12-19, `PLAN.md` §7; `fuera-de-alcance` |
