@@ -76,6 +76,9 @@ endpoint propio. Tests: `InvitacionDeAlumnosIT` y `ReglasDeAlumnoTest`.
 | Organización suspendida | `BLOCKED` | Ninguno |
 | Datos que no pasan `problemsWith` | `INVALID` | Ninguno |
 
+`identity.spi.AccountDirectory.activatedStudents` contesta, de hasta 350 correos, cuáles son de un alumno de la
+organización que ya activó su cuenta (aunque esté suspendida). Los demás se ven todos igual. Tests: `CuentasActivadasIT`.
+
 ## Qué prueba que funciona
 
 - Responde 201 con la cuenta en `PENDING_EMAIL`. La respuesta no trae el token ni el enlace.
