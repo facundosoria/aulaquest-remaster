@@ -1,5 +1,6 @@
 package com.aulaquest.notifications.infrastructure;
 
+import com.aulaquest.challenges.spi.event.AttemptCorrected;
 import com.aulaquest.challenges.spi.event.AttemptGraded;
 import com.aulaquest.challenges.spi.event.ChallengePublished;
 import com.aulaquest.notifications.application.ChallengeNotices;
@@ -27,5 +28,11 @@ class ChallengeEvents {
 	public void on(AttemptGraded event) {
 		EventScope.run(event.organizationId(), "AttemptGraded attempt=" + event.attemptId() + " cohort="
 				+ event.cohortId(), () -> notices.graded(event));
+	}
+
+	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+	public void on(AttemptCorrected event) {
+		EventScope.run(event.organizationId(), "AttemptCorrected attempt=" + event.attemptId() + " revision="
+				+ event.revisionId(), () -> notices.corrected(event));
 	}
 }
