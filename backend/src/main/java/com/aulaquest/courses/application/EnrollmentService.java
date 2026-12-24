@@ -24,6 +24,8 @@ import com.aulaquest.courses.domain.rules.InvitationCodes;
 import com.aulaquest.courses.spi.CohortStatus;
 import com.aulaquest.courses.spi.event.StudentEnrolled;
 import com.aulaquest.courses.spi.event.StudentUnenrolled;
+import com.aulaquest.identity.spi.AccountLocks;
+import com.aulaquest.identity.spi.AccountSummary;
 import com.aulaquest.identity.spi.CourseValidations;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
@@ -58,9 +60,12 @@ public class EnrollmentService {
 	private final CoursesTime time;
 	private final ApplicationEventPublisher events;
 	private final CourseValidations courseValidations;
+	private final AccountLocks accountLocks;
 
 	public EnrollmentService(Enrollments enrollments, EnrollmentWithdrawals withdrawals, Cohorts cohorts,
-			CohortGuard guard, CoursesTime time, ApplicationEventPublisher events, CourseValidations courseValidations) {
+			CohortGuard guard, CoursesTime time, ApplicationEventPublisher events, CourseValidations courseValidations,
+			AccountLocks accountLocks) {
+		this.accountLocks = accountLocks;
 		this.enrollments = enrollments;
 		this.withdrawals = withdrawals;
 		this.cohorts = cohorts;
@@ -88,8 +93,10 @@ public class EnrollmentService {
 			throw new ProblemException(ProblemType.CONFLICT, "Ese legajo ya lo usa otro alumno de esta cohorte.");
 		}
 		try {
-			return EnrollmentView.of(enrollments.saveAndFlush(
-					Enrollment.pending(cohort.id(), user.accountId(), number, time.now())));
+			Enrollment saved = enrollments.saveAndFlush(
+					Enrollment.pending(cohort.id(), user.accountId(), number, time.now()));
+			requireStillStudent(user.accountId());
+			return EnrollmentView.of(saved);
 		} catch (DataIntegrityViolationException e) {
 			if (!UniqueKeys.violated(e, "courses_enrollment_account_key")
 					&& !UniqueKeys.violated(e, "courses_enrollment_student_number_key")) {
@@ -190,10 +197,22 @@ public class EnrollmentService {
 		Instant now = time.now();
 		enrollment.reactivate(user.accountId(), now);
 		Enrollment saved = enrollments.saveAndFlush(enrollment);
+		// Retirada no ataba el rol: pudo dejar de ser alumno mientras tanto.
+		requireStillStudent(saved.accountId());
 		if (saved.isValidatedAndActive()) {
 			events.publishEvent(new StudentEnrolled(organization(), saved.cohortId(), saved.accountId(), saved.id(), now));
 		}
 		return EnrollmentView.of(saved);
+	}
+
+	/**
+	 * Al final, con la inscripción ya escrita: toma la cuenta, así un cambio de rol a la vez la ve, o se lo ve acá y no
+	 * queda nada.
+	 */
+	private void requireStillStudent(UUID accountId) {
+		if (accountLocks.lockAll(List.of(accountId)).stream().noneMatch(AccountSummary::isStudent)) {
+			throw new ProblemException(ProblemType.CONFLICT, "La cuenta ya no es de un alumno: no puede quedar inscripta.");
+		}
 	}
 
 	/**

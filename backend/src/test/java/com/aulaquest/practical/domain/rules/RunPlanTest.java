@@ -25,6 +25,13 @@ class RunPlanTest {
 		assertThat(RunPlan.json(SUITES)).isEqualTo("{\"schema\":1,\"stripComponents\":1,\"suites\":" + LISTA + "}");
 	}
 
+	/** El de la prueba de la solución (grading-confianza): el de las entregas sigue siendo el de arriba. */
+	@Test
+	void el_plan_de_la_solucion_es_schema_2_y_la_pide() {
+		assertThat(RunPlan.referenceJson(SUITES))
+				.isEqualTo("{\"schema\":2,\"stripComponents\":1,\"solution\":\"REFERENCE\",\"suites\":" + LISTA + "}");
+	}
+
 	@Test
 	void las_suites_guardadas_se_leen_como_se_escribieron_en_cualquier_orden_de_claves() {
 		assertThat(RunPlan.readSuites(RunPlan.suitesJson(SUITES))).isEqualTo(SUITES);

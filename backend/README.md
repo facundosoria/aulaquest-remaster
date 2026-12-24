@@ -119,6 +119,46 @@ Invoke-WebRequest -UseBasicParsing -Method Post -Uri http://localhost:8080/api/v
   -ContentType "application/json; charset=utf-8" -Body $cuerpo
 ```
 
+### Si un administrador perdió su correo
+
+Con el mismo jar y las mismas variables:
+
+```powershell
+java -jar (Get-Item target\aulaquest-backend-*.jar) `
+  "--aulaquest.identity.recover-admin.organization=escuela-demo" `
+  "--aulaquest.identity.recover-admin.email=el-que-tiene-hoy@escuela.test"
+```
+
+Imprime un código que vale 15 minutos y sirve una vez. Con él se eligen el correo y la clave nuevos con
+`POST /api/v1/auth/admin-recovery` (`{token, email, password}`); responde 204. Ni el código ni la clave van escritos
+en el comando, porque quedarían en el historial de la consola.
+
+PowerShell:
+
+```powershell
+$codigo = Read-Host "Código" -AsSecureString
+$clave = Read-Host "Clave nueva" -AsSecureString
+$claro = { param($s) [System.Net.NetworkCredential]::new('', $s).Password }
+$cuerpo = @{ token = & $claro $codigo; email = 'el-nuevo@escuela.test'; password = & $claro $clave } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/auth/admin-recovery `
+  -ContentType 'application/json; charset=utf-8' -Body ([System.Text.Encoding]::UTF8.GetBytes($cuerpo))
+Remove-Variable codigo, clave, cuerpo
+```
+
+Linux (bash, con `jq`):
+
+```bash
+read -rsp 'Código: ' CODIGO; echo
+read -rsp 'Clave nueva: ' CLAVE; echo
+CODIGO="$CODIGO" CLAVE="$CLAVE" jq -n '{token: env.CODIGO, email: "el-nuevo@escuela.test", password: env.CLAVE}' |
+  curl -sS -i -X POST http://localhost:8080/api/v1/auth/admin-recovery -H 'Content-Type: application/json' --data-binary @-
+unset CODIGO CLAVE
+```
+
+No redirijas la salida del comando a un archivo. Si corre en un contenedor (`docker run`, `docker compose run`), el
+código queda además en el registro de ese contenedor: corrélo con `--rm`, o borrá el contenedor al terminar, y fijate
+que el registro no se mande a otro lado.
+
 ## Módulos
 
 `platform`, `identity`, `administration`, `reporting`, `courses`, `challenges`, `theoretical`, `practical`, `grading`, `economy`, `market`, `roadmap`, `community`, `notifications`, `chat`, `ai`. Cada uno tiene cinco paquetes bajo `com.aulaquest.<modulo>`:

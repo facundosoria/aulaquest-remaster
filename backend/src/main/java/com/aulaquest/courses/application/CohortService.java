@@ -86,16 +86,18 @@ public class CohortService {
 	@Transactional(readOnly = true)
 	public Page<CohortView> list(AuthenticatedUser user, CohortStatus status, UUID courseBaseId, int page, int size) {
 		Pageable pageable = Pages.request(page, size, NEWEST_FIRST);
+		boolean teaching = professorAccounts.teachesToday(user.accountId());
 		Page<Cohort> found = user.has(CoursesPermissions.COHORTS_READ_ALL)
 				? cohorts.findAllFiltered(status, courseBaseId, pageable)
-				: cohorts.findVisibleTo(user.accountId(), EnrollmentStatus.VALIDATED, status, courseBaseId, pageable);
+				: cohorts.findVisibleTo(user.accountId(), teaching, EnrollmentStatus.VALIDATED, status, courseBaseId,
+						pageable);
 		List<UUID> ids = found.getContent().stream().map(Cohort::id).toList();
 		if (ids.isEmpty()) {
 			return found.map(cohort -> CohortView.of(cohort, guard.accessTo(cohort, user)));
 		}
 		// Papeles y cursadas de toda la página en dos consultas, no dos por cohorte.
-		Map<UUID, StaffRole> roles = cohorts.findProfessorships(user.accountId(), ids).stream()
-				.collect(Collectors.toMap(CohortProfessor::cohortId, CohortProfessor::role));
+		Map<UUID, StaffRole> roles = teaching ? cohorts.findProfessorships(user.accountId(), ids).stream()
+				.collect(Collectors.toMap(CohortProfessor::cohortId, CohortProfessor::role)) : Map.of();
 		Set<UUID> studying = enrollments.findCohortIdsWith(user.accountId(), EnrollmentStatus.VALIDATED, ids);
 		return found.map(cohort -> CohortView.of(cohort, new CohortAccess(Optional.ofNullable(roles.get(cohort.id())),
 				studying.contains(cohort.id()), user.permissions())));
@@ -202,9 +204,10 @@ public class CohortService {
 	public List<ProfessorView> professors(AuthenticatedUser user, UUID id) {
 		Cohort cohort = guard.require(id, user, CohortAccess::canSeeProfessors).cohort();
 		List<CohortProfessor> professors = cohort.professors();
-		Map<UUID, AccountSummary> accounts = professorAccounts.byId(
+		Map<UUID, AccountSummary> accounts = professorAccounts.teachingById(
 				professors.stream().map(CohortProfessor::accountId).toList());
-		return professors.stream().map(professor -> view(professor, accounts.get(professor.accountId()))).toList();
+		return professors.stream().filter(professor -> accounts.containsKey(professor.accountId()))
+				.map(professor -> view(professor, accounts.get(professor.accountId()))).toList();
 	}
 
 	@Transactional
