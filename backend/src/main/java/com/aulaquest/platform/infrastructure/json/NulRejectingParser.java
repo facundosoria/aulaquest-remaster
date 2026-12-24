@@ -1,5 +1,7 @@
 package com.aulaquest.platform.infrastructure.json;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.regex.Pattern;
 
 import com.aulaquest.platform.spi.json.LoneSurrogate;
@@ -23,6 +25,8 @@ class NulRejectingParser extends JsonParserDelegate {
 
 	/** Los nombres de campo que se pueden repetir en un error: cualquier otro puede ser texto de la persona. */
 	private static final Pattern NAMEABLE = Pattern.compile("[A-Za-z0-9_]{1,40}");
+
+	private static final int MAX_PATH = 200;
 
 	NulRejectingParser(JsonParser delegate) {
 		super(delegate);
@@ -52,31 +56,34 @@ class NulRejectingParser extends JsonParserDelegate {
 		}
 	}
 
-	/** El camino desde la raíz, hasta el primer nombre que no se puede repetir. */
-	private static String path(TokenStreamContext context) {
-		if (context == null || context.inRoot()) {
-			return "";
+	/**
+	 * El camino desde la raíz, hasta el primer nombre que no se puede repetir o hasta {@link #MAX_PATH} caracteres:
+	 * sin el nombre de un nivel de arriba, lo de abajo no se puede ubicar. Un solo recorrido, y se deja de armar al
+	 * llegar al tope: el anidamiento lo elige quien manda el pedido.
+	 */
+	private static String path(TokenStreamContext leaf) {
+		Deque<TokenStreamContext> levels = new ArrayDeque<>();
+		for (TokenStreamContext level = leaf; level != null && !level.inRoot(); level = level.getParent()) {
+			levels.push(level);
 		}
-		TokenStreamContext parent = context.getParent();
-		String before = path(parent);
-		if (context.inArray()) {
-			return before + "[" + context.getCurrentIndex() + "]";
-		}
-		String name = context.currentName();
-		// Sin el nombre de un nivel de arriba, lo de abajo no se puede ubicar.
-		if (name == null || !NAMEABLE.matcher(name).matches() || !complete(parent)) {
-			return before;
-		}
-		return before.isEmpty() ? name : before + "." + name;
-	}
-
-	private static boolean complete(TokenStreamContext context) {
-		for (TokenStreamContext level = context; level != null && !level.inRoot(); level = level.getParent()) {
-			if (level.inObject() && (level.currentName() == null || !NAMEABLE.matcher(level.currentName()).matches())) {
-				return false;
+		StringBuilder path = new StringBuilder();
+		for (TokenStreamContext level : levels) {
+			String step;
+			if (level.inArray()) {
+				step = "[" + level.getCurrentIndex() + "]";
+			} else {
+				String name = level.currentName();
+				if (name == null || !NAMEABLE.matcher(name).matches()) {
+					break;
+				}
+				step = path.isEmpty() ? name : "." + name;
 			}
+			if (path.length() + step.length() > MAX_PATH) {
+				break;
+			}
+			path.append(step);
 		}
-		return true;
+		return path.toString();
 	}
 
 	@Override

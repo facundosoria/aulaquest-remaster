@@ -54,6 +54,13 @@ class MedioEmojiIT {
 	}
 
 	@Test
+	void un_cuerpo_muy_anidado_no_agranda_la_respuesta() {
+		String cuerpo = ("{\"" + "n".repeat(40) + "\":").repeat(499) + "\"\\ud83d\"" + "}".repeat(499);
+
+		assertThat(rechazado(organizations.create().as(Role.PROFESSOR), cuerpo).toString()).hasSizeLessThan(600);
+	}
+
+	@Test
 	void un_emoji_entero_uno_compuesto_y_otros_alfabetos_entran_igual() {
 		RestTestClient docente = organizations.create().as(Role.PROFESSOR);
 

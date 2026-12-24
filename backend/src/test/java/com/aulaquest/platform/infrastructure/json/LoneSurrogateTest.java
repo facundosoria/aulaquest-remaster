@@ -34,13 +34,44 @@ class LoneSurrogateTest {
 				"{\"tree\":{\"a\":{\"x\udc00\":1}}}", "tree.a",
 				"{\"tree\":{\"con espacio\":{\"b\":\"\\ud83d\"}}}", "tree",
 				"{\"desconocido\":[\"\\ud83d\"]}", "desconocido[0]",
-				"\"\\ud83d\"", "")
+				"\"\\ud83d\"", "",
+				"{\"name\":\"\\udc00\\udc00\"}", "name")
 				.forEach((cuerpo, campo) -> assertThatThrownBy(() -> json.readValue(cuerpo,
 						(Class<?>) (cuerpo.startsWith("{") ? Sonda.class : Object.class)))
 						.as(cuerpo).satisfies(error -> assertThat(rootLoneSurrogate(error).field()).isEqualTo(campo)));
 		assertThatThrownBy(() -> json.readTree("[\"\\ud83d\"]")).isInstanceOf(LoneSurrogate.class);
 		// Escapado en un nombre lo rechaza Jackson antes de llegar al control, con su error: igual no se lee.
 		assertThatThrownBy(() -> json.readTree("{\"x\\udc00\":1}")).isInstanceOf(StreamReadException.class);
+	}
+
+	/** El anidamiento lo elige quien manda: el camino se corta en 200, entre nombres, y armarlo cuesta lo que leer. */
+	@Test
+	void en_el_fondo_de_499_niveles_el_camino_tiene_tope_y_cuesta_como_el_nul() {
+		String nombre = "n".repeat(40);
+		String roto = anidado(nombre, "\\ud83d");
+		String conNul = anidado(nombre, "\\u0000");
+
+		assertThatThrownBy(() -> json.readTree(roto)).satisfies(error -> assertThat(rootLoneSurrogate(error).field())
+				.isEqualTo(String.join(".", nombre, nombre, nombre, nombre)));
+		rechazar(conNul, 50);
+		rechazar(roto, 50);
+		long nul = rechazar(conNul, 200);
+		long surrogate = rechazar(roto, 200);
+
+		assertThat(surrogate).isLessThan(3 * nul + 1_000_000_000L);
+	}
+
+	private static String anidado(String nombre, String valor) {
+		return ("{\"" + nombre + "\":").repeat(499) + "\"" + valor + "\"" + "}".repeat(499);
+	}
+
+	/** Cuántos nanosegundos lleva rechazar ese cuerpo esa cantidad de veces. */
+	private long rechazar(String cuerpo, int veces) {
+		long desde = System.nanoTime();
+		for (int i = 0; i < veces; i++) {
+			assertThatThrownBy(() -> json.readTree(cuerpo)).isInstanceOf(StreamReadException.class);
+		}
+		return System.nanoTime() - desde;
 	}
 
 	@Test
