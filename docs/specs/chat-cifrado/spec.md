@@ -107,5 +107,5 @@ nota. La API del chat no cambia.
 
 Ninguna que frene.
 
-Abierta para el dueño: ¿hace falta un endpoint para ver el historial de moderación del chat, con el motivo de ocultar?
-`community` ya tiene uno por cohorte. No está hecho ni entra en T3.
+Respondida por el dueño (2026-12-24): quiere un endpoint para ver el historial de moderación del chat, con el motivo de
+ocultar. Es la tarea T4 (`tareas.md`); no entra en T3.

@@ -49,8 +49,20 @@
   contexto la columna, la fila, el mensaje, la organización, quién reportó, quién resolvió (notas), quién moderó o qué hizo, al no cifrar las notas al actualizar o el motivo, al
   devolver el valor guardado, no avisar, leer en claro siempre, achicar la columna o sacar la restricción. Nada busca,
   ordena ni filtra por estas columnas, y ningún otro módulo guarda copia (`chat.spi` vacío, sin eventos). Las
-  sentencias del README, ejecutadas contra la base de la app en `local`. **Gate `no hecho`:** dos aserciones de
-  `ModeracionChatIT` leen `chat_moderation_action.reason` en claro, que esta tarea deja nulo; cambiarlas necesita
-  permiso (`AGENTS.md`, "Cómo se trabaja" n.º 13).
+  sentencias del README, ejecutadas contra la base de la app en `local`. `git gate` `comprobado`: las dos
+  aserciones de `ModeracionChatIT` que leían `chat_moderation_action.reason` en claro ahora lo descifran, con permiso
+  del dueño (`AGENTS.md`, "Cómo se trabaja" n.º 13).
 - **Revisión, vuelta 1:** la rotura "devolver el valor guardado" figuraba como probada y en la primera corrida no se
   había aplicado. Repetida aparte: caen dos tests de `CifradoModeracionIT`.
+
+## T4 — Ver el historial de moderación (pedida por el dueño)
+
+- **Depende de:** T3
+- **Puede tocar:** `chat`
+- **Riesgo:** alto (permisos, texto sobre alumnos)
+- **Qué hacer:** `GET /api/v1/chat/cohorts/{cohortId}/moderation-actions`: el registro de `chat_moderation_action` de
+  las salas de la cohorte, del más nuevo al más viejo. Lo ve quien ya puede ver los reportes de esa cohorte, con las
+  mismas reglas y los mismos errores; un alumno, nunca. Paginado, con el mismo tope de página que los reportes. De cada
+  registro: la acción, cuándo, quién moderó, el mensaje, el reporte si lo hubo y el motivo o las notas. Un motivo que
+  no se puede descifrar llega como "[mensaje no disponible]", sin impedir ver el resto.
+- **Listo cuando:** los casos anteriores tienen test y `git gate` está en verde.
