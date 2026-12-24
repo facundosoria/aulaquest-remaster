@@ -21,6 +21,7 @@ import com.aulaquest.challenges.spi.AttemptCompletion;
 import com.aulaquest.challenges.spi.AttemptKind;
 import com.aulaquest.challenges.spi.ChallengeKind;
 import com.aulaquest.challenges.spi.ClosedBy;
+import com.aulaquest.challenges.spi.event.AttemptCorrected;
 import com.aulaquest.challenges.spi.event.AttemptGraded;
 import com.aulaquest.economy.spi.event.LivesExhausted;
 import com.aulaquest.identity.domain.Role;
@@ -223,6 +224,61 @@ class ActividadPorEventosIT {
 				.containsEntry("last_activity_at", Timestamp.from(apertura));
 		assertThat(oyente.corregidos(intento)).singleElement()
 				.satisfies(e -> assertThat(e.closedBy()).isEqualTo(ClosedBy.EXPIRY));
+	}
+
+	/** challenges-notas, criterio 21: el panel refleja intentos y resultados después de corregir o anular. */
+	@Test
+	void anular_y_corregir_llegan_al_panel_y_el_evento_repetido_no_cambia_nada() {
+		Desafios.Curso curso = Desafios.curso(organizations.create());
+		UUID desafio = publicado(curso, contenido, Map.of(), 10, 20);
+		intentar(curso.alumno(), desafio);
+		UUID segundo = UUID.fromString((String) intentar(curso.alumno(), desafio).get("id"));
+		Instant antes = hace(20);
+		ultimaActividad(curso, antes);
+
+		// Anular un desaprobado no cambia el resultado: solo AttemptCorrected avisa que hay un intento menos.
+		cambiar(curso, segundo, "annulment", Map.of("id", UUID.randomUUID(), "expectedRevision", 0, "reason", "x"));
+
+		assertThat(actividad(curso)).containsEntry("attempts", 1).containsEntry("challenges_failed", 1)
+				.containsEntry("last_activity_at", Timestamp.from(antes));
+
+		jdbc.update("UPDATE reporting_student_activity SET attempts = 9 WHERE cohort_id = ?", curso.cohorte().id());
+		AttemptCorrected repetido = new AttemptCorrected(curso.escuela().id(), segundo, UUID.randomUUID(),
+				curso.cohorte().id(), desafio, curso.alumnoId(), true, Instant.now());
+		publicar(curso.escuela(), repetido);
+		publicar(curso.escuela(), repetido);
+
+		assertThat(actividad(curso)).containsEntry("attempts", 1).containsEntry("challenges_failed", 1)
+				.containsEntry("last_activity_at", Timestamp.from(antes));
+		// Uno que no se puede guardar no le lanza a quien publicó.
+		listener.on(new AttemptCorrected(curso.escuela().id(), segundo, UUID.randomUUID(), curso.cohorte().id(), desafio,
+				null, true, Instant.now()));
+	}
+
+	private void cambiar(Desafios.Curso curso, UUID intento, String que, Map<String, Object> pedido) {
+		Desafios.post(curso.docente(), Desafios.BASE + "/attempts/{id}/" + que, pedido, intento).expectStatus().isOk();
+	}
+
+	/** Un aviso de cambio de resultado que se perdió se repone con el del siguiente intento corregido. */
+	@Test
+	void un_intento_corregido_tambien_vuelve_a_preguntar_aprobados_y_fallados() {
+		Desafios.Curso curso = Desafios.curso(organizations.create());
+		UUID desafio = publicado(curso, contenido, Map.of());
+		UUID intento = UUID.fromString((String) intentar(curso.alumno(), desafio).get("id"));
+		Map<String, Object> antes = actividad(curso);
+
+		for (ClosedBy quien : List.of(ClosedBy.STUDENT, ClosedBy.EXPIRY)) {
+			jdbc.update("UPDATE reporting_student_activity SET challenges_passed = 7, challenges_failed = 7 WHERE cohort_id = ?",
+					curso.cohorte().id());
+			jdbc.update("DELETE FROM reporting_counted_fact WHERE reference_id = ?", intento);
+
+			publicar(curso.escuela(), new AttemptGraded(curso.escuela().id(), curso.cohorte().id(), desafio, intento,
+					curso.alumnoId(), 1, ChallengeKind.THEORETICAL, BigDecimal.TEN, false, quien, 0, 0, false,
+					AttemptKind.NORMAL, false, Instant.now()));
+
+			assertThat(actividad(curso)).containsEntry("challenges_passed", antes.get("challenges_passed"))
+					.containsEntry("challenges_failed", antes.get("challenges_failed"));
+		}
 	}
 
 	@Test
