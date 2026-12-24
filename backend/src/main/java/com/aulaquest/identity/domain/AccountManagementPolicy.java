@@ -29,4 +29,15 @@ public final class AccountManagementPolicy {
 			throw new ProblemException(ProblemType.FORBIDDEN, "Su rol no puede administrar una cuenta de ese rol.");
 		}
 	}
+
+	/**
+	 * Un gestor solo deshace la suspensión que puso un gestor. {@code suspender} es el rol que tiene hoy quien
+	 * suspendió; sin saberlo ({@code null}), solo el administrador.
+	 */
+	public static void requireMayReactivate(Role actor, Role suspender) {
+		if (actor != Role.ADMIN && suspender != Role.GESTOR) {
+			throw new ProblemException(ProblemType.FORBIDDEN,
+					"No la suspendió un gestor: solo un administrador la reactiva.");
+		}
+	}
 }

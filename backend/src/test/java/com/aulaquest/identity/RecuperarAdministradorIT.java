@@ -74,9 +74,9 @@ class RecuperarAdministradorIT {
 	@Test
 	void el_codigo_solo_sale_por_la_salida_y_cambia_correo_y_clave_una_sola_vez() {
 		TestOrganization escuela = organizations.create();
-		TestUser admin = escuela.user(Role.ADMIN);
-		String other = otherAdmin(escuela);
 		TestSession session = escuela.signIn(Role.ADMIN);
+		TestUser admin = uniqueEmail(escuela, escuela.user(Role.ADMIN));
+		String other = otherAdmin(escuela);
 
 		ListAppender<ILoggingEvent> log = new ListAppender<>();
 		log.start();
@@ -115,8 +115,10 @@ class RecuperarAdministradorIT {
 		for (String to : List.of(newEmail, other)) {
 			assertThat(mails.lastTo(to).subject()).startsWith("Se recuperó el acceso");
 		}
-		// Las organizaciones de prueba repiten los correos: el aviso al anterior se busca por el nombre.
-		assertThat(mails.lastTo(admin.email()).text()).contains("Usuario ADMIN");
+		assertThat(mails.lastTo(admin.email()).subject()).startsWith("Se recuperó el acceso");
+		assertThat(jdbc.queryForMap("select previous_value, new_value from identity_account_change "
+				+ "where account_id = ? and action = 'ACCESS_RECOVERY_USED'", admin.id()))
+				.containsEntry("previous_value", admin.email()).containsEntry("new_value", newEmail);
 
 		expectStatus(redeem(code, newEmail, PASSWORD), 400);
 	}
@@ -231,6 +233,73 @@ class RecuperarAdministradorIT {
 			release.countDown();
 			threads.shutdownNow();
 		}
+	}
+
+	@Test
+	void recuperar_anula_los_enlaces_de_clave_y_los_desafios_que_habia() {
+		TestOrganization escuela = organizations.createWithSecondFactor();
+		TestUser admin = uniqueEmail(escuela, escuela.user(Role.ADMIN));
+		escuela.login(admin.email(), admin.password()).expectStatus().isAccepted();
+		http.post().uri("/api/v1/auth/password/reset").contentType(MediaType.APPLICATION_JSON)
+				.body(Map.of("organization", escuela.slug(), "email", admin.email())).exchange()
+				.expectStatus().isNoContent();
+		String link = mails.lastTokenTo(admin.email());
+		// El correo más largo que entra, también en la constancia.
+		String longest = "a".repeat(255 - "@aulaquest.test".length()) + "@aulaquest.test";
+
+		expectStatus(redeem(command(escuela.slug(), admin.email()).code(), longest, PASSWORD), 204);
+
+		assertThat(jdbc.queryForObject("select count(*) from identity_login_challenge where account_id = ?",
+				Integer.class, admin.id())).isZero();
+		http.post().uri("/api/v1/auth/password/reset/confirm").contentType(MediaType.APPLICATION_JSON)
+				.body(Map.of("token", link, "newPassword", "otra clave de prueba")).exchange()
+				.expectStatus().isBadRequest();
+	}
+
+	@Test
+	void si_el_aviso_no_se_puede_guardar_la_recuperacion_no_queda() {
+		TestOrganization escuela = organizations.create();
+		TestUser admin = uniqueEmail(escuela, escuela.user(Role.ADMIN));
+		String code = command(escuela.slug(), admin.email()).code();
+		jdbc.execute("create function sin_bandeja() returns trigger language plpgsql as "
+				+ "$$ begin raise exception 'sin bandeja'; end $$");
+		try {
+			jdbc.execute("create trigger sin_bandeja before insert on platform_mail_outbox for each row "
+					+ "when (new.recipient = '" + admin.email() + "') execute function sin_bandeja()");
+
+			expectStatus(redeem(code, "nuevo@" + escuela.slug() + ".test", PASSWORD), 500);
+		} finally {
+			jdbc.execute("drop function sin_bandeja() cascade");
+		}
+
+		escuela.login(admin.email(), admin.password()).expectStatus().isOk();
+		expectStatus(redeem(code, "nuevo@" + escuela.slug() + ".test", PASSWORD), 204);
+	}
+
+	@Test
+	void un_codigo_de_antes_de_cortar_la_cuenta_o_cambiarle_el_rol_no_vuelve_a_servir() {
+		TestOrganization escuela = organizations.create();
+		TestUser gestor = escuela.user(Role.GESTOR);
+		RestTestClient signedIn = escuela.as(Role.ADMIN);
+		jdbc.update("update identity_account set role = 'ADMIN' where id = ?", gestor.id());
+
+		String beforeSuspension = command(escuela.slug(), gestor.email()).code();
+		signedIn.post().uri("/api/v1/accounts/{id}/suspension", gestor.id()).exchange().expectStatus().isNoContent();
+		signedIn.delete().uri("/api/v1/accounts/{id}/suspension", gestor.id()).exchange().expectStatus().isNoContent();
+		expectStatus(redeem(beforeSuspension, gestor.email(), PASSWORD), 400);
+
+		String beforeRole = command(escuela.slug(), gestor.email()).code();
+		for (String role : List.of("GESTOR", "ADMIN")) {
+			signedIn.put().uri("/api/v1/accounts/{id}/role", gestor.id()).contentType(MediaType.APPLICATION_JSON)
+					.body(Map.of("role", role)).exchange().expectStatus().isOk();
+		}
+		expectStatus(redeem(beforeRole, gestor.email(), PASSWORD), 400);
+	}
+
+	private TestUser uniqueEmail(TestOrganization escuela, TestUser user) {
+		String email = "unico@" + escuela.slug() + ".test";
+		jdbc.update("update identity_account set email = ? where id = ?", email, user.id());
+		return new TestUser(user.id(), email, user.password());
 	}
 
 	private String otherAdmin(TestOrganization escuela) {

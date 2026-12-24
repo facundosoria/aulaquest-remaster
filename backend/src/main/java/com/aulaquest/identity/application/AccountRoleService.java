@@ -8,9 +8,11 @@ import java.util.UUID;
 import com.aulaquest.identity.domain.Account;
 import com.aulaquest.identity.domain.AccountChange;
 import com.aulaquest.identity.domain.AccountManagementPolicy;
+import com.aulaquest.identity.domain.OneTimeToken;
 import com.aulaquest.identity.domain.Role;
 import com.aulaquest.identity.domain.port.AccountChanges;
 import com.aulaquest.identity.domain.port.Accounts;
+import com.aulaquest.identity.domain.port.OneTimeTokens;
 import com.aulaquest.identity.domain.port.RowLocks;
 import com.aulaquest.identity.domain.port.Sessions;
 import com.aulaquest.identity.spi.RoleCommitments;
@@ -29,16 +31,18 @@ public class AccountRoleService {
 	private final ManagedAccounts managed;
 	private final Accounts accounts;
 	private final Sessions sessions;
+	private final OneTimeTokens tokens;
 	private final RowLocks locks;
 	private final AccountChanges changes;
 	private final List<RoleCommitments> commitments;
 	private final Clock clock;
 
-	public AccountRoleService(ManagedAccounts managed, Accounts accounts, Sessions sessions, RowLocks locks,
+	public AccountRoleService(ManagedAccounts managed, Accounts accounts, Sessions sessions, OneTimeTokens tokens, RowLocks locks,
 			AccountChanges changes, List<RoleCommitments> commitments, Clock clock) {
 		this.managed = managed;
 		this.accounts = accounts;
 		this.sessions = sessions;
+		this.tokens = tokens;
 		this.locks = locks;
 		this.changes = changes;
 		this.commitments = commitments;
@@ -62,6 +66,7 @@ public class AccountRoleService {
 				.ifPresent(reason -> {
 					throw new ProblemException(ProblemType.CONFLICT, reason);
 				});
+		tokens.deleteByAccountIdAndPurpose(accountId, OneTimeToken.Purpose.ADMIN_RECOVERY);
 		locks.lockOpenSessionsOf(accountId);
 		sessions.revokeAllOf(accountId, clock.instant(), CLOSED_BY_ROLE_CHANGE);
 		changes.save(new AccountChange(actor.accountId(), accountId, AccountChange.Action.ROLE_CHANGED, before.name(),

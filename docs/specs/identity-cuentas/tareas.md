@@ -22,6 +22,9 @@ Ramas encadenadas sobre `develop`. Todas de riesgo alto (login, sesiones, permis
   | 6 | `un_login_que_se_cruza_con_la_suspension_no_deja_una_sesion`, `un_codigo_que_se_cruza_...` | abrir la sesión sin bloquear la cuenta (login; código) |
   | 7 | `dar_de_baja_pide_la_clave_y_el_correo_...`, `cinco_claves_equivocadas_...`, `con_segundo_factor_...` | sin clave; sin correo; sin freno; sin código; código de otra cuenta; sin borrar enlaces |
   | 8 | los dos de suspender y dar de baja | no guardar la constancia |
+  | 7 | `un_desafio_creado_antes_de_suspender_no_sirve_al_reactivar` | cortar sin borrar los desafíos |
+  | 8 bis | `un_gestor_solo_reactiva_a_quien_suspendio_un_gestor` | el gestor reactiva a cualquiera; contar la primera suspensión |
+  | 8 bis | `la_baja_y_la_confirmacion_de_un_enlace_de_clave_a_la_vez_no_se_traban` | tomar el enlace antes que la cuenta |
 
   A mano en `local` con `curl`: gestor sobre alumno 403; a sí mismo 409; suspender 204, `/me` 401 y login 403
   `account-suspended`; reactivar 204 y la sesión vieja 401; baja con clave mala 401, con la buena 204 y login 401; tres
@@ -46,6 +49,9 @@ Ramas encadenadas sobre `develop`. Todas de riesgo alto (login, sesiones, permis
 
   A mano en `local` con `curl`: gestor que hace administrador 403; sesión vieja del que cambia de rol 401 y al entrar puede listar; docente con cohorte y alumno inscripto 409 con su motivo.
 
+Al juntar la reinscripción de `courses` (ya en `develop`): `CambiarRolIT.no_se_deshace_el_retiro_de_quien_dejo_de_ser_alumno_tampoco_a_la_vez`,
+que falla sin la llamada en `reactivate`.
+
 ## T3 — Devolverle el acceso a un administrador
 
 - **Depende de:** T1
@@ -64,6 +70,19 @@ Ramas encadenadas sobre `develop`. Todas de riesgo alto (login, sesiones, permis
   | 15 | los anteriores, `lo_rechazado_no_gasta_...`, `un_enlace_de_otra_cosa_...`, `un_codigo_que_vence_mientras_...` | no gastar el código; aceptar otro propósito; hora antes del bloqueo; sin dominio; correo ocupado |
 
   A mano en `local`: el comando sale con 0 y el código no está en el log de la app; usarlo 204 y repetirlo 400; la sesión anterior 401 y se entra con lo nuevo; dos filas en `identity_account_change` y el aviso en Mailpit a los dos correos.
+
+Vuelta 1 de la revisión (criterios 15 y 15 bis). Cada rotura se corrió y su test falló:
+
+| Test | Rotura |
+|---|---|
+| `ClaveQueCambiaIT.un_intento_...` (recuperación × entrar, crear y completar el desafío; cambio con sesión; enlace) | no mirar la huella; crear o completar el desafío sin mirarla |
+| `ClaveQueCambiaIT.un_login_entre_cerrar_las_sesiones_y_confirmar_el_cambio_no_deja_sesion` | cambiar la clave, con sesión o con el enlace, sin tomar la cuenta |
+| `ClaveQueCambiaIT.quien_cambio_su_clave_no_termina_una_baja_con_la_anterior` | la baja no vuelve a mirar la clave |
+| `ClaveQueCambiaIT.un_enlace_de_clave_pedido_...` | no mirar que el correo siga siendo ese |
+| `RecuperarAdministradorIT.recuperar_anula_los_enlaces_de_clave_y_los_desafios_que_habia` | dejar los desafíos; dejar los enlaces |
+| `RecuperarAdministradorIT.si_el_aviso_no_se_puede_guardar_la_recuperacion_no_queda` | avisar después del commit |
+| `RecuperarAdministradorIT.un_codigo_de_antes_de_cortar_la_cuenta_o_cambiarle_el_rol_no_vuelve_a_servir` | cortar o cambiar el rol sin anular el código |
+| `RecuperarAdministradorIT.el_codigo_solo_sale_...` | la constancia sin los correos |
 
 ## T4 — Corregir el nombre propio
 

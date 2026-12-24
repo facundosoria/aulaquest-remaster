@@ -27,8 +27,9 @@ import com.aulaquest.identity.domain.Session;
  * <p>Orden al activar una cuenta: la cuenta y después su enlace. El comando del primer administrador bloquea antes la
  * organización y después sus cuentas.
  *
- * <p>Al aprobar una inscripción, {@code courses} escribe primero la suya y la cuenta se bloquea al final: nadie que
- * tenga una cuenta bloqueada espera filas de {@code courses}.
+ * <p>Al inscribir, aprobar y deshacer un retiro, {@code courses} escribe primero la suya y la cuenta se bloquea al
+ * final. Al asignar un docente es al revés: toma la cuenta y después escribe la cohorte. No se cruzan porque quien
+ * tiene la cohorte pide la cuenta de un alumno, y la asignación rechaza a los alumnos antes de escribir.
  */
 public interface RowLocks {
 

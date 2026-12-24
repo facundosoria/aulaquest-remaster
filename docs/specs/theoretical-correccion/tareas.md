@@ -299,3 +299,27 @@ sobre la misma base antes de la suite.
 - **Evidencia:** el conteo de consultas antes y después.
 - **Tamaño estimado:** 100 líneas.
 
+### Evidencia de T8
+
+Cada rotura se hizo, falló el test anotado y se deshizo.
+
+| Criterio | Estado | Test | Rotura que atrapa |
+|---|---|---|---|
+| Mismas consultas con 1 o con varias canceladas | comprobado | `ColaCanceladasIT.una_o_varias_canceladas_…` | volver a preguntar de a una (13 contra 16) |
+| `ColaCorreccionIT` en verde sin cambiarse | comprobado | `ColaCorreccionIT` (6 pruebas) | — |
+| No devuelve intentos de otra organización | comprobado | `IntentosPorLoteIT.trae_los_pedidos_de_la_organizacion_…` | una consulta nativa, sin el filtro |
+| Con la colección vacía no consulta | comprobado | `IntentosPorLoteIT.sin_ids_no_consulta_la_base` | llamar al repositorio sin mirar si hay ids |
+| Más de 65.535 ids (§11 n.º 540) | comprobado | `IntentosPorLoteIT.admite_mas_ids_…` | no partir la lista |
+| Gate en verde | comprobado con el recibo de `git gate --recibo` | — | — |
+
+Consultas por pedido de la lista (PostgreSQL de Testcontainers, mínimo de tres pedidos). El tiempo es el del
+primer pedido, con la JVM de los tests, y no se compara con el de la tabla de arriba.
+
+| Cohorte | Antes | Después |
+|---|---|---|
+| 1 pendiente | 12 | 12 |
+| 1 pendiente y 1 cancelada | 13 | 13 |
+| 1 pendiente y 5.000 canceladas | 5.012 (21,0 s) | 13 (0,5 s) |
+| solo 5.000 canceladas | 5.012 (18,3 s) | 13 (0,4 s) |
+
+Con la app levantada y `curl`: no hecho (el contrato HTTP no cambia).

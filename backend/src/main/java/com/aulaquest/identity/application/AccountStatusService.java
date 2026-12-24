@@ -7,10 +7,12 @@ import java.util.UUID;
 
 import com.aulaquest.identity.domain.Account;
 import com.aulaquest.identity.domain.AccountChange;
+import com.aulaquest.identity.domain.AccountManagementPolicy;
 import com.aulaquest.identity.domain.AccountStatus;
 import com.aulaquest.identity.domain.AttemptLimit;
 import com.aulaquest.identity.domain.OneTimeToken;
 import com.aulaquest.identity.domain.Organization;
+import com.aulaquest.identity.domain.Role;
 import com.aulaquest.identity.domain.port.AccountChanges;
 import com.aulaquest.identity.domain.port.Accounts;
 import com.aulaquest.identity.domain.port.LoginChallenges;
@@ -46,6 +48,7 @@ public class AccountStatusService {
 	private final RowLocks locks;
 	private final AccountChanges changes;
 	private final PasswordHasher passwordHasher;
+	private final CredentialLock credentials;
 	private final AttemptGuard attempts;
 	private final SecondFactorService secondFactor;
 	private final IdentitySettings settings;
@@ -54,7 +57,7 @@ public class AccountStatusService {
 
 	public AccountStatusService(ManagedAccounts managed, Accounts accounts, Organizations organizations,
 			Sessions sessions, OneTimeTokens tokens, LoginChallenges challenges, RowLocks locks, AccountChanges changes,
-			PasswordHasher passwordHasher, AttemptGuard attempts, SecondFactorService secondFactor,
+			PasswordHasher passwordHasher, CredentialLock credentials, AttemptGuard attempts, SecondFactorService secondFactor,
 			IdentitySettings settings, Clock clock, PlatformTransactionManager transactions) {
 		this.managed = managed;
 		this.accounts = accounts;
@@ -65,6 +68,7 @@ public class AccountStatusService {
 		this.locks = locks;
 		this.changes = changes;
 		this.passwordHasher = passwordHasher;
+		this.credentials = credentials;
 		this.attempts = attempts;
 		this.secondFactor = secondFactor;
 		this.settings = settings;
@@ -86,6 +90,7 @@ public class AccountStatusService {
 		Account account = managed.lock(actor, accountId);
 		AccountStatus before = account.status();
 		account.reactivate();
+		requireMayUndo(actor, accountId);
 		record(actor, account, AccountChange.Action.REACTIVATED, before);
 	}
 
@@ -104,6 +109,7 @@ public class AccountStatusService {
 		}
 		attempts.attempt(actor.organizationId(), AttemptLimit.REAUTHENTICATION, actor.accountId().toString());
 		Account self = accounts.findById(actor.accountId()).orElseThrow();
+		String compared = CredentialLock.fingerprintOf(self);
 		if (!passwordHasher.matches(password, self.passwordHash())) {
 			throw new ProblemException(ProblemType.INVALID_CREDENTIALS, "La contraseña actual no es correcta.");
 		}
@@ -115,6 +121,9 @@ public class AccountStatusService {
 
 		write.executeWithoutResult(tx -> {
 			Account account = managed.lock(actor, accountId);
+			// Si quien da la baja cambió su clave mientras tanto, la que escribió ya no lo identifica.
+			credentials.lock(actor.accountId(), compared).orElseThrow(() -> new ProblemException(
+					ProblemType.INVALID_CREDENTIALS, "La contraseña actual no es correcta."));
 			requireCanLeave(account);
 			AccountStatus before = account.status();
 			account.deactivate(clock.instant());
@@ -124,6 +133,15 @@ public class AccountStatusService {
 			close(accountId, CLOSED_BY_DEACTIVATION);
 			record(actor, account, AccountChange.Action.DEACTIVATED, before);
 		});
+	}
+
+	/** Quién suspendió sale de la constancia, con la cuenta ya tomada. */
+	private void requireMayUndo(AuthenticatedUser actor, UUID accountId) {
+		Role suspender = changes
+				.findFirstByAccountIdAndActionOrderByCreatedAtDesc(accountId, AccountChange.Action.SUSPENDED)
+				.map(AccountChange::actorId).flatMap(accounts::findById).map(Account::role).orElse(null);
+		AccountManagementPolicy.requireMayReactivate(accounts.findById(actor.accountId()).orElseThrow().role(),
+				suspender);
 	}
 
 	private static void requireCanLeave(Account account) {
@@ -138,6 +156,8 @@ public class AccountStatusService {
 	/** Con la cuenta tomada. Las sesiones se bloquean antes de tomar la hora. */
 	private void close(UUID accountId, String reason) {
 		challenges.deleteByAccountId(accountId);
+		// Un código de recuperación emitido antes no vuelve a servir al reactivar.
+		tokens.deleteByAccountIdAndPurpose(accountId, OneTimeToken.Purpose.ADMIN_RECOVERY);
 		locks.lockOpenSessionsOf(accountId);
 		sessions.revokeAllOf(accountId, clock.instant(), reason);
 	}

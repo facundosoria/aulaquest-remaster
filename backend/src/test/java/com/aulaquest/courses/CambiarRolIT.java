@@ -158,6 +158,25 @@ class CambiarRolIT {
 				student)).isZero();
 	}
 
+	/** El retiro libera el rol; deshacerlo no puede volver a inscribir a quien ya no es alumno. */
+	@Test
+	void no_se_deshace_el_retiro_de_quien_dejo_de_ser_alumno_tampoco_a_la_vez() throws Exception {
+		TestOrganization escuela = organizations.create();
+		RestTestClient docente = escuela.as(Role.PROFESSOR);
+		UUID student = escuela.user(Role.STUDENT).id();
+		Cursos.Activa cohort = cursos.cohorteActiva(escuela, docente);
+		UUID enrollment = id(enroll(escuela.as(Role.STUDENT), cohort.code()).expectStatus().isCreated());
+		post(docente, "/enrollments/{id}/withdraw", Map.of("reason", "Se va"), enrollment).expectStatus().isOk();
+
+		int status = whileChangingRole(student, "PROFESSOR",
+				() -> statusOf(post(docente, "/enrollments/{id}/reactivate", Map.of(), enrollment)));
+
+		assertThat(status).isEqualTo(409);
+		expectType(post(docente, "/enrollments/{id}/reactivate", Map.of(), enrollment), 409, "conflict");
+		assertThat(jdbc.queryForObject("select active from courses_enrollment where id = ?", Boolean.class, enrollment))
+				.isFalse();
+	}
+
 	@Test
 	void asignar_un_docente_a_la_vez_que_pasa_a_alumno_no_lo_asigna() throws Exception {
 		TestOrganization escuela = organizations.create();

@@ -61,6 +61,7 @@ Los tests que la recorren son `CuentasIT`, `EstadoDeCuentaIT`, `CambiarRolIT` y 
 - Nadie actúa sobre su propia cuenta (409). Cada acción queda en `identity_account_change`.
 - Cambiar el rol cierra las sesiones. Quien da una cohorte sin archivar o está inscripto en una recibe 409: primero
   se lo quita de la cohorte.
+- A quien suspendió un administrador, solo un administrador la reactiva: el gestor recibe 403.
 - Solo se suspende una cuenta activa. La baja no se deshace, no borra datos y libera el correo.
 
 - El correo, los nombres y los apellidos solo aceptan lo de la lista (ver
