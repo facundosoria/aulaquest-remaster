@@ -1,5 +1,6 @@
 package com.aulaquest.challenges.domain.port;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -11,4 +12,6 @@ public interface GradeRevisions {
 	GradeRevision saveAndFlush(GradeRevision revision);
 
 	Optional<GradeRevision> findByRequestId(UUID requestId);
+
+	List<GradeRevision> findByAttemptIdOrderByNumberDesc(UUID attemptId);
 }

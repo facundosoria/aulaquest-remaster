@@ -135,6 +135,22 @@ public class GradeRevision {
 				&& scoreAfter.compareTo(score) == 0 && reason.equals(askedReason);
 	}
 
+	public Kind kind() {
+		return kind;
+	}
+
+	public String reason() {
+		return reason;
+	}
+
+	public UUID createdBy() {
+		return createdBy;
+	}
+
+	public Instant createdAt() {
+		return createdAt;
+	}
+
 	public UUID attemptId() {
 		return attemptId;
 	}
