@@ -238,7 +238,9 @@ Es de la primera entrega y va después de T3; lleva el 9 para no cambiar los nú
 | Qué | Test | Rotura que lo hace fallar | Estado |
 |---|---|---|---|
 | 21, el panel, con el evento repetido y sin lanzar | `ActividadPorEventosIT.anular_y_corregir_llegan_al_panel_y_el_evento_repetido_no_cambia_nada` | sacar el oyente; que mueva la última actividad | comprobado |
+| Un intento corregido repone aprobados y fallados que un aviso perdido dejó atrasados | `ActividadPorEventosIT.un_intento_corregido_tambien_vuelve_a_preguntar_aprobados_y_fallados` | copiar solo los intentos, al entregar y al vencer | comprobado |
 | 21, un aviso por cambio, sin la nota ni quién, con el evento repetido | `AvisoDeCorreccionIT` | referencia por intento en vez de por revisión; sacar el oyente | comprobado |
+| Un aviso que falla no le lanza a quien publicó | `AttemptCorrectedListenerIT` | correr el oyente sin atajar (`TenantScope.run`) | comprobado |
 | El aviso entra en su columna | `CorrectionNoticeTextsTest` | ninguna propia | comprobado |
 
 ## T6 — La regla de la nota final

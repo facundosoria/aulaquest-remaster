@@ -82,17 +82,6 @@ class AvisoDeCorreccionIT {
 				.contains(tuple("ATTEMPT_CORRECTED", segunda), tuple("ATTEMPT_CORRECTED", anulacion));
 	}
 
-	@Test
-	void un_aviso_que_no_se_puede_guardar_no_le_lanza_a_quien_publico() {
-		Avisos.Curso curso = Avisos.curso(desafios, organizations.create(), "Álgebra 2027");
-		UUID desafio = publicar(curso, "Matrices");
-
-		publicarEvento(curso, new AttemptCorrected(curso.escuela().id(), UUID.randomUUID(), UUID.randomUUID(),
-				curso.cohorte().id(), desafio, null, false, Instant.now()));
-
-		assertThat(cambios(curso)).isEmpty();
-	}
-
 	private List<Map<String, Object>> cambios(Avisos.Curso curso) {
 		return avisos.de(curso.ana().id()).stream().filter(aviso -> "ATTEMPT_CORRECTED".equals(aviso.get("kind")))
 				.toList();

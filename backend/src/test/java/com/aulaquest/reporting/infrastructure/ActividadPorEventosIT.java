@@ -259,6 +259,28 @@ class ActividadPorEventosIT {
 		Desafios.post(curso.docente(), Desafios.BASE + "/attempts/{id}/" + que, pedido, intento).expectStatus().isOk();
 	}
 
+	/** Un aviso de cambio de resultado que se perdió se repone con el del siguiente intento corregido. */
+	@Test
+	void un_intento_corregido_tambien_vuelve_a_preguntar_aprobados_y_fallados() {
+		Desafios.Curso curso = Desafios.curso(organizations.create());
+		UUID desafio = publicado(curso, contenido, Map.of());
+		UUID intento = UUID.fromString((String) intentar(curso.alumno(), desafio).get("id"));
+		Map<String, Object> antes = actividad(curso);
+
+		for (ClosedBy quien : List.of(ClosedBy.STUDENT, ClosedBy.EXPIRY)) {
+			jdbc.update("UPDATE reporting_student_activity SET challenges_passed = 7, challenges_failed = 7 WHERE cohort_id = ?",
+					curso.cohorte().id());
+			jdbc.update("DELETE FROM reporting_counted_fact WHERE reference_id = ?", intento);
+
+			publicar(curso.escuela(), new AttemptGraded(curso.escuela().id(), curso.cohorte().id(), desafio, intento,
+					curso.alumnoId(), 1, ChallengeKind.THEORETICAL, BigDecimal.TEN, false, quien, 0, 0, false,
+					AttemptKind.NORMAL, false, Instant.now()));
+
+			assertThat(actividad(curso)).containsEntry("challenges_passed", antes.get("challenges_passed"))
+					.containsEntry("challenges_failed", antes.get("challenges_failed"));
+		}
+	}
+
 	@Test
 	void un_intento_de_recuperacion_tambien_cuenta_como_intento() {
 		Desafios.Curso curso = Desafios.curso(organizations.create());
