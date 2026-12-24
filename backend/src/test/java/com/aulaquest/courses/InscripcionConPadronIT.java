@@ -164,11 +164,27 @@ class InscripcionConPadronIT {
 		Alumno alumno = alumno(aula, "Legitimo");
 		enLista(aula, alumno.email(), "L-500");
 
+		// No se le ofrece confirmar lo que daría 409, y la respuesta vacía no dice por qué.
+		assertThat(esperan(alumno)).isEmpty();
 		confirmar(alumno, aula, "501").expectStatus().isEqualTo(409);
 
 		post(aula.docente(), "/enrollments/{id}/reject", Map.of("reason", "No es"), intruso).expectStatus().isOk();
+		assertThat(esperan(alumno)).hasSize(1);
 		assertThat(body(confirmar(alumno, aula, null).expectStatus().isCreated()))
 				.containsEntry("status", "VALIDATED").containsEntry("studentNumber", "L-500");
+	}
+
+	@Test
+	void con_una_inscripcion_pendiente_o_aprobada_a_mano_no_se_le_ofrece_confirmar() {
+		Aula aula = aula();
+		Alumno alumno = alumno(aula, "Anotado");
+		UUID enrollment = id(confirmar(alumno, aula, "550").expectStatus().isCreated());
+		UUID unused = enLista(aula, alumno.email(), "L-550");
+
+		assertThat(esperan(alumno)).isEmpty();
+		post(aula.docente(), "/enrollments/{id}/approve", Map.of("reason", "ok"), enrollment).expectStatus().isOk();
+		assertThat(esperan(alumno)).isEmpty();
+		assertThat(fila(unused)).startsWith("NOT_INVITED");
 	}
 
 	@Test

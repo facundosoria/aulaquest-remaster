@@ -137,21 +137,24 @@ public class EnrollmentService {
 				.filter(entry -> !entry.isUsed())
 				.collect(Collectors.toMap(RosterEntry::cohortId, Function.identity()));
 		return cohorts.findByIdInAndActiveTrue(entries.keySet()).stream()
-				.filter(cohort -> confirmable(cohort, user.accountId()))
+				.filter(cohort -> confirmable(cohort, user.accountId(), entries.get(cohort.id()).studentNumber()))
 				.sorted(Comparator.comparing(Cohort::startDate).thenComparing(Cohort::name))
 				.map(cohort -> new AvailableCohort(cohort.id(), cohort.name(), cohort.startDate(), cohort.endDate(),
 						cohort.invitationCode(), entries.get(cohort.id()).studentNumber()))
 				.toList();
 	}
 
-	private boolean confirmable(Cohort cohort, UUID accountId) {
+	/** Si confirmar ahora valida. El que no, no aparece, sin decir por qué: tampoco quién tiene su legajo. */
+	private boolean confirmable(Cohort cohort, UUID accountId, String listedNumber) {
 		return cohort.holdsInvitationCode()
 				&& cohort.enrollmentRules()
 						.check(cohort.status() == CohortStatus.ACTIVE, time.today(),
 								enrollments.countByCohortIdAndActiveTrueAndStatusIn(cohort.id(), PLACE_HOLDING))
 						.isEmpty()
 				&& !enrollments.existsByCohortIdAndAccountIdAndActiveTrue(cohort.id(), accountId)
-				&& !enrollments.existsByCohortIdAndAccountIdAndActiveFalse(cohort.id(), accountId);
+				&& !enrollments.existsByCohortIdAndAccountIdAndActiveFalse(cohort.id(), accountId)
+				&& (listedNumber == null || !enrollments.existsByCohortIdAndStudentNumberAndActiveTrueAndStatusIn(
+						cohort.id(), listedNumber, PLACE_HOLDING));
 	}
 
 	/**
