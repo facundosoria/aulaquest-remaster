@@ -66,3 +66,5 @@
   registro: la acción, cuándo, quién moderó, el mensaje, el reporte si lo hubo y el motivo o las notas. Un motivo que
   no se puede descifrar llega como "[mensaje no disponible]", sin impedir ver el resto.
 - **Listo cuando:** los casos anteriores tienen test y `git gate` está en verde.
+- **Evidencia:** criterio 10 `comprobado` con `HistorialModeracionIT` y `ModerationOpeningTest`. Cae un test al no exigir
+  la moderación de la cohorte, no descifrar al cargar, leer en claro siempre o cambiar el orden.

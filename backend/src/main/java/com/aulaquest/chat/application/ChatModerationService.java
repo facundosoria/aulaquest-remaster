@@ -38,7 +38,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * La moderación de la sala de una cohorte: reportar un mensaje, ver los reportes, resolverlos o descartarlos, y
- * ocultar o restaurar un mensaje. Solo la sala de la cohorte: un mensaje de un directo no se reporta ni se modera, es
+ * ocultar o restaurar un mensaje, y ver el registro de lo hecho. Solo la sala de la cohorte: un mensaje de un directo no se reporta ni se modera, es
  * 404 para todos (la defensa del directo es el bloqueo).
  *
  * <p>Quién modera lo decide {@link ChatAccess} (el gestor y el docente de la cohorte, no el de solo lectura, y el
@@ -141,6 +141,40 @@ public class ChatModerationService {
 			List<ReportDetails> items = details(found.getContent(), user, true);
 			return new PageResponse<>(items, found.getNumber(), found.getSize(), found.getTotalElements());
 		});
+	}
+
+	/**
+	 * El registro de moderación de la sala de la cohorte, lo más nuevo primero. Lo ve quien ve los reportes: 403 si no
+	 * modera la cohorte.
+	 */
+	public PageResponse<ModerationActionDetails> history(AuthenticatedUser user, UUID cohortId, int page, int size) {
+		var pageable = Pages.request(page, size, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
+		return readOnly.execute(txStatus -> {
+			requireModerator(access.cohortAccess(cohortId, user));
+			Room room = rooms.findByCohortId(cohortId).orElse(null);
+			if (room == null) {
+				return new PageResponse<>(List.of(), page, size, 0);
+			}
+			Page<ModerationAction> found = actions.findByRoomId(room.id(), pageable);
+			return new PageResponse<>(history(found.getContent(), user), found.getNumber(), found.getSize(),
+					found.getTotalElements());
+		});
+	}
+
+	private List<ModerationActionDetails> history(List<ModerationAction> found, AuthenticatedUser user) {
+		Map<UUID, Message> byId = new HashMap<>();
+		messages.findByIdIn(found.stream().map(ModerationAction::messageId).distinct().toList())
+				.forEach(m -> byId.put(m.id(), m));
+		Set<UUID> people = new HashSet<>();
+		found.forEach(action -> people.add(action.actorId()));
+		byId.values().forEach(message -> people.add(message.authorId()));
+		ChatNames.Lookup lookup = names.of(people);
+		return found.stream().map(action -> {
+			Message message = byId.get(action.messageId());
+			return new ModerationActionDetails(action.id(), action.action(), lookup.person(action.actorId()),
+					message == null ? null : views.of(List.of(message), user, true, lookup).get(0), action.reportId(),
+					action.reason(), action.createdAt());
+		}).toList();
 	}
 
 	/** Cierra el reporte: {@code RESOLVED} o {@code DISMISSED}, con notas. Sin notas, 400; ya cerrado, 409. */
