@@ -10,6 +10,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import com.aulaquest.courses.domain.Cohort;
+import com.aulaquest.courses.domain.StaffAssignment;
+import com.aulaquest.courses.spi.CohortStatus;
 import com.aulaquest.courses.spi.StaffRole;
 import com.aulaquest.identity.spi.AccountDirectory;
 import com.aulaquest.identity.spi.AccountLocks;
@@ -71,6 +73,18 @@ class ProfessorAccounts {
 	Map<UUID, AccountSummary> teachingById(Collection<UUID> accountIds) {
 		return accounts.findAll(Set.copyOf(accountIds)).stream().filter(ProfessorAccounts::teaching)
 				.collect(Collectors.toMap(AccountSummary::id, Function.identity()));
+	}
+
+	/**
+	 * Las asignaciones de una cohorte que hoy cuentan. Sin archivar cuentan todas sin preguntar: {@code identity} no
+	 * deja cambiar el rol de quien da una (n.º 569).
+	 */
+	List<StaffAssignment> counting(List<StaffAssignment> assigned) {
+		if (assigned.stream().noneMatch(assignment -> assignment.cohortStatus() == CohortStatus.ARCHIVED)) {
+			return assigned;
+		}
+		Set<UUID> teaching = teachingById(assigned.stream().map(StaffAssignment::accountId).toList()).keySet();
+		return assigned.stream().filter(assignment -> teaching.contains(assignment.accountId())).toList();
 	}
 
 	private static boolean teaching(AccountSummary account) {

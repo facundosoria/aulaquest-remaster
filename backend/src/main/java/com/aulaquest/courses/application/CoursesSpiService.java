@@ -117,9 +117,8 @@ public class CoursesSpiService implements CohortDirectory, CohortRoster, CohortM
 		if (cohortId == null) {
 			return List.of();
 		}
-		List<StaffMember> assigned = cohorts.findStaff(cohortId);
-		Set<UUID> teaching = professors.teachingById(assigned.stream().map(StaffMember::accountId).toList()).keySet();
-		return assigned.stream().filter(member -> teaching.contains(member.accountId())).toList();
+		return professors.counting(cohorts.findStaff(cohortId)).stream()
+				.map(assignment -> new StaffMember(assignment.accountId(), assignment.role())).toList();
 	}
 
 	@Override

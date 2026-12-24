@@ -9,8 +9,8 @@ import java.util.UUID;
 import com.aulaquest.courses.domain.Cohort;
 import com.aulaquest.courses.domain.CohortProfessor;
 import com.aulaquest.courses.domain.EnrollmentStatus;
+import com.aulaquest.courses.domain.StaffAssignment;
 import com.aulaquest.courses.spi.CohortStatus;
-import com.aulaquest.courses.spi.StaffMember;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -107,9 +107,10 @@ public interface Cohorts {
 
 	/** Quién da la cohorte, con su papel y en el orden en que se asignó. Vacío si la cohorte se dio de baja. */
 	@Query("""
-			select new com.aulaquest.courses.spi.StaffMember(p.accountId, p.role) from CohortProfessor p
+			select new com.aulaquest.courses.domain.StaffAssignment(p.accountId, p.role, p.cohort.status)
+			from CohortProfessor p
 			where p.cohort.id = :cohortId and p.cohort.active = true
 			order by p.createdAt, p.id
 			""")
-	List<StaffMember> findStaff(UUID cohortId);
+	List<StaffAssignment> findStaff(UUID cohortId);
 }
