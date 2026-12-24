@@ -65,6 +65,10 @@ public interface Attempts {
 	boolean existsByChallengeIdAndStudentIdAndKindAndPassedTrueAndAnnulledAtIsNull(UUID challengeId, UUID studentId,
 			AttemptKind kind);
 
+	/** Si uno de ese tipo se cerró en ese instante: de ahí sale de qué tipo fue el primer aprobado. */
+	boolean existsByChallengeIdAndStudentIdAndKindAndClosedAt(UUID challengeId, UUID studentId, AttemptKind kind,
+			Instant closedAt);
+
 	/**
 	 * Lo no recuperado de los intentos del alumno en el desafío, sin contar {@code exceptId}; 0 si no hay. Se lee con
 	 * el resultado bloqueado.
