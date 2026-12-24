@@ -5,6 +5,8 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.file.DirectoryIteratorException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -14,7 +16,10 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -22,6 +27,7 @@ import java.util.function.Supplier;
 
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
+import com.aulaquest.platform.spi.files.DiskFile;
 import com.aulaquest.platform.spi.files.FileProblem;
 import com.aulaquest.platform.spi.files.FileStore;
 import com.aulaquest.platform.spi.files.StoredFile;
@@ -175,6 +181,58 @@ class DiskFileStore implements FileStore {
 		}
 		catch (IOException e) {
 			throw new UncheckedIOException(e);
+		}
+	}
+
+	@Override
+	public List<DiskFile> files() {
+		requireAvailable();
+		List<DiskFile> found = new ArrayList<>();
+		try (DirectoryStream<Path> folders = Files.newDirectoryStream(root, Files::isDirectory)) {
+			for (Path folder : folders) {
+				String prefix = folder.getFileName().toString();
+				if (prefix.length() != 2) {
+					continue;
+				}
+				try (DirectoryStream<Path> inside = Files.newDirectoryStream(folder, Files::isRegularFile)) {
+					for (Path file : inside) {
+						UUID id = idOf(file.getFileName().toString());
+						if (id != null && path(id).equals(file)) {
+							found.add(new DiskFile(id, Files.getLastModifiedTime(file).toInstant()));
+						}
+					}
+				}
+			}
+		}
+		catch (IOException | DirectoryIteratorException e) {
+			// A medias no sirve: quien limpia no tiene que creer que lo que falta no está.
+			throw new IllegalStateException("No se pudo recorrer la carpeta de archivos.", e);
+		}
+		return found;
+	}
+
+	private static UUID idOf(String name) {
+		try {
+			UUID id = UUID.fromString(name);
+			return id.toString().equals(name) ? id : null;
+		}
+		catch (IllegalArgumentException notOurs) {
+			return null;
+		}
+	}
+
+	@Override
+	public void deleteUnfinished(Instant before) {
+		requireAvailable();
+		try (DirectoryStream<Path> unfinished = Files.newDirectoryStream(root.resolve(TEMPORARY), "subida-*")) {
+			for (Path file : unfinished) {
+				if (Files.getLastModifiedTime(file).toInstant().isBefore(before)) {
+					discard(file);
+				}
+			}
+		}
+		catch (IOException | DirectoryIteratorException e) {
+			log.warn("No se pudieron revisar las subidas a medias: {}", e.getClass().getName());
 		}
 	}
 

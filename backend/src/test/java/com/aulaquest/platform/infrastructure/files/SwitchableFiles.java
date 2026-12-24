@@ -5,9 +5,12 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 
+import com.aulaquest.platform.spi.files.DiskFile;
 import com.aulaquest.platform.spi.files.FileStore;
 import com.aulaquest.platform.spi.files.StoredFile;
 
@@ -59,5 +62,15 @@ public class SwitchableFiles implements FileStore {
 	@Override
 	public void delete(UUID id) {
 		current.delete(id);
+	}
+
+	@Override
+	public List<DiskFile> files() {
+		return current.files();
+	}
+
+	@Override
+	public void deleteUnfinished(Instant before) {
+		current.deleteUnfinished(before);
 	}
 }
