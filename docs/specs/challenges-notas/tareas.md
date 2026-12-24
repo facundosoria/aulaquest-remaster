@@ -311,6 +311,7 @@ tocar.
 |---|---|---|---|
 | 22, el aviso | `corregir_y_anular_avisan_...` | avisar siempre; no avisar nunca | comprobado |
 | 22, la condición no cambia | `corregir_y_anular_avisan_...` | sin rotura: ningún código de `challenges` puede escribirla, `FinalStatuses` solo lee | comprobado |
+| 18 y n.º 797, el reintento | `el_reintento_da_la_misma_nota_...` | guardar el aviso como en la primera respuesta; repetir el movimiento | comprobado |
 | La columna | `la_planilla_y_la_fila_propia_...` | no leer la condición; no mandarla en la respuesta | comprobado |
 | Quién está en `FinalStatuses` | `solo_responde_por_los_que_cursan_...` | responder por otro estado de inscripción; un nombre que `courses` no tiene | comprobado |
 
