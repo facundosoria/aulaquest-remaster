@@ -75,6 +75,14 @@ Los correos de los tests son de `example.com`.
 - **Listo cuando:** criterios 5, 7 y 19 de a uno; borrar una fila usada es 409 + gate en verde.
 - **Evidencia:** `PadronDeAUnoIT`; rotura: borrar una ya usada.
 - **Tamaño estimado:** 180 líneas.
+- **Evidencia entregada (2026-12-24), `PadronDeAUnoIT`** (decisiones: `PLAN.md` §11 n.º 764 a 766):
+
+  | Criterio | Test | Rotura que lo hace fallar |
+  |---|---|---|
+  | 19 de a uno | `entra_normalizada_y_lo_que_no_sirve_...` | No pasar por las reglas del archivo |
+  | 5 de a uno | `la_lista_llega_a_350_...` | Contar uno menos |
+  | 7 de a uno | `agrega_y_borra_solo_quien_carga_...` | De los permisos, en `PadronIT` (T2) |
+  | Borrar una usada es 409 | `borra_una_fila_sin_usar_...`, `una_fila_que_se_usa_...` | No mirar si está usada; borrar sin tomar la cohorte |
 
 ## T3 — `identity` invita alumnos para otro módulo
 

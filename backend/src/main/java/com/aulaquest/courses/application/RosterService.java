@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -29,7 +30,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** La lista (padrón) de una cohorte: importarla y verla. */
+/** La lista (padrón) de una cohorte: importarla, verla y agregar o borrar de a uno. */
 @Service
 public class RosterService {
 
@@ -64,14 +65,55 @@ public class RosterService {
 	public RosterImport importFile(AuthenticatedUser user, UUID cohortId, byte[] file, boolean dryRun) {
 		// Antes de leer nada: a quien no puede cargar la lista no se le dice qué está mal en su archivo.
 		write.executeWithoutResult(tx -> requireOpen(guard.require(cohortId, user, CohortAccess::canWriteRoster)));
-		RosterCsv.Result read = RosterCsv.read(file, row -> students
-				.problemsWith(row.email(), row.firstNames(), row.lastNames())
-				.stream()
-				.map(problem -> new RosterCsv.Problem(problem.field(), problem.code()))
-				.toList());
+		RosterCsv.Result read = RosterCsv.read(file, this::accountProblems);
 		return write.execute(tx -> {
 			requireOpen(guard.requireLocked(cohortId, user, CohortAccess::canWriteRoster));
 			return add(user, cohortId, read, dryRun);
+		});
+	}
+
+	/**
+	 * Agrega una persona, con las mismas reglas y el mismo tope que una fila del archivo.
+	 *
+	 * @throws ProblemException 400 si un dato no sirve y 409 si ya está o la lista está llena, con
+	 *     {@code errors: [{field, code}]}
+	 */
+	public RosterEntryView add(AuthenticatedUser user, UUID cohortId, String email, String firstNames,
+			String lastNames, String studentNumber) {
+		write.executeWithoutResult(tx -> requireOpen(guard.require(cohortId, user, CohortAccess::canWriteRoster)));
+		RosterCsv.Result read = RosterCsv.one(email, firstNames, lastNames, studentNumber, this::accountProblems);
+		if (!read.errors().isEmpty()) {
+			throw new ProblemException(ProblemType.VALIDATION_ERROR, "Hay datos que no sirven.",
+					Map.of("errors", read.errors().stream().map(error -> fieldError(error.field(), error.code()))
+							.toList()));
+		}
+		RosterCsv.Row row = read.accepted().getFirst();
+		return write.execute(tx -> {
+			requireOpen(guard.requireLocked(cohortId, user, CohortAccess::canWriteRoster));
+			List<RosterEntry> current = entries.findByCohortId(cohortId);
+			if (current.stream().anyMatch(entry -> entry.email().equals(row.email()))) {
+				throw alreadyThere(RosterCsv.EMAIL);
+			}
+			if (row.studentNumber() != null
+					&& current.stream().anyMatch(entry -> row.studentNumber().equals(entry.studentNumber()))) {
+				throw alreadyThere(RosterCsv.STUDENT_NUMBER);
+			}
+			requireRoom(current.size(), 1);
+			return RosterEntryView.of(entries.save(new RosterEntry(cohortId, row, user.accountId(), time.now())));
+		});
+	}
+
+	/** Con la cohorte tomada, que es lo que toma quien usa una fila: no se borra una que se está usando. */
+	public void delete(AuthenticatedUser user, UUID cohortId, UUID entryId) {
+		write.executeWithoutResult(tx -> {
+			requireOpen(guard.requireLocked(cohortId, user, CohortAccess::canWriteRoster));
+			RosterEntry entry = entries.findByIdAndCohortId(entryId, cohortId).orElseThrow(
+					() -> new ProblemException(ProblemType.NOT_FOUND, "No existe esa fila de la lista."));
+			if (entry.isUsed()) {
+				throw new ProblemException(ProblemType.CONFLICT,
+						"Esa fila ya se usó para una inscripción: no se borra.");
+			}
+			entries.delete(entry);
 		});
 	}
 
@@ -82,6 +124,14 @@ public class RosterService {
 		Page<RosterEntry> found = status == null ? entries.findByCohortId(cohortId, pageable)
 				: entries.findByCohortIdAndStatus(cohortId, status, pageable);
 		return found.map(RosterEntryView::of);
+	}
+
+	/** Lo que {@code identity} no aceptaría de esa fila. */
+	private List<RosterCsv.Problem> accountProblems(RosterCsv.Row row) {
+		return students.problemsWith(row.email(), row.firstNames(), row.lastNames())
+				.stream()
+				.map(problem -> new RosterCsv.Problem(problem.field(), problem.code()))
+				.toList();
 	}
 
 	/** Con la cohorte tomada. */
@@ -101,10 +151,7 @@ public class RosterService {
 				fresh.add(row);
 			}
 		}
-		if (current.size() + fresh.size() > RosterEntry.MAX_PER_COHORT) {
-			throw new ProblemException(ProblemType.CONFLICT, "La lista llega hasta " + RosterEntry.MAX_PER_COHORT
-					+ " personas y ya tiene " + current.size() + ": no entró ninguna fila.");
-		}
+		requireRoom(current.size(), fresh.size());
 		if (!dryRun) {
 			Instant now = time.now();
 			fresh.forEach(row -> entries.save(new RosterEntry(cohortId, row, user.accountId(), now)));
@@ -113,6 +160,22 @@ public class RosterService {
 		int alreadyThere = read.accepted().size() - fresh.size();
 		return new RosterImport(read.rows(), fresh.size(), read.duplicated() + alreadyThere, read.rejected(),
 				List.copyOf(errors));
+	}
+
+	private static void requireRoom(int current, int more) {
+		if (current + more > RosterEntry.MAX_PER_COHORT) {
+			throw new ProblemException(ProblemType.CONFLICT, "La lista llega hasta " + RosterEntry.MAX_PER_COHORT
+					+ " personas y ya tiene " + current + ": no entró ninguna fila.");
+		}
+	}
+
+	private static ProblemException alreadyThere(String field) {
+		return new ProblemException(ProblemType.CONFLICT, "Ya está en la lista.",
+				Map.of("errors", List.of(fieldError(field, ALREADY_IN_ROSTER))));
+	}
+
+	private static Map<String, String> fieldError(String field, String code) {
+		return Map.of("field", field, "code", code);
 	}
 
 	private static void requireOpen(CohortGuard.Guarded guarded) {
