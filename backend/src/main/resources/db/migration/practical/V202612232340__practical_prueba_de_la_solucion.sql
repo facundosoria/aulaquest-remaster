@@ -18,7 +18,7 @@ CREATE TABLE practical_reference_run (
     suite_counts     jsonb,
     suites           jsonb,
     outcome          varchar(20),
-    reason           varchar(100),
+    reason           varchar(99),
     requested_by     uuid,
     created_at       timestamptz   NOT NULL,
     run_started_at   timestamptz,

@@ -125,6 +125,16 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 - **Listo cuando:** dos `QUEUED` del mismo desafío chocan y de dos organizaciones no; los valores más largos entran
   en sus columnas; cada transición inválida lanza + gate.
 - **Roturas mínimas:** único sin `organization_id`; dejar pasar de `SUPERSEDED` a `PASSED`.
+- **Evidencia (2026-12-23), todo comprobado**; cada rotura se probó a mano y dio rojo ese test:
+
+| Criterio | Test | Roturas que atrapa |
+|---|---|---|
+| Una sola en cola, por organización; con contenido | `PruebasDeSolucionTablaIT.una_sola_en_cola…` | Único sin `organization_id`; sin clave foránea |
+| Los valores más largos entran | `.los_valores_mas_largos_entran…` | `reason` de 99 |
+| Las consultas de T7, T9 y T10 | `.las_consultas_separan…` | — |
+| El bloqueo relee | `.el_bloqueo_relee_la_fila…` | Bloquear sin releer |
+| Cada transición inválida lanza | `ReferenceRunTest` | Salir de un final; sin topes de trabajos o vueltas; avanzar sin encolar; aprobar sin cantidades |
+| Cantidades, imagen y horas del mismo trabajo | `ReferenceRunTest.lo_anotado_es_de_la_ultima_corrida` | Conservar la imagen anterior |
 
 ## T4 — El worker arma la solución
 
@@ -171,6 +181,10 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
   nueva usa la vuelta 3. `run_started_at` es la del trabajo que dio las cantidades.
 - **De T2 (n.º 690):** `run_finished_at` sale del `finishedAt` de ese mismo trabajo (`GradingJobView`), no de la hora en que
   se cierra la prueba.
+- **De T3:** se crea con `ReferenceRun.publish` o `.control` y por cada trabajo: `enqueued`, `ran` (solo lo que dice algo
+  de la solución: una falla de la máquina no se anota, así queda la vuelta anterior, que `publish` compara) y después
+  `nextJob`, `nextRound`, `pass`, `notPass` o `fail`. `ran` pide las cantidades solo si aprobó. Las consultas ya están en
+  `ReferenceRuns` (esta tarea no toca `domain`); el cupo de 5 en cola es `countByStatusAndRequestedByIsNotNull`.
 - **Listo cuando:** 12, 13, 14, 16 a 18, 38 y la segunda vuelta del 40 + gate.
 - **Roturas mínimas:** no bloquear el contenido al pedir (dos pruebas con dos hilos); poner al docente como alumno del
   trabajo; dar `reftests:` como código; que un `SUPERSEDED` se cierre como `PASSED`; oyente apagado (tiene que
@@ -218,6 +232,8 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
   `UsualGrade` y `Zero` traen la cantidad esperada para `suite_checks` (la de la fila 6 es la reciente más cercana).
   La prueba esperada entra solo terminada (`PASSED`, `NOT_PASSED` o `FAILED`): una `SUPERSEDED` no debería existir con
   el contenido congelado.
+- **De T3, para mirar antes de empezar:** el plan dice `suite_checks` "hasta 20", y el contenido y el resultado admiten
+  50 suites (`ContentRules.MAX_SUITES`, `ResultLimits.MAX_SUITES`). La columna y sus topes tienen que alcanzar para 50.
 - **De T2 (n.º 690):** `Run` y `Passed` llevan comienzo y fin: `startedAt` y `finishedAt` de `GradingJobView` (ya los expone
   `grading.spi`) y `run_started_at` y `run_finished_at`. `RunAgain` llega también por una entrega que cruzó las 00:00, sin
   control esperado; sin trabajos es `DAY_CHANGED_WHILE_RUNNING`. Suma a lo que hay que cumplir los criterios 48 y 49.
