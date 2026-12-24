@@ -6,6 +6,7 @@ import java.io.InputStreamReader;
 import java.io.Reader;
 import java.io.UncheckedIOException;
 import java.nio.charset.CharacterCodingException;
+import java.nio.charset.Charset;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -20,7 +21,7 @@ import com.aulaquest.platform.spi.error.ProblemException;
  * trae tiene que ser de ese tipo. Lo que declara quien lo manda no se mira.
  *
  * <p>De PDF e imágenes se miran los primeros bytes; de Office, el ZIP entero ({@link OfficeDocument}); un texto tiene
- * que ser UTF-8 sin caracteres de control.
+ * que ser UTF-8, o Windows-1252 (lo que guarda Excel en castellano), sin caracteres de control.
  */
 public final class FileTypes {
 
@@ -42,7 +43,8 @@ public final class FileTypes {
 				case JPEG -> startsWith(content, 0, 0xFF, 0xD8, 0xFF);
 				case WEBP -> startsWith(content, 0, 'R', 'I', 'F', 'F') && startsWith(content, 8, 'W', 'E', 'B', 'P');
 				case DOCX, XLSX, PPTX -> startsWith(content, 0, 'P', 'K', 3, 4) && OfficeDocument.is(type, content);
-				case CSV, TXT, MARKDOWN -> isText(content);
+				case CSV, TXT, MARKDOWN -> isText(content, StandardCharsets.UTF_8)
+						|| isText(content, Charset.forName("windows-1252"));
 			};
 		}
 		catch (IOException e) {
@@ -80,9 +82,9 @@ public final class FileTypes {
 		}
 	}
 
-	/** No vacío, UTF-8 válido y sin más controles que tabulador, salto de línea, retorno y salto de página. */
-	private static boolean isText(Path content) throws IOException {
-		var decoder = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+	/** No vacío, válido en esa codificación y sin más controles que tabulador, salto de línea, retorno y de página. */
+	private static boolean isText(Path content, Charset charset) throws IOException {
+		var decoder = charset.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
 				.onUnmappableCharacter(CodingErrorAction.REPORT);
 		try (Reader reader = new InputStreamReader(Files.newInputStream(content), decoder)) {
 			char[] block = new char[8192];
@@ -97,7 +99,7 @@ public final class FileTypes {
 			}
 			return any;
 		}
-		catch (CharacterCodingException notUtf8) {
+		catch (CharacterCodingException invalid) {
 			return false;
 		}
 	}

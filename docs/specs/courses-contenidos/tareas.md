@@ -104,6 +104,13 @@ archivos de prueba se arman en el test: no se sube material de nadie.
   |---|---|---|---|
   | 9: HTML, SVG, ZIP cualquiera, macros, nulos | comprobado | `lo_que_no_es_lo_que_dice_...`, `un_office_con_macros_...`, `un_texto_con_nulos_...` | mirar solo la extensión; no mirar el tipo de cada parte; dejar pasar cualquier enlace de afuera; texto con controles; XML con DTD |
   | ZIP que se infla | comprobado | `un_zip_que_se_infla_...` | sin tope de tamaño; sin tope de entradas |
+  | Índices anidados o enormes | comprobado | `indices_y_relaciones_muy_anidados_...` | sin tope de profundidad; sin tope de elementos |
+  | Codificación que no existe | comprobado | `una_codificacion_que_no_existe_...` | dejar salir la falla de lectura |
+  | Macros u OLE declarados como otra cosa | comprobado | `cada_parte_empieza_...`, `solo_valen_las_relaciones_...`, `el_libro_incrustado_...` | no mirar OLE ni `MZ`; no mirar XML ni imagen; sin lista de relaciones; no abrir el incrustado; dos niveles |
+  | Índice y nombres tramposos | comprobado | `el_indice_las_entradas_...` | `.rels` con otro tipo; entradas repetidas; unidad en el nombre; sin `PK`; sin `WEBP` |
+  | Afuera solo enlace y plantilla local, y el motivo | comprobado | `afuera_solo_apuntan_...`, `una_imagen_enlazada_...` | destino absoluto interno; cualquier plantilla; modo raro; sin motivo |
+  | Windows-1252 | comprobado | `un_texto_en_windows_1252_...` | solo UTF-8 |
+  | Con el corpus público de Apache POI (659 DOCX, XLSX y PPTX, fuera del repo) | comprobado: 529 aceptados, ninguna excepción | | |
   | Con documentos reales de Word, Excel o PowerPoint | no pude comprobar | | |
 
 ## T5 — Guardar en el disco
