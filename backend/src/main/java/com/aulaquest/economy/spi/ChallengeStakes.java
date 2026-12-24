@@ -5,7 +5,8 @@ import java.util.UUID;
 /**
  * Las vidas en juego, el premio y la vida recuperada de un desafío, para {@code challenges}. Corre en la
  * transacción de quien llama ({@code Propagation.MANDATORY}), como {@link EconomyLedger}. Solo escribe asientos
- * {@code CHALLENGE_CREDIT} y {@code CHALLENGE_DEBIT}, y {@code RECOVERY_CREDIT} solo desde {@link #recoverLife}.
+ * {@code CHALLENGE_CREDIT} y {@code CHALLENGE_DEBIT}, {@code RECOVERY_CREDIT} solo desde {@link #recoverLife}, y
+ * {@code CHALLENGE_ADJUST_CREDIT} y {@code CHALLENGE_ADJUST_DEBIT} solo desde {@link #adjust}.
  *
  * @see com.aulaquest.economy.spi
  */
@@ -26,6 +27,17 @@ public interface ChallengeStakes {
 	 * cerró. Desaprobado con monedas lanza {@code IllegalArgumentException}.
 	 */
 	SettlementReceipt settle(ChallengeSettlement settlement);
+
+	/**
+	 * Acomoda las monedas de un intento cuya nota cambió de veredicto: mueve lo que corresponde menos lo que el
+	 * intento tiene pagado en el libro. Aprobado nunca saca, y el crédito se corta en el saldo máximo;
+	 * desaprobado saca hasta donde alcance el saldo, que no queda negativo. Cada revisión deja constancia aunque
+	 * no mueva nada: la misma con los mismos datos devuelve lo de la primera con {@code repeated}; con otros, es
+	 * {@code conflict}. Asegura y reabre la cuenta como {@link #settle}; cerrada por retiro o archivo,
+	 * {@code account-closed}. No mira si {@code courses} sigue diciendo que cursa una cuenta abierta: quien llama
+	 * lo confirma antes.
+	 */
+	AdjustmentReceipt adjust(SettlementAdjustment adjustment);
 
 	/**
 	 * Libera la reserva de un intento cancelado, sin asiento, aunque la cuenta esté cerrada. Sin reserva

@@ -15,7 +15,8 @@ public enum LedgerSource {
 	/** Otro módulo que cobra o acredita vidas compradas ({@code EconomyLedger}). */
 	MARKET(Set.of(CoinEntryType.PURCHASE_DEBIT), Set.of(LifeEntryType.PURCHASE_CREDIT)),
 	/** {@code challenges}: el premio y la vida que se pierde ({@code ChallengeStakes}). */
-	CHALLENGES(Set.of(CoinEntryType.CHALLENGE_CREDIT), Set.of(LifeEntryType.CHALLENGE_DEBIT)),
+	CHALLENGES(Set.of(CoinEntryType.CHALLENGE_CREDIT, CoinEntryType.CHALLENGE_ADJUST_CREDIT,
+			CoinEntryType.CHALLENGE_ADJUST_DEBIT), Set.of(LifeEntryType.CHALLENGE_DEBIT)),
 	/**
 	 * {@code challenges}: la vida que devuelve aprobar un intento de recuperación. Solo la usa
 	 * {@code ChallengeStakes.recoverLife}: ningún otro método escribe {@code RECOVERY_CREDIT}.

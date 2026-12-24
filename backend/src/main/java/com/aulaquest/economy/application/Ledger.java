@@ -12,6 +12,7 @@ import java.util.UUID;
 
 import com.aulaquest.economy.domain.Account;
 import com.aulaquest.economy.domain.AccountStatus;
+import com.aulaquest.economy.domain.AdjustmentRecord;
 import com.aulaquest.economy.domain.CoinEntry;
 import com.aulaquest.economy.domain.CoinEntryType;
 import com.aulaquest.economy.domain.HoldReleaseReason;
@@ -24,6 +25,7 @@ import com.aulaquest.economy.domain.LifeHold;
 import com.aulaquest.economy.domain.Settlement;
 import com.aulaquest.economy.domain.port.AccountLocks;
 import com.aulaquest.economy.domain.port.Accounts;
+import com.aulaquest.economy.domain.port.AdjustmentRecords;
 import com.aulaquest.economy.domain.port.CoinEntries;
 import com.aulaquest.economy.domain.port.Items;
 import com.aulaquest.economy.domain.port.LifeEntries;
@@ -66,11 +68,13 @@ class Ledger {
 	private final LifeHolds holds;
 	private final Settlements settlements;
 	private final Items items;
+	private final AdjustmentRecords adjustments;
 	private final ApplicationEventPublisher events;
 	private final Clock clock;
 
 	Ledger(Accounts accounts, AccountLocks locks, CoinEntries coins, LifeEntries lives, LifeHolds holds,
-			Settlements settlements, Items items, ApplicationEventPublisher events, Clock clock) {
+			Settlements settlements, Items items, AdjustmentRecords adjustments, ApplicationEventPublisher events,
+			Clock clock) {
 		this.accounts = accounts;
 		this.locks = locks;
 		this.coins = coins;
@@ -78,6 +82,7 @@ class Ledger {
 		this.holds = holds;
 		this.settlements = settlements;
 		this.items = items;
+		this.adjustments = adjustments;
 		this.events = events;
 		this.clock = clock;
 	}
@@ -279,6 +284,51 @@ class Ledger {
 		return new Settled(coinEntry, lifeEntry, account.balance(), account.lives(), false);
 	}
 
+	/**
+	 * Acomoda las monedas de un intento, una vez por revisión ({@code docs/specs/challenges-notas/spec.md}, "La
+	 * cuenta de las monedas"): lo que corresponde ({@code target}) menos lo que el intento tiene pagado, que sale
+	 * de sus asientos. Aprobado nunca saca; desaprobado saca hasta donde alcance el saldo. Deja su constancia
+	 * aunque no mueva nada; la repetida la devuelve, también con la cuenta cerrada, como {@link #settle}.
+	 */
+	Adjusted adjust(UUID accountId, UUID revisionId, UUID attemptId, boolean passed, BigDecimal target,
+			String lifeOutcome, String description) {
+		Account account = lock(accountId);
+		Instant now = now();
+		Optional<AdjustmentRecord> before = adjustments.findByRevisionId(revisionId);
+		if (before.isPresent()) {
+			AdjustmentRecord done = before.get();
+			if (!done.sameRequest(accountId, attemptId, passed, target, lifeOutcome)) {
+				throw new ProblemException(ProblemType.CONFLICT, "Esa revisión ya se hizo con otros datos.");
+			}
+			return new Adjusted(done.coinsMoved(), done.coinsKept(), true);
+		}
+		requireOpen(account);
+		BigDecimal paid = paidBy(accountId, attemptId);
+		BigDecimal wanted = target.subtract(paid);
+		BigDecimal move = passed ? wanted.max(BigDecimal.ZERO).min(Coins.room(account.balance()))
+				: wanted.max(account.balance().negate());
+		move = move.setScale(Coins.SCALE);
+		UUID coinEntry = null;
+		if (move.signum() != 0) {
+			CoinEntryType type = move.signum() > 0 ? CoinEntryType.CHALLENGE_ADJUST_CREDIT
+					: CoinEntryType.CHALLENGE_ADJUST_DEBIT;
+			coinEntry = postCoins(LedgerSource.CHALLENGES, accountId, type, move, revisionId, null, null, description,
+					false).entry().id();
+		}
+		BigDecimal kept = paid.add(move);
+		adjustments.saveAndFlush(new AdjustmentRecord(revisionId, accountId, attemptId, passed, target, lifeOutcome,
+				move, kept, coinEntry, now));
+		return new Adjusted(move, kept, false);
+	}
+
+	/** Lo que el intento tiene pagado: su premio y lo que sumaron o sacaron los ajustes anteriores. */
+	private BigDecimal paidBy(UUID accountId, UUID attemptId) {
+		BigDecimal prize = coins.findByAccountIdAndTypeAndReferenceId(accountId, CoinEntryType.CHALLENGE_CREDIT,
+				attemptId).map(CoinEntry::amount).orElse(BigDecimal.ZERO);
+		return adjustments.findByAttemptId(attemptId).stream().map(AdjustmentRecord::coinsMoved)
+				.reduce(prize, BigDecimal::add).setScale(Coins.SCALE);
+	}
+
 	/** Libera la reserva pendiente del intento, sin asiento, aunque la cuenta esté cerrada. */
 	boolean release(UUID accountId, UUID attemptId) {
 		Account account = lock(accountId);
@@ -353,6 +403,9 @@ class Ledger {
 	}
 
 	record Staked(LifeHold hold, Account account, boolean repeated) {
+	}
+
+	record Adjusted(BigDecimal coinsMoved, BigDecimal coinsKept, boolean repeated) {
 	}
 
 	/**

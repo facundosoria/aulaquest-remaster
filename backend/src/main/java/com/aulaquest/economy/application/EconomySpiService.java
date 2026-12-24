@@ -17,6 +17,7 @@ import com.aulaquest.economy.domain.port.Accounts;
 import com.aulaquest.economy.domain.port.LifeRecoveryRecords;
 import com.aulaquest.economy.domain.rules.Coins;
 import com.aulaquest.economy.spi.AccountView;
+import com.aulaquest.economy.spi.AdjustmentReceipt;
 import com.aulaquest.economy.spi.ChallengeSettlement;
 import com.aulaquest.economy.spi.ChallengeStakes;
 import com.aulaquest.economy.spi.Charge;
@@ -25,12 +26,14 @@ import com.aulaquest.economy.spi.EconomyAccounts;
 import com.aulaquest.economy.spi.EconomyLedger;
 import com.aulaquest.economy.spi.ItemDelivery;
 import com.aulaquest.economy.spi.ItemReceipt;
+import com.aulaquest.economy.spi.LifeOutcome;
 import com.aulaquest.economy.spi.LifeRecovery;
 import com.aulaquest.economy.spi.LifeStake;
 import com.aulaquest.economy.spi.LivesPurchase;
 import com.aulaquest.economy.spi.LivesReceipt;
 import com.aulaquest.economy.spi.RecoveryReceipt;
 import com.aulaquest.economy.spi.ReleaseReceipt;
+import com.aulaquest.economy.spi.SettlementAdjustment;
 import com.aulaquest.economy.spi.SettlementReceipt;
 import com.aulaquest.economy.spi.StakeReceipt;
 import com.aulaquest.platform.spi.error.ProblemException;
@@ -158,6 +161,31 @@ public class EconomySpiService implements EconomyAccounts, EconomyLedger, Challe
 		Ledger.Settled settled = ledger.settle(accountId, settlement.attemptId(), settlement.passed(), prize, description);
 		return new SettlementReceipt(settled.coinEntryId(), settled.lifeEntryId(), settled.balance(), settled.lives(),
 				settled.lifeEntryId() != null, settled.repeated());
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public AdjustmentReceipt adjust(SettlementAdjustment adjustment) {
+		requireOrganization();
+		Objects.requireNonNull(adjustment, "Falta el ajuste");
+		required(adjustment.revisionId(), "la revisión");
+		required(adjustment.attemptId(), "el intento");
+		BigDecimal target = required(adjustment.targetCoins(), "lo que corresponde");
+		if (target.signum() < 0 || target.stripTrailingZeros().scale() > Coins.SCALE
+				|| target.compareTo(Coins.MAX_BALANCE) > 0) {
+			throw new IllegalArgumentException("Lo que corresponde es 0 o más, con hasta dos decimales: " + target);
+		}
+		if (!adjustment.passed() && target.signum() > 0) {
+			throw new IllegalArgumentException("A un intento desaprobado no le corresponden monedas: " + target);
+		}
+		if (required(adjustment.lifeOutcome(), "qué pasa con la vida") != LifeOutcome.UNTOUCHED) {
+			throw new IllegalArgumentException("Todavía no se ajustan vidas: " + adjustment.lifeOutcome());
+		}
+		String description = description(adjustment.description());
+		UUID accountId = ensured(adjustment.cohortId(), adjustment.studentId());
+		Ledger.Adjusted adjusted = ledger.adjust(accountId, adjustment.revisionId(), adjustment.attemptId(),
+				adjustment.passed(), target.setScale(Coins.SCALE), adjustment.lifeOutcome().name(), description);
+		return new AdjustmentReceipt(adjusted.coinsMoved(), adjusted.coinsKept(), 0, adjusted.repeated());
 	}
 
 	@Override
