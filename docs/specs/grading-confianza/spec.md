@@ -111,8 +111,12 @@ porque la máquina puede causar lo mismo.
 - Vale para una **versión**: commit de `main`, commit de `tests` (que trae pruebas y solución), plan de
   corrida, perfil y límites. Cambiar cualquiera deja sin efecto la prueba anterior. La cantidad esperada
   vale, además, para **una imagen** del corrector.
-- Hasta 10 pedidos por hora y 1 en curso por desafío (como el viejo), y hasta 5 en cola pedidas por
-  docentes en la organización.
+- Hasta 10 pedidos por hora y 1 en curso por desafío (como el viejo), y hasta 5 sin terminar pedidas
+  por docentes en la organización (cuenta también la que se reemplazó, mientras su trabajo siga en la cola).
+- **Sin corrector encendido, la prueba espera sin plazo:** el trabajo queda en la cola y nada lo vence (lo que vence
+  es un trabajo ya tomado). Mientras tanto el docente ve la prueba en curso, sin resultado; volver a pedirla devuelve
+  la misma y no puede publicar (criterio 20). Cambiar la versión y pedir otra gasta cupo: con 5 sin correr, recibe
+  429 `reference-busy` hasta que el corrector vuelva.
 - No es una entrega: no tiene alumno, intento, nota, monedas, vidas ni XP.
 
 **Comparar una entrega**
@@ -123,6 +127,12 @@ porque la máquina puede causar lo mismo.
   mismo día y empezada hasta 60 minutos antes que la entrega, o después de ella. Si no la hay, se corre una
   (el **control**): nunca más de una a la vez por desafío, y sirve para todas las que esperan. Mientras
   tanto, la entrega sigue "en corrección".
+- Una corrida tiene día solo si **empezó y terminó el mismo día** (en UTC, con la hora del servidor). Una prueba de la
+  solución que cruza las 00:00 no se compara. Una entrega que las cruza **nunca queda en 0 por cantidad**: tiene la nota
+  de siempre si coincide entera con una prueba aprobada y, si no, se corre de nuevo, sin pedir control, dentro de sus 3
+  trabajos (a lo sumo 2 veces). Si cruza la del último trabajo (hayan cruzado o no las anteriores), `FAILED` con `DAY_CHANGED_WHILE_RUNNING`: la ve el docente.
+- Coincidir alcanza aunque la prueba sea vieja: una entrega igual a la de ayer tiene la nota de siempre aunque el
+  control de hoy diga otra cantidad (favorece al alumno; §11 n.º 685).
 - Si el control salió con **otra imagen u otro día**, no sirve para comparar: se vuelve a correr **la entrega**, dentro
   de sus 3 trabajos. Agotados, `FAILED`. Así ninguna espera sin fin ni se compara con lo que no corresponde.
 - **Si el corredor muere** después de que el código del alumno empezó a correr, con una salida que no se cobra (n.º 484),
@@ -172,7 +182,9 @@ cola**, que se suma en cada corrida: con 100 delante y un solo worker, hasta una
 | Además cambia la imagen o el día | unas 3 horas, o más |
 
 Siempre termina: con nota o con `FAILED`. Mientras, ve "en corrección" y la hora en que entregó. El día de comparación
-cambia a las 21:00 de Argentina (0:00 UTC), hora de muchas entregas: solo cuesta corridas de más. Si el desafío vence
+cambia a las 21:00 de Argentina (0:00 UTC), hora de muchas entregas: cuesta corridas de más y, a una entrega cuya
+corrida con el último trabajo cruce ese momento, la deja para que la mire el docente: es raro, y pide fallas de la máquina o
+imágenes mezcladas antes, o cruzar tres veces. Si el desafío vence
 en la espera y el intento desaprueba, ya no puede abrir otro, como hoy con cualquier corrección lenta.
 
 | Qué cambió | Entregas en la cola o en corrección | Ya corregidas |
@@ -294,7 +306,7 @@ ver el contenido de `practical`, sin permisos nuevos.
 12. Dado un contenido verificado, cuando quien lo edita pide la prueba, entonces 202 y queda un trabajo sin
     alumno. Sin verificar, 409. Otro pedido con la misma versión en curso devuelve la misma prueba, también
     con dos a la vez.
-13. Dado el undécimo pedido de la hora de un desafío, o el sexto en cola de la organización, entonces 429
+13. Dado el undécimo pedido de la hora de un desafío, o el sexto sin terminar de la organización, entonces 429
     `reference-busy` con `Retry-After` y nada queda encolado.
 14. Dada una solución que aprueba dos veces con las mismas cantidades, entonces la prueba queda `PASSED` con
     la cantidad de cada suite y la imagen. Con cantidades distintas, `NOT_PASSED` con `UNSTABLE_TEST_COUNT`.
@@ -359,6 +371,18 @@ ver el contenido de `practical`, sin permisos nuevos.
     `KILLED_AFTER_START`, sin nota y sin correr la solución. Después, el alumno recibe 409 al guardar; al abrir el
     desafío le vuelve el mismo intento, en corrección; la vida sigue en juego, sin monedas ni XP; y al entregar otra
     vez va el mismo commit. Muerto **antes** de `compiled`, o con una salida fuera de la lista, falla de la máquina.
+46. Dada una entrega de las 00:05 con 11 pruebas, una prueba aprobada de ayer a las 23:50 con 10 y el control que
+    esperó, de hoy a las 00:40, con 11, entonces suma con la nota de siempre. Vale coincidir entera con la más cercana o
+    con la reciente más cercana; una suite de cada una, no.
+47. Dada una entrega que esperó un control aprobado, de la misma imagen y día, que empezó más de 60 minutos antes que ella,
+    y que difiere, entonces no hay 0 ni se corre de nuevo la entrega: espera otro control.
+48. Dada una entrega que empezó a las 23:59:50 y terminó después de las 00:00 UTC, con 11 pruebas, y un control de las
+    23:30 con 10, entonces no hay 0 ni pide otro control: se corre de nuevo con el trabajo siguiente. Si coincide entera
+    con una prueba aprobada tiene la nota de siempre. Si no coincide y la que cruza es la del último de sus 3 trabajos,
+    `FAILED` con `DAY_CHANGED_WHILE_RUNNING`, aunque las anteriores no hayan cruzado.
+49. Dado un control que cruza las 00:00 UTC, entonces no se compara con él (ni para coincidir, ni para el 0, ni para
+    decir que la cantidad varía) y quien lo esperaba espera otro; esa espera no gasta un trabajo. Si el control cruzó del
+    día de la entrega al siguiente, el próximo ya es de otro día y la entrega se corre de nuevo (fila 8), gastando uno.
 
 **Destrabar un intento**
 

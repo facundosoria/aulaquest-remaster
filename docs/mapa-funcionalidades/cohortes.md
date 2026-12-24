@@ -74,6 +74,8 @@ Los tests que la recorren son `CohortesIT`, `ArchivoIT`, `CursosSpiIT`, `Aislami
 - El gestor de la organización activa, da de baja y maneja los docentes de cualquier cohorte, pero
   sin papel en ella no la ve, no la lista, no la edita (`PATCH`, también vacío) ni le cambia el
   código: 403, como en el sistema viejo.
+- El papel de quien hoy es alumno no cuenta, ni para ver la cohorte ni para los demás módulos
+  (`courses/application/ProfessorAccounts`, `ExDocenteIT`); la asignación queda y vuelve con su rol.
 - Activar pide que la materia esté activa (409 si no).
 - El nombre visible de una archivada sigue tomado.
 - Hasta 50 docentes por cohorte; no se quita al último, y siempre queda un `GESTOR` o `PROFESSOR`:

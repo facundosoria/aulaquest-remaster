@@ -1,7 +1,10 @@
 package com.aulaquest.identity.domain;
 
+import java.text.Normalizer;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -115,6 +118,39 @@ public class Account {
 		return normalized;
 	}
 
+	/** Un dato con el que no se puede crear una cuenta: el nombre de su columna y un código fijo, sin copiar el valor. */
+	public record FieldProblem(String field, String code) {
+	}
+
+	/**
+	 * Lo que impediría invitar con estos datos, con las mismas reglas del alta. Solo mira los datos: no dice si el
+	 * correo ya tiene cuenta.
+	 *
+	 * @param domains los permitidos de la organización ({@code PAR-26})
+	 * @return vacía si la cuenta se podría crear
+	 */
+	public static List<FieldProblem> problemsWith(String email, String firstNames, String lastNames, List<?> domains) {
+		List<FieldProblem> problems = new ArrayList<>();
+		try {
+			if (!InvitationPolicy.isAllowedDomain(domains, normalizeEmail(email))) {
+				problems.add(new FieldProblem("email", "domain_not_allowed"));
+			}
+		} catch (ProblemException invalid) {
+			problems.add(new FieldProblem("email", "invalid_email"));
+		}
+		addNameProblem(problems, "first_names", firstNames);
+		addNameProblem(problems, "last_names", lastNames);
+		return List.copyOf(problems);
+	}
+
+	private static void addNameProblem(List<FieldProblem> problems, String field, String value) {
+		try {
+			requireName(value, field);
+		} catch (ProblemException invalid) {
+			problems.add(new FieldProblem(field, "invalid_name"));
+		}
+	}
+
 	public void activate() {
 		become(role == Role.STUDENT && status == AccountStatus.PENDING_EMAIL
 				? AccountStatus.PENDING_COURSE : AccountStatus.ACTIVE);
@@ -134,6 +170,28 @@ public class Account {
 		become(AccountStatus.SUSPENDED);
 	}
 
+	/** Solo vuelve una suspendida: activar una pendiente es otra cosa. */
+	public void reactivate() {
+		if (status != AccountStatus.SUSPENDED) {
+			throw new ProblemException(ProblemType.CONFLICT, "La cuenta no está suspendida.");
+		}
+		become(AccountStatus.ACTIVE);
+	}
+
+	/**
+	 * Solo una cuenta activada y viva. Un alumno sin curso que deja de ser alumno ya no espera ninguno: queda activa.
+	 */
+	public void changeRole(Role next) {
+		if (status == AccountStatus.PENDING_EMAIL || status == AccountStatus.DEACTIVATED) {
+			throw new ProblemException(ProblemType.CONFLICT,
+					"El rol se cambia en una cuenta activada y sin dar de baja.");
+		}
+		this.role = next;
+		if (status == AccountStatus.PENDING_COURSE) {
+			become(AccountStatus.ACTIVE);
+		}
+	}
+
 	public void deactivate(Instant now) {
 		become(AccountStatus.DEACTIVATED);
 		this.deactivatedAt = now;
@@ -143,6 +201,26 @@ public class Account {
 	public void changePassword(String newPasswordHash) {
 		this.passwordHash = newPasswordHash;
 		this.mustChangePassword = false;
+	}
+
+	/** El administrador que perdió su correo elige otro, junto con su clave. */
+	public void recoverAccess(String newEmail, String newPasswordHash) {
+		this.email = normalizeEmail(newEmail);
+		changePassword(newPasswordHash);
+	}
+
+	/**
+	 * La persona corrige su nombre. Se guarda compuesto (NFC) y con un solo espacio entre palabras, y pasa por la misma
+	 * lista y el mismo tope que el de una cuenta nueva, medido ya normalizado.
+	 */
+	public void rename(String newFirstNames, String newLastNames) {
+		String first = requireName(tidy(newFirstNames), "Los nombres");
+		this.lastNames = requireName(tidy(newLastNames), "Los apellidos");
+		this.firstNames = first;
+	}
+
+	private static String tidy(String name) {
+		return name == null ? null : Normalizer.normalize(name, Normalizer.Form.NFC).strip().replaceAll(" {2,}", " ");
 	}
 
 	private void become(AccountStatus next) {

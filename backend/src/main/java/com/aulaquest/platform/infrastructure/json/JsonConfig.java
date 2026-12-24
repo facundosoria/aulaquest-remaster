@@ -41,7 +41,7 @@ import tools.jackson.databind.type.LogicalType;
  * <p>Y una fecha tiene que caer entre 1900 y 9999: una como {@code +999999999-12-31} se lee bien en Java y la base
  * no la puede guardar. Es ilegible y responde 400 ({@code PLAN.md} §11 n.º 222).
  *
- * <p>Y ningún texto puede traer U+0000 ({@link NulRejectingParser}, n.º 221).
+ * <p>Y ningún texto puede traer U+0000 ni un surrogate suelto ({@link NulRejectingParser}, n.º 221 y 670).
  */
 @Configuration
 public class JsonConfig {

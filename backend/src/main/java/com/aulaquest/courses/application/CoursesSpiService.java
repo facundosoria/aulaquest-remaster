@@ -41,8 +41,11 @@ public class CoursesSpiService implements CohortDirectory, CohortRoster, CohortM
 	private final Cohorts cohorts;
 	private final Enrollments enrollments;
 	private final AccountDirectory accounts;
+	private final ProfessorAccounts professors;
 
-	public CoursesSpiService(Cohorts cohorts, Enrollments enrollments, AccountDirectory accounts) {
+	public CoursesSpiService(Cohorts cohorts, Enrollments enrollments, AccountDirectory accounts,
+			ProfessorAccounts professors) {
+		this.professors = professors;
 		this.cohorts = cohorts;
 		this.enrollments = enrollments;
 		this.accounts = accounts;
@@ -93,21 +96,29 @@ public class CoursesSpiService implements CohortDirectory, CohortRoster, CohortM
 		if (cohortId == null || accountId == null) {
 			return Optional.empty();
 		}
-		return cohorts.findByIdAndActiveTrue(cohortId).flatMap(cohort -> cohort.roleOf(accountId));
+		return cohorts.findByIdAndActiveTrue(cohortId).flatMap(cohort -> professors.roleIn(cohort, accountId));
 	}
 
 	@Override
 	@Transactional(readOnly = true)
 	public Set<UUID> cohortsWhereStaff(UUID accountId) {
 		requireOrganization();
-		return accountId == null ? Set.of() : Set.copyOf(cohorts.findIdsWhereStaff(accountId));
+		if (accountId == null) {
+			return Set.of();
+		}
+		Set<UUID> assigned = cohorts.findIdsWhereStaff(accountId);
+		return assigned.isEmpty() || !professors.teachesToday(accountId) ? Set.of() : Set.copyOf(assigned);
 	}
 
 	@Override
 	@Transactional(readOnly = true)
 	public List<StaffMember> staff(UUID cohortId) {
 		requireOrganization();
-		return cohortId == null ? List.of() : cohorts.findStaff(cohortId);
+		if (cohortId == null) {
+			return List.of();
+		}
+		return professors.counting(cohorts.findStaff(cohortId)).stream()
+				.map(assignment -> new StaffMember(assignment.accountId(), assignment.role())).toList();
 	}
 
 	@Override

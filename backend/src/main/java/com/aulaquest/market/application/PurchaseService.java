@@ -61,9 +61,12 @@ public class PurchaseService {
 	private final ApplicationEventPublisher events;
 	private final TransactionTemplate transaction;
 	private final Clock clock;
+	private final SellableItems sellable;
 
 	public PurchaseService(Orders orders, RowLocks locks, MarketGuard guard, CohortMemberships memberships,
-			EconomyLedger ledger, ApplicationEventPublisher events, PlatformTransactionManager transactions, Clock clock) {
+			EconomyLedger ledger, ApplicationEventPublisher events, PlatformTransactionManager transactions, Clock clock,
+			SellableItems sellable) {
+		this.sellable = sellable;
 		this.orders = orders;
 		this.locks = locks;
 		this.guard = guard;
@@ -114,6 +117,10 @@ public class PurchaseService {
 			// transacción con el estado de antes de esperar, y diría "activa" aunque se haya archivado.
 			throw memberships.isValidatedStudent(cohortId, studentId) ? unavailable(UnavailableReason.COHORT_NOT_ACTIVE)
 					: MarketGuard.forbidden();
+		}
+		// Una oferta publicada antes de que su tipo dejara de venderse: no se cobra ni se entrega.
+		if (!sellable.sells(offer.itemType())) {
+			throw unavailable(UnavailableReason.NO_EFFECT_YET);
 		}
 		// La hora y el stock, después de los bloqueos de la oferta y de la cohorte. La compra se guarda antes de
 		// mirar el stock: un doble clic sobre la última unidad choca contra la clave (y repite la compra) en vez
@@ -170,6 +177,7 @@ public class PurchaseService {
 			case INACTIVE -> "La oferta está desactivada.";
 			case EXPIRED -> "La oferta venció.";
 			case SOLD_OUT -> "La oferta está agotada.";
+			case NO_EFFECT_YET -> "Ese ítem todavía no tiene efecto: no se vende.";
 		};
 		return new ProblemException(ProblemType.OFFER_UNAVAILABLE, detail, Map.of("reason", reason.name()));
 	}
