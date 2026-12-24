@@ -8,8 +8,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.aulaquest.grading.spi.GradingJobView;
+import com.aulaquest.grading.spi.GradingJobs;
 import com.aulaquest.grading.spi.GradingQueue;
 import com.aulaquest.grading.spi.GradingRequest;
+import com.aulaquest.grading.spi.JobStatus;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
 import com.aulaquest.practical.domain.PracticalContent;
@@ -44,15 +47,17 @@ public class ReferenceRunService {
 	private final ReferenceRuns runs;
 	private final RowLocks locks;
 	private final GradingQueue queue;
+	private final GradingJobs jobs;
 	private final TransactionTemplate transaction;
 	private final Clock clock;
 
 	public ReferenceRunService(Contents contents, ReferenceRuns runs, RowLocks locks, GradingQueue queue,
-			PlatformTransactionManager transactions, Clock clock) {
+			GradingJobs jobs, PlatformTransactionManager transactions, Clock clock) {
 		this.contents = contents;
 		this.runs = runs;
 		this.locks = locks;
 		this.queue = queue;
+		this.jobs = jobs;
 		this.transaction = new TransactionTemplate(transactions);
 		this.clock = clock;
 	}
@@ -119,9 +124,26 @@ public class ReferenceRunService {
 				now.minus(1, ChronoUnit.HOURS)) > MAX_PER_HOUR) {
 			throw busy("Hasta " + MAX_PER_HOUR + " pruebas por hora en un desafío.", HOUR_RETRY_AFTER_SECONDS);
 		}
-		if (runs.countByStatusAndRequestedByIsNotNull(ReferenceRunStatus.QUEUED) > MAX_QUEUED) {
+		if (unfinished() > MAX_QUEUED) {
 			throw busy("Hasta " + MAX_QUEUED + " pruebas en curso en la organización.", QUEUED_RETRY_AFTER_SECONDS);
 		}
+	}
+
+	/**
+	 * Lo que las personas de la organización tienen sin terminar: las pruebas en cola y las reemplazadas cuyo trabajo
+	 * sigue en la cola de corrección, que es una sola para toda la instalación. Deja de contar cuando el trabajo termina,
+	 * falla o vence. Se miran las últimas 100 reemplazadas: los trabajos se toman en orden de llegada, así que una más
+	 * vieja ya terminó.
+	 */
+	private long unfinished() {
+		return runs.countByStatusAndRequestedByIsNotNull(ReferenceRunStatus.QUEUED) + runs
+				.findTop100ByStatusAndRequestedByIsNotNullOrderByFinishedAtDescIdDesc(ReferenceRunStatus.SUPERSEDED)
+				.stream()
+				.filter(run -> jobs.findByKey(REQUESTER, run.requestKey())
+						.map(GradingJobView::status)
+						.filter(status -> status == JobStatus.QUEUED || status == JobStatus.RUNNING)
+						.isPresent())
+				.count();
 	}
 
 	private static ProblemException busy(String detail, int retryAfterSeconds) {

@@ -170,8 +170,9 @@ practical_reference_run (@TenantId)
   responde 429.
 - Cambiar el contenido o verificar otra versión pasa la `QUEUED` a `SUPERSEDED`. Su trabajo termina y no se mira.
 - Cupos, dentro de la transacción del pedido y con el candado de la cola ya tomado por `GradingQueue.submit`: 10
-  `requested_by` no nulos por hora y desafío; 5 `QUEUED` pedidas por personas en la organización. El `CONTROL` del
-  sistema no los gasta.
+  `requested_by` no nulos por hora y desafío; 5 pruebas sin terminar pedidas por personas en la organización, que son
+  las `QUEUED` y las `SUPERSEDED` cuyo trabajo sigue en la cola o corriendo (la cola es una sola para toda la
+  instalación). Deja de contar cuando el trabajo termina, falla o vence. El `CONTROL` del sistema no los gasta.
 
 ### `practical`: comparar
 

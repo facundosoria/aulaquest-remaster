@@ -284,6 +284,9 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
   0 a la tercera muerte (41).
 - Si pasa de 400 líneas: primero comparar y esperar, después 39 a 41.
 
+- **De la revisión de T7:** una prueba vieja en cola ocupa el lugar único del desafío: antes de crear el control
+  automático hay que reemplazarla (con su bloqueo), o el alta choca con el índice.
+
 ## T11 — Lo que ve cada uno
 
 - **Depende de:** T10
