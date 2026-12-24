@@ -88,7 +88,7 @@ public class AttemptsSpiService implements AttemptLocks, AttemptDirectory {
 	public boolean correctionVisible(UUID attemptId) {
 		requireTenant();
 		Optional<Attempt> found = attempts.findById(attemptId);
-		if (found.isEmpty() || found.get().status() != AttemptStatus.GRADED) {
+		if (found.isEmpty() || !found.get().counts()) {
 			return false;
 		}
 		Attempt attempt = found.get();
@@ -103,7 +103,8 @@ public class AttemptsSpiService implements AttemptLocks, AttemptDirectory {
 
 	private static AttemptView view(Attempt attempt) {
 		return new AttemptView(attempt.id(), attempt.challengeId(), attempt.cohortId(), attempt.studentId(),
-				attempt.status(), attempt.closedAt(), attempt.passed(), attempt.isGradingPending());
+				attempt.status(), attempt.closedAt(), attempt.isAnnulled() ? Boolean.FALSE : attempt.passed(),
+				attempt.isGradingPending());
 	}
 
 	static OpenAttempt open(Attempt attempt) {

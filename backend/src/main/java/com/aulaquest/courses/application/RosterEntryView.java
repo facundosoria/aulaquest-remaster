@@ -1,0 +1,21 @@
+package com.aulaquest.courses.application;
+
+import java.util.UUID;
+
+import com.aulaquest.courses.domain.RosterEntry;
+import com.aulaquest.courses.domain.RosterStatus;
+
+public record RosterEntryView(UUID id, String email, String firstNames, String lastNames, String studentNumber,
+		RosterStatus status) {
+
+	static RosterEntryView of(RosterEntry entry) {
+		return new RosterEntryView(entry.id(), entry.email(), entry.firstNames(), entry.lastNames(),
+				entry.studentNumber(), entry.status());
+	}
+
+	/** Sin los datos de la persona: registrar este record no tiene que escribirlos. */
+	@Override
+	public String toString() {
+		return "RosterEntryView[" + id + "]";
+	}
+}

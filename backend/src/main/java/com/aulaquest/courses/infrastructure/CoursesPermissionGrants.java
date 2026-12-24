@@ -8,6 +8,8 @@ import org.springframework.stereotype.Component;
 
 import static com.aulaquest.courses.domain.CoursesPermissions.COHORTS_ARCHIVE_ALL;
 import static com.aulaquest.courses.domain.CoursesPermissions.COHORTS_CREATE;
+import static com.aulaquest.courses.domain.CoursesPermissions.CONTENTS_READ;
+import static com.aulaquest.courses.domain.CoursesPermissions.CONTENTS_WRITE;
 import static com.aulaquest.courses.domain.CoursesPermissions.COHORTS_MANAGE_ALL;
 import static com.aulaquest.courses.domain.CoursesPermissions.COHORTS_READ;
 import static com.aulaquest.courses.domain.CoursesPermissions.COHORTS_READ_ALL;
@@ -18,6 +20,7 @@ import static com.aulaquest.courses.domain.CoursesPermissions.COURSE_BASES_WRITE
 import static com.aulaquest.courses.domain.CoursesPermissions.ENROLLMENTS_READ;
 import static com.aulaquest.courses.domain.CoursesPermissions.ENROLLMENTS_SELF;
 import static com.aulaquest.courses.domain.CoursesPermissions.ENROLLMENTS_WRITE;
+import static com.aulaquest.courses.domain.CoursesPermissions.ROSTER_WRITE;
 
 /**
  * Los permisos de {@code courses} por rol, del catálogo del sistema viejo ({@code course.*}). El
@@ -29,7 +32,8 @@ import static com.aulaquest.courses.domain.CoursesPermissions.ENROLLMENTS_WRITE;
 class CoursesPermissionGrants implements PermissionGrants {
 
 	private static final Set<String> TEACHING = Set.of(COURSE_BASES_READ, COURSE_BASES_WRITE, COHORTS_READ,
-			COHORTS_CREATE, COHORTS_WRITE, ENROLLMENTS_READ, ENROLLMENTS_WRITE);
+			COHORTS_CREATE, COHORTS_WRITE, ENROLLMENTS_READ, ENROLLMENTS_WRITE, CONTENTS_READ, CONTENTS_WRITE,
+			ROSTER_WRITE);
 
 	@Override
 	public Set<String> forRole(String role) {
@@ -38,7 +42,7 @@ class CoursesPermissionGrants implements PermissionGrants {
 					COHORTS_ARCHIVE_ALL, ENROLLMENTS_SELF));
 			case "GESTOR" -> union(TEACHING, Set.of(COHORTS_MANAGE_ALL));
 			case "PROFESSOR" -> TEACHING;
-			case "STUDENT" -> Set.of(COHORTS_READ, ENROLLMENTS_SELF);
+			case "STUDENT" -> Set.of(COHORTS_READ, ENROLLMENTS_SELF, CONTENTS_READ);
 			default -> Set.of();
 		};
 	}
