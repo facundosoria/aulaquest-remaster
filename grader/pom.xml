@@ -85,6 +85,10 @@
 			<plugin>
 				<artifactId>maven-surefire-plugin</artifactId>
 				<version>3.6.1</version>
+				<!-- Las clases de prueba se reparten en 4 JVM: las que esperan plazos fijos no frenan a las demás. -->
+				<configuration>
+					<forkCount>4</forkCount>
+				</configuration>
 			</plugin>
 			<!-- El paquete es el jar y, al lado, target/lib con sus dependencias: java -jar <jar> <configuración> -->
 			<plugin>

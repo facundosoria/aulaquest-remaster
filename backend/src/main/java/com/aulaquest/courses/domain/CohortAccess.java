@@ -6,6 +6,8 @@ import java.util.Set;
 import com.aulaquest.courses.spi.StaffRole;
 
 import static com.aulaquest.courses.domain.CoursesPermissions.COHORTS_ARCHIVE_ALL;
+import static com.aulaquest.courses.domain.CoursesPermissions.CONTENTS_READ;
+import static com.aulaquest.courses.domain.CoursesPermissions.CONTENTS_WRITE;
 import static com.aulaquest.courses.domain.CoursesPermissions.COHORTS_MANAGE_ALL;
 import static com.aulaquest.courses.domain.CoursesPermissions.COHORTS_READ;
 import static com.aulaquest.courses.domain.CoursesPermissions.COHORTS_READ_ALL;
@@ -72,6 +74,21 @@ public record CohortAccess(Optional<StaffRole> role, boolean validatedStudent, S
 	/** Aprobar, rechazar, retirar y cargar la condición final: gestor o docente de la cohorte, o el administrador. */
 	public boolean canWriteEnrollments() {
 		return has(ENROLLMENTS_WRITE) && (writesHere() || has(COHORTS_WRITE_ALL));
+	}
+
+	/** El material: quien da la cohorte, quien la cursa o quien ve todas. */
+	public boolean canReadContents() {
+		return has(CONTENTS_READ) && (role.isPresent() || validatedStudent || has(COHORTS_READ_ALL));
+	}
+
+	/** Las secciones ocultas son del personal. */
+	public boolean seesHiddenContents() {
+		return role.isPresent() || has(COHORTS_READ_ALL);
+	}
+
+	/** Como editar la cohorte: papel con escritura, o el administrador en cualquiera. */
+	public boolean canWriteContents() {
+		return has(CONTENTS_WRITE) && (writesHere() || has(COHORTS_WRITE_ALL));
 	}
 
 	/** El código es para el personal: quien da la cohorte o quien puede ver o manejar todas. */
