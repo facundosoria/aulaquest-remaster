@@ -52,7 +52,7 @@ reintentos. Rutas abreviadas como en `spec.md` (`ntf/`, `ntf-mig/`, `ntf-res/`, 
 | `POST /notifications/read-all` | `@Authenticated` | — | 200 `{updated}` |
 
 - `NotificationResponse`: `{id, kind, category, title, body, link, createdAt, readAt}`. `kind`:
-  `CHALLENGE_PUBLISHED`, `ATTEMPT_GRADED`, `COINS_GRANTED`, `COINS_REMOVED`, `COINS_GRANT_VOIDED`,
+  `CHALLENGE_PUBLISHED`, `ATTEMPT_GRADED`, `ATTEMPT_CORRECTED`, `COINS_GRANTED`, `COINS_REMOVED`, `COINS_GRANT_VOIDED`,
   `COMMUNITY_ANSWER`, `COMMUNITY_COMMENT`, `COMMUNITY_ANSWER_ACCEPTED`, `COMMUNITY_VALIDATED`,
   `COMMUNITY_HIDDEN`, `COMMUNITY_REPORT`, `COMMUNITY_REPORT_RESOLVED`. `category` sale del tipo:
   `CHALLENGES`, `COINS`, `COMMUNITY` (la usan las preferencias, más adelante). `link`: ruta del front
@@ -97,6 +97,7 @@ pedido que publicó no se entera y el aviso no se crea.
 |---|---|---|---|
 | `challenges.spi.event.ChallengePublished` | Pide el título a `ChallengeDirectory` y el nombre a `CohortDirectory`; un aviso `CHALLENGE_PUBLISHED` por cada alumno de `CohortRoster.validatedStudents`, enlace al desafío | `challengeId` | Ningún alumno recibe el aviso (es una transacción para todos). Se pierde: el desafío sigue visible en su pantalla |
 | `challenges.spi.event.AttemptGraded` | Aviso `ATTEMPT_GRADED` al `studentId` con el número de intento y el título, sin la nota; enlace al intento | `attemptId` | Se pierde el aviso; la nota está en la pantalla del intento |
+| `challenges.spi.event.AttemptCorrected` | Aviso `ATTEMPT_CORRECTED` al `studentId` con el título, sin las notas, el motivo ni quién; enlace al intento. Un aviso por cambio (`challenges-notas`, `PLAN.md` §11 n.º 752 y 753) | `revisionId` | Se pierde el aviso, sin reintento; el cambio queda en el historial del intento |
 | `economy.spi.event.CoinsMoved` (solo `MANUAL_GRANT_CREDIT`, `MANUAL_GRANT_DEBIT`, `REVERSAL`) | Aviso `COINS_GRANTED`, `COINS_REMOVED` o `COINS_GRANT_VOIDED` al `studentId` con el monto y la cohorte; enlace a la cuenta. Los otros tipos se ignoran | `entryId` | Se pierde el aviso; el movimiento está en la cuenta |
 | `community.spi.event.AnswerPosted` | Aviso `COMMUNITY_ANSWER` al autor de la publicación, salvo que sea quien respondió | `answerId` | Se pierde el aviso |
 | `community.spi.event.CommentPosted` | Aviso `COMMUNITY_COMMENT` al autor de lo comentado, salvo que sea quien comentó | `commentId` | Se pierde el aviso |

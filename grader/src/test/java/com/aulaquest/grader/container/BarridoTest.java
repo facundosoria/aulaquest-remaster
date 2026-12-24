@@ -143,4 +143,17 @@ class BarridoTest {
 		assertThatExceptionOfType(ContainerException.class).isThrownBy(() -> api.verify(List.of(IMAGE)))
 				.withMessageContaining(IMAGE);
 	}
+
+	@Test
+	void con_otro_almacen_de_imagenes_no_sirve() throws Exception {
+		DockerApi api = new DockerApi(() -> docker);
+		for (String status : List.of("[[\"Backing Filesystem\",\"extfs\"]]", "[]", "null")) {
+			docker.on("info", 200, INFO.replace("}", ",\"DriverStatus\":" + status + "}"));
+			assertThatExceptionOfType(ContainerException.class).as(status).isThrownBy(() -> api.verify(List.of(IMAGE)))
+					.withMessageContaining("containerd");
+		}
+		docker.on("info", 200,
+				INFO.replace("}", ",\"DriverStatus\":[[\"driver-type\",\"io.containerd.snapshotter.v1\"]]}"));
+		api.verify(List.of(IMAGE));
+	}
 }
