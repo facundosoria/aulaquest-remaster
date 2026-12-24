@@ -174,6 +174,11 @@ administrando, y al aceptar el pedido siguiente anda.
 
 El tipo nuevo cambia la lista cerrada que comprueba `NotificationKindTest`; el cambio de ese test va aparte.
 
+Después de la revisión: `AvisoDeTerminosFallidoIT` prueba `PLAN.md` §11 n.º 847 (falla la segunda tanda: publicar da 201,
+quedan los avisos de la primera y la línea del oyente lleva la clase del error, sin mensaje ni traza). Rotura atrapada:
+`TenantScope.run` en lugar de `EventScope.run`. Aparte del oyente, Hibernate copia el mensaje de todo error de la base en
+un `WARN` de `org.hibernate.orm.jdbc.error`: el test deja esas líneas afuera.
+
 ## T7 — De punta a punta
 
 - **Depende de:** T5
