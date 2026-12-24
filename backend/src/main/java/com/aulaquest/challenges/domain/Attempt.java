@@ -122,6 +122,12 @@ public class Attempt {
 	@Column(name = "unrecovered_coins", nullable = false, precision = 12, scale = 2)
 	private BigDecimal unrecoveredCoins = BigDecimal.ZERO;
 
+	@Column(name = "annulled_at")
+	private Instant annulledAt;
+
+	@Column(name = "annulled_by")
+	private UUID annulledBy;
+
 	protected Attempt() {
 	}
 
@@ -230,8 +236,8 @@ public class Attempt {
 	 * @param passedElsewhere si otro intento normal tiene aprobado el desafío
 	 */
 	public void correct(BigDecimal score, boolean passed, int xp, boolean passedElsewhere) {
-		if (status != AttemptStatus.GRADED) {
-			throw new IllegalStateException("Solo se corrige un intento corregido, no uno " + status);
+		if (status != AttemptStatus.GRADED || isAnnulled()) {
+			throw new IllegalStateException("Solo se corrige un intento corregido y sin anular, no uno " + status);
 		}
 		if (xp < 0 || !passed && xp > 0 || kind == AttemptKind.RECOVERY && (xp != 0 || passedElsewhere)) {
 			throw new IllegalArgumentException("Esa experiencia no le corresponde a este intento: " + xp);
@@ -244,6 +250,38 @@ public class Attempt {
 	}
 
 	/**
+	 * Lo anula: deja de contar para la nota, el resultado, los intentos usados y el premio de los demás, y ya no da
+	 * experiencia. La nota y el veredicto quedan como estaban, a la vista. Es definitivo.
+	 */
+	public void annul(UUID by, Instant now) {
+		if (status != AttemptStatus.GRADED || isAnnulled()) {
+			throw new IllegalStateException("Solo se anula un intento corregido y sin anular, no uno " + status);
+		}
+		this.annulledAt = Objects.requireNonNull(now);
+		this.annulledBy = Objects.requireNonNull(by);
+		this.xpAwarded = 0;
+		this.revision++;
+	}
+
+	/** Si cuenta: corregido y sin anular. Las consultas de {@code Attempts} que dicen "sin anular" usan lo mismo. */
+	public boolean counts() {
+		return status == AttemptStatus.GRADED && !isAnnulled();
+	}
+
+	/** Si la nota que se muestra la puso el docente: anular es una revisión que no la cambia. */
+	public boolean gradedByTeacher() {
+		return revision > (isAnnulled() ? 1 : 0);
+	}
+
+	public boolean isAnnulled() {
+		return annulledAt != null;
+	}
+
+	public Instant annulledAt() {
+		return annulledAt;
+	}
+
+	/**
 	 * Lo que quedó después de acomodar la cuenta.
 	 *
 	 * @param kept las monedas que este intento sigue teniendo pagadas
@@ -252,7 +290,7 @@ public class Attempt {
 	 */
 	public void adjusted(BigDecimal kept, int livesMoved) {
 		this.coinsAwarded = kept.setScale(0, RoundingMode.DOWN).intValueExact();
-		this.unrecoveredCoins = passed ? BigDecimal.ZERO : kept;
+		this.unrecoveredCoins = passed && !isAnnulled() ? BigDecimal.ZERO : kept;
 		if (livesMoved == 0) {
 			return;
 		}

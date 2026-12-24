@@ -58,6 +58,12 @@ public final class RosterCsv {
 	 * @param studentNumber {@code null} si no vino
 	 */
 	public record Row(int number, String email, String firstNames, String lastNames, String studentNumber) {
+
+		/** Sin los datos de la persona: una fila que termine en un log o en un error dice solo cuál es. */
+		@Override
+		public String toString() {
+			return "Row[number=" + number + "]";
+		}
 	}
 
 	/** Lo que la comprobación de la cuenta encontró mal en una fila. */

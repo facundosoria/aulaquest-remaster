@@ -149,7 +149,7 @@ class AttemptCloser {
 		boolean passed = Verdict.passed(score, settings.approvalThreshold());
 		// Con el resultado bloqueado: si otro intento normal tiene aprobado el desafío ahora, este no paga ni cuesta la
 		// vida que puso en juego. Uno de recuperación no depende de los demás.
-		boolean passedElsewhere = !attempt.isRecovery() && attempts.existsByChallengeIdAndStudentIdAndKindAndPassedTrue(
+		boolean passedElsewhere = !attempt.isRecovery() && attempts.existsByChallengeIdAndStudentIdAndKindAndPassedTrueAndAnnulledAtIsNull(
 				attempt.challengeId(), attempt.studentId(), AttemptKind.NORMAL);
 		attempt.decideRewards(passedElsewhere);
 		int due = PrizeDue.coins(passed, attempt.rewardCoins(),
@@ -183,7 +183,8 @@ class AttemptCloser {
 	/** El resultado se recalcula con todos los intentos corregidos del alumno en el desafío. */
 	private void settle(Result result, ChallengeSettings settings, boolean passedNow, Instant now) {
 		List<CountedAttempt.Graded> graded = attempts
-				.findByChallengeIdAndStudentIdAndStatus(result.challengeId(), result.studentId(), AttemptStatus.GRADED)
+				.findByChallengeIdAndStudentIdAndStatusAndAnnulledAtIsNull(result.challengeId(), result.studentId(),
+						AttemptStatus.GRADED)
 				.stream()
 				.map(a -> new CountedAttempt.Graded(a.id(), a.number(), a.score(), Boolean.TRUE.equals(a.passed())))
 				.toList();

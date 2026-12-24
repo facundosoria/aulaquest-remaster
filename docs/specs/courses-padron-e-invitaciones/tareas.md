@@ -84,6 +84,10 @@ Los correos de los tests son de `example.com`.
   | 7 de a uno | `agrega_y_borra_solo_quien_carga_...` | De los permisos, en `PadronIT` (T2) |
   | Borrar una usada es 409 | `borra_una_fila_sin_usar_...`, `una_fila_que_se_usa_...` | No mirar si está usada; borrar sin tomar la cohorte |
 
+De la revisión: los dominios permitidos se consultan una vez por archivo (`StudentInvitations.check`,
+`PadronIT.los_dominios_permitidos_se_consultan_una_vez_por_archivo`) y `RosterCsv.Row` como texto no lleva datos de la
+persona (`RosterCsvTest.una_fila_escrita_como_texto_no_lleva_datos_de_la_persona`).
+
 ## T3 — `identity` invita alumnos para otro módulo
 
 - **Depende de:** ninguna

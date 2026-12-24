@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import com.aulaquest.courses.domain.Cohort;
@@ -65,7 +66,7 @@ public class RosterService {
 	public RosterImport importFile(AuthenticatedUser user, UUID cohortId, byte[] file, boolean dryRun) {
 		// Antes de leer nada: a quien no puede cargar la lista no se le dice qué está mal en su archivo.
 		write.executeWithoutResult(tx -> requireOpen(guard.require(cohortId, user, CohortAccess::canWriteRoster)));
-		RosterCsv.Result read = RosterCsv.read(file, this::accountProblems);
+		RosterCsv.Result read = RosterCsv.read(file, accountCheck());
 		return write.execute(tx -> {
 			requireOpen(guard.requireLocked(cohortId, user, CohortAccess::canWriteRoster));
 			return add(user, cohortId, read, dryRun);
@@ -81,7 +82,7 @@ public class RosterService {
 	public RosterEntryView add(AuthenticatedUser user, UUID cohortId, String email, String firstNames,
 			String lastNames, String studentNumber) {
 		write.executeWithoutResult(tx -> requireOpen(guard.require(cohortId, user, CohortAccess::canWriteRoster)));
-		RosterCsv.Result read = RosterCsv.one(email, firstNames, lastNames, studentNumber, this::accountProblems);
+		RosterCsv.Result read = RosterCsv.one(email, firstNames, lastNames, studentNumber, accountCheck());
 		if (!read.errors().isEmpty()) {
 			throw new ProblemException(ProblemType.VALIDATION_ERROR, "Hay datos que no sirven.",
 					Map.of("errors", read.errors().stream().map(error -> fieldError(error.field(), error.code()))
@@ -126,9 +127,10 @@ public class RosterService {
 		return found.map(RosterEntryView::of);
 	}
 
-	/** Lo que {@code identity} no aceptaría de esa fila. */
-	private List<RosterCsv.Problem> accountProblems(RosterCsv.Row row) {
-		return students.problemsWith(row.email(), row.firstNames(), row.lastNames())
+	/** Lo que {@code identity} no aceptaría de cada fila; consulta lo de la organización una sola vez. */
+	private Function<RosterCsv.Row, List<RosterCsv.Problem>> accountCheck() {
+		StudentInvitations.Check accounts = students.check();
+		return row -> accounts.problemsWith(row.email(), row.firstNames(), row.lastNames())
 				.stream()
 				.map(problem -> new RosterCsv.Problem(problem.field(), problem.code()))
 				.toList();
