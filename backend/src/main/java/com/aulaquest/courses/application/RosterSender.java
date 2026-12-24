@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.aulaquest.courses.domain.Cohort;
@@ -13,6 +14,7 @@ import com.aulaquest.courses.domain.RosterEntry;
 import com.aulaquest.courses.domain.port.Cohorts;
 import com.aulaquest.courses.domain.port.InvitationSlots;
 import com.aulaquest.courses.domain.port.RosterEntries;
+import com.aulaquest.courses.domain.rules.EnrollmentRules;
 import com.aulaquest.courses.spi.CohortStatus;
 import com.aulaquest.identity.spi.OrganizationDirectory;
 import com.aulaquest.identity.spi.StudentInvitations;
@@ -24,6 +26,7 @@ import com.aulaquest.platform.spi.mail.MailSender;
 import com.aulaquest.platform.spi.tenant.TenantScope;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
@@ -40,13 +43,13 @@ public class RosterSender {
 
 	/** Cuántas filas se intentan por vuelta, salgan o no. */
 	static final int BATCH = 20;
-	/** A quien ya activó no se le repite el aviso antes: como mucho tres en 15 minutos. */
-	private static final Duration NOTICE_PAUSE = Duration.ofMinutes(5);
+	/** Con esta cantidad de filas que la base no dejó atender, la vuelta se corta. */
+	private static final int MAX_DEFERRED = 2;
 	private static final Logger log = LoggerFactory.getLogger(RosterSender.class);
 
-	/** {@code FULL}: no queda lugar. {@code DOWN}: la base falla y la fila sigue en cola. */
+	/** {@code FULL}: no queda lugar. {@code DEFERRED}: la base falla y la fila sigue en cola. */
 	private enum Outcome {
-		SENT, NOT_SENT, FULL, DOWN
+		SENT, NOT_SENT, FULL, DEFERRED
 	}
 
 	private record Waiting(UUID organizationId, UUID entryId, Instant queuedAt) {
@@ -57,19 +60,22 @@ public class RosterSender {
 	private final Cohorts cohorts;
 	private final RosterEnrollments enrollments;
 	private final StudentInvitations students;
+	private final RosterNotices notices;
 	private final OrganizationDirectory organizations;
 	private final MailSender mail;
 	private final CoursesTime time;
 	private final TransactionTemplate transaction;
 
 	public RosterSender(InvitationSlots slots, RosterEntries entries, Cohorts cohorts, RosterEnrollments enrollments,
-			StudentInvitations students, OrganizationDirectory organizations, MailSender mail, CoursesTime time,
+			StudentInvitations students, RosterNotices notices, OrganizationDirectory organizations, MailSender mail,
+			CoursesTime time,
 			PlatformTransactionManager transactions) {
 		this.slots = slots;
 		this.entries = entries;
 		this.cohorts = cohorts;
 		this.enrollments = enrollments;
 		this.students = students;
+		this.notices = notices;
 		this.organizations = organizations;
 		this.mail = mail;
 		this.time = time;
@@ -78,13 +84,15 @@ public class RosterSender {
 
 	/** @return cuántos correos salieron en esta vuelta */
 	public int sendBatch() {
+		transaction.executeWithoutResult(tx -> notices.forgetExpired(time.now()));
 		if (transaction.execute(tx -> slots.countFree(freeSince())) == 0) {
 			return 0;
 		}
 		int sent = 0;
+		int deferred = 0;
 		for (Waiting waiting : waiting()) {
 			Outcome outcome = send(waiting);
-			if (outcome == Outcome.FULL || outcome == Outcome.DOWN) {
+			if (outcome == Outcome.FULL || outcome == Outcome.DEFERRED && ++deferred == MAX_DEFERRED) {
 				break;
 			}
 			sent += outcome == Outcome.SENT ? 1 : 0;
@@ -103,8 +111,9 @@ public class RosterSender {
 	}
 
 	/**
-	 * Ante el 409 o el choque de {@link StudentInvitations#invite} se reintenta una vez en otra transacción. Lo que
-	 * siga fallando deja la fila en "no se puede invitar": no vuelve sola a la cola ni frena a las de atrás.
+	 * Ante el 409, el choque de datos o una falla pasajera (interbloqueo, espera vencida, serialización) se reintenta
+	 * una vez en otra transacción. Si la base sigue sin poder, la fila pasa al final de la cola; cualquier otro error la
+	 * deja en "no se puede invitar": no vuelve sola a la cola ni frena a las de atrás.
 	 */
 	private Outcome send(Waiting waiting) {
 		return TenantScope.call(waiting.organizationId(), () -> {
@@ -114,13 +123,14 @@ public class RosterSender {
 					return transaction.execute(tx -> sendOne(waiting.entryId()));
 				} catch (RuntimeException e) {
 					failure = e;
-					if (!isRace(e)) {
+					if (!isWorthRetrying(e)) {
 						break;
 					}
 				}
 			}
-			if (DatabaseOutage.causedBy(failure)) {
-				return Outcome.DOWN;
+			if (failure instanceof ConcurrencyFailureException || DatabaseOutage.causedBy(failure)) {
+				defer(waiting.entryId());
+				return Outcome.DEFERRED;
 			}
 			// Sin el mensaje del error: puede traer el correo.
 			log.warn("No se pudo invitar la fila {} de la lista ({}).", waiting.entryId(),
@@ -131,8 +141,18 @@ public class RosterSender {
 		});
 	}
 
-	private static boolean isRace(RuntimeException failure) {
-		return failure instanceof DataIntegrityViolationException
+	private void defer(UUID entryId) {
+		try {
+			transaction.executeWithoutResult(
+					tx -> entries.lockQueued(entryId).ifPresent(entry -> entry.defer(time.now())));
+		} catch (RuntimeException e) {
+			// Con la base caída tampoco se puede mover: sigue donde estaba.
+			log.warn("No se pudo mover la fila {} al final de la cola ({}).", entryId, e.getClass().getSimpleName());
+		}
+	}
+
+	private static boolean isWorthRetrying(RuntimeException failure) {
+		return failure instanceof DataIntegrityViolationException || failure instanceof ConcurrencyFailureException
 				|| failure instanceof ProblemException problem && problem.type() == ProblemType.CONFLICT;
 	}
 
@@ -146,20 +166,33 @@ public class RosterSender {
 		if (entry == null) {
 			return Outcome.NOT_SENT;
 		}
-		Cohort cohort = cohorts.findByIdAndActiveTrue(entry.cohortId())
-				.filter(found -> found.status() == CohortStatus.ACTIVE).orElse(null);
+		Cohort cohort = cohorts.findByIdAndActiveTrue(entry.cohortId()).orElse(null);
 		if (cohort == null || enrollments.emails(entry.cohortId()).contains(entry.email())) {
 			entry.unqueue();
 			return Outcome.NOT_SENT;
 		}
+		Optional<EnrollmentRules.Closed> closed = cohort.enrollmentRules()
+				.check(cohort.status() == CohortStatus.ACTIVE, time.today(), enrollments.occupied(entry.cohortId()));
+		if (closed.isPresent()) {
+			entry.holdBack(closed.get());
+			return Outcome.NOT_SENT;
+		}
 		Instant now = time.now();
-		switch (students.invite(entry.email(), entry.firstNames(), entry.lastNames())) {
+		StudentInvitations.Delivery delivery = students.deliver(entry.email(), entry.firstNames(), entry.lastNames(),
+				entry.selfRequested());
+		switch (delivery.result()) {
 			case INVITED -> {
+				// Con el tope de enlaces agotado no salió nada: ni figura como enviada ni gasta lugar.
+				if (!delivery.mailed()) {
+					entry.unqueue();
+					return Outcome.NOT_SENT;
+				}
 				entry.invited(now);
 			}
 			case ALREADY_ACTIVE -> {
-				if (entry.invitedAt() != null && entry.invitedAt().isAfter(now.minus(NOTICE_PAUSE))) {
-					entry.invited(entry.invitedAt());
+				UUID organizationId = TenantScope.current().orElseThrow();
+				if (!notices.allow(organizationId, entry.email(), now)) {
+					entry.unqueue();
 					return Outcome.NOT_SENT;
 				}
 				mail.send(notice(entry.email(), cohort));

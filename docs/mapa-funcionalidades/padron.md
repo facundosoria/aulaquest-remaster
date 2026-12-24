@@ -58,7 +58,9 @@ Tests: `PadronIT`, `PadronDeAUnoIT`, `InvitarPadronIT`, `RegistroPropioIT` y `Ro
 - De a uno, un dato que no sirve es 400 y uno que ya está, o la lista llena, 409; los dos primeros con
   `errors: [{field, code}]`. Borrar responde 204; una fila ya usada para inscribir es 409.
 - Invitar en una cohorte que no está activa es 409. Una fila queda `QUEUED`, después `INVITED` o `CANNOT_INVITE`; esta
-  última no se reintenta sola: se vuelve a encolar nombrándola. `ACTIVATED` no se guarda ni se filtra (400).
+  última no se reintenta sola: se vuelve a encolar nombrándola. Con la inscripción cerrada o llena no se manda: la
+  fila queda `NOT_INVITED` con `notSentReason` (`NOT_ACTIVE`, `CLOSED` o `FULL`). El aviso a quien ya activó sale
+  como mucho 3 veces cada 15 minutos por persona. `ACTIVATED` no se guarda ni se filtra (400).
 - El registro contesta antes de buscar: el mismo 202 esté o no en la lista, exista o no el código. Lo demás va a una
   cola en memoria de 200 pedidos (`RegistrationService`); si está llena o la aplicación se corta, se pide de nuevo.
   El cuarto pedido de un correo en 15 minutos es 429; una organización que no existe, 404.

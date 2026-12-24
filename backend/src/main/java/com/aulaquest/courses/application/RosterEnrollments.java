@@ -24,6 +24,11 @@ class RosterEnrollments {
 		this.accounts = accounts;
 	}
 
+	/** Las que ocupan lugar en la cohorte. */
+	long occupied(UUID cohortId) {
+		return enrollments.countByCohortIdAndActiveTrueAndStatusIn(cohortId, EnrollmentService.PLACE_HOLDING);
+	}
+
 	/** Como se guardan en la lista: en minúsculas. */
 	Set<String> emails(UUID cohortId) {
 		Set<UUID> enrolled = enrollments.findAccountIdsByCohortId(cohortId);

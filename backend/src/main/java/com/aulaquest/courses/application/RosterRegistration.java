@@ -37,6 +37,6 @@ class RosterRegistration implements StudentRegistrationSource {
 				.map(Cohort::id)
 				.filter(cohortId -> !enrollments.emails(cohortId).contains(email))
 				.flatMap(cohortId -> entries.findForUpdateByCohortIdAndEmail(cohortId, email))
-				.ifPresent(entry -> entry.queue(time.now()));
+				.ifPresent(entry -> entry.queueByRequest(time.now()));
 	}
 }

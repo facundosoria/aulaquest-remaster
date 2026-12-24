@@ -94,7 +94,11 @@ class RegistroPropioIT {
 		answers.add(respuesta(pedir(aula, active)));
 		answers.add(respuesta(pedir(aula, suspended)));
 		answers.add(respuesta(pedir(aula, gone)));
-		llenarLaCola(() -> answers.add(respuesta(pedir(aula, correo("cola-llena")))));
+		String full = correo("cola-llena");
+		enLista(aula, full);
+		llenarLaCola(() -> answers.add(respuesta(pedir(aula, full))));
+		// Está en la lista y aun así se descartó: con la cola llena no se busca dentro del pedido.
+		assertThat(estado(aula, full)).isEqualTo("NOT_INVITED");
 
 		assertThat(answers).hasSize(9).containsOnly(answers.getFirst());
 		assertThat(answers.getFirst()).startsWith("202 ACCEPTED []");
@@ -150,6 +154,28 @@ class RegistroPropioIT {
 		http.post().uri("/api/v1/auth/activation").contentType(MediaType.APPLICATION_JSON)
 				.body(Map.of("token", mails.lastTokenTo(email), "password", "una clave nueva y larga"))
 				.exchange().expectStatus().isNoContent();
+	}
+
+	@Test
+	void registrarse_no_le_gasta_al_administrador_los_reenvios() {
+		Aula aula = aula();
+		String email = correo("pendiente");
+		aula.escuela().as(Role.ADMIN).post().uri("/api/v1/accounts/invitations").contentType(MediaType.APPLICATION_JSON)
+				.body(Map.of("email", email, "firstNames", "Persona", "lastNames", "Invitada", "role", "STUDENT"))
+				.exchange().expectStatus().isCreated();
+		enLista(aula, email);
+
+		for (int i = 0; i < 3; i++) {
+			pedir(aula, email).expectStatus().isAccepted();
+			atender();
+		}
+		assertThat(mails.countTo(email)).isEqualTo(4);
+
+		UUID account = jdbc.queryForObject("select id from identity_account where organization_id = ? and email = ?",
+				UUID.class, aula.escuela().id(), email);
+		aula.escuela().as(Role.ADMIN).post().uri("/api/v1/accounts/{id}/invitation", account).exchange()
+				.expectStatus().isNoContent();
+		assertThat(mails.countTo(email)).isEqualTo(5);
 	}
 
 	@Test
