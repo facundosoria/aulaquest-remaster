@@ -4,9 +4,11 @@ import java.net.URI;
 import java.util.UUID;
 
 import com.aulaquest.identity.api.dto.AccountResponse;
+import com.aulaquest.identity.api.dto.ChangeRoleRequest;
 import com.aulaquest.identity.api.dto.CreateAccountRequest;
 import com.aulaquest.identity.api.dto.DeactivationRequest;
 import com.aulaquest.identity.api.dto.InviteAccountRequest;
+import com.aulaquest.identity.application.AccountRoleService;
 import com.aulaquest.identity.application.AccountService;
 import com.aulaquest.identity.application.AccountStatusService;
 import com.aulaquest.identity.application.AccountView;
@@ -21,6 +23,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -35,11 +38,20 @@ public class AccountController {
 	private final InvitationService invitations;
 
 	private final AccountStatusService statuses;
+	private final AccountRoleService roles;
 
-	public AccountController(AccountService accounts, InvitationService invitations, AccountStatusService statuses) {
+	public AccountController(AccountService accounts, InvitationService invitations, AccountStatusService statuses,
+			AccountRoleService roles) {
+		this.roles = roles;
 		this.accounts = accounts;
 		this.invitations = invitations;
 		this.statuses = statuses;
+	}
+
+	@RequirePermission(IdentityPermissions.ACCOUNTS_INVITE)
+	@PutMapping("/{id}/role")
+	public AccountResponse changeRole(@PathVariable UUID id, @Valid @RequestBody ChangeRoleRequest request) {
+		return AccountResponse.of(roles.change(CurrentUser.require(), id, request.role()));
 	}
 
 	/** Corta el acceso en el acto: cierra sus sesiones. */
