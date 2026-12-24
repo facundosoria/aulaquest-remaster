@@ -176,6 +176,13 @@ La condición (promocionado, regular, no regular, abandonó) la sigue cargando e
 muestra al lado de la nota final. Si se corrige una nota de un alumno que ya la tiene cargada, no cambia
 sola: la respuesta lo avisa.
 
+### Límite conocido
+
+Si el saldo máximo cortó el premio al cerrar, el intento muestra el premio entero en `coins_awarded` aunque se haya
+acreditado menos. Se acomoda cuando una corrección cambia el veredicto, con lo que dicen los asientos; sin cambio de
+veredicto queda como estaba, porque `challenges` no tiene cómo preguntarle a `economy` cuánto pagó sin cambiar su `spi`
+o el cierre. La cuenta y los saldos no se ven afectados.
+
 ## Fuera de alcance
 
 1. Reclamos del alumno (función n.º 20): puede usar "corregir" cuando exista.

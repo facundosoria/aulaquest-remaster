@@ -309,6 +309,49 @@ class CorregirNotaIT {
 		EconomyInvariants.assertHold(jdbc, curso.cohorte().id());
 	}
 
+	/** Decisión 708: sin cambio de veredicto, el que cobró sigue siendo el que cobró aunque haya otro aprobado. */
+	@Test
+	void sin_cambio_de_veredicto_el_que_cobro_conserva_su_experiencia_aunque_haya_otro_aprobado() {
+		Desafios.Curso curso = curso();
+		UUID desafio = desafio(curso, 70, 80);
+		UUID pago = id(intentar(curso.alumno(), desafio));
+		intentar(curso.alumno(), desafio);
+
+		GradeCorrector.Correction sube = notas.corregir(curso, pago, "90");
+
+		assertThat(sube.otherPassedAttempt()).isTrue();
+		assertThat(sube.xpMoved()).isEqualTo(50);
+		assertThat(notas.intento(pago)).containsEntry("xp_awarded", 225).containsEntry("rewards_suppressed", false);
+	}
+
+	/**
+	 * Decisión 709: el que pasa a aprobado al corregirlo lo está desde la corrección, no desde que se cerró el intento, y
+	 * esa fecha no se adelanta al corregirlo otra vez.
+	 */
+	@Test
+	void la_fecha_de_aprobado_es_la_de_la_correccion_y_no_se_adelanta_despues() {
+		Desafios.Curso curso = curso();
+		UUID desafio = desafio(curso, 50);
+		UUID a = id(intentar(curso.alumno(), desafio));
+		Timestamp cerrado = jdbc.queryForObject("SELECT closed_at FROM challenges_attempt WHERE id = ?", Timestamp.class, a);
+
+		notas.corregir(curso, a, "70");
+		Timestamp aprobado = (Timestamp) notas.resultado(desafio).get("first_passed_at");
+
+		assertThat(aprobado).isAfter(cerrado);
+		notas.corregir(curso, a, "90");
+		assertThat(notas.resultado(desafio).get("first_passed_at")).isEqualTo(aprobado);
+	}
+
+	/** Sin otro intento aprobado, la baja no dice que lo haya: es lo que el docente ve antes de confirmar. */
+	@Test
+	void al_bajar_el_unico_aprobado_no_dice_que_haya_otro() {
+		Desafios.Curso curso = curso();
+		UUID a = id(intentar(curso.alumno(), desafio(curso, 70)));
+
+		assertThat(notas.corregir(curso, a, "40").otherPassedAttempt()).isFalse();
+	}
+
 	/** Criterios 31 y 32 con la corrección de verdad. */
 	@Test
 	void con_un_intento_abierto_lo_que_se_decide_al_cerrarlo_sale_de_la_correccion() {
