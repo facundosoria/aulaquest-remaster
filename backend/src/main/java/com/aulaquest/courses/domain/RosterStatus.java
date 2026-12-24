@@ -6,5 +6,7 @@ public enum RosterStatus {
 	QUEUED,
 	INVITED,
 	CANNOT_INVITE,
-	ENROLLED
+	ENROLLED,
+	/** Solo para mostrar, nunca se guarda: una {@link #INVITED} cuya cuenta ya se activó. */
+	ACTIVATED
 }

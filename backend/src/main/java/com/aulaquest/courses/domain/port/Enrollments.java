@@ -47,6 +47,10 @@ public interface Enrollments {
 
 	long countByCohortIdAndActiveTrueAndStatusAndFinalStatusIsNull(UUID cohortId, EnrollmentStatus status);
 
+	/** Las cuentas que tienen alguna inscripción en la cohorte, en cualquier estado y también retirada. */
+	@Query("select e.accountId from Enrollment e where e.cohortId = :cohortId")
+	Set<UUID> findAccountIdsByCohortId(UUID cohortId);
+
 	/** Las de la cuenta con esos estados, sin retirar y de cohortes que no se dieron de baja. */
 	@Query("""
 			select e from Enrollment e

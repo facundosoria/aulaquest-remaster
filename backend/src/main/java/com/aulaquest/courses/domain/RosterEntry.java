@@ -57,6 +57,13 @@ public class RosterEntry {
 	@Column(name = "account_id")
 	private UUID accountId;
 
+	@Column(name = "queued_at")
+	private Instant queuedAt;
+
+	/** Cuándo salió el último correo para esta fila. */
+	@Column(name = "invited_at")
+	private Instant invitedAt;
+
 	@Column(name = "created_by", nullable = false, updatable = false)
 	private UUID createdBy;
 
@@ -85,6 +92,41 @@ public class RosterEntry {
 		}
 		this.accountId = accountId;
 		this.status = RosterStatus.ENROLLED;
+	}
+
+	/** Queda esperando su invitación; una usada o ya encolada no cambia. */
+	public boolean queue(Instant now) {
+		if (isUsed() || status == RosterStatus.QUEUED) {
+			return false;
+		}
+		this.status = RosterStatus.QUEUED;
+		this.queuedAt = now;
+		return true;
+	}
+
+	/** Sale de la cola sin que se le mande nada. */
+	public void unqueue() {
+		this.status = RosterStatus.NOT_INVITED;
+		this.queuedAt = null;
+	}
+
+	public void invited(Instant when) {
+		this.status = RosterStatus.INVITED;
+		this.queuedAt = null;
+		this.invitedAt = when;
+	}
+
+	public void cannotInvite() {
+		this.status = RosterStatus.CANNOT_INVITE;
+		this.queuedAt = null;
+	}
+
+	public Instant queuedAt() {
+		return queuedAt;
+	}
+
+	public Instant invitedAt() {
+		return invitedAt;
 	}
 
 	/** Si ya sirvió para inscribir a alguien: esa no se borra. */

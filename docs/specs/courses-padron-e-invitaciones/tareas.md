@@ -181,6 +181,23 @@ docente; que el gestor nunca pueda volver a invitar.
 - **La fila bloqueada (revisión de T5):** la tarea de envío toma la fila sin la cohorte, así que T4 lleva su propio test
   de una confirmación y un envío a la vez sobre la misma fila.
 - **Tamaño estimado:** 350 líneas.
+- **Evidencia entregada (2026-12-24), `InvitarPadronIT`** (decisiones: `PLAN.md` §11 n.º 820 a 828). Cada rotura se
+  hizo a propósito y el test falló:
+
+  | Criterio | Test | Rotura que lo hace fallar |
+  |---|---|---|
+  | 8 | `el_boton_encola_...`, `encola_quien_puede_...` | — |
+  | 9, el tope | `salen_veinte_por_minuto_...`, `lo_que_otra_instancia_...`, `dos_instancias_a_la_vez_...` | Contar el tope por organización |
+  | 9, sin dos invitaciones | `lo_que_falla_al_marcar_...`, `si_la_base_se_cae_...` | Marcar `INVITED` en otra transacción que la cuenta |
+  | 10 | `cada_correo_recibe_lo_que_corresponde_...` | Dejar en cola una fila que falló |
+  | 11 | `volver_a_invitar_..._tiene_tope` | Sacar la pausa del aviso |
+  | 20 | `veinte_filas_que_fallan_...` | Dejar en cola una fila que falló |
+  | 21 | `con_la_cuenta_suspendida_...` | Dejar en cola una fila que falló |
+  | Reintento | `ante_una_invitacion_a_mano_...`, `ante_un_choque_de_datos_...` | No reintentar |
+  | `ACTIVATED` | `activada_se_muestra_solo_en_las_invitadas_...` | Preguntar por todas las filas |
+  | Ya inscriptos | `quien_ya_tiene_inscripcion_..._no_se_encola_ni_se_invita` | No saltear al encolar; no saltear al enviar |
+  | La fila bloqueada | `mientras_el_alumno_confirma_...`, `una_confirmacion_que_llega_...` | — |
+  | n.º 827 | `si_la_cohorte_se_archiva_...` | No mirar que la cohorte siga activa |
 
 ## T5 — Quien está en la lista queda validado
 

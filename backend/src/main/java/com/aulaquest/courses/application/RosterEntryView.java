@@ -9,8 +9,12 @@ public record RosterEntryView(UUID id, String email, String firstNames, String l
 		RosterStatus status) {
 
 	static RosterEntryView of(RosterEntry entry) {
+		return of(entry, entry.status());
+	}
+
+	static RosterEntryView of(RosterEntry entry, RosterStatus shown) {
 		return new RosterEntryView(entry.id(), entry.email(), entry.firstNames(), entry.lastNames(),
-				entry.studentNumber(), entry.status());
+				entry.studentNumber(), shown);
 	}
 
 	/** Sin los datos de la persona: registrar este record no tiene que escribirlos. */
