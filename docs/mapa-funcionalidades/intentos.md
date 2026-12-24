@@ -36,6 +36,10 @@ paga monedas y XP y pone o devuelve la vida en juego.
   docente con papel de escritura cambia la nota de un intento corregido, con motivo. Se acomodan experiencia y
   resultado y, si cambia el veredicto, monedas y vida (`ChallengeStakes.adjust`); queda una revisión y sale
   `AttemptCorrected`.
+- **Anular** (`POST /api/v1/challenges/attempts/{id}/annulment`, con `?preview=true`; `GradeCorrector.annul`;
+  `challenges-notas/T4`): quien puede corregir. El intento corregido deja de contar para el resultado, los intentos
+  usados y "ya aprobó" (`Attempt.counts` y las consultas "sin anular" de `Attempts`), pierde la experiencia y el
+  premio, y se acomoda la vida. Sigue a la vista con `annulledAt`; no se corrige ni se anula de nuevo.
 - **Historial de la nota** (`GET /api/v1/challenges/attempts/{id}/revisions`, `GradeHistory`): el dueño y el
   personal con papel; al dueño no le llegan quién corrigió, lo no recuperado, si había otro aprobado ni
   `gradeNotice`.
