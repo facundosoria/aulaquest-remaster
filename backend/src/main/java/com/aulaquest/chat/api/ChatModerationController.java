@@ -7,6 +7,7 @@ import com.aulaquest.chat.api.dto.ReportRequest;
 import com.aulaquest.chat.api.dto.ResolveReportRequest;
 import com.aulaquest.chat.application.MessageDetails;
 import com.aulaquest.chat.application.ChatModerationService;
+import com.aulaquest.chat.application.ModerationActionDetails;
 import com.aulaquest.chat.application.ReportDetails;
 import com.aulaquest.chat.domain.ChatPermissions;
 import com.aulaquest.chat.domain.ReportStatus;
@@ -48,6 +49,14 @@ public class ChatModerationController {
 			@RequestParam(required = false) ReportStatus status, @RequestParam(defaultValue = "0") int page,
 			@RequestParam(defaultValue = "20") int size) {
 		return moderation.reports(CurrentUser.require(), cohortId, status, page, size);
+	}
+
+	/** El registro de moderación de la cohorte, con el motivo de cada acción. */
+	@RequirePermission(ChatPermissions.MODERATION_WRITE)
+	@GetMapping("/cohorts/{cohortId}/moderation-actions")
+	public PageResponse<ModerationActionDetails> history(@PathVariable UUID cohortId,
+			@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+		return moderation.history(CurrentUser.require(), cohortId, page, size);
 	}
 
 	@RequirePermission(ChatPermissions.MODERATION_WRITE)

@@ -12,6 +12,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
+import com.aulaquest.economy.application.AccountSweep;
 import com.aulaquest.economy.spi.AdjustmentReceipt;
 import com.aulaquest.economy.spi.ChallengeSettlement;
 import com.aulaquest.economy.spi.ChallengeStakes;
@@ -51,15 +52,17 @@ class AjusteDeVidasIT {
 	private final JdbcTemplate jdbc;
 	private final TransactionTemplate transaction;
 	private final EconomiaSpiIT.Oyente oyente;
+	private final AccountSweep sweep;
 
 	@Autowired
 	AjusteDeVidasIT(TestOrganizations organizations, ChallengeStakes stakes, JdbcTemplate jdbc,
-			PlatformTransactionManager transactions, EconomiaSpiIT.Oyente oyente) {
+			PlatformTransactionManager transactions, EconomiaSpiIT.Oyente oyente, AccountSweep sweep) {
 		this.organizations = organizations;
 		this.stakes = stakes;
 		this.jdbc = jdbc;
 		this.transaction = new TransactionTemplate(transactions);
 		this.oyente = oyente;
+		this.sweep = sweep;
 	}
 
 	@Test
@@ -370,6 +373,52 @@ class AjusteDeVidasIT {
 				e -> assertThat(e.type()).isEqualTo(ProblemType.NO_LIVES_LEFT));
 		assertThat(vidas(curso)).isEqualTo("0 0");
 		EconomyInvariants.assertHold(jdbc, curso.cohorte().id());
+	}
+
+	/** Las vidas que ya movieron sus ajustes se suman por intento: en otra cuenta se moverían dos veces. */
+	@Test
+	void el_de_recuperacion_de_otra_cuenta_no_mueve_vidas() {
+		Curso curso = curso(2, 10);
+		UUID recuperado = recuperado(curso);
+		UUID ajustado = UUID.randomUUID();
+		assertThat(vida(curso, ajustado, true, LifeOutcome.RECOVERED)).isEqualTo(1);
+		UUID segundo = UUID.randomUUID();
+		jdbc.update("""
+				INSERT INTO economy_account (id, organization_id, cohort_id, student_id, balance, lives, status,
+				    created_at, updated_at)
+				VALUES (gen_random_uuid(), ?, ?, ?, 0, 0, 'OPEN', now(), now())""", curso.escuela().id(),
+				curso.cohorte().id(), segundo);
+
+		for (SettlementAdjustment mal : List.of(
+				new SettlementAdjustment(UUID.randomUUID(), recuperado, curso.cohorte().id(), segundo, true,
+						BigDecimal.ZERO, LifeOutcome.RECOVERED, null),
+				new SettlementAdjustment(UUID.randomUUID(), ajustado, curso.cohorte().id(), segundo, false,
+						BigDecimal.ZERO, LifeOutcome.NOT_RECOVERED, null))) {
+			assertThatThrownBy(() -> ajustar(curso, mal)).isInstanceOf(IllegalArgumentException.class)
+					.hasMessageContaining("en otra cuenta");
+		}
+
+		assertThat(jdbc.queryForObject("SELECT lives FROM economy_account WHERE cohort_id = ? AND student_id = ?",
+				Integer.class, curso.cohorte().id(), segundo)).isZero();
+		assertThat(constancias(curso)).isEqualTo(1);
+	}
+
+	/** Un ajuste que solo mueve la vida también llega tarde si el cierre diario tomó la cuenta primero. */
+	@Test
+	void solo_la_vida_despues_del_cierre_diario_es_409() throws Exception {
+		Curso curso = curso(2, 10);
+		UUID a = jugado(curso, true);
+		assertThat(jdbc.update("UPDATE courses_enrollment SET active = false WHERE id = ?", curso.inscripcion()))
+				.isEqualTo(1);
+
+		List<Object> hechos = enFila(curso, () -> sweep.sweepOrganization(curso.escuela().id()),
+				() -> vida(curso, a, false, LifeOutcome.LOST));
+
+		assertThat(hechos.get(0)).isEqualTo(1);
+		assertThat(hechos.get(1)).isInstanceOfSatisfying(ProblemException.class,
+				e -> assertThat(e.type()).isEqualTo(ProblemType.ACCOUNT_CLOSED));
+		assertThat(vidas(curso)).isEqualTo("2 0");
+		assertThat(constancias(curso)).isZero();
 	}
 
 	/**
