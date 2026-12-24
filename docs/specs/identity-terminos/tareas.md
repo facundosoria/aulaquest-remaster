@@ -166,6 +166,14 @@ administrando, y al aceptar el pedido siguiente anda.
   pendientes o suspendidas.
 - **Tamaño estimado:** 280 líneas.
 
+**Comprobada el 2026-12-24** (decisiones: `PLAN.md` §11 n.º 845 a 848; medición en §12). Cada rotura se hizo a propósito y el test falló.
+
+| Criterio | Test (`AvisoDeTerminosIT`) | Rotura |
+|---|---|---|
+| 19 | `cada_cuenta_activada_recibe_uno_...`, con 1.050 cuentas | Cortar en la primera tanda; avisar dos veces con el evento repetido; avisar a pendientes y suspendidas |
+
+El tipo nuevo cambia la lista cerrada que comprueba `NotificationKindTest`; el cambio de ese test va aparte.
+
 ## T7 — De punta a punta
 
 - **Depende de:** T5

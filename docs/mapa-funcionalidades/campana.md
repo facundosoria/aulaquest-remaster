@@ -34,6 +34,7 @@ todos como leídos. Los avisos los escriben solos los oyentes de `notifications`
 | `COMMUNITY_HIDDEN` | `community` `ContentHidden` | el autor, con el motivo | la acción de moderación |
 | `COMMUNITY_REPORT` | `community` `ReportCreated` | el personal de la cohorte con papel de gestor o docente | el reporte |
 | `COMMUNITY_REPORT_RESOLVED` | `community` `ReportResolved` | quien reportó | el reporte |
+| `TERMS_PUBLISHED` | `identity` `TermsPublished` | cada cuenta activada de la organización, menos quien publicó; de a 500 | la organización y el número de versión |
 
 Nadie se avisa a sí mismo (quien responde su publicación, se da monedas, valida o resuelve lo suyo). No avisan:
 una compra, el premio de un desafío, las vidas, ni los eventos de `courses` (`docs/specs/notifications/plan.md`,
@@ -71,7 +72,7 @@ curl -c alumno.txt  -X POST localhost:8080/api/v1/auth/login -H 'Content-Type: a
    alumno responde la pregunta de otro y el autor ve `COMMUNITY_ANSWER`; un alumno reporta y el docente de la
    cohorte ve `COMMUNITY_REPORT`.
 
-Tests de integración (`./mvnw verify -Dmodulo=notifications`): `CampanaIT`, `RetencionCampanaIT`,
+Tests de integración (`./mvnw verify -Dmodulo=notifications`): `CampanaIT`, `AvisoDeTerminosIT`, `RetencionCampanaIT`,
 `HoraDespuesDelBloqueoCampanaIT`, `AvisosDesafiosYMonedasIT`, `AvisosComunidadIT`, `AvisosIT`,
 `AislamientoCampanaIT`,
 `AvisoDeCorreccionIT`; las reglas puras, `NotificationTextsTest`, `NotificationLinksTest`, `NotificationKindTest`.
