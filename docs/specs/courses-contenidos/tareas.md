@@ -45,6 +45,14 @@ archivos de prueba se arman en el test: no se sube material de nadie.
 - **Listo cuando:** criterios 1, 3, 4 y 7 + gate en verde.
 - **Evidencia:** `LinkRulesTest`, `ContenidosIT`; roturas: aceptar cualquier esquema, no mirar usuario y clave.
 - **Tamaño estimado:** 360 líneas.
+- **Estado (2026-12-24):** hecha; los criterios, en lo de enlaces.
+
+  | Criterio | Estado | Test | Rotura que lo pone en rojo |
+  |---|---|---|---|
+  | 1 | comprobado | `ContenidosIT.los_enlaces_aparecen_en_orden_...` | la lista en orden inverso; borrar la sección y dejar sus enlaces |
+  | 3 | comprobado | `LinkRulesTest`, `ContenidosIT.un_enlace_o_un_texto_...` | aceptar cualquier esquema; no mirar usuario y clave; aceptar cualquier carácter; largo corrido en uno |
+  | 4 | comprobado | `ContenidosIT.el_contenido_101_...`, `un_enlace_o_un_texto_...` | tope corrido en uno |
+  | 7 | comprobado | `ContenidosIT.el_segundo_que_edita_...` | no mirar la versión; escribir sin bloquear la cohorte |
 
 ## T9 — Ordenar
 

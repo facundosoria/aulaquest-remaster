@@ -1,12 +1,15 @@
 package com.aulaquest.courses.application;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import com.aulaquest.courses.domain.CohortAccess;
+import com.aulaquest.courses.domain.CourseContent;
 import com.aulaquest.courses.domain.CourseSection;
+import com.aulaquest.courses.domain.port.Contents;
 import com.aulaquest.courses.domain.port.Sections;
-import com.aulaquest.courses.spi.CohortStatus;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
 import com.aulaquest.platform.spi.security.AuthenticatedUser;
@@ -21,10 +24,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class SectionService {
 
 	private final Sections sections;
+	private final Contents contents;
 	private final CohortGuard guard;
 	private final CoursesTime time;
 
-	public SectionService(Sections sections, CohortGuard guard, CoursesTime time) {
+	public SectionService(Sections sections, Contents contents, CohortGuard guard, CoursesTime time) {
+		this.contents = contents;
 		this.sections = sections;
 		this.guard = guard;
 		this.time = time;
@@ -36,7 +41,10 @@ public class SectionService {
 		List<CourseSection> found = access.seesHiddenContents()
 				? sections.findByCohortIdOrderByPositionAscIdAsc(cohortId)
 				: sections.findByCohortIdAndVisibleTrueOrderByPositionAscIdAsc(cohortId);
-		return found.stream().map(SectionView::of).toList();
+		Map<UUID, List<ContentView>> inside = contents.findByCohortIdOrderByPositionAscIdAsc(cohortId).stream()
+				.collect(Collectors.groupingBy(CourseContent::sectionId,
+						Collectors.mapping(ContentView::of, Collectors.toList())));
+		return found.stream().map(s -> SectionView.of(s, inside.getOrDefault(s.id(), List.of()))).toList();
 	}
 
 	/** Una oculta, para el alumno, no existe. */
@@ -47,19 +55,19 @@ public class SectionService {
 		if (!section.isVisible() && !access.seesHiddenContents()) {
 			throw noSuchSection();
 		}
-		return SectionView.of(section);
+		return view(section);
 	}
 
 	@Transactional
 	public SectionView create(AuthenticatedUser user, UUID cohortId, String title, String description) {
-		lockForWrite(user, cohortId);
+		guard.requireWritableContents(cohortId, user);
 		if (sections.countByCohortId(cohortId) >= CourseSection.MAX_PER_COHORT) {
 			throw new ProblemException(ProblemType.CONFLICT,
 					"La cohorte ya tiene " + CourseSection.MAX_PER_COHORT + " secciones.");
 		}
 		int position = sections.findLastPosition(cohortId).map(last -> last + 1).orElse(0);
 		return SectionView.of(sections.saveAndFlush(
-				new CourseSection(cohortId, title, description, position, user.accountId(), time.now())));
+				new CourseSection(cohortId, title, description, position, user.accountId(), time.now())), List.of());
 	}
 
 	/** @param version la que leyó quien edita: si la sección cambió desde entonces, 409 */
@@ -75,28 +83,29 @@ public class SectionService {
 					"Otra persona cambió la sección. Volvé a cargarla antes de guardar.");
 		}
 		section.update(title, description, visible, user.accountId(), time.now());
-		return SectionView.of(sections.saveAndFlush(section));
+		return view(sections.saveAndFlush(section));
 	}
 
 	@Transactional
 	public void delete(AuthenticatedUser user, UUID sectionId) {
-		sections.delete(lockedForWrite(user, sectionId));
+		CourseSection section = lockedForWrite(user, sectionId);
+		contents.deleteBySectionId(sectionId);
+		sections.delete(section);
+	}
+
+	private SectionView view(CourseSection section) {
+		return SectionView.of(section,
+				contents.findBySectionIdOrderByPositionAscIdAsc(section.id()).stream().map(ContentView::of).toList());
 	}
 
 	/** La sección leída después de tener la cohorte: lo que confirmó quien la tenía ya se ve. */
 	private CourseSection lockedForWrite(AuthenticatedUser user, UUID sectionId) {
-		lockForWrite(user, sections.findCohortIdOf(sectionId).orElseThrow(SectionService::noSuchSection));
+		guard.requireWritableContents(
+				sections.findCohortIdOf(sectionId).orElseThrow(SectionService::noSuchSection), user);
 		return sections.findById(sectionId).orElseThrow(SectionService::noSuchSection);
 	}
 
-	private void lockForWrite(AuthenticatedUser user, UUID cohortId) {
-		if (guard.requireLocked(cohortId, user, CohortAccess::canWriteContents).cohort()
-				.status() == CohortStatus.ARCHIVED) {
-			throw new ProblemException(ProblemType.CONFLICT, "La cohorte está archivada: su material no cambia.");
-		}
-	}
-
-	private static ProblemException noSuchSection() {
+	static ProblemException noSuchSection() {
 		return new ProblemException(ProblemType.NOT_FOUND, "No existe esa sección.");
 	}
 }
