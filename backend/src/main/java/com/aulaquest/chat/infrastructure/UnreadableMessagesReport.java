@@ -13,7 +13,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import com.aulaquest.chat.domain.port.UnreadableActions;
 import com.aulaquest.chat.domain.port.UnreadableMessages;
+import com.aulaquest.chat.domain.port.UnreadableTexts;
 import io.micrometer.core.instrument.MeterRegistry;
 
 /**
@@ -22,7 +24,7 @@ import io.micrometer.core.instrument.MeterRegistry;
  * registro de la aplicación: hoy actuator solo publica {@code health}.
  */
 @Component
-class UnreadableMessagesReport implements UnreadableMessages {
+class UnreadableMessagesReport implements UnreadableMessages, UnreadableTexts, UnreadableActions {
 
 	static final String METRIC = "chat.encryption.decrypt.failures";
 	/** Tope de ids de mensajes y de ids de clave en la línea: los dos salen de lo que hay en la base. */
@@ -37,10 +39,24 @@ class UnreadableMessagesReport implements UnreadableMessages {
 
 	@Override
 	public void add(UUID messageId, Reason reason, String keyId) {
+		add(messageId.toString(), true, reason, keyId);
+	}
+
+	@Override
+	public void add(UUID reportId, String column, Reason reason, String keyId) {
+		add(reportId + " (" + column + " del reporte)", false, reason, keyId);
+	}
+
+	@Override
+	public void addAction(UUID actionId, Reason reason, String keyId) {
+		add(actionId + " (motivo del registro de moderación)", false, reason, keyId);
+	}
+
+	private void add(String id, boolean message, Reason reason, String keyId) {
 		meters.counter(METRIC, "reason", reason.name().toLowerCase(Locale.ROOT)).increment();
-		Failure failure = new Failure(reason, keyId);
+		Failure failure = new Failure(reason, keyId, message);
 		if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-			log(Map.of(messageId, failure));
+			log(Map.of(id, failure));
 			return;
 		}
 		Read read = TransactionSynchronizationManager.getSynchronizations().stream()
@@ -49,32 +65,33 @@ class UnreadableMessagesReport implements UnreadableMessages {
 					TransactionSynchronizationManager.registerSynchronization(first);
 					return first;
 				});
-		read.failures.put(messageId, failure);
+		read.failures.put(id, failure);
 	}
 
-	private static void log(Map<UUID, Failure> failures) {
+	private static void log(Map<String, Failure> failures) {
 		List<String> missingKeys = failures.values().stream().map(Failure::keyId).filter(Objects::nonNull).distinct()
 				.sorted().toList();
 		String keys = missingKeys.stream().limit(IDS_IN_LINE).toList()
 				+ (missingKeys.size() > IDS_IN_LINE ? " y " + (missingKeys.size() - IDS_IN_LINE) + " más" : "");
-		LOG.error("Chat: {} mensajes sin poder leerse: {} con una clave que no está configurada {}, {} que no se "
+		String what = failures.values().stream().allMatch(Failure::message) ? "mensajes" : "textos";
+		LOG.error("Chat: {} {} sin poder leerse: {} con una clave que no está configurada {}, {} que no se "
 				+ "autentican (tocados o movidos) y {} sin cifrar. Ids (hasta {}): {}", failures.size(),
-				count(failures, Reason.MISSING_KEY), keys, count(failures, Reason.NOT_AUTHENTIC),
+				what, count(failures, Reason.MISSING_KEY), keys, count(failures, Reason.NOT_AUTHENTIC),
 				count(failures, Reason.PLAINTEXT), IDS_IN_LINE,
 				failures.keySet().stream().limit(IDS_IN_LINE).toList());
 	}
 
-	private static long count(Map<UUID, Failure> failures, Reason reason) {
+	private static long count(Map<String, Failure> failures, Reason reason) {
 		return failures.values().stream().filter(failure -> failure.reason() == reason).count();
 	}
 
-	private record Failure(Reason reason, String keyId) {
+	private record Failure(Reason reason, String keyId, boolean message) {
 	}
 
 	/** Lo que junta una transacción. */
 	private static final class Read implements TransactionSynchronization {
 
-		private final Map<UUID, Failure> failures = new LinkedHashMap<>();
+		private final Map<String, Failure> failures = new LinkedHashMap<>();
 
 		@Override
 		public void afterCompletion(int status) {

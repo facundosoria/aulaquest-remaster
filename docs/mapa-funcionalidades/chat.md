@@ -102,6 +102,8 @@ filas), `AislamientoChatIT` (dos organizaciones) y `DatosChatIT` (la base).
   `NO_SHARED_ACTIVE_COHORT`.
 - Un mensaje oculto llega con `body: null` a un alumno y entero a su autor y a un moderador; restaurarlo lo devuelve.
 - La tabla `chat_moderation_action` tiene la acción, el actor, el motivo o las notas y, si fue un reporte, su id.
+  El motivo y las notas se guardan cifrados (`reason_sealed`): no se ven con SQL. El registro de la sala de una cohorte
+  lo devuelve `GET /cohorts/{id}/moderation-actions?page=&size=` a quien ve sus reportes.
 
 ## Cuidados
 
@@ -109,7 +111,7 @@ filas), `AislamientoChatIT` (dos organizaciones) y `DatosChatIT` (la base).
   `AULAQUEST_CHAT_ENCRYPTION_KEYS` y `AULAQUEST_CHAT_ENCRYPTION_ACTIVE_KEY` (en `local`, la de desarrollo ya está).
   No se busca por texto desde la base. Un valor que no se descifra llega como "[mensaje no disponible]", deja una línea
   de error y sube `chat.encryption.decrypt.failures`; al arrancar se avisa si falta una clave usada. El comentario
-  del reporte y las notas de moderación no se cifran.
+  del reporte, las notas y el motivo de moderación también (columnas `..._sealed`).
 - **El front tiene que mostrar `body` como texto**, no con `[innerHTML]`: la lista de caracteres acepta `<` y `>`.
 - No hay tiempo real: la sala abierta pide `after=` cada pocos segundos y la lista pide `/unread`. Las salas sin
   mensajes y los directos sin cohorte en común siguen en la lista.
