@@ -61,13 +61,14 @@ class ClaveQueCambiaIT {
 
 	@ParameterizedTest
 	@CsvSource({ "recuperacion, entrar", "recuperacion, crear-desafio", "recuperacion, completar-desafio",
+			"recuperacion, cambiar-clave",
 			"cambio-con-sesion, entrar", "enlace-de-clave, entrar" })
 	void un_intento_con_la_clave_anterior_que_se_cruza_con_el_cambio_no_entra(String change, String moment)
 			throws Exception {
 		TestOrganization escuela = organizations.create();
 		TestUser admin = uniqueEmail(escuela, escuela.user(Role.ADMIN));
 		Supplier<Integer> changer = changer(change, escuela, admin);
-		if (!moment.equals("entrar")) {
+		if (moment.endsWith("desafio")) {
 			requireSecondFactor(escuela);
 		}
 		Supplier<Reply> intruder;
@@ -75,6 +76,13 @@ class ClaveQueCambiaIT {
 			String challenge = challenge(escuela, admin);
 			String code = mails.lastCodeTo(admin.email());
 			intruder = () -> reply(verification(challenge, code));
+		} else if (moment.equals("cambiar-clave")) {
+			// El intruso ya estaba adentro y quiere dejar su propia clave.
+			TestSession session = TestOrganization.sessionIn(escuela.login(admin.email(), admin.password())
+					.expectStatus().isOk().returnResult(Void.class));
+			intruder = () -> reply(http.post().uri("/api/v1/auth/password/change")
+					.cookie(TestSession.ACCESS_COOKIE, session.accessToken()).contentType(MediaType.APPLICATION_JSON)
+					.body(Map.of("currentPassword", admin.password(), "newPassword", "la clave del intruso")).exchange());
 		} else {
 			intruder = () -> reply(escuela.login(admin.email(), admin.password()));
 		}
@@ -85,6 +93,9 @@ class ClaveQueCambiaIT {
 		assertThat(openSessions(admin.id())).isZero();
 		if (moment.equals("crear-desafio")) {
 			assertThat(challenges(admin.id())).isZero();
+		}
+		if (moment.equals("cambiar-clave")) {
+			escuela.login(admin.email(), PASSWORD).expectStatus().isOk();
 		}
 	}
 

@@ -75,7 +75,7 @@ Vuelta 1 de la revisión (criterios 15 y 15 bis). Cada rotura se corrió y su te
 
 | Test | Rotura |
 |---|---|
-| `ClaveQueCambiaIT.un_intento_...` (recuperación × entrar, crear y completar el desafío; cambio con sesión; enlace) | no mirar la huella; crear o completar el desafío sin mirarla |
+| `ClaveQueCambiaIT.un_intento_...` (recuperación × entrar, crear y completar el desafío y cambiar la clave con sesión; cambio con sesión; enlace) | no mirar la huella; crear o completar el desafío sin mirarla; cambiar la clave con sesión sin mirarla |
 | `ClaveQueCambiaIT.un_login_entre_cerrar_las_sesiones_y_confirmar_el_cambio_no_deja_sesion` | cambiar la clave, con sesión o con el enlace, sin tomar la cuenta |
 | `ClaveQueCambiaIT.quien_cambio_su_clave_no_termina_una_baja_con_la_anterior` | la baja no vuelve a mirar la clave |
 | `ClaveQueCambiaIT.un_enlace_de_clave_pedido_...` | no mirar que el correo siga siendo ese |
