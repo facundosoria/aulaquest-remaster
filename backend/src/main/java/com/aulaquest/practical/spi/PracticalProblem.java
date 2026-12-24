@@ -20,7 +20,9 @@ public enum PracticalProblem implements ProblemKind {
 	/** Otro pedido está creando el repositorio. */
 	WORKSPACE_PROVISIONING("workspace-provisioning", 409, "El repositorio se está creando"),
 	/** Se pasó el cupo de guardados de la hora. */
-	WORKSPACE_BUSY("workspace-busy", 429, "Demasiados guardados");
+	WORKSPACE_BUSY("workspace-busy", 429, "Demasiados guardados"),
+	/** Se pasó el cupo de pruebas de la solución: por hora en el desafío, o en cola en la organización. */
+	REFERENCE_BUSY("reference-busy", 429, "Demasiadas pruebas de la solución");
 
 	private final String code;
 	private final int status;
