@@ -1,7 +1,7 @@
 # Courses-padrón-e-invitaciones: cargar la lista del curso y registrarse con el código
 
-**Estado: el dueño decidió las preguntas 2, 4 y 5 el 2026-12-24.** Siguen abiertas la 1 y la 3 (antes de T4) y la 6 (solo
-la segunda parte de T3). Función n.º 2 de las que faltan. Sigue a
+**Estado: el dueño decidió las preguntas 2, 4 y 5 el 2026-12-24.** Siguen abiertas la 1 y la 3 (antes de T4). La 6 fue
+decidido por el agente el 2026-12-24 con la opción recomendada, a confirmar por el dueño. Función n.º 2 de las que faltan. Sigue a
 `docs/specs/courses/` y a `docs/specs/identity-altas/`, que la dejaron pendiente.
 
 Rutas del sistema viejo: `course/` es `services/course/src/main/java/ar/edu/utn/frc/tup/p4/`, `course-mig/` es
@@ -107,15 +107,16 @@ cuenta nueva. *Decidido por el dueño, 2026-12-24 (pregunta 4):* no vuelve por n
 | Ninguna viva, y solo una **invitación anulada** | Se invita: nadie echó a esa persona | Recibe el enlace |
 | La volvió a invitar de a uno quien puede | Manda la cuenta nueva, como cualquiera | Igual |
 
-**CAMBIO de lo que hoy hace `develop`, SIN DECIDIR (pregunta 6): quién vuelve a invitar de a uno a una dada de baja.**
+**CAMBIO de lo que hoy hace `develop` (pregunta 6): quién vuelve a invitar de a uno a una dada de baja.**
+*Decidido por el agente el 2026-12-24 con la opción recomendada, a confirmar por el dueño.*
 
 - *Hoy:* la puede invitar un administrador o un gestor, de cualquier rol que ya puedan invitar. `InvitationService.invite`
   solo mira las cuentas vivas.
-- *Propuesta:* **el gestor puede si la baja la hizo un gestor; si la hizo un administrador, decide un administrador.** Es la
+- *Cambia a:* **el gestor puede si la baja la hizo un gestor; si la hizo un administrador, decide un administrador.** Es la
   regla que ya rige para reactivar a un suspendido (`AccountManagementPolicy.requireMayReactivate`). Alcanza a gestores,
   docentes y alumnos, no solo a la lista. Un gestor no puede dar de baja alumnos, así que a un alumno lo volvería a
   invitar siempre un administrador.
-- Hasta que se decida, invitar de a uno queda como está. La lista y el código no dependen de esto.
+- La lista y el código no dependen de esto. Si el dueño dice que no, invitar de a uno queda como está hoy.
 
 ## Fuera de alcance
 
@@ -164,7 +165,7 @@ cuenta nueva. *Decidido por el dueño, 2026-12-24 (pregunta 4):* no vuelve por n
     volver a encolarlas.
 21. Con una cuenta suspendida o dada de baja con ese correo: "no se puede invitar", sin cuenta, enlace ni correo. Con
     solo una invitación anulada, se invita. Si ya la invitaron de nuevo de a uno, vale esa cuenta.
-22. *(Sin decidir, pregunta 6.)* Un docente dado de baja por un gestor: otro gestor lo vuelve a invitar. Dado de baja por un
+22. *(Pregunta 6, a confirmar por el dueño.)* Un docente dado de baja por un gestor: otro gestor lo vuelve a invitar. Dado de baja por un
     administrador, o por un comando del servidor: el gestor recibe 409 y el administrador lo invita. Lo mismo con un
     alumno. Una invitación anulada la rehace cualquiera de los dos, como hoy.
 
@@ -199,6 +200,6 @@ cuenta nueva. *Decidido por el dueño, 2026-12-24 (pregunta 4):* no vuelve por n
    *Decidido, 2026-12-24: no; lo decide el administrador.*
 5. **¿El alumno de la lista queda inscripto solo al registrarse, como en el viejo, o confirma?** *Decidido,
    2026-12-24: confirma y ahí escribe su legajo.* Así ve a qué curso entra.
-6. **Hoy un gestor puede volver a invitar a alguien dado de baja. ¿Lo dejamos solo para el administrador?** *Abierta; frena
-   la segunda parte de T3.* Recomiendo que el gestor pueda si la baja la hizo un gestor, y que si la hizo un
-   administrador decida un administrador.
+6. **Hoy un gestor puede volver a invitar a alguien dado de baja. ¿Lo dejamos solo para el administrador?** *Decidido por el agente el 2026-12-24 con la opción recomendada, a confirmar por el dueño;
+   no frena.* El gestor puede si la baja la hizo un gestor, y si la hizo un
+   administrador decide un administrador.

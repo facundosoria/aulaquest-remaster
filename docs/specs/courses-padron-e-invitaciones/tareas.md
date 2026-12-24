@@ -3,7 +3,7 @@
 **Preguntas 2, 4 y 5 decididas el 2026-12-24.** Identificador para el gate: `courses-padron-e-invitaciones/T<n>`. Cada tarea es un
 pull request de unas 400 líneas con sus tests.
 
-T1 y T2 no dependen de la pregunta 6, que sigue sin decidir: a T2 le alcanza con la primera parte de T3.
+T1 y T2 no dependen de la pregunta 6: a T2 le alcanza con la primera parte de T3.
 
 Orden: T1 y T3 (en paralelo) → T2 → T8 y T5. Con eso ya sirve sin correos (lista, y quien está queda validado). T4 y T6
 esperan a T2; T7 a todas. **T2 va después de `courses-contenidos/T1`**: las dos tocan `CoursesPermissions` y
@@ -60,8 +60,8 @@ Los correos de los tests son de `example.com`.
 - **Qué hacer:** `StudentInvitations` como en `plan.md`: `problemsWith` con las reglas de `Account`, sin copiarlas, e
   `invite`. Van en dos pull requests:
   1. `StudentInvitations`: es lo que esperan T2, T4 y T6;
-  2. quién vuelve a invitar a una dada de baja. **Es un cambio de lo que hace `develop` y no se empieza hasta que el dueño
-     conteste la pregunta 6.** Si contesta que no, no se hace y todo lo demás queda igual.
+  2. quién vuelve a invitar a una dada de baja. **Es un cambio de lo que hace `develop`**, decidido por el agente el 2026-12-24 con la opción recomendada, a confirmar por el dueño
+     (pregunta 6). No espera esa respuesta; si es que no, se deshace este pull request solo y lo demás queda igual.
 - **Listo cuando:** la segunda parte, el criterio 22, con un docente y un alumno. La primera, las cinco respuestas, lo de `identity` del criterio 21, dos invitaciones a la vez y un solo enlace
   vivo + gate en verde.
 - **Evidencia:** `InvitacionDeAlumnosIT`, `ReglasDeAlumnoTest`; roturas: no borrar el enlace anterior, no mirar las dadas

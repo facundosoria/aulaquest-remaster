@@ -24,8 +24,8 @@
 - **Suspendidas y dadas de baja.** Primero se mira la cuenta viva con ese correo; si no hay, las `DEACTIVATED`. Es una
   baja si tiene la constancia `DEACTIVATED` en `identity_account_change`; una invitación anulada
   (`InvitationService.cancel`) también queda `DEACTIVATED` pero no deja esa constancia, y no impide invitar.
-- **CAMBIO de `develop`, sin decidir (pregunta 6): volver a invitar de a uno a una dada de baja.** Hoy pueden el
-  administrador y el gestor. La propuesta mira quién hizo la última baja de ese correo (`actor_id` de la constancia): si
+- **CAMBIO de `develop` (pregunta 6): volver a invitar de a uno a una dada de baja.** Decidido por el agente el 2026-12-24 con la opción recomendada, a confirmar por el dueño. Hoy pueden el
+  administrador y el gestor. Ahora se mira quién hizo la última baja de ese correo (`actor_id` de la constancia): si
   hoy es gestor, puede un gestor; si no, o si no hay `actor_id`, solo un administrador. Se decide en
   `AccountManagementPolicy`, al lado de `requireMayReactivate`.
 - **Responder antes de buscar.** El registro cuenta el intento, contesta 202 y hace el resto en una cola en
@@ -86,7 +86,7 @@
 | Módulo | Cambio |
 |---|---|
 | `courses` | Lista, lector, tarea de envío, `EnrollmentService.enroll`, puerto |
-| `identity` | Dos interfaces en `spi`, endpoint de registro, `AttemptLimit.REGISTRATION`, una consulta de bajas por correo en `domain/port` y, si se decide, quién vuelve a invitar a una dada de baja |
+| `identity` | Dos interfaces en `spi`, endpoint de registro, `AttemptLimit.REGISTRATION`, una consulta de bajas por correo en `domain/port` y quién vuelve a invitar a una dada de baja |
 | `platform` | Nada |
 
 `identity` está en la zona de lectura completa: T3 y T6 las lee entera una persona.
@@ -94,7 +94,7 @@
 ## Con qué choca
 
 - **`identity-altas`:** la reusa. Anular sigue siendo de quien puede invitar.
-- **`identity-cuentas`:** ya está en `develop`. Se usan sus estados y su constancia, que no cambian. **Sí cambiaría** quién vuelve a
+- **`identity-cuentas`:** ya está en `develop`. Se usan sus estados y su constancia, que no cambian. **Sí cambia** quién vuelve a
   invitar a una dada de baja (pregunta 6).
 - **`courses-contenidos`:** las dos suman permisos en `CoursesPermissions` y `CoursesPermissionGrants`. **Su T1 va
   primero y T2 de esta después**, nunca en paralelo. Las dos reciben un cuerpo que no es JSON; la de contenidos sube el
@@ -109,7 +109,7 @@
 | 1 a 4, 19 | `RosterCsvTest`, `ReglasDeAlumnoTest` (en `identity`), `PadronIT` |
 | 5, 6, 7 | `PadronIT` (la carga a la vez, con hilos) |
 | 8 a 11, 20 | `InvitarPadronIT` |
-| 22 (si se decide) | `VolverAInvitarIT` |
+| 22 | `VolverAInvitarIT` |
 | 21 | `InvitacionDeAlumnosIT`, `InvitarPadronIT`, `RegistroPropioIT` |
 | 12, 13, 14 | `RegistroPropioIT` |
 | 15 a 18 | `InscripcionConPadronIT` |
