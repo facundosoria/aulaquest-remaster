@@ -22,6 +22,17 @@ archivos de prueba se arman en el test: no se sube material de nadie.
 - **Listo cuando:** criterios 1, 4, 5, 6 y 7 en lo de secciones + gate en verde.
 - **Evidencia:** `SeccionesIT`; rotura: mostrar las ocultas al alumno.
 - **Tamaño estimado:** 380 líneas.
+- **Estado (2026-12-24):** hecha; los criterios, en lo de secciones.
+
+  | Criterio | Estado | Test (`SeccionesIT`) | Rotura que lo pone en rojo |
+  |---|---|---|---|
+  | 1 | comprobado | `nace_oculta_...` | mostrar las ocultas en la lista; la oculta sin 404 por su dirección |
+  | 4 | comprobado | `la_seccion_101_...`, `los_textos_...` | tope corrido en uno; contar sin normalizar; aceptar cualquier carácter |
+  | 5 | comprobado | `el_material_lo_ven_...`, `quien_daba_la_cohorte_...` | leer sin papel ni inscripción; que el de solo lectura escriba |
+  | 6 | comprobado | `con_la_cohorte_archivada_...`, `editar_mientras_se_borra_...` | no mirar el estado |
+  | 7 | comprobado | `de_dos_que_editan_...` | no mirar la versión; escribir sin bloquear la cohorte |
+
+  Se sumó `GET /sections/{id}`, que no está en la tabla de `plan.md`: el criterio 1 pide el 404 por su dirección.
 
 ## T2 — Enlaces
 
@@ -34,6 +45,14 @@ archivos de prueba se arman en el test: no se sube material de nadie.
 - **Listo cuando:** criterios 1, 3, 4 y 7 + gate en verde.
 - **Evidencia:** `LinkRulesTest`, `ContenidosIT`; roturas: aceptar cualquier esquema, no mirar usuario y clave.
 - **Tamaño estimado:** 360 líneas.
+- **Estado (2026-12-24):** hecha; los criterios, en lo de enlaces.
+
+  | Criterio | Estado | Test | Rotura que lo pone en rojo |
+  |---|---|---|---|
+  | 1 | comprobado | `ContenidosIT.los_enlaces_aparecen_en_orden_...` | la lista en orden inverso; borrar la sección y dejar sus enlaces |
+  | 3 | comprobado | `LinkRulesTest`, `ContenidosIT.un_enlace_o_un_texto_...` | aceptar cualquier esquema; no mirar usuario y clave; aceptar cualquier carácter; largo corrido en uno |
+  | 4 | comprobado | `ContenidosIT.el_contenido_101_...`, `un_enlace_o_un_texto_...` | tope corrido en uno |
+  | 7 | comprobado | `ContenidosIT.el_segundo_que_edita_...` | no mirar la versión; escribir sin bloquear la cohorte |
 
 ## T9 — Ordenar
 
@@ -45,6 +64,16 @@ archivos de prueba se arman en el test: no se sube material de nadie.
 - **Listo cuando:** criterios 2, 5 y 6 en ordenar + gate en verde.
 - **Evidencia:** `OrdenarMaterialIT`; rotura: aceptar una lista incompleta.
 - **Tamaño estimado:** 180 líneas.
+- **Estado (2026-12-24):** hecha.
+
+  | Criterio | Estado | Test (`OrdenarMaterialIT`) | Rotura que lo pone en rojo |
+  |---|---|---|---|
+  | 2 | comprobado | `una_lista_de_menos_de_mas_...`, `el_orden_nuevo_se_guarda_...` | aceptar una lista incompleta, repetida o ajena; no guardar el orden |
+  | 5 | comprobado | `solo_ordena_quien_escribe_...` | ordenar con permiso de lectura |
+  | 6 | comprobado | `solo_ordena_quien_escribe_...` | ordenar sin el control de escritura, que es el que mira el archivo |
+
+  Ordenar toma la cohorte (`ordenar_mientras_alguien_agrega_...`). Lo que cambia de lugar cambia de versión: quien
+  lo tenía abierto recibe 409 al guardar y vuelve a cargar.
 
 ## T3 — Recorrido de la primera entrega
 
@@ -56,6 +85,8 @@ archivos de prueba se arman en el test: no se sube material de nadie.
 - **Listo cuando:** pasa contra la app levantada + gate en verde.
 - **Evidencia:** `e2e/tests/material-del-curso.spec.ts`.
 - **Tamaño estimado:** 150 líneas.
+- **Estado (2026-12-24):** hecha. Contra la app levantada con base nueva: `material-del-curso.spec.ts` y `material.spec.ts`, dos
+  corridas en verde y sin `ERROR` en el log. El gate va en el pull request.
 
 ## T4 — Reconocer el tipo de un archivo
 
@@ -73,6 +104,13 @@ archivos de prueba se arman en el test: no se sube material de nadie.
   |---|---|---|---|
   | 9: HTML, SVG, ZIP cualquiera, macros, nulos | comprobado | `lo_que_no_es_lo_que_dice_...`, `un_office_con_macros_...`, `un_texto_con_nulos_...` | mirar solo la extensión; no mirar el tipo de cada parte; dejar pasar cualquier enlace de afuera; texto con controles; XML con DTD |
   | ZIP que se infla | comprobado | `un_zip_que_se_infla_...` | sin tope de tamaño; sin tope de entradas |
+  | Índices anidados o enormes | comprobado | `indices_y_relaciones_muy_anidados_...` | sin tope de profundidad; sin tope de elementos |
+  | Codificación que no existe | comprobado | `una_codificacion_que_no_existe_...` | dejar salir la falla de lectura |
+  | Macros u OLE declarados como otra cosa | comprobado | `cada_parte_empieza_...`, `solo_valen_las_relaciones_...`, `el_libro_incrustado_...` | no mirar OLE ni `MZ`; no mirar XML ni imagen; sin lista de relaciones; no abrir el incrustado; dos niveles |
+  | Índice y nombres tramposos | comprobado | `el_indice_las_entradas_...` | `.rels` con otro tipo; entradas repetidas; unidad en el nombre; sin `PK`; sin `WEBP` |
+  | Afuera solo enlace y plantilla local, y el motivo | comprobado | `afuera_solo_apuntan_...`, `una_imagen_enlazada_...` | destino absoluto interno; cualquier plantilla; modo raro; sin motivo |
+  | Windows-1252 | comprobado | `un_texto_en_windows_1252_...` | solo UTF-8 |
+  | Con el corpus público de Apache POI (659 DOCX, XLSX y PPTX, fuera del repo) | comprobado: 529 aceptados, ninguna excepción | | |
   | Con documentos reales de Word, Excel o PowerPoint | no pude comprobar | | |
 
 ## T5 — Guardar en el disco
