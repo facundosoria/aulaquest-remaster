@@ -23,6 +23,7 @@ import com.aulaquest.grading.domain.rules.Lease;
 import com.aulaquest.grading.domain.rules.ResultLimits;
 import com.aulaquest.grading.domain.rules.ResultLimits.CheckedResult;
 import com.aulaquest.grading.domain.rules.ResultLimits.SuiteInput;
+import com.aulaquest.grading.domain.rules.WarningBudget;
 import com.aulaquest.grading.domain.rules.WarningThrottle;
 import com.aulaquest.grading.spi.GradingProfile;
 import com.aulaquest.grading.spi.GradingSources;
@@ -68,6 +69,7 @@ public class WorkerService {
 	private final Clock clock;
 	private final int minContract;
 	private final WarningThrottle oldWorkers = new WarningThrottle();
+	private final WarningBudget allWarnings = new WarningBudget();
 
 	public WorkerService(Jobs jobs, QueueEntries entries, RowLocks locks, SourcesDirectory sources,
 			ApplicationEventPublisher events, PlatformTransactionManager transactions, Clock clock,
@@ -116,11 +118,7 @@ public class WorkerService {
 					"La versión del contrato va de 1 a " + MAX_DECLARED_CONTRACT + ".");
 		}
 		if (declared < minContract) {
-			// Un worker frenado pregunta cada 2 s: se avisa cada tanto.
-			if (oldWorkers.due(checked.workerId(), now())) {
-				log.warn("El worker {} declara la versión {} del contrato y se pide la {}: no se le da trabajo",
-						checked.workerId(), declared, minContract);
-			}
+			warnOldContract(checked.workerId(), declared);
 			return Optional.empty();
 		}
 		Optional<UUID> organization = entries
@@ -138,6 +136,22 @@ public class WorkerService {
 	}
 
 	private record ClaimRound(Claim claim, UUID otherOrganization) {
+	}
+
+	/** Un worker frenado pregunta cada 2 s: se avisa cada tanto por nombre, y con un tope entre todos. */
+	private void warnOldContract(String workerId, int declared) {
+		Instant now = now();
+		if (!oldWorkers.due(workerId, now)) {
+			return;
+		}
+		switch (allWarnings.take(now)) {
+			case WARN -> log.warn("El worker {} declara la versión {} del contrato y se pide la {}: no se le da trabajo",
+					workerId, declared, minContract);
+			case MORE -> log.warn("Hay más workers con un contrato anterior a la versión {}: por {} minutos no se avisa de"
+					+ " cada uno", minContract, WarningThrottle.EVERY.toMinutes());
+			case NOTHING -> {
+			}
+		}
 	}
 
 	private ClaimRound claimIn(UUID organization, CheckedClaim checked) {

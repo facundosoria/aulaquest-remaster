@@ -8,11 +8,9 @@ import java.util.UUID;
 import com.aulaquest.challenges.spi.AttemptDirectory;
 import com.aulaquest.challenges.spi.AttemptView;
 import com.aulaquest.platform.spi.tenant.TenantScope;
+import com.aulaquest.testsupport.Consultas;
 import com.aulaquest.testsupport.IntegrationTest;
 import com.aulaquest.testsupport.TestOrganizations;
-import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -26,15 +24,13 @@ class IntentosPorLoteIT {
 
 	private final TestOrganizations organizations;
 	private final AttemptDirectory directory;
-	private final EntityManagerFactory entityManagers;
 	private final DesafiosIT.Contenido contenido;
 
 	@Autowired
 	IntentosPorLoteIT(TestOrganizations organizations, AttemptDirectory directory,
-			EntityManagerFactory entityManagers, DesafiosIT.Contenido contenido) {
+			DesafiosIT.Contenido contenido) {
 		this.organizations = organizations;
 		this.directory = directory;
-		this.entityManagers = entityManagers;
 		this.contenido = contenido;
 	}
 
@@ -70,20 +66,8 @@ class IntentosPorLoteIT {
 	@Test
 	void sin_ids_no_consulta_la_base() {
 		Desafios.Curso curso = Desafios.curso(organizations.create());
-		Statistics statistics = entityManagers.unwrap(SessionFactory.class).getStatistics();
-		statistics.setStatisticsEnabled(true);
-		try {
-			// El mínimo de tres: una tarea de fondo puede sumar consultas, no restarlas.
-			long consultas = Long.MAX_VALUE;
-			for (int i = 0; i < 3; i++) {
-				long antes = statistics.getPrepareStatementCount();
-				assertThat(buscar(curso, List.of())).isEmpty();
-				consultas = Math.min(consultas, statistics.getPrepareStatementCount() - antes);
-			}
-			assertThat(consultas).isZero();
-		} finally {
-			statistics.setStatisticsEnabled(false);
-		}
+
+		assertThat(Consultas.de(() -> assertThat(buscar(curso, List.of())).isEmpty())).isZero();
 	}
 
 	private UUID abierto(Desafios.Curso curso) {

@@ -104,7 +104,7 @@ public class MessageService {
 				Message existing = messages.findByRoomIdAndAuthorIdAndClientMessageId(roomId, user.accountId(), ownId)
 						.orElse(null);
 				if (existing != null) {
-					if (!existing.body().equals(body)) {
+					if (!existing.says(body)) {
 						throw new ProblemException(ProblemType.CONFLICT,
 								"Ese identificador ya se usó en esta sala con otro texto.");
 					}
