@@ -98,6 +98,15 @@ Los correos de los tests son de `example.com`.
 La revisión probó además estas roturas, y un test las atrapa: no mirar el rol; no mirar la suspensión; crear con rol
 docente; que el gestor nunca pueda volver a invitar.
 
+**Segunda parte, comprobada el 2026-12-24.** Decidido por el agente, a confirmar por el dueño (pregunta 6).
+
+| Qué (criterio 22) | Test (`VolverAInvitarIT`) | Rotura |
+|---|---|---|
+| Docente dado de baja por un gestor: otro gestor lo invita | `a_un_docente_que_dio_de_baja_un_gestor_lo_vuelve_a_invitar_otro_gestor` | — |
+| Docente y alumno dados de baja por un administrador: 409 al gestor | `a_quien_dio_de_baja_un_administrador_solo_lo_invita_un_administrador` | Dejar que el gestor invite igual |
+| Sin actor, o quien la dio ya no es gestor | `sin_saber_quien_la_dio_o_si_ya_no_es_gestor_decide_un_administrador` | Permitir cuando no hay actor |
+| Vale la última baja; una anulada no es baja | `vale_la_ultima_baja_y_anular_una_invitacion_no_es_una_baja` | Tomar la primera baja |
+
 ## T4 — Mandar las invitaciones de a poco
 
 - **Depende de:** T2, T3

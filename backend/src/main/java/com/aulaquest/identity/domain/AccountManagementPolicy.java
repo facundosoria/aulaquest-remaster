@@ -40,4 +40,16 @@ public final class AccountManagementPolicy {
 					"No la suspendió un gestor: solo un administrador la reactiva.");
 		}
 	}
+
+	/**
+	 * Volver a invitar a alguien dado de baja, con la misma regla que reactivar. {@code deactivator} es el rol que
+	 * tiene hoy quien hizo la última baja; sin saberlo ({@code null}), solo el administrador. Decidido por el agente,
+	 * a confirmar por el dueño ({@code docs/specs/courses-padron-e-invitaciones}, pregunta 6).
+	 */
+	public static void requireMayReinvite(Role actor, Role deactivator) {
+		if (actor != Role.ADMIN && deactivator != Role.GESTOR) {
+			throw new ProblemException(ProblemType.CONFLICT,
+					"No la dio de baja un gestor: solo un administrador la vuelve a invitar.");
+		}
+	}
 }
