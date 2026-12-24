@@ -300,4 +300,55 @@ class JavaResultsTest {
 			world.folders.close();
 		}
 	}
+
+	private static Result readContract2(int exit, String... lines) throws ContainerException {
+		Job job = new Job(JOB.jobId(), JOB.lease(), JOB.leaseExpiresAt(), JOB.profile(), JOB.limits(), JOB.runPlan(), 2);
+		return new JavaCorridor().result(job, new ContainerRun(Ending.EXITED, exit, out(lines), "traza", false, 0));
+	}
+
+	/** Criterio 7 de {@code grading-confianza}. */
+	@Test
+	void una_suite_que_no_se_conto_dice_por_que() throws Exception {
+		String passes = xml(PASS);
+		String huge = xml(PASS).replace("<![CDATA[x]]>", "x".repeat(JavaResults.MAX_REPORT_BYTES));
+		for (String[] expected : new String[][] {
+				{ cut("uno", "TIMEOUT", null), "TIMEOUT" }, { cut("uno", "OOM", null), "OUT_OF_MEMORY" },
+				{ cut("uno", "3", null), "OUT_OF_MEMORY" }, { cut("uno", "ERROR", null), "NOT_RUN" },
+				{ cut("uno", "137", null), "BAD_REPORT" }, { suite("uno", "0", null), "BAD_REPORT" },
+				{ suite("uno", "2", xml()), "NO_TESTS" }, { suite("uno", "0", xml()), "NO_TESTS" },
+				{ cut("uno", "2", xml()), "NOT_WHOLE" }, { cut("uno", "0", passes), "NOT_WHOLE" },
+				{ "grader1 suite uno 0 !\n\ngrader1 whole uno", "REPORT_TOO_LARGE" },
+				{ suite("uno", "0", huge), "REPORT_TOO_LARGE" },
+				{ "grader1 suite uno 0 ???\n\ngrader1 whole uno", "BAD_REPORT" },
+				{ suite("uno", "0", "no es xml"), "BAD_REPORT" }, { suite("uno", "0", xml(FAIL)), "BAD_REPORT" } }) {
+			Result result = readContract2(0, expected[0], TWO, "grader1 end 2");
+
+			assertThat(result.suites()).extracting(Result.Suite::reason).as(expected[0].lines().findFirst().get()
+					.substring(0, 20) + " " + expected[1]).containsExactly(expected[1], null);
+		}
+		// Contada, aunque ninguna prueba pase: sin motivo.
+		assertThat(readContract2(0, suite("uno", "1", xml(FAIL)), TWO, "grader1 end 2").suites())
+				.extracting(Result.Suite::reason).containsOnlyNulls();
+		assertThat(readContract2(0, "grader1 failed COMPILE", "grader1 end 0").suites())
+				.extracting(Result.Suite::reason).containsExactly("COMPILE", "COMPILE");
+	}
+
+	/** Criterio 41 de {@code grading-confianza}, la parte del worker. */
+	@Test
+	void morir_despues_de_compiled_con_una_salida_de_la_lista_se_dice() throws Exception {
+		for (int exit : new int[] { 133, 137, 142, 143, 152, 172, 192 }) {
+			Result result = readContract2(exit, "grader1 compiled", ALL, TWO, "grader1 end 2");
+
+			assertThat(result.outcome()).as("%d", exit).isEqualTo(Outcome.REJECTED);
+			assertThat(result.reason()).isEqualTo("KILLED_AFTER_START");
+			assertThat(result.suites()).isEmpty();
+			assertThatThrownBy(() -> readContract2(exit, "grader1 failed OOM")).as("%d antes de compiled", exit)
+					.isInstanceOf(ContainerException.class);
+		}
+		for (int exit : new int[] { 2, 70, 132, 136, 139, 151, 193, 255 }) {
+			assertThatThrownBy(() -> readContract2(exit, "grader1 compiled")).as("%d", exit)
+					.isInstanceOf(ContainerException.class);
+		}
+		assertThat(readContract2(1, "grader1 compiled").reason()).isEqualTo("INCOMPLETE_OUTPUT");
+	}
 }

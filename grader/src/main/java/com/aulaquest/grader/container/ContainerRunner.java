@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 
 import com.aulaquest.grader.container.ContainerRun.Ending;
 
@@ -32,6 +33,8 @@ public final class ContainerRunner {
 	static final String OWNER_LABEL = "com.aulaquest.grader.worker";
 
 	private static final Duration POLL = Duration.ofMillis(100);
+	/** La forma que acepta el monolito. */
+	private static final Pattern IMAGE_ID = Pattern.compile("sha256:[0-9a-f]{64}");
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	private final DockerApi docker;
@@ -117,12 +120,14 @@ public final class ContainerRunner {
 	private ContainerRun await(String name, ContainerSpec spec, long deadline) throws ContainerException {
 		int bytes = spec.stdoutBytes();
 		boolean hiding = !spec.hidden().isEmpty();
-		JsonNode state = docker.state(name);
+		JsonNode container = docker.inspect(name);
+		String image = image(container);
+		JsonNode state = container.path("State");
 		while (state.path("Running").asBoolean()) {
 			long left = deadline - System.nanoTime();
 			if (left <= 0) {
 				docker.kill(name);
-				return collect(name, bytes, Ending.TIMED_OUT, -1);
+				return collect(name, bytes, Ending.TIMED_OUT, -1, image);
 			}
 			if (hiding && compiled(name)) {
 				remove(spec.hidden());
@@ -134,7 +139,7 @@ public final class ContainerRunner {
 				Thread.currentThread().interrupt();
 				throw new ContainerException("Se interrumpió la espera del contenedor.", e);
 			}
-			state = docker.state(name);
+			state = docker.inspect(name).path("State");
 		}
 		if (!state.path("ExitCode").isInt()) {
 			throw new ContainerException("Docker no dijo cómo terminó el contenedor.");
@@ -142,7 +147,13 @@ public final class ContainerRunner {
 		int exitCode = state.path("ExitCode").asInt();
 		// La salida 0 gana: el corredor sobrevive a que una suite se quede sin memoria y deja sus resultados (:253-255).
 		boolean outOfMemory = exitCode != 0 && state.path("OOMKilled").asBoolean(false);
-		return collect(name, bytes, outOfMemory ? Ending.OOM_KILLED : Ending.EXITED, exitCode);
+		return collect(name, bytes, outOfMemory ? Ending.OOM_KILLED : Ending.EXITED, exitCode, image);
+	}
+
+	/** La del contenedor y no la de la configuración: una etiqueta puede haber cambiado de imagen. */
+	private static String image(JsonNode container) {
+		String image = container.path("Image").asString("");
+		return IMAGE_ID.matcher(image).matches() ? image : null;
 	}
 
 	/** Antes de esa línea no corrió código del alumno: nadie más pudo escribirla. */
@@ -162,12 +173,12 @@ public final class ContainerRunner {
 		}
 	}
 
-	private ContainerRun collect(String name, int bytesOfStdout, Ending ending, int exitCode)
+	private ContainerRun collect(String name, int bytesOfStdout, Ending ending, int exitCode, String image)
 			throws ContainerException {
 		TailBuffer stdout = new TailBuffer(bytesOfStdout);
 		TailBuffer stderr = new TailBuffer(EVIDENCE_BYTES);
 		long bytes = docker.logs(name, stdout, stderr);
 		return new ContainerRun(ending, exitCode, stdout.text(), stderr.text(),
-				stdout.truncated() || stderr.truncated(), bytes);
+				stdout.truncated() || stderr.truncated(), bytes, image);
 	}
 }
