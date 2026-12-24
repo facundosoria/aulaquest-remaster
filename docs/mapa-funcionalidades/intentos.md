@@ -31,6 +31,10 @@ paga monedas y XP y pone o devuelve la vida en juego.
 - El premio y la vida se deciden **al cerrar**: si otro intento normal ya tiene aprobado el desafío, este no paga ni
   da XP, y desaprobado no pierde la vida que puso (`ALREADY_PASSED`); si el aprobado dejó de estarlo, paga. Del premio
   se resta lo no recuperado de los otros intentos (`PrizeDue`, `challenges-notas/T2`).
+- **Corregir la nota** (solo el servicio `GradeCorrector`, todavía sin endpoint; `challenges-notas/T3`): el gestor o el
+  docente con papel de escritura cambia la nota de un intento corregido, con motivo. Se acomodan experiencia y
+  resultado y, si cambia el veredicto, monedas y vida (`ChallengeStakes.adjust`); queda una revisión y sale
+  `AttemptCorrected`.
 - Eventos después del commit: `AttemptGraded`, `ChallengeResultChanged`.
 
 ## Cómo se llega
