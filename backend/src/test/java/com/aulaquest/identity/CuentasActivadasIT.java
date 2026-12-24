@@ -67,11 +67,11 @@ class CuentasActivadasIT {
 		String foreign = invite(otra, "ajena", "STUDENT");
 		activate(foreign);
 
-		List<String> asked = new ArrayList<>(Arrays.asList(active, " " + waiting.toUpperCase() + " ", suspended,
+		List<String> asked = new ArrayList<>(Arrays.asList(active, "\u2003" + waiting.toUpperCase() + " ", suspended,
 				pending, gone, teacher, escuela.user(Role.ADMIN).email(), escuela.user(Role.GESTOR).email(),
 				escuela.user(Role.PROFESSOR).email(), foreign, "nadie@example.com", null));
 
-		assertThat(activated(escuela, asked)).containsExactlyInAnyOrder(active, " " + waiting.toUpperCase() + " ",
+		assertThat(activated(escuela, asked)).containsExactlyInAnyOrder(active, "\u2003" + waiting.toUpperCase() + " ",
 				suspended);
 		assertThat(activated(otra, List.of(waiting, foreign))).containsExactly(foreign);
 	}

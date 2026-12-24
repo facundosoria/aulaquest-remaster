@@ -146,6 +146,8 @@ docente; que el gestor nunca pueda volver a invitar.
   organización, dejar en cola una fila que falló.
 - **Reintento (revisión de T3, H1):** ante el 409 o la `DataIntegrityViolationException` de `StudentInvitations.invite`,
   reintentar **una vez** en una transacción nueva antes de marcar la fila, con su test.
+- **`ACTIVATED` (revisión de T3c):** solo se pregunta por las filas `INVITED`. En una `CANNOT_INVITE` no se muestra:
+  "no se puede invitar" junto con "activó" delataría que la cuenta está suspendida. Con su test.
 - **Tamaño estimado:** 350 líneas.
 
 ## T5 — Quien está en la lista queda validado
