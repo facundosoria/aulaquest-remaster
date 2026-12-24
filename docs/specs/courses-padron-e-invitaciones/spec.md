@@ -42,6 +42,8 @@ docente aprueba cada inscripción. Con una cohorte de 100 son cientos de pasos a
 - La persona ponía nombre, legajo, correo, clave y código. Se creaba la cuenta solo si el correo **estaba en
   la lista** de la cohorte activa de ese código (`us/users/services/RegistrationService.java:297-300`,
   `course/services/courseCohort/CourseCohortService.java:308-322`), y se mandaba un enlace para activarla.
+- **Registrarse ya inscribía** en la cohorte del código, sin otro paso
+  (`course/services/enrollment/StudentRegistrationEnroller.java:68-104`, `:128-151`).
 - **Contestaba distinto** si el correo ya tenía cuenta, si el legajo ya estaba o si no figuraba en la lista
   (`us/users/services/RegistrationService.java:294`, `:299`, `:364`): cualquiera con el código podía averiguar
   quién cursaba.
@@ -59,6 +61,7 @@ docente aprueba cada inscripción. Con una cohorte de 100 son cientos de pasos a
 - Quien está en la lista también puede pedir su acceso con el código de la cohorte y su correo.
 - Quien está en la lista queda inscripto y validado al confirmar, sin aprobación a mano.
 - Quien no está no entra por este camino, y nadie puede averiguar quién está.
+- A quien un administrador suspendió o dio de baja no lo devuelve ni una lista ni un código.
 
 ### El archivo
 
@@ -70,7 +73,9 @@ docente aprueba cada inscripción. Con una cohorte de 100 son cientos de pasos a
 | Comillas | Las de CSV, con comillas dobladas y saltos de línea adentro. Una sin cerrar rechaza el archivo |
 | Tope | 256 KB y 1.000 filas. La lista, 350 personas por cohorte |
 | Celda que empieza con `=`, `+`, `-`, `@`, tabulación o retorno | Esa fila es un error: ni un correo ni un nombre empiezan así |
-| Correo | Minúsculas, sin espacios alrededor, hasta 255, un dominio permitido |
+| Correo, nombres y apellidos | Los que acepta una cuenta: lo dice `identity` con sus propias reglas, dominio permitido incluido. "Juan (h)" es un error de esa fila |
+| Legajo | Hasta 30 caracteres |
+| Caracteres nulos o de control en una celda | Esa fila es un error: la base no los guarda |
 | Repetida en el archivo | Entra la primera; las demás se informan |
 | Ya está en la lista | Se informa y no cambia |
 
@@ -85,6 +90,24 @@ La persona escribe la organización, el código y su correo. La respuesta es **s
 la lista, te llega un correo". Si está, recibe el mismo enlace que en una invitación y ahí elige su clave. No
 escribe nombre ni clave en esa pantalla: la prueba de que es ella es que abre ese correo.
 
+**Cambia respecto del viejo:** registrarse no inscribe. La persona entra, ve la cohorte que la espera y confirma; ahí
+escribe su legajo si no venía en la lista (pregunta 5).
+
+### Cuentas suspendidas o dadas de baja
+
+La baja libera el correo (`docs/mapa-funcionalidades/cuentas.md`): sin una regla, la lista o el código le crearían una
+cuenta nueva. *Propuesta, pregunta 4:*
+
+| Qué hay con ese correo | Lista | Registro con código |
+|---|---|---|
+| Cuenta suspendida | "No se puede invitar", sin correo | Misma respuesta de siempre, sin correo |
+| Ninguna viva, y una **dada de baja** | Igual | Igual |
+| Ninguna viva, y solo una **invitación anulada** | Se invita: nadie echó a esa persona | Recibe el enlace |
+| Un administrador la volvió a invitar | Manda la cuenta nueva, como cualquiera | Igual |
+
+Volver a traer a alguien dado de baja lo decide un administrador, invitándolo de a uno. Un gestor que lo intenta recibe
+409.
+
 ## Fuera de alcance
 
 1. Rebotes de correo: la bandeja no los conoce. El docente ve quién no activó y vuelve a invitar.
@@ -94,7 +117,7 @@ escribe nombre ni clave en esa pantalla: la prueba de que es ella es que abre es
    su lugar. Si coincide solo el legajo, queda pendiente y decide el docente.
 4. Leer `.xlsx`: se guarda como CSV desde la planilla.
 5. Validar de golpe a los que ya estaban pendientes cuando se carga la lista, y volver a inscribir a un
-   retirado (función n.º 10): sigue decidiendo el docente.
+   retirado, que ya se hace con "reinscribir": sigue decidiendo el docente.
 6. Términos legales al registrarse: el viejo los exigía (`us/users/services/RegistrationService.java:355`). El
    dueño los dejó para una spec aparte (`docs/specs/identity-altas/spec.md`, decisión 4).
 7. Las pantallas.
@@ -114,33 +137,44 @@ escribe nombre ni clave en esa pantalla: la prueba de que es ella es que abre es
 6. Subirlo dos veces: la segunda agrega 0. Con `dryRun=true` informa lo mismo y no guarda.
 7. Sube quien puede aprobar inscripciones de esa cohorte; el docente de solo lectura, 403; de otra
    organización, 404. Con la cohorte archivada, 409.
+19. "Juan (h)", un correo que `identity` rechaza y una celda con un carácter nulo son errores de su fila al importar, con
+    el mismo criterio que al invitar de a uno; las demás entran.
 
 **Invitar**
 
 8. Con la cohorte activa, el botón encola a los no invitados; repetirlo no encola dos veces. En borrador, 409.
-9. Salen como mucho 20 por minuto. Si la aplicación se corta a la mitad, sigue donde estaba y nadie recibe dos
-   correos por eso.
+9. Salen como mucho 20 por minuto **en toda la instalación**, sumando cohortes y organizaciones: el límite del
+   proveedor es uno solo. Si la aplicación se corta a la mitad, sigue donde estaba y no se crean dos invitaciones para
+   la misma fila. (Un correo repetido es posible: la bandeja entrega al menos una vez.)
 10. Un correo sin cuenta crea una pendiente y manda el enlace; uno pendiente recibe un enlace nuevo; un alumno
     activo recibe el aviso de que lo esperan en la cohorte; el correo de un docente no recibe nada y la fila
     queda "no se puede invitar".
 11. Volver a invitar a la misma persona: hasta 3 veces cada 15 minutos.
+20. Dadas 20 filas que fallan al invitar (por ejemplo, cambió el dominio permitido) delante de una buena, entonces
+    quedan en "no se puede invitar", no se reintentan solas, y la buena sale en el minuto siguiente. El docente puede
+    volver a encolarlas.
+21. Con una cuenta suspendida o dada de baja con ese correo: "no se puede invitar", sin cuenta, enlace ni correo. Con
+    solo una invitación anulada, se invita. Si un administrador la invitó de nuevo, vale esa cuenta. Un gestor que
+    invita de a uno a una dada de baja: 409.
 
 **Registro propio**
 
-12. En la lista, fuera de la lista, código inventado, cohorte archivada, cuenta ya activa: mismo estado, mismo
-    cuerpo, y la respuesta sale antes de buscar nada.
+12. En la lista, fuera de la lista, código inventado, cohorte archivada, cuenta ya activa, suspendida o dada de baja,
+    y con la cola de pedidos llena: mismo estado, mismo cuerpo, y la respuesta sale antes de buscar nada.
 13. En la lista: una cuenta pendiente, un correo y un solo enlace vivo, también con dos pedidos a la vez.
-    Fuera de la lista: ninguna cuenta ni correo.
+    Fuera de la lista, suspendida o dada de baja: ninguna cuenta ni correo.
 14. El cuarto pedido en 15 minutos para un correo es 429, esté o no en la lista.
 
 **Inscripción**
 
 15. Quien activó su cuenta ve la cohorte que lo espera y, al confirmar, queda validado, su cuenta activa y la
-    cohorte lista, sin que nadie apruebe. Con legajo en la lista, vale ese.
+    cohorte lista, sin que nadie apruebe. Con legajo en la lista, vale ese. Pasa lo mismo que al aprobarla a mano:
+    sale un `StudentEnrolled`, que le abre la cuenta de monedas y vidas.
 16. Fuera de la lista, o si coincide solo el legajo: queda pendiente, como hoy.
 17. Fila ya usada por otra cuenta, o alumno retirado: no se valida sola. Con la cohorte llena o fuera de fecha:
     409, como hoy.
-18. Dos inscripciones a la vez del mismo alumno dejan una.
+18. Dos inscripciones a la vez del mismo alumno dejan una. Si mientras confirma su cuenta deja de ser de alumno, no
+    queda inscripto.
 
 ## Dudas abiertas (para el dueño)
 
@@ -150,3 +184,7 @@ escribe nombre ni clave en esa pantalla: la prueba de que es ella es que abre es
    escribe. Si la cátedra solo tiene correos, hay que pedir el nombre al activar, y suma una tarea.
 3. **¿Cuántos correos deja mandar el proveedor por hora y por día?** Recomiendo empezar con 20 por minuto; con
    un tope diario más bajo que una cohorte hay que bajarlo o cambiar de proveedor.
+4. **Si un administrador dio de baja o suspendió a alguien y un docente lo pone en su lista, ¿vuelve a entrar?**
+   Recomiendo que no: lo decide el administrador.
+5. **¿El alumno de la lista queda inscripto solo al registrarse, como en el viejo, o confirma?** Recomiendo que confirme
+   y ahí escriba su legajo: ve a qué curso entra.
