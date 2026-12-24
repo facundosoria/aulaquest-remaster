@@ -104,6 +104,16 @@ class VersionMinimaDelWorkerIT {
 		assertThat(avisos.list).hasSize(1);
 	}
 
+	@Test
+	void cambiar_de_nombre_no_saltea_el_freno() throws Exception {
+		for (int i = 0; i < 30; i++) {
+			assertThat(pedir("{\"workerId\":\"w" + i + "\",\"profiles\":[\"java21-junit\"]}").getStatus()).isEqualTo(204);
+		}
+
+		assertThat(avisos.list).hasSize(21);
+		assertThat(avisos.list.getLast().getFormattedMessage()).startsWith("Hay más workers");
+	}
+
 	private MockHttpServletResponse pedir(String cuerpo) throws Exception {
 		return conMinimoDos.perform(post(WorkerController.PREFIX + "/claims")
 				.contentType(MediaType.APPLICATION_JSON).content(cuerpo)).andReturn().getResponse();
