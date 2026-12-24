@@ -50,6 +50,20 @@ Los correos de los tests son de `example.com`.
 - **Listo cuando:** criterios 2 a 7 y 19 + probado con la app levantada + gate en verde.
 - **Evidencia:** `PadronIT`; roturas: contar los 350 sin bloquear la cohorte, no preguntarle a `identity`.
 - **Tamaño estimado:** 380 líneas.
+- **Evidencia entregada (2026-12-24), `PadronIT`** (decisiones: `PLAN.md` §11 n.º 760 a 763):
+
+  | Criterio | Test | Rotura que lo hace fallar |
+  |---|---|---|
+  | 2 | `entran_las_filas_buenas_...` | No preguntarle a `identity` |
+  | 4 y 19 | `lo_que_identity_rechaza_...` | No preguntarle a `identity` |
+  | 3 y el tope de 256 KB de la ruta | `el_archivo_que_no_se_entiende_...` | De lo que lee el archivo, en `RosterCsvTest` (T1) |
+  | 5 | `la_lista_llega_a_350_...` | Contar sin bloquear la cohorte |
+  | 6 | `subirlo_dos_veces_...` | Guardar en el ensayo; no mirar lo que ya está |
+  | 7 | `carga_quien_resuelve_...`, `una_cohorte_que_se_archiva_...` | Dejar cargar a quien solo lee; no bloquear la cohorte |
+  | Datos personales fuera del log | `ni_el_correo_ni_el_nombre_...` | — |
+
+  Falta para que entre: el parche de `CohortAccessTest` (suma `courses.roster.write`), que espera al dueño.
+  `ACTIVATED` en el listado queda para T4, que es la que deja filas `INVITED`.
 
 ## T8 — Agregar y borrar de a uno
 
@@ -61,6 +75,18 @@ Los correos de los tests son de `example.com`.
 - **Listo cuando:** criterios 5, 7 y 19 de a uno; borrar una fila usada es 409 + gate en verde.
 - **Evidencia:** `PadronDeAUnoIT`; rotura: borrar una ya usada.
 - **Tamaño estimado:** 180 líneas.
+- **Evidencia entregada (2026-12-24), `PadronDeAUnoIT`** (decisiones: `PLAN.md` §11 n.º 764 a 766):
+
+  | Criterio | Test | Rotura que lo hace fallar |
+  |---|---|---|
+  | 19 de a uno | `entra_normalizada_y_lo_que_no_sirve_...` | No pasar por las reglas del archivo |
+  | 5 de a uno | `la_lista_llega_a_350_...` | Contar uno menos |
+  | 7 de a uno | `agrega_y_borra_solo_quien_carga_...` | De los permisos, en `PadronIT` (T2) |
+  | Borrar una usada es 409 | `borra_una_fila_sin_usar_...`, `una_fila_que_se_usa_...` | No mirar si está usada; borrar sin tomar la cohorte |
+
+De la revisión: los dominios permitidos se consultan una vez por archivo (`StudentInvitations.check`,
+`PadronIT.los_dominios_permitidos_se_consultan_una_vez_por_archivo`) y `RosterCsv.Row` como texto no lleva datos de la
+persona (`RosterCsvTest.una_fila_escrita_como_texto_no_lleva_datos_de_la_persona`).
 
 ## T3 — `identity` invita alumnos para otro módulo
 
@@ -98,9 +124,45 @@ Los correos de los tests son de `example.com`.
 La revisión probó además estas roturas, y un test las atrapa: no mirar el rol; no mirar la suspensión; crear con rol
 docente; que el gestor nunca pueda volver a invitar.
 
+**Segunda parte, comprobada el 2026-12-24.** Decidido por el agente, a confirmar por el dueño (pregunta 6).
+
+| Qué (criterio 22) | Test (`VolverAInvitarIT`) | Rotura |
+|---|---|---|
+| Docente dado de baja por un gestor: otro gestor lo invita | `a_un_docente_que_dio_de_baja_un_gestor_lo_vuelve_a_invitar_otro_gestor` | — |
+| Docente y alumno dados de baja por un administrador: 409 al gestor | `a_quien_dio_de_baja_un_administrador_solo_lo_invita_un_administrador` | Dejar que el gestor invite igual |
+| Sin actor, o quien la dio ya no es gestor | `sin_saber_quien_la_dio_o_si_ya_no_es_gestor_decide_un_administrador` | Permitir cuando no hay actor |
+| Vale la última baja; una anulada no es baja | `vale_la_ultima_baja_y_anular_una_invitacion_no_es_una_baja` | Tomar la primera baja |
+
+## T3c — `identity` dice qué alumnos ya activaron
+
+- **Depende de:** ninguna
+- **Puede tocar:** `identity/spi/AccountDirectory`, su implementación, una consulta de solo lectura en
+  `identity/domain/port`, sus tests, `invitaciones.md` del mapa
+- **No puede tocar:** `courses`, nada que escriba en `identity`
+- **Riesgo:** alto, datos de cuentas; lectura completa
+- **Qué hacer:** `activatedStudents(correos)` en la organización del hilo. Es lo que necesita el listado de la lista para
+  mostrar `ACTIVATED` (criterio de `plan.md`, "Contratos"); T4 lo usa y sigue sin tocar `identity`.
+- **Listo cuando:**
+  - a. Devuelve los alumnos que ya activaron (sin curso, activos y suspendidos), sin mirar mayúsculas ni espacios, y
+    escritos como llegaron.
+  - b. No devuelve, ni distingue entre sí: sin cuenta, sin activar, personal de cualquier rol, dada de baja y de otra
+    organización.
+  - c. Con 350 correos contesta; con 351 falla. Vacío o con nulos, sin error.
+  - d. Sin organización en el hilo, falla.
+- **Evidencia:** `CuentasActivadasIT`; roturas: no filtrar por rol, contar las pendientes, sacar el tope.
+- **Tamaño estimado:** 120 líneas.
+- **Evidencia entregada (2026-12-24), `CuentasActivadasIT`** (decisiones: `PLAN.md` §11 n.º 767 a 769):
+
+  | Criterio | Test | Rotura que lo hace fallar |
+  |---|---|---|
+  | a | `solo_los_alumnos_que_activaron_...` | No filtrar por rol |
+  | b | `solo_los_alumnos_que_activaron_...` | Contar las pendientes; no filtrar por rol |
+  | c | `se_preguntan_hasta_350_...` | Sacar el tope |
+  | d | `se_preguntan_hasta_350_...` | — |
+
 ## T4 — Mandar las invitaciones de a poco
 
-- **Depende de:** T2, T3
+- **Depende de:** T2, T3, T3c (el listado muestra `ACTIVATED` con `AccountDirectory.activatedStudents`)
 - **Puede tocar:** `courses`, sus tests, mapa
 - **No puede tocar:** `platform`, `identity`
 - **Riesgo:** alto, manda correos a personas
@@ -110,6 +172,14 @@ docente; que el gestor nunca pueda volver a invitar.
   organización, dejar en cola una fila que falló.
 - **Reintento (revisión de T3, H1):** ante el 409 o la `DataIntegrityViolationException` de `StudentInvitations.invite`,
   reintentar **una vez** en una transacción nueva antes de marcar la fila, con su test.
+- **`ACTIVATED` (revisión de T3c):** solo se pregunta por las filas `INVITED`. En una `CANNOT_INVITE` no se muestra:
+  "no se puede invitar" junto con "activó" delataría que la cuenta está suspendida. Con su test.
+- **Ya inscriptos (revisión de T5):** al encolar y otra vez al enviar, saltear a quien ya tiene una inscripción en esa
+  cohorte, activa o retirada: aprobar a mano no marca la fila. No hay búsqueda de cuentas por correo y T4 no toca
+  `identity`: se llega desde las inscripciones de la cohorte con `AccountDirectory.findAll` y se compara el correo. Con
+  su test.
+- **La fila bloqueada (revisión de T5):** la tarea de envío toma la fila sin la cohorte, así que T4 lleva su propio test
+  de una confirmación y un envío a la vez sobre la misma fila.
 - **Tamaño estimado:** 350 líneas.
 
 ## T5 — Quien está en la lista queda validado
@@ -123,6 +193,16 @@ docente; que el gestor nunca pueda volver a invitar.
 - **Evidencia:** `InscripcionConPadronIT`; roturas: validar por legajo, no mirar si la fila está usada, no publicar
   `StudentEnrolled`, sacar `requireStillStudent`.
 - **Tamaño estimado:** 350 líneas.
+
+**Comprobada el 2026-12-24** (decisiones: `PLAN.md` §11 n.º 780 a 783). Cada rotura se hizo a propósito y el test falló.
+
+| Criterio | Test (`InscripcionConPadronIT`) | Rotura |
+|---|---|---|
+| 15 | `ve_la_cohorte_que_lo_espera_...`, `sin_legajo_en_la_lista_...` | No publicar `StudentEnrolled`; que mande el legajo escrito |
+| 16 | `fuera_de_la_lista_queda_pendiente_aunque_coincida_el_legajo` | Validar por legajo |
+| 17 | `una_fila_usada_..._no_se_validan_solos`, `con_la_cohorte_llena_...` | No mirar si la fila está usada; no mirar el retiro |
+| n.º 782 | `con_una_inscripcion_pendiente_o_aprobada_...`, `si_el_legajo_de_la_lista_...` | Ofrecer con inscripción; ofrecer con el legajo tomado |
+| 18 | `dos_confirmaciones_a_la_vez_...`, `si_deja_de_ser_alumno_mientras_confirma_...` | Sacar `requireStillStudent` |
 
 ## T6 — El registro con código
 

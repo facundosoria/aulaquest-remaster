@@ -24,6 +24,10 @@ Solo backend. Invitar, reenviar y anular piden sesión y el permiso `identity.ac
 
 La tabla está en un solo lugar: `InvitationPolicy`.
 
+**Volver a invitar a alguien dado de baja** (decidido por el agente, a confirmar por el dueño): el gestor puede si la
+última baja de ese correo la hizo quien hoy es gestor; si no, o si la hizo un comando del servidor, solo un
+administrador (el gestor recibe 409). Una invitación anulada no es una baja. Tests: `VolverAInvitarIT`.
+
 ## Cómo se prueba
 
 Con la app levantada (ver el índice), después de entrar como `admin@demo.test`:
@@ -71,6 +75,9 @@ endpoint propio. Tests: `InvitacionDeAlumnosIT` y `ReglasDeAlumnoTest`.
 | Cuenta suspendida, o ninguna viva y una dada de baja | `BLOCKED` | Ninguno |
 | Organización suspendida | `BLOCKED` | Ninguno |
 | Datos que no pasan `problemsWith` | `INVALID` | Ninguno |
+
+`identity.spi.AccountDirectory.activatedStudents` contesta, de hasta 350 correos, cuáles son de un alumno de la
+organización que ya activó su cuenta (aunque esté suspendida). Los demás se ven todos igual. Tests: `CuentasActivadasIT`.
 
 ## Qué prueba que funciona
 

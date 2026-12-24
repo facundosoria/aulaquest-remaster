@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.aulaquest.identity.domain.Account;
+import com.aulaquest.identity.domain.AccountStatus;
 import com.aulaquest.identity.domain.Role;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -28,6 +29,10 @@ public interface Accounts {
 
 	/** Las que tuvieron ese email y están desactivadas, por una baja o por una invitación anulada. */
 	List<Account> findByEmailAndDeactivatedAtIsNotNull(String email);
+
+	/** Las de esos correos con ese rol y alguno de esos estados. */
+	List<Account> findByEmailInAndRoleAndStatusIn(Collection<String> emails, Role role,
+			Collection<AccountStatus> statuses);
 
 	boolean existsByEmailAndDeactivatedAtIsNull(String email);
 
