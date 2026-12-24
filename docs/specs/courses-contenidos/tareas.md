@@ -1,0 +1,130 @@
+# Tareas: secciones, enlaces y archivos
+
+**T1, T2, T9 y T3 aprobadas por el dueño el 2026-12-24;** la segunda entrega, todavía no. Identificador para el gate: `courses-contenidos/T<n>`. Cada tarea es un pull request de unas
+400 líneas con sus tests.
+
+**Primera entrega:** T1 → T2 → T9 → T3. **Segunda:** T4 (independiente) → T5 → T6 → T10 → T7 → T8; T6 espera además a T9.
+
+**T1 va antes que `courses-padron-e-invitaciones/T2`**: las dos tocan `CoursesPermissions` y `CoursesPermissionGrants`. La
+fecha de cada migración tiene que ser posterior a la última de `develop` al juntar (hoy `V202612240100`).
+
+Todas pueden anotar en `docs/remaster/PLAN.md` §11 y §12, en `docs/fallos.md`, en el mapa y en este archivo. Cada
+criterio se entrega con su test y una rotura a propósito que ese test atrapa. No se cambian tests que ya existen. Los
+archivos de prueba se arman en el test: no se sube material de nadie.
+
+## T1 — Secciones
+
+- **Depende de:** ninguna
+- **Puede tocar:** `courses`, su migración, sus tests, mapa
+- **No puede tocar:** otros módulos
+- **Riesgo:** medio
+- **Qué hacer:** tabla, crear (al final de la lista), editar, borrar y listar; permisos `courses.contents.*`.
+- **Listo cuando:** criterios 1, 4, 5, 6 y 7 en lo de secciones + gate en verde.
+- **Evidencia:** `SeccionesIT`; rotura: mostrar las ocultas al alumno.
+- **Tamaño estimado:** 380 líneas.
+
+## T2 — Enlaces
+
+- **Depende de:** T1
+- **Puede tocar:** `courses`, su migración, sus tests, mapa
+- **No puede tocar:** otros módulos
+- **Riesgo:** medio, un enlace puede ser contenido activo
+- **Qué hacer:** contenidos de tipo enlace, con la dirección leída con `URI`, como en `RoadmapLimits`, y además rechazando
+  usuario o clave adentro, que `RoadmapLimits` deja pasar.
+- **Listo cuando:** criterios 1, 3, 4 y 7 + gate en verde.
+- **Evidencia:** `LinkRulesTest`, `ContenidosIT`; roturas: aceptar cualquier esquema, no mirar usuario y clave.
+- **Tamaño estimado:** 360 líneas.
+
+## T9 — Ordenar
+
+- **Depende de:** T2
+- **Puede tocar:** `courses`, sus tests, mapa
+- **No puede tocar:** otros módulos
+- **Riesgo:** bajo
+- **Qué hacer:** los dos `PUT` de orden, de secciones y de contenidos, con la cohorte bloqueada.
+- **Listo cuando:** criterios 2, 5 y 6 en ordenar + gate en verde.
+- **Evidencia:** `OrdenarMaterialIT`; rotura: aceptar una lista incompleta.
+- **Tamaño estimado:** 180 líneas.
+
+## T3 — Recorrido de la primera entrega
+
+- **Depende de:** T9
+- **Puede tocar:** `e2e`, mapa
+- **No puede tocar:** `backend`
+- **Riesgo:** bajo
+- **Qué hacer:** docente arma dos secciones, el alumno ve la visible y no la oculta.
+- **Listo cuando:** pasa contra la app levantada + gate en verde.
+- **Evidencia:** `e2e/tests/material-del-curso.spec.ts`.
+- **Tamaño estimado:** 150 líneas.
+
+## T4 — Reconocer el tipo de un archivo
+
+- **Depende de:** ninguna
+- **Puede tocar:** `platform/spi/files`, `platform/domain`, sus tests
+- **No puede tocar:** el resto
+- **Riesgo:** alto, regla de seguridad
+- **Qué hacer:** `FileTypes`, con la lista de lo permitido.
+- **Listo cuando:** criterio 9 y un ZIP que se infla sin límite + gate en verde.
+- **Evidencia:** `FileTypesTest`; roturas: mirar solo la extensión, no buscar macros.
+- **Tamaño estimado:** 350 líneas.
+
+## T5 — Guardar en el disco
+
+- **Depende de:** T4 y el sí del dueño a la pregunta 1
+- **Puede tocar:** `platform` (`spi/files`, `infrastructure/files`), configuración, `backend/README.md`, sus tests
+- **No puede tocar:** `platform/infrastructure/security`, otros módulos
+- **Riesgo:** alto
+- **Qué hacer:** `FileStore` en disco, espacio libre, tope de transferencias en total y por persona, y tiempo máximo.
+- **Listo cuando:** criterios 13, 15, 16 y 17 en lo que es de `platform` + gate en verde.
+- **Evidencia:** `DiskFileStoreTest`, `TransferenciasTest`; roturas: usar el nombre del usuario en la ruta, no borrar el
+  temporal, no soltar el lugar al cortar una bajada.
+- **Tamaño estimado:** 420 líneas.
+
+## T6 — Bajar
+
+- **Depende de:** T9, T5
+- **Puede tocar:** `courses`, su migración, sus tests, mapa
+- **No puede tocar:** `platform`
+- **Riesgo:** alto, quién ve los archivos; lectura completa
+- **Qué hacer:** las columnas y el `CHECK` de archivos, y `GET /contents/{id}/file`. Los tests ponen el archivo con
+  `FileStore`: todavía no se puede subir.
+- **Listo cuando:** criterios 8 y 12 en bajar, y 16 y 17 por el endpoint + gate en verde.
+- **Evidencia:** `BajarArchivoIT`; roturas: no mirar la inscripción al bajar, servirlo sin `attachment`.
+- **Tamaño estimado:** 270 líneas.
+
+## T10 — Subir, y anotar lo que se borra
+
+- **Depende de:** T6
+- **Puede tocar:** `courses`, su migración, `BodyLimitFilter` (solo sumar la ruta), `max-swallow-size`, sus tests, mapa
+- **No puede tocar:** el resto de `platform/infrastructure/security`
+- **Riesgo:** alto, entrada de afuera y migración; lectura completa
+- **Qué hacer:** subir, el cupo, y `courses_deleted_file`: desde el primer archivo que se puede subir, borrar un contenido o
+  una sección anota cuándo.
+- **Listo cuando:** criterios 8 a 13 y 17, y del 14 el 404, el cupo y la anotación + probado con la app levantada + gate en
+  verde.
+- **Evidencia:** `ArchivosIT`; roturas: contar el cupo sin bloquear, borrar la sección sin anotar sus archivos.
+- **Tamaño estimado:** 380 líneas.
+
+## T7 — Borrar y limpiar
+
+- **Depende de:** T10
+- **Puede tocar:** `platform` (la limpieza), `courses` (`FileReferences`), sus tests
+- **No puede tocar:** los endpoints
+- **Riesgo:** alto, borra archivos
+- **Qué hacer:** la tarea nocturna como en `plan.md`. **Mira todas las organizaciones** antes de borrar.
+- **Listo cuando:** criterios 14 y 15, y que con una carpeta vacía o un módulo que falla no borra nada, y un test con dos
+  organizaciones que tienen archivos en uso y borrados + gate en verde.
+- **Evidencia:** `LimpiezaDeArchivosIT`, con un archivo subido 60 días antes; roturas: contar los 7 días desde la subida, mirar una sola
+  organización, seguir si un módulo falla.
+- **Tamaño estimado:** 330 líneas.
+
+## T8 — Copia, restauración y recorrido
+
+- **Depende de:** T7
+- **Puede tocar:** `backend/README.md`, `e2e`, mapa
+- **No puede tocar:** `backend/src`
+- **Riesgo:** medio
+- **Qué hacer:** los pasos de copia y restauración, probados, y el recorrido de subir y bajar.
+- **Listo cuando:** criterio 18 + gate en verde.
+- **Evidencia:** la restauración hecha, con lo que se vio; `e2e/tests/material-del-curso.spec.ts`.
+- **Tamaño estimado:** 200 líneas.
