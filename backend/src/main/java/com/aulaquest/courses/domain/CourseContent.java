@@ -93,6 +93,15 @@ public class CourseContent {
 		this.updatedAt = now;
 	}
 
+	/** El lugar que le toca en un orden nuevo. Si cambia, cambia la versión. */
+	public void moveTo(int newPosition, UUID by, Instant now) {
+		if (position != newPosition) {
+			this.position = newPosition;
+			this.updatedBy = by;
+			this.updatedAt = now;
+		}
+	}
+
 	public UUID id() {
 		return id;
 	}

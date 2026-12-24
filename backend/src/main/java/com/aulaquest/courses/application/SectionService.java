@@ -3,6 +3,7 @@ package com.aulaquest.courses.application;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import com.aulaquest.courses.domain.CohortAccess;
@@ -10,6 +11,7 @@ import com.aulaquest.courses.domain.CourseContent;
 import com.aulaquest.courses.domain.CourseSection;
 import com.aulaquest.courses.domain.port.Contents;
 import com.aulaquest.courses.domain.port.Sections;
+import com.aulaquest.courses.domain.rules.ContentOrder;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
 import com.aulaquest.platform.spi.security.AuthenticatedUser;
@@ -96,6 +98,36 @@ public class SectionService {
 	private SectionView view(CourseSection section) {
 		return SectionView.of(section,
 				contents.findBySectionIdOrderByPositionAscIdAsc(section.id()).stream().map(ContentView::of).toList());
+	}
+
+	/** @param ids todas las secciones de la cohorte, en el orden nuevo */
+	@Transactional
+	public List<SectionView> reorder(AuthenticatedUser user, UUID cohortId, List<UUID> ids) {
+		guard.requireWritableContents(cohortId, user);
+		Map<UUID, CourseSection> current = sections.findByCohortIdOrderByPositionAscIdAsc(cohortId).stream()
+				.collect(Collectors.toMap(CourseSection::id, Function.identity()));
+		ContentOrder.check(ids, List.copyOf(current.keySet()));
+		for (int position = 0; position < ids.size(); position++) {
+			CourseSection section = current.get(ids.get(position));
+			section.moveTo(position, user.accountId(), time.now());
+			sections.saveAndFlush(section);
+		}
+		return list(user, cohortId);
+	}
+
+	/** @param ids todos los contenidos de la sección, en el orden nuevo */
+	@Transactional
+	public SectionView reorderContents(AuthenticatedUser user, UUID sectionId, List<UUID> ids) {
+		CourseSection section = lockedForWrite(user, sectionId);
+		Map<UUID, CourseContent> current = contents.findBySectionIdOrderByPositionAscIdAsc(sectionId).stream()
+				.collect(Collectors.toMap(CourseContent::id, Function.identity()));
+		ContentOrder.check(ids, List.copyOf(current.keySet()));
+		for (int position = 0; position < ids.size(); position++) {
+			CourseContent content = current.get(ids.get(position));
+			content.moveTo(position, user.accountId(), time.now());
+			contents.saveAndFlush(content);
+		}
+		return view(section);
 	}
 
 	/** La sección leída después de tener la cohorte: lo que confirmó quien la tenía ya se ve. */

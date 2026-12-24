@@ -64,6 +64,16 @@ archivos de prueba se arman en el test: no se sube material de nadie.
 - **Listo cuando:** criterios 2, 5 y 6 en ordenar + gate en verde.
 - **Evidencia:** `OrdenarMaterialIT`; rotura: aceptar una lista incompleta.
 - **Tamaño estimado:** 180 líneas.
+- **Estado (2026-12-24):** hecha.
+
+  | Criterio | Estado | Test (`OrdenarMaterialIT`) | Rotura que lo pone en rojo |
+  |---|---|---|---|
+  | 2 | comprobado | `una_lista_de_menos_de_mas_...`, `el_orden_nuevo_se_guarda_...` | aceptar una lista incompleta, repetida o ajena; no guardar el orden |
+  | 5 | comprobado | `solo_ordena_quien_escribe_...` | ordenar con permiso de lectura |
+  | 6 | comprobado | `solo_ordena_quien_escribe_...` | ordenar sin el control de escritura, que es el que mira el archivo |
+
+  Ordenar toma la cohorte (`ordenar_mientras_alguien_agrega_...`). Lo que cambia de lugar cambia de versión: quien
+  lo tenía abierto recibe 409 al guardar y vuelve a cargar.
 
 ## T3 — Recorrido de la primera entrega
 
