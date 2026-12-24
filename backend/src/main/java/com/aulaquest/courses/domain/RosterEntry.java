@@ -78,9 +78,22 @@ public class RosterEntry {
 		this.createdAt = now;
 	}
 
+	/** Esa cuenta quedó inscripta por esta fila. */
+	public void use(UUID accountId) {
+		if (isUsed()) {
+			throw new IllegalStateException("La fila de la lista ya se usó.");
+		}
+		this.accountId = accountId;
+		this.status = RosterStatus.ENROLLED;
+	}
+
 	/** Si ya sirvió para inscribir a alguien: esa no se borra. */
 	public boolean isUsed() {
 		return status == RosterStatus.ENROLLED || accountId != null;
+	}
+
+	public UUID cohortId() {
+		return cohortId;
 	}
 
 	public UUID id() {

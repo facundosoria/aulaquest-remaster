@@ -159,6 +159,15 @@ docente; que el gestor nunca pueda volver a invitar.
   `StudentEnrolled`, sacar `requireStillStudent`.
 - **Tamaño estimado:** 350 líneas.
 
+**Comprobada el 2026-12-24** (decisiones: `PLAN.md` §11 n.º 780 a 783). Cada rotura se hizo a propósito y el test falló.
+
+| Criterio | Test (`InscripcionConPadronIT`) | Rotura |
+|---|---|---|
+| 15 | `ve_la_cohorte_que_lo_espera_...`, `sin_legajo_en_la_lista_...` | No publicar `StudentEnrolled`; que mande el legajo escrito |
+| 16 | `fuera_de_la_lista_queda_pendiente_aunque_coincida_el_legajo` | Validar por legajo |
+| 17 | `una_fila_usada_..._no_se_validan_solos`, `con_la_cohorte_llena_...` | No mirar si la fila está usada; no mirar el retiro |
+| 18 | `dos_confirmaciones_a_la_vez_...`, `si_deja_de_ser_alumno_mientras_confirma_...` | Sacar `requireStillStudent` |
+
 ## T6 — El registro con código
 
 - **Depende de:** T2, T3

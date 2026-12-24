@@ -2,8 +2,10 @@ package com.aulaquest.courses.application;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -16,14 +18,17 @@ import com.aulaquest.courses.domain.EnrollmentStatus;
 import com.aulaquest.courses.domain.EnrollmentWithdrawal;
 import com.aulaquest.courses.domain.FinalStatus;
 import com.aulaquest.courses.domain.FinalStatusBatch;
+import com.aulaquest.courses.domain.RosterEntry;
 import com.aulaquest.courses.domain.port.Cohorts;
 import com.aulaquest.courses.domain.port.EnrollmentWithdrawals;
 import com.aulaquest.courses.domain.port.Enrollments;
+import com.aulaquest.courses.domain.port.RosterEntries;
 import com.aulaquest.courses.domain.rules.EnrollmentRules;
 import com.aulaquest.courses.domain.rules.InvitationCodes;
 import com.aulaquest.courses.spi.CohortStatus;
 import com.aulaquest.courses.spi.event.StudentEnrolled;
 import com.aulaquest.courses.spi.event.StudentUnenrolled;
+import com.aulaquest.identity.spi.AccountDirectory;
 import com.aulaquest.identity.spi.AccountLocks;
 import com.aulaquest.identity.spi.AccountSummary;
 import com.aulaquest.identity.spi.CourseValidations;
@@ -42,8 +47,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Las inscripciones: el alumno se inscribe con el código y su legajo; un docente de la cohorte la
- * aprueba, la rechaza, la retira o deshace el retiro. Sin padrón, toda inscripción nace pendiente
- * ({@code PLAN.md} §11 n.º 39).
+ * aprueba, la rechaza, la retira o deshace el retiro. Nace pendiente ({@code PLAN.md} §11 n.º 39),
+ * salvo que el alumno esté en la lista de la cohorte: entonces nace validada.
  */
 @Service
 public class EnrollmentService {
@@ -61,10 +66,14 @@ public class EnrollmentService {
 	private final ApplicationEventPublisher events;
 	private final CourseValidations courseValidations;
 	private final AccountLocks accountLocks;
+	private final AccountDirectory accountDirectory;
+	private final RosterEntries roster;
 
 	public EnrollmentService(Enrollments enrollments, EnrollmentWithdrawals withdrawals, Cohorts cohorts,
 			CohortGuard guard, CoursesTime time, ApplicationEventPublisher events, CourseValidations courseValidations,
-			AccountLocks accountLocks) {
+			AccountLocks accountLocks, AccountDirectory accountDirectory, RosterEntries roster) {
+		this.accountDirectory = accountDirectory;
+		this.roster = roster;
 		this.accountLocks = accountLocks;
 		this.enrollments = enrollments;
 		this.withdrawals = withdrawals;
@@ -78,10 +87,12 @@ public class EnrollmentService {
 	/**
 	 * El alumno se inscribe a la cohorte de ese código. La cohorte queda bloqueada hasta el final: dos
 	 * alumnos que se inscriben a la vez al último lugar no entran los dos.
+	 *
+	 * <p>Si la lista de la cohorte tiene una fila sin usar con el correo de su cuenta, queda validada, con lo mismo que
+	 * pasa al aprobarla. Manda el legajo de la lista; el que escriba vale solo si la lista no lo trae.
 	 */
 	@Transactional
 	public EnrollmentView enroll(AuthenticatedUser user, String invitationCode, String studentNumber) {
-		String number = Enrollment.studentNumber(studentNumber);
 		Cohort cohort = cohortWithCode(invitationCode);
 		long occupied = enrollments.countByCohortIdAndActiveTrueAndStatusIn(cohort.id(), PLACE_HOLDING);
 		cohort.enrollmentRules().check(cohort.status() == CohortStatus.ACTIVE, time.today(), occupied)
@@ -89,13 +100,22 @@ public class EnrollmentService {
 		if (enrollments.existsByCohortIdAndAccountIdAndActiveTrue(cohort.id(), user.accountId())) {
 			throw new ProblemException(ProblemType.CONFLICT, "Ya tiene una inscripción en esta cohorte.");
 		}
+		Optional<RosterEntry> listed = waitingEntry(cohort.id(), user.accountId());
+		String number = listed.map(RosterEntry::studentNumber)
+				.orElseGet(() -> Enrollment.studentNumber(studentNumber));
 		if (enrollments.existsByCohortIdAndStudentNumberAndActiveTrueAndStatusIn(cohort.id(), number, PLACE_HOLDING)) {
 			throw new ProblemException(ProblemType.CONFLICT, "Ese legajo ya lo usa otro alumno de esta cohorte.");
 		}
+		Instant now = time.now();
 		try {
-			Enrollment saved = enrollments.saveAndFlush(
-					Enrollment.pending(cohort.id(), user.accountId(), number, time.now()));
+			Enrollment saved = enrollments.saveAndFlush(listed.isPresent()
+					? Enrollment.fromRoster(cohort.id(), user.accountId(), number, now)
+					: Enrollment.pending(cohort.id(), user.accountId(), number, now));
 			requireStillStudent(user.accountId());
+			listed.ifPresent(entry -> {
+				entry.use(user.accountId());
+				validated(saved, now);
+			});
 			return EnrollmentView.of(saved);
 		} catch (DataIntegrityViolationException e) {
 			if (!UniqueKeys.violated(e, "courses_enrollment_account_key")
@@ -104,6 +124,47 @@ public class EnrollmentService {
 			}
 			throw new ProblemException(ProblemType.CONFLICT, "Ya tiene una inscripción en esta cohorte, o el legajo lo usa otro.");
 		}
+	}
+
+	/** Las cohortes que esperan al alumno: las que, si confirma ahora, lo dejan validado. */
+	@Transactional(readOnly = true)
+	public List<AvailableCohort> available(AuthenticatedUser user) {
+		Optional<AccountSummary> account = accountDirectory.find(user.accountId()).filter(AccountSummary::isStudent);
+		if (account.isEmpty()) {
+			return List.of();
+		}
+		Map<UUID, RosterEntry> entries = roster.findByEmailAndAccountIdIsNull(account.get().email()).stream()
+				.filter(entry -> !entry.isUsed())
+				.collect(Collectors.toMap(RosterEntry::cohortId, Function.identity()));
+		return cohorts.findByIdInAndActiveTrue(entries.keySet()).stream()
+				.filter(cohort -> confirmable(cohort, user.accountId()))
+				.sorted(Comparator.comparing(Cohort::startDate).thenComparing(Cohort::name))
+				.map(cohort -> new AvailableCohort(cohort.id(), cohort.name(), cohort.startDate(), cohort.endDate(),
+						cohort.invitationCode(), entries.get(cohort.id()).studentNumber()))
+				.toList();
+	}
+
+	private boolean confirmable(Cohort cohort, UUID accountId) {
+		return cohort.holdsInvitationCode()
+				&& cohort.enrollmentRules()
+						.check(cohort.status() == CohortStatus.ACTIVE, time.today(),
+								enrollments.countByCohortIdAndActiveTrueAndStatusIn(cohort.id(), PLACE_HOLDING))
+						.isEmpty()
+				&& !enrollments.existsByCohortIdAndAccountIdAndActiveTrue(cohort.id(), accountId)
+				&& !enrollments.existsByCohortIdAndAccountIdAndActiveFalse(cohort.id(), accountId);
+	}
+
+	/**
+	 * La fila de la lista que valida a la cuenta, bloqueada: sin usar y con su correo. A quien retiraron de la cohorte
+	 * no lo devuelve la lista: decide el docente. Con la cohorte tomada.
+	 */
+	private Optional<RosterEntry> waitingEntry(UUID cohortId, UUID accountId) {
+		if (enrollments.existsByCohortIdAndAccountIdAndActiveFalse(cohortId, accountId)) {
+			return Optional.empty();
+		}
+		return accountDirectory.find(accountId)
+				.flatMap(account -> roster.findForUpdateByCohortIdAndEmail(cohortId, account.email()))
+				.filter(entry -> !entry.isUsed());
 	}
 
 	/** Las suyas que ocupan lugar (pendientes y validadas), la más nueva primero. */
@@ -125,7 +186,7 @@ public class EnrollmentService {
 	}
 
 	/**
-	 * Aprobar es la única forma de que una inscripción quede validada. En la misma transacción la cuenta del alumno
+	 * Aprobar valida una pendiente. En la misma transacción la cuenta del alumno
 	 * deja de estar pendiente de curso; se bloquea al final, después de escribir la inscripción. Retirarlo no la
 	 * vuelve atrás.
 	 */
@@ -135,9 +196,14 @@ public class EnrollmentService {
 		Instant now = time.now();
 		enrollment.approve(reason, user.accountId(), now);
 		Enrollment saved = enrollments.saveAndFlush(enrollment);
+		validated(saved, now);
+		return EnrollmentView.of(saved);
+	}
+
+	/** Lo que pasa cuando una inscripción queda validada, por aprobación o por la lista. */
+	private void validated(Enrollment saved, Instant now) {
 		courseValidations.studentValidated(saved.accountId());
 		events.publishEvent(new StudentEnrolled(organization(), saved.cohortId(), saved.accountId(), saved.id(), now));
-		return EnrollmentView.of(saved);
 	}
 
 	/** Un rechazo no se anuncia: el alumno nunca cursó. */
