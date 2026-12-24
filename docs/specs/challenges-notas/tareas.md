@@ -34,7 +34,7 @@ ya existen.
 
 | Qué | Test | Rotura que lo hace fallar | Estado |
 |---|---|---|---|
-| Sube: cobra lo que no había cobrado | `sube_lo_que_no_habia_cobrado` | restar de más o de menos lo pagado | comprobado |
+| Sube: cobra lo que no había cobrado | `sube_lo_que_no_habia_cobrado` | ninguna rotura propia probada (no hay nada pagado ni tope en juego) | comprobado |
 | Baja sin gastar | `baja_sin_haber_gastado_y_saca_todo` | no restar lo ya pagado | comprobado |
 | Baja con el saldo gastado; el saldo nunca negativo | `baja_con_el_saldo_gastado_y_saca_solo_lo_que_hay` | no cortar en el saldo | comprobado |
 | Vuelve a aprobar: cobra solo lo que le sacaron | `vuelve_a_aprobar_y_cobra_solo_lo_que_le_habian_sacado` | no restar lo ya pagado | comprobado |
