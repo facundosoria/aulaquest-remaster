@@ -6,7 +6,7 @@ import org.hibernate.resource.jdbc.spi.StatementInspector;
 
 /**
  * Cuántas consultas de Hibernate hace algo. Es la única forma de contarlas en un test: las estadísticas de la
- * {@code SessionFactory} son de toda la aplicación y suman las de las tareas programadas, que corren cuando les toca.
+ * {@code SessionFactory} son de toda la aplicación y suman las de cualquier otro hilo que consulte mientras se mide.
  *
  * <p>Se cuentan las del hilo que mide y las de los hilos que atienden HTTP ({@code http-}), o sea lo que se llama
  * directo y lo que hacen los pedidos del test. Los tests de integración corren de a uno, así que no hay pedidos
