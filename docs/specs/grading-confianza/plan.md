@@ -146,6 +146,7 @@ practical_reference_run (@TenantId)
   main_sha, tests_sha, plan_hash -- la versión
   round, job_count, request_key  -- vuelta 1..3 (la 3 repite la primera), trabajo 1..3 de esa vuelta, clave del trabajo vigente
   next_job_at                    -- si falta encolar el trabajo vigente: desde cuándo
+  run_key                        -- clave del trabajo cuya corrida está anotada: sin ella no hay veredicto (n.º 693)
   image, suite_counts jsonb      -- [{suiteId, totalTests}]
   suites jsonb, outcome, reason   -- (2.ª) notes jsonb
   requested_by                   -- null si la pidió el sistema
@@ -175,7 +176,8 @@ practical_reference_run (@TenantId)
 ### `practical`: comparar
 
 Columnas en `practical_submission`: `reference_run_id`, `waiting_run_id` y `suite_checks jsonb`
-(`[{suiteId, totalTests, expectedTests, reason}]`, hasta 20). Con `waiting_run_id`, la entrega sigue `QUEUED`. El
+(`[{suiteId, totalTests, expectedTests, reason}]`, hasta 50, como las suites de un contenido, con un tope de 65.536
+bytes en la base). Con `waiting_run_id`, la entrega sigue `QUEUED`. El
 motivo de un `FAILED` va en la columna `reason`, que ya existe: hoy `Submission.fail(now)` la deja vacía, y T10 le suma
 `fail(reason, now)`.
 

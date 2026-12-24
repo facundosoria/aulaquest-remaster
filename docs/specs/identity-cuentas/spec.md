@@ -72,8 +72,8 @@ Rol (T2):
 10. Las sesiones abiertas se cierran y los permisos anteriores no sirven más.
 11. No se cambia el rol de quien da una cohorte sin archivar o tiene una inscripción pendiente o validada en una
     (409). Inscribir, asignar o deshacer un retiro, a la vez o después del cambio, no deja inscripto a quien dejó de
-    ser alumno, ni dando una cohorte a quien pasó a alumno. Las cohortes archivadas no atan: quien las daba conserva
-    ahí su papel (pendiente en `courses`).
+    ser alumno, ni dando una cohorte a quien pasó a alumno. Las cohortes archivadas no atan: la asignación de quien las
+    daba queda guardada y no cuenta mientras sea alumno (`courses`, criterio 29).
 12. No se cambia el rol de una cuenta pendiente de activar ni dada de baja.
 
 Recuperación (T3):
