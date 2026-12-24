@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -121,12 +122,23 @@ public final class ProjectAssembler {
 
 	/**
 	 * {@code main} con la solución encima: la solución reemplaza lo que tiene el mismo nombre, sin distinguir mayúsculas.
-	 * Cada archivo ya se topó al leer cada tar; acá se vuelven a contar los dos juntos, con los topes de uno.
+	 * Cada archivo ya se topó al leer cada tar; acá se vuelven a contar los dos juntos, con los topes de uno. Un archivo
+	 * de la solución donde {@code main} tiene una carpeta se rechaza: la haría desaparecer sin aviso.
 	 */
 	private static Map<String, byte[]> overlay(Map<String, byte[]> main, Map<String, byte[]> reference)
 			throws ArchiveRejected {
 		PathTree taken = new PathTree();
 		reference.keySet().forEach(path -> taken.add(List.of(path.split("/")), true));
+		Set<String> folders = new HashSet<>();
+		for (String path : main.keySet()) {
+			String lower = path.toLowerCase(Locale.ROOT);
+			for (int slash = lower.indexOf('/'); slash >= 0; slash = lower.indexOf('/', slash + 1)) {
+				folders.add(lower.substring(0, slash));
+			}
+		}
+		if (reference.keySet().stream().anyMatch(path -> folders.contains(path.toLowerCase(Locale.ROOT)))) {
+			throw new ArchiveRejected("REFERENCE_HIDES_FOLDER");
+		}
 		Map<String, byte[]> joined = new LinkedHashMap<>(reference);
 		main.forEach((path, content) -> {
 			if (!taken.clashes(List.of(path.split("/")))) {
