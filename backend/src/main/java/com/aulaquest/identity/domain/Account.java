@@ -2,7 +2,9 @@ package com.aulaquest.identity.domain;
 
 import java.text.Normalizer;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -114,6 +116,39 @@ public class Account {
 			throw new ProblemException(ProblemType.VALIDATION_ERROR, "El email no es válido.");
 		}
 		return normalized;
+	}
+
+	/** Un dato con el que no se puede crear una cuenta: el nombre de su columna y un código fijo, sin copiar el valor. */
+	public record FieldProblem(String field, String code) {
+	}
+
+	/**
+	 * Lo que impediría invitar con estos datos, con las mismas reglas del alta. Solo mira los datos: no dice si el
+	 * correo ya tiene cuenta.
+	 *
+	 * @param domains los permitidos de la organización ({@code PAR-26})
+	 * @return vacía si la cuenta se podría crear
+	 */
+	public static List<FieldProblem> problemsWith(String email, String firstNames, String lastNames, List<?> domains) {
+		List<FieldProblem> problems = new ArrayList<>();
+		try {
+			if (!InvitationPolicy.isAllowedDomain(domains, normalizeEmail(email))) {
+				problems.add(new FieldProblem("email", "domain_not_allowed"));
+			}
+		} catch (ProblemException invalid) {
+			problems.add(new FieldProblem("email", "invalid_email"));
+		}
+		addNameProblem(problems, "first_names", firstNames);
+		addNameProblem(problems, "last_names", lastNames);
+		return List.copyOf(problems);
+	}
+
+	private static void addNameProblem(List<FieldProblem> problems, String field, String value) {
+		try {
+			requireName(value, field);
+		} catch (ProblemException invalid) {
+			problems.add(new FieldProblem(field, "invalid_name"));
+		}
 	}
 
 	public void activate() {
