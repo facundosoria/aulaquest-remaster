@@ -132,6 +132,8 @@ archivos de prueba se arman en el test: no se sube material de nadie.
   | 15: cortado al subir no queda a medias | comprobado | `lo_que_se_rechaza_o_se_corta_...` | no borrar el temporal |
   | 15: limpiar lo viejo de `tmp` | no hecho: es de T7 | | |
   | 16: 10, 4, 2 por persona y 10 minutos | comprobado sin HTTP; por el endpoint es de T6 | `TransferenciasTest` | no soltar el lugar; sin tope por persona; sin tiempo máximo |
+  | Disco lleno o carpeta que desaparece al subir: 503 | comprobado, simulando la falla; con un disco lleno de verdad lo vio la revisión (daba 500) | `DiskFileStoreTest.una_falla_del_disco_...` | dejar salir la falla; crear la carpeta que falta |
+  | La carpeta se fuerza a disco después de mover | no pude comprobar: Windows no deja abrirla y un corte de luz no se prueba | | |
   | 17: sin carpeta arranca | comprobado; el 503 al subir es de T10 | `ArchivosApagadosIT`, `sin_carpeta_o_...` | dar por disponible sin carpeta |
 
 ## T6 — Bajar

@@ -73,8 +73,10 @@ DELETE FROM chat_key_use WHERE key_id = 'k1';
 
 ### Archivos
 
-Los archivos subidos van a la carpeta de `AULAQUEST_FILES_DIR`, que la aplicación crea si no está. **Sin la variable,
-los archivos están apagados** (503 `files-unavailable`) y el resto anda igual. No la sirve ningún servidor web y **hay
+Los archivos subidos van a la carpeta de `AULAQUEST_FILES_DIR`, que **tiene que existir antes de arrancar**: la
+aplicación no la crea. Sin la variable, o si la carpeta no está, **los archivos están apagados** (503
+`files-unavailable`, con un aviso en el log) hasta que se corrija y se reinicie; el resto anda igual. Con un volumen
+montado, apuntá a una carpeta **de adentro** del volumen: así, sin montar, no existe. No la sirve ningún servidor web y **hay
 que copiarla todos los días fuera del servidor**: sin eso, si se rompe el disco se pierde el material. Conviene un
 volumen propio: con menos de 10 % libre no se aceptan subidas. En una máquina de desarrollo, una carpeta fuera del
 repositorio y fuera del disco del sistema (en PowerShell, `$env:AULAQUEST_FILES_DIR = 'D:\dev-cache\aulaquest-archivos'`).
