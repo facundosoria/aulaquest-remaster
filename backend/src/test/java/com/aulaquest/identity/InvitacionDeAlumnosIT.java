@@ -20,6 +20,7 @@ import com.aulaquest.testsupport.TestOrganizations;
 import com.aulaquest.testsupport.TestUser;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -181,6 +182,39 @@ class InvitacionDeAlumnosIT {
 
 		assertThat(results).containsExactly(Result.INVITED, Result.INVITED);
 		assertThat(accounts(escuela, email)).containsExactly("STUDENT PENDING_EMAIL");
+		assertThat(links(escuela, email)).isEqualTo(1);
+	}
+
+	/**
+	 * El contador sin confirmar es el del primer reenvío a mano que llega a la vez: el que anota {@code invite} choca
+	 * con él.
+	 */
+	@Test
+	void un_primer_reenvio_a_la_vez_hace_fallar_invite_y_alcanza_con_volver_a_llamar() throws Exception {
+		TestOrganization escuela = organizations.create();
+		String email = emailDe(escuela, "contador");
+		invite(escuela, email);
+		// Para saber con qué clave se anota: un reenvío deja el contador, que se saca y vuelve sin confirmar.
+		escuela.as(Role.ADMIN).post().uri("/api/v1/accounts/{id}/invitation", accountId(escuela, email)).exchange()
+				.expectStatus().isNoContent();
+		Map<String, Object> counter = jdbc.queryForMap("select id, key_hash from identity_attempt_counter "
+				+ "where organization_id = ? and bucket = 'INVITATION_RESEND'", escuela.id());
+		jdbc.update("delete from identity_attempt_counter where id = ?", counter.get("id"));
+		int before = mails.countTo(email);
+
+		assertThatThrownBy(() -> whileHolding(escuela, () -> {
+			jdbc.update("""
+					insert into identity_attempt_counter (id, version, organization_id, bucket, key_hash,
+					window_started_at, attempts, strikes, updated_at)
+					values (?, 0, ?, 'INVITATION_RESEND', ?, now(), 1, 0, now())""",
+					counter.get("id"), escuela.id(), counter.get("key_hash"));
+			return Result.INVITED;
+		}, () -> invite(escuela, email))).hasCauseInstanceOf(DataIntegrityViolationException.class);
+
+		assertThat(mails.countTo(email)).isEqualTo(before);
+		assertThat(links(escuela, email)).isEqualTo(1);
+		assertThat(invite(escuela, email)).isEqualTo(Result.INVITED);
+		assertThat(mails.countTo(email)).isEqualTo(before + 1);
 		assertThat(links(escuela, email)).isEqualTo(1);
 	}
 

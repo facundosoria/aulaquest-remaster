@@ -93,6 +93,10 @@ Los correos de los tests son de `example.com`.
 | Criterio 19 en `identity`; `INVALID`, sin transacción, organización suspendida | `ReglasDeAlumnoTest`, `no_invita_con_datos_invalidos_sin_transaccion_ni_en_una_organizacion_suspendida` | No mirar el dominio |
 | Dos invitaciones a la vez | `dos_invitaciones_a_la_vez_dejan_una_cuenta_y_un_solo_enlace` | No tomar la organización |
 | Baja confirmada mientras se espera la cuenta | `una_baja_que_se_confirma_mientras_espera_la_deja_afuera` | No mirar el estado después del bloqueo |
+| Un primer reenvío a mano a la vez: falla sin mandar nada y volver a llamar da `INVITED` (revisión, H1) | `un_primer_reenvio_a_la_vez_hace_fallar_invite_y_alcanza_con_volver_a_llamar` | No contar el cupo |
+
+La revisión probó además estas roturas, y un test las atrapa: no mirar el rol; no mirar la suspensión; crear con rol
+docente; que el gestor nunca pueda volver a invitar.
 
 ## T4 — Mandar las invitaciones de a poco
 
@@ -104,6 +108,8 @@ Los correos de los tests son de `example.com`.
 - **Listo cuando:** criterios 8 a 11, 20 y 21 + gate en verde.
 - **Evidencia:** `InvitarPadronIT`; roturas: marcar `INVITED` en otra transacción que la cuenta, contar el tope por
   organización, dejar en cola una fila que falló.
+- **Reintento (revisión de T3, H1):** ante el 409 o la `DataIntegrityViolationException` de `StudentInvitations.invite`,
+  reintentar **una vez** en una transacción nueva antes de marcar la fila, con su test.
 - **Tamaño estimado:** 350 líneas.
 
 ## T5 — Quien está en la lista queda validado
@@ -129,6 +135,8 @@ Los correos de los tests son de `example.com`.
 - **Listo cuando:** criterios 12, 13 y 14, y 21 en el registro + gate en verde.
 - **Evidencia:** `RegistroPropioIT`, que compara estado, cuerpo y encabezados de todos los casos; roturas: buscar
   antes de contestar, contar solo los que están en la lista, contestar otra cosa con la cola llena.
+- **Reintento (revisión de T3, H1):** ante el 409 o la `DataIntegrityViolationException` de `StudentInvitations.invite`,
+  reintentar **una vez** en una transacción nueva antes de dar el pedido por fallado, con su test.
 - **Tamaño estimado:** 380 líneas.
 
 ## T7 — De punta a punta

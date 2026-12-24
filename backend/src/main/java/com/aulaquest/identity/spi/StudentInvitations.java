@@ -22,8 +22,12 @@ public interface StudentInvitations {
 	 * Los nombres de una cuenta que ya existe no se cambian.
 	 *
 	 * <p>Deja tomadas la organización y la cuenta hasta el final de la transacción de quien llama: conviene una
-	 * persona por transacción y llamarlo con los bloqueos propios ya tomados. Si a la vez alguien crea esa cuenta por
-	 * otro camino (una invitación a mano), lanza un 409 y la transacción ya no se puede confirmar.
+	 * persona por transacción y llamarlo con los bloqueos propios ya tomados.
+	 *
+	 * <p>Falla en dos carreras: si a la vez alguien crea esa cuenta por otro camino (una invitación a mano), lanza un
+	 * 409; si a la vez llega el primer reenvío a mano de esa cuenta, lanza
+	 * {@code DataIntegrityViolationException}, que puede salir recién al confirmar. En los dos casos la transacción de
+	 * quien llama queda inservible, esta llamada no manda nada, y alcanza con reintentar una vez en otra nueva.
 	 *
 	 * <p>El resultado distingue más de lo que se le puede contar a quien no administra cuentas: no hay que mostrarlo
 	 * tal cual.
