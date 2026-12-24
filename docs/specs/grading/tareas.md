@@ -933,6 +933,10 @@ la primera prueba. En las mismas condiciones, 8 corridas seguidas en verde (105 
     antes 213, 184, 166 y 206 s; después 237, 162, 187 y 224 s. La máquina tenía otros Maven y la diferencia **no se ve
     en el total del paso**. La suma de los tres tests bajó de 18,9 a 8,8 s (una corrida de cada uno), pero corren
     en 4 hilos. No alcanza para asegurar los 240 s en GitHub.
+  - Los unitarios se reparten en 4 JVM (`forkCount` de surefire en `grader/pom.xml`): en el Docker anidado con 4 CPU y
+    las imágenes bajadas, mediana de 5 corridas alternadas, los unitarios pasan de 24 a 16 s y `verify` de 137 a 126 s.
+    Las 5 en verde. La integración no mejora con 5, 6 u 8 pruebas a la vez: la frena la CPU. No llega a los 190 s
+    buscados en la máquina lenta de GitHub.
   - **No comprobado:** Linux nativo (la "Antes de habilitar" 4) y GitHub Actions; la memoria al tope se repitió con
     384 MB, no con 1.024.
   - **Siguen sin implementar** las n.º 401, 402 y 487 (decididas el 2026-12-23, `docs/specs/grading-confianza/`), y la lista "Antes de habilitar el worker" (3 a 7): el worker no se
