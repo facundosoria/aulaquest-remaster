@@ -50,6 +50,20 @@ Los correos de los tests son de `example.com`.
 - **Listo cuando:** criterios 2 a 7 y 19 + probado con la app levantada + gate en verde.
 - **Evidencia:** `PadronIT`; roturas: contar los 350 sin bloquear la cohorte, no preguntarle a `identity`.
 - **Tamaño estimado:** 380 líneas.
+- **Evidencia entregada (2026-12-24), `PadronIT`** (decisiones: `PLAN.md` §11 n.º 760 a 763):
+
+  | Criterio | Test | Rotura que lo hace fallar |
+  |---|---|---|
+  | 2 | `entran_las_filas_buenas_...` | No preguntarle a `identity` |
+  | 4 y 19 | `lo_que_identity_rechaza_...` | No preguntarle a `identity` |
+  | 3 y el tope de 256 KB de la ruta | `el_archivo_que_no_se_entiende_...` | De lo que lee el archivo, en `RosterCsvTest` (T1) |
+  | 5 | `la_lista_llega_a_350_...` | Contar sin bloquear la cohorte |
+  | 6 | `subirlo_dos_veces_...` | Guardar en el ensayo; no mirar lo que ya está |
+  | 7 | `carga_quien_resuelve_...`, `una_cohorte_que_se_archiva_...` | Dejar cargar a quien solo lee; no bloquear la cohorte |
+  | Datos personales fuera del log | `ni_el_correo_ni_el_nombre_...` | — |
+
+  Falta para que entre: el parche de `CohortAccessTest` (suma `courses.roster.write`), que espera al dueño.
+  `ACTIVATED` en el listado queda para T4, que es la que deja filas `INVITED`.
 
 ## T8 — Agregar y borrar de a uno
 
