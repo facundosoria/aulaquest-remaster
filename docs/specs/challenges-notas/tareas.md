@@ -201,6 +201,22 @@ Es de la primera entrega y va después de T3; lleva el 9 para no cambiar los nú
   aprobado.
 - **Tamaño estimado:** 420 líneas.
 
+- **Estado (2026-12-24):** hecha. Evidencia en `AnularIntentoIT` (11 pruebas), `ValidAttemptsTest` (3) y
+  `e2e/tests/correccion-notas.spec.ts` con la app levantada.
+
+| Qué | Test | Rotura que lo hace fallar | Estado |
+|---|---|---|---|
+| 14 | `anular_el_unico_aprobado_...` | contar el anulado en el presupuesto, en el resultado, en los calificados o como aprobado para otros módulos; dejar la experiencia o lo no recuperado en 0; no recalcular los usados | comprobado (la planilla es de T7) |
+| 15 | `anular_uno_que_habia_perdido_una_vida_...` | ninguna propia | comprobado |
+| 16 | `anular_el_que_pago_...` | que el anulado siga en el resultado | comprobado |
+| 17 | `se_sigue_viendo_con_su_motivo_...` | dejar anular otra vez | comprobado |
+| 18 y 19 | `el_mismo_pedido_dos_veces_a_la_vez_...` | ninguna propia (los bloqueos son los de corregir) | comprobado |
+| Vida al anular un aprobado o una recuperación | `anular_un_aprobado_que_habia_puesto_...`, `anular_uno_de_recuperacion_...` | no sacarla al aprobado | comprobado |
+| Un desaprobado no paga de nuevo | `anular_un_desaprobado_no_cobra_...` | mandarlo como desaprobado a `economy` | comprobado |
+| El abierto que cierra después | `el_abierto_que_cierra_despues_...` | que el cierre cuente el anulado | comprobado |
+| Práctico: el aviso y el corrector tardío | `anular_un_practico_...` | contar la anulación como nota del docente | comprobado |
+| Quién anula y cuándo | `anula_el_docente_de_la_cohorte_...` | ninguna propia | comprobado |
+
 ## T5 — Avisar
 
 - **Depende de:** T4

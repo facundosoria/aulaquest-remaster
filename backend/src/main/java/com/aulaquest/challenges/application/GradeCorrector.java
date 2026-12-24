@@ -117,7 +117,7 @@ public class GradeCorrector {
 	 */
 	@Transactional
 	public Correction correct(AuthenticatedUser user, UUID attemptId, Command command) {
-		return apply(user, attemptId, command, true);
+		return apply(user, attemptId, GradeRevision.Kind.CORRECTION, command, true);
 	}
 
 	/**
@@ -127,10 +127,27 @@ public class GradeCorrector {
 	@Transactional
 	public Correction preview(AuthenticatedUser user, UUID attemptId, Command command) {
 		TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
-		return apply(user, attemptId, command, false);
+		return apply(user, attemptId, GradeRevision.Kind.CORRECTION, command, false);
 	}
 
-	private Correction apply(AuthenticatedUser user, UUID attemptId, Command command, boolean publish) {
+	/**
+	 * Anula un intento ya corregido: deja de contar y se deshace lo que dio. Rechaza como {@link #correct}; además,
+	 * 409 si ya está anulado. La nota de {@code command} no se usa.
+	 */
+	@Transactional
+	public Correction annul(AuthenticatedUser user, UUID attemptId, Command command) {
+		return apply(user, attemptId, GradeRevision.Kind.ANNULMENT, command, true);
+	}
+
+	/** La vista previa de {@link #annul}. */
+	@Transactional
+	public Correction previewAnnulment(AuthenticatedUser user, UUID attemptId, Command command) {
+		TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+		return apply(user, attemptId, GradeRevision.Kind.ANNULMENT, command, false);
+	}
+
+	private Correction apply(AuthenticatedUser user, UUID attemptId, GradeRevision.Kind kind, Command command,
+			boolean publish) {
 		// Solo dice de qué alumno y desafío es: nada de lo que se lee acá se usa para decidir.
 		Attempt found = attempts.findById(attemptId).orElseThrow(AttemptService::notFound);
 		ChallengesAccess access = guard.of(found.cohortId(), user).access();
@@ -143,7 +160,8 @@ public class GradeCorrector {
 		if (command.id() == null || command.expectedRevision() < 0) {
 			throw new ProblemException(ProblemType.VALIDATION_ERROR, "Faltan el identificador o la revisión del pedido.");
 		}
-		BigDecimal score = CorrectionInput.score(command.score());
+		boolean annulment = kind == GradeRevision.Kind.ANNULMENT;
+		BigDecimal score = annulment ? null : CorrectionInput.score(command.score());
 		String reason = CorrectionInput.reason(command.reason());
 
 		Challenge challenge = locks.shareChallenge(found.challengeId()).orElseThrow(ChallengeService::notFound);
@@ -151,13 +169,12 @@ public class GradeCorrector {
 		Attempt attempt = locks.lockAttempt(attemptId).orElseThrow();
 		var done = revisions.findByRequestId(command.id());
 		if (done.isPresent()) {
-			if (!done.get().sameRequest(attemptId, GradeRevision.Kind.CORRECTION, command.expectedRevision(), score,
-					reason)) {
+			if (!done.get().sameRequest(attemptId, kind, command.expectedRevision(), score, reason)) {
 				throw conflict("Ese identificador ya se usó con otro contenido.");
 			}
 			return answer(challenge, done.get());
 		}
-		requireCorrectable(attempt, command.expectedRevision(), score);
+		requireChangeable(attempt, command.expectedRevision(), score);
 		if (!memberships.confirmStudying(attempt.cohortId(), attempt.studentId())) {
 			throw conflict("La cohorte está archivada o el alumno ya no la cursa.");
 		}
@@ -166,38 +183,30 @@ public class GradeCorrector {
 
 		ChallengeSettings settings = versions.findById(attempt.versionId()).orElseThrow().settings();
 		GradeRevision.Mark before = new GradeRevision.Mark(attempt.score(), attempt.passed(), attempt.xpAwarded());
-		boolean passed = Verdict.passed(score, settings.approvalThreshold());
-		boolean verdictChanged = passed != before.passed();
 		boolean passedElsewhere = !attempt.isRecovery()
-				&& attempts.existsByChallengeIdAndStudentIdAndKindAndPassedTrueAndIdNot(attempt.challengeId(),
-						attempt.studentId(), AttemptKind.NORMAL, attemptId);
-		// Si el veredicto no cambia, lo que valía al cerrarlo sigue valiendo.
-		boolean suppressed = verdictChanged ? passedElsewhere : attempt.rewardsSuppressed();
-		int xp = passed && !suppressed && !attempt.isRecovery() ? Rewards.xp(attempt.rewardXpMax(), score) : 0;
-		attempt.correct(score, passed, xp, suppressed);
-
-		BigDecimal coinsMoved = BigDecimal.ZERO;
-		int livesMoved = 0;
-		if (verdictChanged) {
-			AdjustmentReceipt receipt = adjust(challenge, attempt, command.id(), passedElsewhere);
-			attempt.adjusted(receipt.coinsKept(), receipt.livesMoved());
-			coinsMoved = receipt.coinsMoved();
-			livesMoved = receipt.livesMoved();
-		}
+				&& attempts.existsByChallengeIdAndStudentIdAndKindAndPassedTrueAndAnnulledAtIsNullAndIdNot(
+						attempt.challengeId(), attempt.studentId(), AttemptKind.NORMAL, attemptId);
+		Change change = annulment ? annulled(challenge, attempt, command.id(), user)
+				: corrected(challenge, settings, attempt, command.id(), score, passedElsewhere);
 		attempts.saveAndFlush(attempt);
 
 		ChallengeResultStatus previous = result.status();
 		recount(result, settings, now);
+		if (annulment) {
+			result.annulled(attempts.countByChallengeIdAndStudentIdAndAnnulledAtIsNull(result.challengeId(),
+					result.studentId()), now);
+		}
 		GradeRevision revision = revisions.saveAndFlush(new GradeRevision(command.id(), attemptId, attempt.revision(),
-				GradeRevision.Kind.CORRECTION, reason, before, new GradeRevision.Mark(score, passed, xp),
-				new GradeRevision.Effect(coinsMoved.setScale(2), attempt.unrecoveredCoins().setScale(2), livesMoved,
+				kind, reason, before, change.after(),
+				new GradeRevision.Effect(change.coinsMoved().setScale(2), attempt.unrecoveredCoins().setScale(2),
+						change.livesMoved(),
 						result.status(), passedElsewhere),
 				user.accountId(), now));
 
 		if (publish) {
 			UUID organization = TenantScope.current().orElseThrow();
 			events.publishEvent(new AttemptCorrected(organization, attemptId, command.id(), attempt.cohortId(),
-					attempt.challengeId(), attempt.studentId(), false, now));
+					attempt.challengeId(), attempt.studentId(), annulment, now));
 			if (previous != result.status()) {
 				events.publishEvent(new ChallengeResultChanged(organization, attempt.cohortId(), attempt.challengeId(),
 						attempt.studentId(), previous, result.status(), result.countedScore(), now));
@@ -206,37 +215,78 @@ public class GradeCorrector {
 		return answer(challenge, revision);
 	}
 
-	private void requireCorrectable(Attempt attempt, int expectedRevision, BigDecimal score) {
+	private void requireChangeable(Attempt attempt, int expectedRevision, BigDecimal score) {
 		if (attempt.revision() != expectedRevision) {
 			throw new ProblemException(ProblemType.CONFLICT, "Otro cambió la nota: el intento va por la revisión "
 					+ attempt.revision() + ".", Map.of("revision", attempt.revision()));
 		}
 		if (attempt.status() != AttemptStatus.GRADED) {
 			throw conflict(attempt.isGradingPending() ? "El intento está en corrección."
-					: "Solo se corrige un intento ya corregido.");
+					: "Solo se corrige o anula un intento ya corregido.");
 		}
-		if (attempt.score().compareTo(score) == 0) {
+		if (attempt.isAnnulled()) {
+			throw conflict("El intento está anulado.");
+		}
+		if (score != null && attempt.score().compareTo(score) == 0) {
 			throw conflict("El intento ya tiene esa nota.");
 		}
 		if (attempt.revision() >= MAX_REVISIONS) {
-			throw conflict("El intento ya se corrigió " + MAX_REVISIONS + " veces.");
+			throw conflict("El intento ya se cambió " + MAX_REVISIONS + " veces.");
 		}
 	}
 
-	/** La cuenta, lo último que se bloquea: lo que corresponde ahora y cómo tiene que quedar la vida. */
-	private AdjustmentReceipt adjust(Challenge challenge, Attempt attempt, UUID requestId, boolean passedElsewhere) {
-		boolean passed = attempt.passed();
+	/** Cómo quedó la nota y lo que se movió. */
+	private record Change(GradeRevision.Mark after, BigDecimal coinsMoved, int livesMoved) {
+	}
+
+	private Change corrected(Challenge challenge, ChallengeSettings settings, Attempt attempt, UUID requestId,
+			BigDecimal score, boolean passedElsewhere) {
+		boolean passed = Verdict.passed(score, settings.approvalThreshold());
+		boolean verdictChanged = passed != attempt.passed();
+		// Si el veredicto no cambia, lo que valía al cerrarlo sigue valiendo.
+		boolean suppressed = verdictChanged ? passedElsewhere : attempt.rewardsSuppressed();
+		int xp = passed && !suppressed && !attempt.isRecovery() ? Rewards.xp(attempt.rewardXpMax(), score) : 0;
+		attempt.correct(score, passed, xp, suppressed);
+		GradeRevision.Mark after = new GradeRevision.Mark(score, passed, xp);
+		if (!verdictChanged) {
+			return new Change(after, BigDecimal.ZERO, 0);
+		}
 		int due = PrizeDue.coins(passed, attempt.rewardCoins(),
 				attempts.unrecoveredCoins(attempt.challengeId(), attempt.studentId(), attempt.id()), passedElsewhere);
 		LifeOutcome life = attempt.isRecovery() ? passed ? LifeOutcome.RECOVERED : LifeOutcome.NOT_RECOVERED
 				: passed ? LifeOutcome.NOT_LOST : LifeOutcome.LOST;
-		return stakes.adjust(new SettlementAdjustment(requestId, attempt.id(), attempt.cohortId(), attempt.studentId(),
-				passed, BigDecimal.valueOf(due), life, challenge.title()));
+		return adjusted(challenge, attempt, requestId, passed, due, life, after);
+	}
+
+	/**
+	 * Anular no le corresponde nada. Las monedas se sacan solo si estaba aprobado: en uno desaprobado no cambia el
+	 * veredicto, así que a {@code economy} se le dice que no saque ({@code passed}) y solo acomoda la vida. La vida,
+	 * como en la tabla de la spec: el que aprobó la pierde si la puso en juego, el que la había perdido la recupera, y
+	 * uno de recuperación pierde la que dio.
+	 */
+	private Change annulled(Challenge challenge, Attempt attempt, UUID requestId, AuthenticatedUser user) {
+		boolean wasPassed = attempt.passed();
+		GradeRevision.Mark after = new GradeRevision.Mark(attempt.score(), false, 0);
+		attempt.annul(user.accountId(), clock.instant().truncatedTo(ChronoUnit.MICROS));
+		if (attempt.isRecovery()) {
+			return adjusted(challenge, attempt, requestId, false, 0, LifeOutcome.NOT_RECOVERED, after);
+		}
+		return adjusted(challenge, attempt, requestId, !wasPassed, 0,
+				wasPassed ? LifeOutcome.LOST : LifeOutcome.NOT_LOST, after);
+	}
+
+	/** La cuenta, lo último que se bloquea. */
+	private Change adjusted(Challenge challenge, Attempt attempt, UUID requestId, boolean passed, int due,
+			LifeOutcome life, GradeRevision.Mark after) {
+		AdjustmentReceipt receipt = stakes.adjust(new SettlementAdjustment(requestId, attempt.id(), attempt.cohortId(),
+				attempt.studentId(), passed, BigDecimal.valueOf(due), life, challenge.title()));
+		attempt.adjusted(receipt.coinsKept(), receipt.livesMoved());
+		return new Change(after, receipt.coinsMoved(), receipt.livesMoved());
 	}
 
 	/** El resultado, de nuevo desde todos los intentos corregidos del alumno en el desafío. */
 	private void recount(Result result, ChallengeSettings settings, Instant now) {
-		List<Attempt> graded = attempts.findByChallengeIdAndStudentIdAndStatus(result.challengeId(),
+		List<Attempt> graded = attempts.findByChallengeIdAndStudentIdAndStatusAndAnnulledAtIsNull(result.challengeId(),
 				result.studentId(), AttemptStatus.GRADED);
 		List<CountedAttempt.Graded> counted = graded.stream()
 				.map(a -> new CountedAttempt.Graded(a.id(), a.number(), a.score(), Boolean.TRUE.equals(a.passed())))
@@ -253,10 +303,11 @@ public class GradeCorrector {
 		GradeRevision.Mark before = revision.before();
 		GradeRevision.Mark after = revision.after();
 		GradeRevision.Effect effect = revision.effect();
+		boolean annulment = revision.kind() == GradeRevision.Kind.ANNULMENT;
 		return new Correction(revision.attemptId(), revision.number(),
 				new Grade(before.score(), before.passed(),
 						GradeNotice.of(challenge.kind(), before.score(), true, revision.number() > 1)),
-				new Grade(after.score(), after.passed(), GradeNotice.of(challenge.kind(), after.score(), true, true)),
+				new Grade(after.score(), after.passed(), GradeNotice.of(challenge.kind(), after.score(), true, !annulment || revision.number() > 1)),
 				effect.coinsMoved(), effect.coinsNotRecovered(), after.xp() - before.xp(), effect.livesMoved(),
 				effect.resultStatus(), effect.otherPassedAttempt());
 	}

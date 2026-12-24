@@ -44,3 +44,28 @@ test('corregir una nota: vista previa, corrección, historial y quién puede', a
   await rechaza(c.ajeno_docente.get(revisiones), 404);
   await sinSesion(['post', correcciones], ['get', revisiones]);
 });
+
+test('anular un intento: vista previa, anulación y abrir otro', async () => {
+  const c = await clientes('docente', 'alumno');
+  const { cohorte } = await armarCurso(c.docente, c.alumno);
+  const desafio = await armarDesafio(c.docente, cohorte, { coins: 100 });
+  const intento = await rendir(c.alumno, desafio.id, true);
+  const anulacion = `${C}/attempts/${intento.id}/annulment`;
+  const pedido = { id: randomUUID(), expectedRevision: 0, reason: 'Se entregó por error' };
+  const saldo = async () => (await ok(c.alumno.get(`/api/v1/economy/cohorts/${cohorte}/accounts/me`))).balance;
+
+  const previa = await ok(c.docente.post(`${anulacion}?preview=true`, { data: pedido }));
+  expect(previa).toMatchObject({ coinsMoved: -100, resultStatus: 'IN_PROGRESS' });
+  expect(await saldo()).toBe(100);
+
+  expect(await ok(c.docente.post(anulacion, { data: pedido }))).toEqual(previa);
+  expect(await saldo()).toBe(0);
+  expect((await ok(c.alumno.get(`${C}/attempts/${intento.id}`))).annulledAt).toBeTruthy();
+  await rechaza(c.docente.post(anulacion, { data: { ...pedido, id: randomUUID(), expectedRevision: 1 } }), 409);
+  await rechaza(c.alumno.post(anulacion, { data: pedido }), 403);
+  await sinSesion(['post', anulacion]);
+
+  const otro = await rendir(c.alumno, desafio.id, true);
+  expect(otro).toMatchObject({ number: 2, lifeAtStake: false, coinsAwarded: 100 });
+  expect(await saldo()).toBe(100);
+});

@@ -129,10 +129,13 @@ public class GradeRevision {
 		this.createdAt = createdAt;
 	}
 
-	/** Si es el pedido que la creó: el mismo intento, partiendo de la misma revisión, con la misma nota y motivo. */
+	/**
+	 * Si es el pedido que la creó: el mismo intento, partiendo de la misma revisión, con la misma nota y motivo. Una
+	 * anulación no trae nota.
+	 */
 	public boolean sameRequest(UUID attempt, Kind askedKind, int expectedRevision, BigDecimal score, String askedReason) {
 		return attemptId.equals(attempt) && kind == askedKind && number == expectedRevision + 1
-				&& scoreAfter.compareTo(score) == 0 && reason.equals(askedReason);
+				&& (askedKind == Kind.ANNULMENT || scoreAfter.compareTo(score) == 0) && reason.equals(askedReason);
 	}
 
 	public Kind kind() {

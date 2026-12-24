@@ -16,7 +16,7 @@ import com.aulaquest.challenges.spi.ClosedBy;
 public record AttemptDetails(UUID id, UUID challengeId, UUID studentId, int number, AttemptStatus status,
 		boolean lifeAtStake, Instant openedAt, Instant expiresAt, Instant closedAt, ClosedBy closedBy, BigDecimal score,
 		Boolean passed, Integer coinsAwarded, Integer xpAwarded, Boolean lifeLost, AttemptKind attemptKind,
-		Boolean lifeRecovered, boolean gradingPending, GradeNotice gradeNotice) {
+		Boolean lifeRecovered, boolean gradingPending, GradeNotice gradeNotice, Instant annulledAt) {
 
 	/** Lo que ve el alumno de lo suyo: sin el aviso. */
 	static AttemptDetails of(Attempt attempt) {
@@ -27,6 +27,7 @@ public record AttemptDetails(UUID id, UUID challengeId, UUID studentId, int numb
 		return new AttemptDetails(attempt.id(), attempt.challengeId(), attempt.studentId(), attempt.number(),
 				attempt.status(), attempt.lifeAtStake(), attempt.openedAt(), attempt.expiresAt(), attempt.closedAt(),
 				attempt.closedBy(), attempt.score(), attempt.passed(), attempt.coinsAwarded(), attempt.xpAwarded(),
-				attempt.lifeLost(), attempt.kind(), attempt.lifeRecovered(), attempt.isGradingPending(), gradeNotice);
+				attempt.lifeLost(), attempt.kind(), attempt.lifeRecovered(), attempt.isGradingPending(), gradeNotice,
+				attempt.annulledAt());
 	}
 }
