@@ -942,6 +942,9 @@ los n.º 7 a 10 de `challenges` son alineaciones ya resueltas con otras specs):
 | 777 | `identity`: para que **nadie quede afuera**, quien publica acepta en la misma transacción, un administrador frenado siempre puede aceptar, y `aulaquest.identity.terms.enforced=false` apaga la exigencia sin borrar nada | El caso de dejar sin administradores a una organización no se arregla desde la web | Exceptuar a los administradores |
 | 778 | `identity`: la constancia lleva cuenta, versión, hora y paso, **sin dirección IP**, y no se borra ni con la baja (pregunta 3 de la spec). Retirar la aceptación no se trae (pregunta 4) | El viejo tampoco guardaba la IP (`us-mig/V111__terms_acceptances.sql`); guardar menos es lo conservador | Guardar IP y navegador; un vencimiento |
 | 779 | `identity`: publicar usa el permiso `identity.accounts.create`, que tiene solo el administrador | Uno nuevo cambia la lista exacta que comprueban `SesionIT` y `SessionIssuerTest`, como en la n.º 560 | Permiso `identity.terms.publish` |
+| 810 | `identity`: el texto legal se guarda como llegó; `\r\n` cuenta como salto de línea y un `\r` suelto es un carácter de control | "Queda con el texto idéntico" (criterio 2) | Normalizar los saltos |
+| 811 | `identity`: guardar, descartar y publicar los términos toman antes la organización | Dos administradores van de a uno, también al crear el primer borrador | Dejar que lo resuelva el índice único o la versión |
+| 812 | `identity`: sin borrador, `GET /terms/draft` es 404; mandar solo `id` o solo `revision` es 400 | La spec no lo decía | 200 con el borrador vacío |
 
 Las decisiones 770 a 779 son **propuestas** de `docs/specs/identity-terminos`, que define sus rutas abreviadas; valen cuando el dueño apruebe la spec.
 
