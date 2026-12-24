@@ -60,7 +60,29 @@ que falla sin la llamada en `reactivate`.
 - **Riesgo:** alto.
 - **Qué hacer:** el comando y el endpoint que usa el código.
 - **Listo cuando:** criterios 13 a 15 y `git gate` en verde.
-- **Evidencia:**
+- **Evidencia:** `comprobado`. `RecuperarAdministradorIT` y `RecoverAdminCommandConfigTest` (la rotura que los hace
+  fallar):
+
+  | Criterio | Test | Rotura |
+  |---|---|---|
+  | 13 | `solo_un_administrador_activo_...`, `un_codigo_nuevo_anula_...` | dar código a cualquiera; no anular el anterior; que dure horas |
+  | 14 | `el_codigo_solo_sale_por_la_salida_...` | código al log; no cerrar sesiones; sin avisos; sin constancia |
+  | 15 | los anteriores, `lo_rechazado_no_gasta_...`, `un_enlace_de_otra_cosa_...`, `un_codigo_que_vence_mientras_...` | no gastar el código; aceptar otro propósito; hora antes del bloqueo; sin dominio; correo ocupado |
+
+  A mano en `local`: el comando sale con 0 y el código no está en el log de la app; usarlo 204 y repetirlo 400; la sesión anterior 401 y se entra con lo nuevo; dos filas en `identity_account_change` y el aviso en Mailpit a los dos correos.
+
+Vuelta 1 de la revisión (criterios 15 y 15 bis). Cada rotura se corrió y su test falló:
+
+| Test | Rotura |
+|---|---|
+| `ClaveQueCambiaIT.un_intento_...` (recuperación × entrar, crear y completar el desafío y cambiar la clave con sesión; cambio con sesión; enlace) | no mirar la huella; crear o completar el desafío sin mirarla; cambiar la clave con sesión sin mirarla |
+| `ClaveQueCambiaIT.un_login_entre_cerrar_las_sesiones_y_confirmar_el_cambio_no_deja_sesion` | cambiar la clave, con sesión o con el enlace, sin tomar la cuenta |
+| `ClaveQueCambiaIT.quien_cambio_su_clave_no_termina_una_baja_con_la_anterior` | la baja no vuelve a mirar la clave |
+| `ClaveQueCambiaIT.un_enlace_de_clave_pedido_...` | no mirar que el correo siga siendo ese |
+| `RecuperarAdministradorIT.recuperar_anula_los_enlaces_de_clave_y_los_desafios_que_habia` | dejar los desafíos; dejar los enlaces |
+| `RecuperarAdministradorIT.si_el_aviso_no_se_puede_guardar_la_recuperacion_no_queda` | avisar después del commit |
+| `RecuperarAdministradorIT.un_codigo_de_antes_de_cortar_la_cuenta_o_cambiarle_el_rol_no_vuelve_a_servir` | cortar o cambiar el rol sin anular el código |
+| `RecuperarAdministradorIT.el_codigo_solo_sale_...` | la constancia sin los correos |
 
 ## T4 — Corregir el nombre propio
 
