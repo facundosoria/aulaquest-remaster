@@ -52,4 +52,7 @@ public interface ReferenceRuns {
 
 	/** Las que pidió una persona y están en ese estado: el cupo de la organización. */
 	long countByStatusAndRequestedByIsNotNull(ReferenceRunStatus status);
+
+	/** Las que pidió una persona y están en ese estado, las cerradas hace menos primero; hasta 100. */
+	List<ReferenceRun> findTop100ByStatusAndRequestedByIsNotNullOrderByFinishedAtDescIdDesc(ReferenceRunStatus status);
 }

@@ -3,27 +3,34 @@ package com.aulaquest.practical;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import com.aulaquest.grading.Cola;
+import com.aulaquest.grading.Trabajador;
+import com.aulaquest.grading.application.LeaseExpirySweep;
 import com.aulaquest.grading.spi.GradingJobView;
 import com.aulaquest.grading.spi.GradingJobs;
 import com.aulaquest.grading.spi.GradingQueue;
 import com.aulaquest.grading.spi.GradingSources;
+import com.aulaquest.grading.spi.JobStatus;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemKind;
 import com.aulaquest.platform.spi.error.ProblemType;
 import com.aulaquest.platform.spi.tenant.TenantScope;
 import com.aulaquest.practical.PlantillaDePrueba.Desafio;
 import com.aulaquest.practical.application.ReferenceRunService;
+import com.aulaquest.practical.domain.GitConnection;
 import com.aulaquest.practical.domain.ReferenceRun;
 import com.aulaquest.practical.domain.ReferenceRunPurpose;
 import com.aulaquest.practical.domain.ReferenceRunStatus;
@@ -39,6 +46,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -75,6 +83,10 @@ class PedidoDePruebaDeSolucionIT {
 	private JdbcTemplate jdbc;
 	@Autowired
 	private PlatformTransactionManager transactions;
+	@Autowired
+	private LeaseExpirySweep leases;
+	@LocalServerPort
+	private int puerto;
 
 	@BeforeEach
 	@AfterEach
@@ -153,6 +165,8 @@ class PedidoDePruebaDeSolucionIT {
 		ReferenceRun ultima = pedir(escuela, desafio.id());
 		for (int i = 2; i <= 10; i++) {
 			desafio = escuela.verificarOtra(desafio);
+			// El worker va al día: solo se mira el cupo por hora.
+			Cola.vaciar(jdbc);
 			ultima = pedir(escuela, desafio.id());
 		}
 		desafio = escuela.verificarOtra(desafio);
@@ -184,6 +198,113 @@ class PedidoDePruebaDeSolucionIT {
 		// Otra organización tiene su cupo.
 		PlantillaDePrueba otra = escuela();
 		assertThat(pedir(otra, otra.verificado().id()).status()).isEqualTo(ReferenceRunStatus.QUEUED);
+	}
+
+	@Test
+	void cambiar_la_version_no_libera_el_cupo_y_no_deja_llenar_la_cola_de_todos() {
+		PlantillaDePrueba escuela = escuela();
+		for (int i = 0; i < 10; i++) {
+			Desafio desafio = escuela.verificado();
+			for (int j = 0; j < 10; j++) {
+				UUID id = desafio.id();
+				catchThrowableOfType(ProblemException.class, () -> pedir(escuela, id));
+				desafio = escuela.verificarOtra(desafio);
+			}
+		}
+
+		assertThat(trabajos(escuela)).isEqualTo(5);
+		PlantillaDePrueba otra = escuela();
+		assertThat(pedir(otra, otra.verificado().id()).status()).isEqualTo(ReferenceRunStatus.QUEUED);
+	}
+
+	@Test
+	void el_cupo_se_libera_cuando_el_trabajo_reemplazado_termina_o_vence() {
+		PlantillaDePrueba escuela = escuela();
+		Desafio desafio = escuela.verificado();
+		pedir(escuela, desafio.id());
+		for (int i = 2; i <= 5; i++) {
+			desafio = escuela.verificarOtra(desafio);
+			pedir(escuela, desafio.id());
+		}
+		desafio = escuela.verificarOtra(desafio);
+		UUID id = desafio.id();
+		assertThat(rechazo(escuela, id)).isEqualTo(PracticalProblem.REFERENCE_BUSY);
+		Trabajador worker = new Trabajador(puerto);
+
+		// El más viejo es de una reemplazada: termina.
+		Trabajador.Tomado terminado = worker.tomar("w1", "java21-junit");
+		assertThat(worker.mandar(terminado.jobId(), terminado.lease(),
+				Trabajador.completado("basicos", "100", "100", 10, 10)).status()).isEqualTo(200);
+
+		pedir(escuela, id);
+		desafio = escuela.verificarOtra(desafio);
+		assertThat(rechazo(escuela, id)).isEqualTo(PracticalProblem.REFERENCE_BUSY);
+
+		// El siguiente vence dos veces sin resultado.
+		UUID vencido = worker.tomar("w1", "java21-junit").jobId();
+		leases.expire(Instant.now().plus(1, ChronoUnit.DAYS));
+		assertThat(worker.tomar("w1", "java21-junit").jobId()).isEqualTo(vencido);
+		leases.expire(Instant.now().plus(1, ChronoUnit.DAYS));
+		escuela.en(() -> assertThat(jobs.find(vencido).orElseThrow().status()).isEqualTo(JobStatus.INFRA_FAILED));
+
+		assertThat(pedir(escuela, id).status()).isEqualTo(ReferenceRunStatus.QUEUED);
+	}
+
+	@Test
+	void con_pedidos_a_la_vez_el_cupo_de_la_organizacion_no_se_pasa() throws Exception {
+		try (ExecutorService hilos = Executors.newFixedThreadPool(6)) {
+			for (int vuelta = 0; vuelta < 5; vuelta++) {
+				Cola.vaciar(jdbc);
+				PlantillaDePrueba escuela = escuela();
+				for (int i = 0; i < 4; i++) {
+					pedir(escuela, escuela.verificado().id());
+				}
+				CyclicBarrier juntos = new CyclicBarrier(6);
+				List<Callable<Boolean>> pedidos = new ArrayList<>();
+				for (int i = 0; i < 6; i++) {
+					UUID desafio = escuela.verificado().id();
+					pedidos.add(() -> {
+						juntos.await(10, TimeUnit.SECONDS);
+						try {
+							pedir(escuela, desafio);
+							return true;
+						}
+						catch (ProblemException e) {
+							return false;
+						}
+					});
+				}
+				int aceptados = 0;
+				for (Future<Boolean> pedido : hilos.invokeAll(pedidos, 30, TimeUnit.SECONDS)) {
+					aceptados += pedido.get() ? 1 : 0;
+				}
+				assertThat(aceptados).isEqualTo(1);
+				assertThat(trabajos(escuela)).isEqualTo(5);
+			}
+		}
+	}
+
+	@Test
+	void con_la_conexion_desactivada_o_de_otra_cuenta_no_entrega_los_archivos() {
+		GradingSources practical = sources.stream().filter(s -> s.requester().equals("practical")).findFirst()
+				.orElseThrow();
+		PlantillaDePrueba desactivada = escuela();
+		String ref = SourceRef.referenceSource(pedir(desactivada, desactivada.verificado().id()).id()).format();
+		desactivada.en(() -> {
+			GitConnection conexion = connections.findFirstBy().orElseThrow();
+			conexion.disable(Instant.now());
+			connections.saveAndFlush(conexion);
+		});
+		desactivada.en(() -> assertThatThrownBy(() -> practical.open(ref)).isInstanceOf(IOException.class));
+
+		PlantillaDePrueba cambiada = escuela();
+		String otra = SourceRef.referenceSource(pedir(cambiada, cambiada.verificado().id()).id()).format();
+		cambiada.en(() -> {
+			GitConnection conexion = connections.findFirstBy().orElseThrow();
+			conexion.connect("otra-cuenta", conexion.installationId(), UUID.randomUUID(), Instant.now());
+			connections.saveAndFlush(conexion);
+		});
+		cambiada.en(() -> assertThatThrownBy(() -> practical.open(otra)).isInstanceOf(IOException.class));
 	}
 
 	@Test
