@@ -945,6 +945,9 @@ los n.º 7 a 10 de `challenges` son alineaciones ya resueltas con otras specs):
 | 810 | `identity`: el texto legal se guarda como llegó; `\r\n` cuenta como salto de línea y un `\r` suelto es un carácter de control | "Queda con el texto idéntico" (criterio 2) | Normalizar los saltos |
 | 811 | `identity`: guardar, descartar y publicar los términos toman antes la organización | Dos administradores van de a uno, también al crear el primer borrador | Dejar que lo resuelva el índice único o la versión |
 | 812 | `identity`: sin borrador, `GET /terms/draft` es 404; mandar solo `id` o solo `revision` es 400 | La spec no lo decía | 200 con el borrador vacío |
+| 813 | `identity`: aceptar sin ningún texto publicado es 409 `terms-outdated` sin `currentVersion` | No hay vigente que informar y el front ya trata ese tipo | 404 |
+| 814 | `identity`: las aceptaciones propias y las versiones del administrador van de la versión más nueva a la más vieja | La que importa es la última | Por fecha ascendente |
+| 815 | `identity`: `publishedBy` es el id de la cuenta, sin nombre | El front ya resuelve cuentas y así la respuesta no copia datos personales | Nombre y correo |
 
 Las decisiones 770 a 779 son **propuestas** de `docs/specs/identity-terminos`, que define sus rutas abreviadas; valen cuando el dueño apruebe la spec.
 

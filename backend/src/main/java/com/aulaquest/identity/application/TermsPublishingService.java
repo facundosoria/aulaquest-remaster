@@ -2,6 +2,7 @@ package com.aulaquest.identity.application;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 import com.aulaquest.identity.domain.TermsAcceptance;
@@ -12,9 +13,11 @@ import com.aulaquest.identity.domain.port.RowLocks;
 import com.aulaquest.identity.domain.port.TermsAcceptances;
 import com.aulaquest.identity.domain.port.TermsDrafts;
 import com.aulaquest.identity.domain.port.TermsVersions;
+import com.aulaquest.identity.spi.event.TermsPublished;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
 import com.aulaquest.platform.spi.security.AuthenticatedUser;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,9 +33,11 @@ public class TermsPublishingService {
 	private final TermsAcceptances acceptances;
 	private final RowLocks locks;
 	private final Clock clock;
+	private final ApplicationEventPublisher events;
 
 	public TermsPublishingService(TermsDrafts drafts, TermsVersions versions, TermsAcceptances acceptances,
-			RowLocks locks, Clock clock) {
+			RowLocks locks, Clock clock, ApplicationEventPublisher events) {
+		this.events = events;
 		this.drafts = drafts;
 		this.versions = versions;
 		this.acceptances = acceptances;
@@ -88,12 +93,14 @@ public class TermsPublishingService {
 		}
 		locks.lockOrganization(user.organizationId()).orElseThrow();
 		TermsDraft draft = theOneRead(readId, readRevision);
-		// El número y la hora, con la organización tomada.
-		Instant now = clock.instant();
+		// El número y la hora, con la organización tomada. En microsegundos, como la guarda la base.
+		Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
 		TermsVersion version = versions.save(TermsVersion.publish(draft,
 				versions.findFirstByOrderByNumberDesc().orElse(null), days, user.accountId(), now));
 		acceptances.save(new TermsAcceptance(user.accountId(), version, TermsAcceptance.Step.PUBLICATION, now));
 		drafts.delete(draft);
+		events.publishEvent(new TermsPublished(user.organizationId(), version.number(), version.requiredFrom(),
+				user.accountId(), now));
 		return TermsVersionView.of(version);
 	}
 

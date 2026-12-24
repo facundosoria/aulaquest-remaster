@@ -44,6 +44,18 @@ ejemplo ni documento lleva un texto que parezca legal. La fecha de la migración
   versión vieja, no contar a quien aceptó una posterior, contar en "falta" las cuentas pendientes o dadas de baja, leer la versión de otra organización.
 - **Tamaño estimado:** 380 líneas.
 
+**Comprobada el 2026-12-24** (decisiones: `PLAN.md` §11 n.º 813 a 815). Cada rotura se hizo a propósito y el test falló.
+
+| Criterio | Test | Rotura |
+|---|---|---|
+| 1 (leer) | `TerminosIT.sin_texto_publicado_...` | Mostrar un borrador |
+| 5 | `TerminosIT.la_vigente_es_la_ultima_...` | — |
+| 11 | `AceptarTerminosIT` | Aceptar una versión vieja; no tragar la constancia repetida |
+| 17 | `ConstanciaDeTerminosIT.dar_de_baja_...` | — |
+| 18 | `ConstanciaDeTerminosIT.se_cuentan_...` | No contar la posterior; contar pendientes, suspendidas y bajas |
+
+"Leer la versión de otra organización" no se probó rompiéndolo: lo impide `@TenantId`.
+
 ## T3 — Aceptar al activar la cuenta
 
 - **Depende de:** T2
