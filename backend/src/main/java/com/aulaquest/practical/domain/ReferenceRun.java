@@ -84,6 +84,9 @@ public class ReferenceRun implements Persistable<UUID> {
 	@Column(name = "next_job_at")
 	private Instant nextJobAt;
 
+	@Column(name = "run_key", length = 100)
+	private String runKey;
+
 	@Column(length = 71)
 	private String image;
 
@@ -214,6 +217,11 @@ public class ReferenceRun implements Persistable<UUID> {
 	/** Desde cuándo encolar el trabajo vigente; {@code null} si ya está encolado o la prueba terminó. */
 	public Instant nextJobAt() {
 		return nextJobAt;
+	}
+
+	/** La clave del trabajo cuya corrida está anotada; {@code null} si ninguna. */
+	public String runKey() {
+		return runKey;
 	}
 
 	public String image() {

@@ -146,6 +146,7 @@ practical_reference_run (@TenantId)
   main_sha, tests_sha, plan_hash -- la versión
   round, job_count, request_key  -- vuelta 1..3 (la 3 repite la primera), trabajo 1..3 de esa vuelta, clave del trabajo vigente
   next_job_at                    -- si falta encolar el trabajo vigente: desde cuándo
+  run_key                        -- clave del trabajo cuya corrida está anotada: sin ella no hay veredicto (n.º 693)
   image, suite_counts jsonb      -- [{suiteId, totalTests}]
   suites jsonb, outcome, reason   -- (2.ª) notes jsonb
   requested_by                   -- null si la pidió el sistema
