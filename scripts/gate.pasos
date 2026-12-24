@@ -112,6 +112,7 @@ alcance=$(printf '%s\n' "$cambios" | sh scripts/gate-alcance "$modulos") || alca
 
 # Límite del gate entero: 240 s si el cambio prueba hasta tres módulos, contando los que dependen de
 # los tocados; 15 minutos si arrastra más (challenges, courses, identity, platform) o corre todo.
+# Con cambios en grader/, 400 s como mínimo (más abajo).
 # Son los objetivos de docs/remaster/PLAN.md §6.
 LIMITE_S=240
 case ",$alcance," in
@@ -130,6 +131,8 @@ case ",$alcance," in
 esac
 
 if printf '%s\n' "$cambios" | grep -q '^grader/'; then
+  # Las pruebas del corrector levantan contenedores: con grader/ el límite corto pasa a 400 s. El de 900 no cambia.
+  if [ "$LIMITE_S" -lt 400 ]; then LIMITE_S=400; fi
   como_arreglar "arreglá el código o el test nuevo de grader/. No desactives tests y no cambies los que ya existían"
   paso "grader" grader
 else
