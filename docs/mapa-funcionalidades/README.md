@@ -43,6 +43,7 @@ Una sección por módulo: cada uno agrega sus filas solo en la suya.
 | Materias (crear, editar, activar, desactivar) | Administrador, gestor y docente | [`materias.md`](materias.md) | `backend/.../courses` (`CourseBaseController`, `CourseBaseService`, `NameKeys`) |
 | Cohortes (crear, activar, código, docentes, baja, archivar) | Administrador, gestor y docente; el alumno ve las que cursa | [`cohortes.md`](cohortes.md) | `backend/.../courses` (`CohortController`, `CohortService`, `CohortArchiveService`, `CohortAccess`) |
 | Inscripción (inscribirse con código, aprobar, rechazar, retirar, condición final) | Alumno; docentes de la cohorte | [`inscripcion.md`](inscripcion.md) | `backend/.../courses` (`EnrollmentController`, `EnrollmentService`, `EnrollmentRules`) |
+| Material del curso (secciones: crear, editar, mostrar u ocultar, borrar; enlaces) | Docentes de la cohorte y administrador; el alumno ve las visibles | [`material-del-curso.md`](material-del-curso.md) | `backend/.../courses` (`SectionController`, `ContentController`, `SectionService`, `ContentService`, `LinkRules`, `CohortAccess`) |
 
 ### `reporting`
 
