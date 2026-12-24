@@ -1,6 +1,5 @@
 package com.aulaquest.platform.infrastructure.logging;
 
-import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -12,6 +11,7 @@ import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.turbo.TurboFilter;
 import ch.qos.logback.core.spi.FilterReply;
 import org.hibernate.exception.ConstraintViolationException;
+import org.postgresql.util.PSQLException;
 import org.slf4j.LoggerFactory;
 import org.slf4j.Marker;
 
@@ -110,7 +110,7 @@ public final class DatabaseLogRedaction extends TurboFilter {
 		if (failure == null || seen.put(failure, true) != null) {
 			return false;
 		}
-		return failure instanceof SQLException || search(failure.getCause(), seen)
+		return failure instanceof PSQLException || search(failure.getCause(), seen)
 				|| Arrays.stream(failure.getSuppressed()).anyMatch(suppressed -> search(suppressed, seen));
 	}
 
@@ -118,7 +118,7 @@ public final class DatabaseLogRedaction extends TurboFilter {
 	private static Throwable redacted(Throwable failure, Map<Throwable, Boolean> seen) {
 		seen.put(failure, true);
 		StringBuilder description = new StringBuilder(failure.getClass().getName());
-		if (failure instanceof SQLException sql) {
+		if (failure instanceof PSQLException sql) {
 			description.append(" [SQLSTATE ").append(sql.getSQLState()).append(']');
 			if (sql.getMessage() != null && SAFE.matcher(sql.getMessage().strip()).matches()) {
 				description.append(' ').append(sql.getMessage().strip());
