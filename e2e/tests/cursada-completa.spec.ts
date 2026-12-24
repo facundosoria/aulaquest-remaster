@@ -345,7 +345,7 @@ test('una cursada entera, de la materia al archivo', async () => {
     for (const quien of [api.beto, docente]) {
       const sinLeer = await ok(quien.get(`${CHAT}/unread`));
       expect(sinLeer.rooms).toContainEqual({ roomId: sala.id, unread: 1 });
-      expect((await ok(quien.get(`${CHAT}/rooms/${sala.id}/messages?after=0`))).items.map((m: Json) => m.body)).toEqual([mensaje]);
+      expect((await ok(quien.get(`${CHAT}/rooms/${sala.id}/messages?after=0`))).map((m: Json) => m.body)).toEqual([mensaje]);
     }
 
     const foro = await crear(docente, `${COM}/cohorts/${cohorte}/forums`, { title: 'Dudas' });
