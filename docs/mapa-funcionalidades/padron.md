@@ -66,4 +66,5 @@ Tests: `PadronIT`, `PadronDeAUnoIT`, `InvitarPadronIT`, `RegistroPropioIT` y `Ro
   El cuarto pedido de un correo en 15 minutos es 429; una organización que no existe, 404.
 - El correo sale por la bandeja de salida; en `local`, ver [`invitaciones.md`](invitaciones.md).
 
-De punta a punta, con la app levantada: `e2e/tests/padron.spec.ts` (importar, ver, agregar, borrar y los rechazos).
+De punta a punta, con la app levantada: `e2e/tests/padron.spec.ts` (importar, ver, agregar, borrar y los rechazos) y
+`e2e/tests/padron-y-registro.spec.ts` (invitar o registrarse con el código, activar desde el correo y confirmar).
