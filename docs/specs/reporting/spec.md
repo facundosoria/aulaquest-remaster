@@ -161,6 +161,8 @@ su respuesta igual)
   mueve recién lo próximo que haga.
 - `ChallengeResultChanged`: aprobados y fallados quedan atrasados hasta el siguiente cambio de
   resultado o apertura de un desafío del alumno en la cohorte, que los pregunta de nuevo enteros.
+- `AttemptCorrected` (una nota corregida o anulada): intentos, aprobados y fallados quedan atrasados hasta el siguiente
+  aviso de `challenges` del alumno en la cohorte, que los pregunta de nuevo enteros.
 - `LivesExhausted`: esas vidas agotadas no se cuentan y no se reconstruyen. Hoy el factor está
   apagado, así que el riesgo no cambia.
 - Lo mismo si el proceso se cae entre el commit y el oyente.

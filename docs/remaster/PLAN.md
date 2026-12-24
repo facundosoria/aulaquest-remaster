@@ -927,6 +927,8 @@ los n.º 7 a 10 de `challenges` son alineaciones ya resueltas con otras specs):
 | 736 | `challenges`: anular un aprobado que puso una vida en juego **la pierde**, si tiene una libre; el que la había perdido la recupera y uno de recuperación pierde la que dio | Es la fila "Vida" de la tabla de la spec, que junta bajar y anular. Queda como pregunta: "como si no se hubiera rendido" podría pedir que no la pierda | No tocar la vida al anular un aprobado |
 | 737 | `challenges`: el anulado conserva nota y veredicto a la vista, pero para los demás módulos no está aprobado y su clave no se muestra por aprobar. El resultado cuenta los intentos sin los anulados (puede quedar en 0) y los números no se reutilizan | Anular es definitivo y el intento sigue visible; "deja de contar" vale para todo lo que decide algo | Borrar el intento, o reutilizar su número |
 | 738 | `challenges`: anular es una revisión más (entra en las 50) y su motivo se lee en el historial; el intento solo dice `annulledAt`. No cambia de quién es la nota: la automática de un práctico sigue con su `gradeNotice` | Un solo lugar para el motivo; el docente no puso ninguna nota | Guardar el motivo en el intento y mostrarlo ahí |
+| 750 | `reporting`: con `AttemptCorrected` vuelve a preguntar intentos, aprobados y fallados a `challenges`; no mueve la última actividad ni deja constancia del evento | Copiar de nuevo ya es idempotente, y lo que hizo el docente no es actividad del alumno | Sumar o restar según el evento, con un `CountedFact` por revisión |
+| 751 | `reporting`: las vidas agotadas ya contadas no bajan aunque una corrección devuelva la vida | Cuenta las veces que pasó, no las vidas que hay | Descontar al devolver la vida |
 
 ## 12. Mediciones del piloto
 
