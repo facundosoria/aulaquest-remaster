@@ -52,7 +52,11 @@ ya existen.
 | Dos revisiones y la misma dos veces a la vez | `dos_revisiones_a_la_vez_no_sacan_dos_veces`, `la_misma_revision_dos_veces_a_la_vez_deja_un_solo_asiento` | leer lo pagado o la constancia antes del bloqueo | comprobado |
 | Cierre diario antes o después | `si_el_cierre_diario_llega_antes_el_ajuste_es_409`, `si_el_ajuste_llega_antes_que_el_cierre_diario_entran_los_dos` | ninguna rotura propia probada | comprobado |
 | La hora es la de después del bloqueo | `la_hora_es_la_de_despues_del_bloqueo` | tomar la hora antes | comprobado |
-| Un pedido mal armado no entra | `un_pedido_mal_armado_no_entra` | ninguna rotura probada | comprobado |
+| Un pedido mal armado no entra | `un_pedido_mal_armado_no_entra` | sacar la regla de desaprobado con monedas; sacar la de negativo y decimales | comprobado |
+| Un intento es de una sola cuenta: liquidado, recuperado o ajustado en otra, no se toca | `el_liquidado_en_otra_cuenta_no_se_ajusta`, `el_recuperado_en_otra_cuenta_no_se_ajusta`, `el_ajustado_en_una_cuenta_no_se_mueve_en_otra` | una por caso: no mirar las liquidaciones, las recuperaciones o los ajustes; no mirar al liquidar ni al recuperar | comprobado |
+
+Roturas que probó además la revisión: pagar solo si el intento ya tenía algo pagado (cae `sube_lo_que_no_habia_cobrado`)
+y reabrir la cuenta sin preguntar (cae `si_el_cierre_diario_llega_antes_el_ajuste_es_409`).
 
 ## T10 — `economy` ajusta las vidas
 
