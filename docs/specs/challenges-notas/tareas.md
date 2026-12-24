@@ -52,7 +52,11 @@ ya existen.
 | Dos revisiones y la misma dos veces a la vez | `dos_revisiones_a_la_vez_no_sacan_dos_veces`, `la_misma_revision_dos_veces_a_la_vez_deja_un_solo_asiento` | leer lo pagado o la constancia antes del bloqueo | comprobado |
 | Cierre diario antes o después | `si_el_cierre_diario_llega_antes_el_ajuste_es_409`, `si_el_ajuste_llega_antes_que_el_cierre_diario_entran_los_dos` | ninguna rotura propia probada | comprobado |
 | La hora es la de después del bloqueo | `la_hora_es_la_de_despues_del_bloqueo` | tomar la hora antes | comprobado |
-| Un pedido mal armado no entra | `un_pedido_mal_armado_no_entra` | ninguna rotura probada | comprobado |
+| Un pedido mal armado no entra | `un_pedido_mal_armado_no_entra` | sacar la regla de desaprobado con monedas; sacar la de negativo y decimales | comprobado |
+| Un intento es de una sola cuenta: liquidado, recuperado o ajustado en otra, no se toca | `el_liquidado_en_otra_cuenta_no_se_ajusta`, `el_recuperado_en_otra_cuenta_no_se_ajusta`, `el_ajustado_en_una_cuenta_no_se_mueve_en_otra` | una por caso: no mirar las liquidaciones, las recuperaciones o los ajustes; no mirar al liquidar ni al recuperar | comprobado |
+
+Roturas que probó además la revisión: pagar solo si el intento ya tenía algo pagado (cae `sube_lo_que_no_habia_cobrado`)
+y reabrir la cuenta sin preguntar (cae `si_el_cierre_diario_llega_antes_el_ajuste_es_409`).
 
 ## T10 — `economy` ajusta las vidas
 
@@ -67,7 +71,7 @@ Va después de T1; lleva el 10 para no cambiar los números que ya cita `grading
   gate en verde.
 - **Evidencia:** `AjusteDeVidasIT`; roturas: sacar la vida que liberó un retiro, pasar el máximo, sacar una reservada.
 - **Tamaño estimado:** 280 líneas.
-- **Estado (2026-12-24):** hecha. Evidencia en `AjusteDeVidasIT` (20 pruebas). Los criterios 10, 15, 30 y 32 solo en lo de
+- **Estado (2026-12-24):** hecha. Evidencia en `AjusteDeVidasIT` (22 pruebas). Los criterios 10, 15, 30 y 32 solo en lo de
   `economy`; decidir cuándo pedir cada cosa es de T2 a T4.
 
 | Qué | Test | Rotura que lo hace fallar | Estado |
@@ -76,12 +80,14 @@ Va después de T1; lleva el 10 para no cambiar los números que ya cita `grading
 | 10: con vida en juego y desaprobado, la pierde; sin libres, nada | `el_aprobado_con_vida_en_juego_la_pierde_al_desaprobar_y_en_el_mismo_ajuste_las_monedas`, `sin_una_vida_libre_no_saca_la_que_esta_en_juego` | sacar una reservada | comprobado |
 | 10: ir y volver nunca mueve más de una | `ir_y_volver_nunca_suma_ni_resta_mas_de_una` | no sumar los ajustes anteriores | comprobado |
 | 10: la que liberó un retiro no se saca | `la_que_libero_un_retiro_no_se_saca`, `sin_una_vida_jugada_no_se_mueve_nada` | tratar cualquier reserva liberada como aprobada | comprobado |
-| 15: anular devuelve la perdida | `anular_el_que_la_habia_perdido_la_devuelve` | ninguna rotura propia probada (el máximo, con la de arriba) | comprobado |
+| 15: anular devuelve la perdida | `anular_el_que_la_habia_perdido_la_devuelve` | rechazar `NOT_LOST` desaprobado (la probó la revisión) | comprobado |
 | 30: recuperación, se saca y se devuelve, sin monedas | `el_de_recuperacion_pierde_la_que_dio_y_la_vuelve_a_dar`, `el_de_recuperacion_que_no_habia_dado_la_da_al_aprobar_hasta_el_maximo`, `el_de_recuperacion_que_no_sumo_en_el_maximo_no_pierde_ninguna`, `el_de_recuperacion_no_saca_una_vida_en_juego` | no mirar la constancia de recuperación; pasar el máximo; sacar una reservada | comprobado |
 | 32: `keepLife` libera sin perder y corregir no la mueve | `con_keep_life_la_reserva_se_libera_sin_perderla`, `con_keep_life_el_aprobado_cobra_y_queda_como_aprobado` | que `keepLife` cobre | comprobado |
 | Misma revisión; otra vida, 409 | `la_misma_revision_no_mueve_de_nuevo_y_con_otra_vida_es_409` | repetida sin la vida | comprobado |
 | Pedido contradictorio | `un_pedido_que_no_puede_ser_no_entra` | no validar la combinación | comprobado |
-| Aviso de vidas agotadas | `sacar_la_ultima_vida_avisa_que_se_agotaron` | ninguna rotura propia probada | comprobado |
+| Aviso de vidas agotadas | `sacar_la_ultima_vida_avisa_que_se_agotaron` | avisar solo con `CHALLENGE_DEBIT` (la probó la revisión) | comprobado |
+| Un intento de recuperación es de una sola cuenta | `el_de_recuperacion_de_otra_cuenta_no_mueve_vidas` | no mirar la cuenta al ajustar | comprobado |
+| Ajuste solo de vida después del cierre diario: 409 | `solo_la_vida_despues_del_cierre_diario_es_409` | sacar el control de cuenta abierta de `adjust` | comprobado |
 | Carreras con hilos reales | `dos_revisiones_a_la_vez_no_sacan_dos_vidas`, `reservar_la_ultima_antes_del_ajuste_la_deja`, `reservar_despues_del_ajuste_ya_no_encuentra_vida` | no sumar los ajustes; sacar una reservada | comprobado |
 
 ## T2 — El premio y la vida se deciden al cerrar

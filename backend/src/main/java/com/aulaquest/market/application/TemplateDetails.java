@@ -6,10 +6,10 @@ import com.aulaquest.market.domain.rules.Mechanics;
 
 /** Lo que se muestra de una plantilla. */
 public record TemplateDetails(String key, ItemType itemType, String name, String description, int defaultPrice,
-		Mechanics defaults) {
+		Mechanics defaults, boolean sellable) {
 
-	static TemplateDetails of(Template template) {
+	static TemplateDetails of(Template template, boolean sellable) {
 		return new TemplateDetails(template.key(), template.itemType(), template.name(), template.description(),
-				template.defaultPrice(), template.defaults());
+				template.defaultPrice(), template.defaults(), sellable);
 	}
 }

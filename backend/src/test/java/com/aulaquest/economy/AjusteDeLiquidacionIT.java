@@ -20,6 +20,7 @@ import com.aulaquest.economy.spi.ChallengeSettlement;
 import com.aulaquest.economy.spi.ChallengeStakes;
 import com.aulaquest.economy.spi.EconomyLedger;
 import com.aulaquest.economy.spi.LifeOutcome;
+import com.aulaquest.economy.spi.LifeRecovery;
 import com.aulaquest.economy.spi.SettlementAdjustment;
 import com.aulaquest.identity.domain.Role;
 import com.aulaquest.platform.spi.error.ProblemException;
@@ -274,6 +275,66 @@ class AjusteDeLiquidacionIT {
 			assertThatThrownBy(mal::call).isInstanceOf(IllegalArgumentException.class);
 		}
 		assertThat(constancias(curso)).isZero();
+	}
+
+	/** El intento es de una cuenta: liquidado en ella, ajustarlo en otra pagaría otra vez. */
+	@Test
+	void el_liquidado_en_otra_cuenta_no_se_ajusta() {
+		Curso curso = curso();
+		UUID a = liquidado(curso, true, "100");
+		UUID segundo = otroAlumno(curso);
+
+		enOtraCuenta(() -> ajustar(curso, ajeno(curso, segundo, a)));
+
+		sinNada(curso, segundo, 0);
+	}
+
+	@Test
+	void el_recuperado_en_otra_cuenta_no_se_ajusta() {
+		Curso curso = curso();
+		UUID a = UUID.randomUUID();
+		en(curso.escuela().id(), transaction,
+				() -> stakes.recoverLife(new LifeRecovery(curso.cohorte().id(), curso.alumno(), a)));
+		UUID segundo = otroAlumno(curso);
+
+		enOtraCuenta(() -> ajustar(curso, ajeno(curso, segundo, a)));
+
+		sinNada(curso, segundo, 0);
+	}
+
+	/** Solo ajustado, sin liquidar: ni se ajusta, ni se liquida, ni se recupera en otra cuenta. */
+	@Test
+	void el_ajustado_en_una_cuenta_no_se_mueve_en_otra() {
+		Curso curso = curso();
+		UUID a = UUID.randomUUID();
+		UUID segundo = otroAlumno(curso);
+		ajustar(curso, ajeno(curso, segundo, a));
+
+		enOtraCuenta(() -> ajustar(curso, a, true, "100"));
+		enOtraCuenta(() -> en(curso.escuela().id(), transaction, () -> stakes.settle(new ChallengeSettlement(
+				curso.cohorte().id(), curso.alumno(), a, true, new BigDecimal("100"), null))));
+		conflicto(() -> en(curso.escuela().id(), transaction,
+				() -> stakes.recoverLife(new LifeRecovery(curso.cohorte().id(), curso.alumno(), a))));
+
+		assertThat(saldo(curso)).isZero();
+		assertThat(asientos(curso)).containsExactly("CHALLENGE_ADJUST_CREDIT 100.00");
+		assertThat(constancias(curso)).isEqualTo(1);
+	}
+
+	private static SettlementAdjustment ajeno(Curso curso, UUID alumno, UUID intento) {
+		return new SettlementAdjustment(UUID.randomUUID(), intento, curso.cohorte().id(), alumno, true,
+				new BigDecimal("100"), LifeOutcome.UNTOUCHED, null);
+	}
+
+	private static void enOtraCuenta(Callable<Object> trabajo) {
+		assertThatThrownBy(trabajo::call).isInstanceOf(IllegalArgumentException.class)
+				.hasMessageContaining("en otra cuenta");
+	}
+
+	private void sinNada(Curso curso, UUID alumno, int ajustes) {
+		assertThat(jdbc.queryForObject("SELECT balance FROM economy_account WHERE cohort_id = ? AND student_id = ?",
+				BigDecimal.class, curso.cohorte().id(), alumno)).isZero();
+		assertThat(constancias(curso)).isEqualTo(ajustes);
 	}
 
 	/** Gastar toma la cuenta primero: el ajuste saca lo que quedó y el saldo no es negativo. */

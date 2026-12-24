@@ -219,6 +219,10 @@ public class EconomySpiService implements EconomyAccounts, EconomyLedger, Challe
 		// La constancia se lee y se escribe con la cuenta bloqueada (releída): dos llamadas del mismo intento en la
 		// misma cuenta esperan una a la otra, y la segunda ve la constancia de la primera.
 		ledger.lock(accountId);
+		if (ledger.adjustedElsewhere(accountId, recovery.attemptId())) {
+			throw new ProblemException(ProblemType.CONFLICT, "El intento " + recovery.attemptId()
+					+ " ya se ajustó en otra cuenta.");
+		}
 		Optional<LifeRecoveryRecord> before = recoveries.findByAttemptId(recovery.attemptId());
 		if (before.isPresent()) {
 			if (!before.get().accountId().equals(accountId)) {

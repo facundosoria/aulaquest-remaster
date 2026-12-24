@@ -165,6 +165,9 @@ Comprar pedía la inscripción aunque el permiso lo tuvieran también el adminis
 
 ## Criterios de aceptación
 
+Desde T6 solo se venden los ítems que tienen efecto, hoy las vidas (criterios 16 a 19). Los criterios 1 y 6
+usan un escudo como ejemplo: valen para cuando el escudo entre en esa lista, y sus tests la registran completa.
+
 **Ofertas**
 
 1. Dado un docente con papel en una cohorte activa, cuando publica una oferta desde
@@ -213,6 +216,19 @@ Comprar pedía la inscripción aunque el permiso lo tuvieran también el adminis
 
 15. Dadas dos organizaciones, cuando una pide, edita o compra una oferta de la otra, o pide una compra
     de la otra, entonces recibe 404.
+
+**Tipos sin efecto** (`T6`; `PLAN.md` §11 n.º 588, 589 y 676 a 679)
+
+Nada consume todavía un escudo ni un multiplicador, así que la lista de lo que se vende es solo `LIFE`.
+
+16. Sin otra lista, solo se vende `LIFE`: publicar un escudo o un multiplicador, activo o no, es 409
+    `conflict` con `reason: NO_EFFECT_YET`. Plantillas y ofertas dicen `sellable`.
+17. Una oferta ya publicada de un tipo que no se vende solo admite quedar desactivada: editarla
+    activa o reactivarla es 409 `conflict`.
+18. Esa oferta no sale en la tienda (su detalle es 404) y comprarla es 409 `offer-unavailable` con
+    `NO_EFFECT_YET`, sin cobro, sin venta y sin ítem.
+19. Lo ya comprado queda: el ítem sigue en el inventario, la compra en la lista y repetir el pedido con
+    su clave devuelve la misma compra.
 
 ## Dudas abiertas
 
