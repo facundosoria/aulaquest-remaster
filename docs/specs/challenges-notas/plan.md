@@ -1,6 +1,6 @@
 # Plan: planilla, corregir y anular
 
-**Propuesta, sin aprobar.** Rutas abreviadas como en `spec.md`.
+**Aprobado hasta T3 (T1, T10, T2 y T3) el 2026-12-24.** Rutas abreviadas como en `spec.md`.
 
 ## Enfoque
 
@@ -57,8 +57,9 @@
 - **El premio y la vida se deciden al cerrar**, no al abrir. `AttemptCloser` mira, con el resultado bloqueado, si otro
   intento `NORMAL` válido está aprobado, y vuelve a escribir `rewards_suppressed`; corregir hace lo mismo cuando cambia
   el veredicto. Si otro aprobó y este desaprueba, `settle` lleva `keepLife` y la reserva se libera con el motivo
-  `ALREADY_PASSED` (propuesta, pregunta 4).
-- **Qué vida se mueve al corregir** sale de la reserva del intento: `PASSED` se puede perder, `COMMITTED` se puede
+  `ALREADY_PASSED` (decidido, pregunta 4).
+- **Qué vida se mueve al corregir** sale de la reserva del intento y de los asientos de vida que ya tiene, con sus ajustes:
+  nunca queda en más de una perdida ni en más de una dada. De la reserva: `PASSED` se puede perder, `COMMITTED` se puede
   devolver, y `CANCELLED`, `ACCOUNT_CLOSED` (retiro) y `ALREADY_PASSED` no se tocan. En uno de recuperación, de si
   devolvió una.
 
@@ -99,7 +100,8 @@
   monedas y vidas movidas, monedas sin recuperar, `created_by`, `created_at`. Único
   `(organization_id, attempt_id, number)`.
 - `db/migration/economy`: tipos `CHALLENGE_ADJUST_CREDIT` y `CHALLENGE_ADJUST_DEBIT` de moneda y de vida en
-  los `CHECK`; `economy_settlement_adjustment` (constancia), único `(organization_id, revision_id)`, también
+  los `CHECK`; `economy_settlement_adjustment` (constancia: revisión, cuenta, **intento**, lo pedido y los asientos que
+  dejó; con el intento se suman sus asientos), único `(organization_id, revision_id)`, también
   cuando no movió nada. El motivo `ALREADY_PASSED` en el `CHECK` de `economy_life_hold`. `Settlement` sigue inmutable.
 
 ### `spi`
@@ -107,7 +109,9 @@
 - `economy.spi.ChallengeStakes.adjust(SettlementAdjustment)`: `{revisionId, attemptId, cohortId, studentId,
   passed, targetCoins, lifeOutcome (LOST, NOT_LOST, RECOVERED, NOT_RECOVERED, UNTOUCHED), description}` →
   `{coinsMoved, coinsKept, livesMoved, repeated}`. `coinsKept` es lo que el intento sigue teniendo pagado: si quedó
-  desaprobado, es lo no recuperado. `MANDATORY`. Misma revisión con otro contenido, 409; cuenta cerrada, 409.
+  desaprobado, es lo no recuperado. `MANDATORY`. Misma revisión con otro contenido, 409. Primero
+  asegura la cuenta con `AccountOpener.ensure`, como `settle`: si el alumno cursa y estaba cerrada, la reabre; con la
+  cohorte archivada o el alumno retirado, 409.
   El débito se corta en las monedas disponibles; la vida, en las no reservadas y en `PAR-12`.
 - `economy.spi.ChallengeSettlement` suma `keepLife`, con un constructor sin él para quien ya lo usa.
 - `challenges.spi.ChallengeContent.lockForManualGrade(UUID attemptId)` → `boolean`, por defecto `false`. Se llama con el
@@ -142,7 +146,7 @@
 - **`theoretical-correccion`:** sin cambios. Con la clave visible solo al aprobar, una corrección puede
   mostrarla u ocultarla.
 - **`courses-padron-e-invitaciones` y `courses-contenidos`:** no comparten archivos salvo `courses.spi`,
-  donde cada una suma el suyo, `PLAN.md` y el mapa. Orden sugerido entre las tres: T1 a T3 de esta y la primera entrega
+  donde cada una suma el suyo, `PLAN.md` y el mapa. Orden sugerido entre las tres: T1, T10, T2 y T3 de esta y la primera entrega
   de material; después la lista del curso; al final T9 y los archivos.
 - **`market`:** devolver una compra después de una corrección acredita normalmente; lo no recuperado no se
   cobra de ahí.
@@ -156,6 +160,7 @@
 | 7 a 13 | `CorregirNotaIT`, `CorrectionRulesTest` (la tabla de monedas, fila por fila), `AjusteDeLiquidacionIT`, `AjusteDeVidasIT` |
 | 30 | `AjusteDeVidasIT`, `CorregirNotaIT` |
 | 31, 32 | `PremioAlCerrarIT` (la regla), `CorregirNotaIT` (con la corrección de verdad) |
+| 33 | `CorregirNotaIT` |
 | 14 a 17 | `AnularIntentoIT` |
 | 18, 19, 20 | `CorregirConcurrenteIT` (hilos y transacciones reales) |
 | 23, 24, 25 | `CorregirPracticoIT`, con el contenido `PRACTICAL` de prueba de `challenges` |
@@ -171,7 +176,7 @@
   con `EconomyInvariants` después de cada test, la tabla de casos y una secuencia larga de idas y vueltas.
 - **Un lugar que siga contando anulados.** Hoy hay tres consultas en `AttemptService` y `ChallengeService`;
   T4 las pasa todas por la misma definición.
-- **El alumno gasta rápido.** Con la recomendación de la pregunta 1, quien gasta antes de la corrección sale
+- **El alumno gasta rápido.** Con lo decidido en la pregunta 1, quien gasta antes de la corrección sale
   ganando. Queda a la vista del docente.
 - **Aviso perdido a `reporting`:** los números se copian de `challenges` en el siguiente evento del alumno.
 - **Alumno retirado con una nota mal puesta:** no se corrige. Si vuelve a cursar, sí.

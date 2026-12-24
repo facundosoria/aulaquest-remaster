@@ -1,6 +1,6 @@
 # Tareas: corregir, anular y planilla
 
-**Propuesta, sin aprobar.** Identificador para el gate: `challenges-notas/T<n>`. Cada tarea es un pull
+**T1, T10, T2 y T3 aprobadas por el dueño el 2026-12-24;** las demás, todavía no. Identificador para el gate: `challenges-notas/T<n>`. Cada tarea es un pull
 request de unas 400 líneas con sus tests.
 
 | Entrega | Tareas | Para qué |
@@ -25,10 +25,10 @@ ya existen.
 - **Riesgo:** alto, monedas; lectura completa
 - **Qué hacer:** `ChallengeStakes.adjust` como en `plan.md`, con `lifeOutcome` solo `UNTOUCHED`, y su constancia.
 - **Listo cuando:** lo económico de los criterios 8, 9 y 13 y las filas de la tabla de monedas que llegan a `economy`
-  (sube, baja, vuelve a aprobar, saldo gastado, saldo máximo), la misma revisión repetida, y un gasto a la vez con hilos
+  (sube, baja, vuelve a aprobar, saldo gastado, saldo máximo), la cuenta cerrada de quien cursa que se reabre, la misma revisión repetida, y un gasto a la vez con hilos
   reales + `EconomyInvariants` + gate en verde.
 - **Evidencia:** `AjusteDeLiquidacionIT`; roturas: no cortar en el saldo, no dejar constancia sin movimiento, no restar lo
-  ya pagado.
+  ya pagado, no asegurar la cuenta antes de ajustar.
 - **Tamaño estimado:** 320 líneas.
 
 ## T10 — `economy` ajusta las vidas
@@ -66,7 +66,7 @@ Va después de T1; lleva el 10 para no cambiar los números que ya cita `grading
 - **Riesgo:** alto; lectura completa
 - **Qué hacer:** `GradeCorrector`, `POST corrections` con `preview`, permiso, `AttemptCorrected`, `GET revisions`.
   `gradeNotice` en lo nuevo, y en `GradeNotice` que la nota del docente no lo lleva.
-- **Listo cuando:** criterios 7 a 13, 18, 19, 20, 23, 24, 25 y 29 a 32, toda la tabla de monedas, y el 28 sin la planilla + un test del nodo que se abre y se cierra + probado con
+- **Listo cuando:** criterios 7 a 13, 18, 19, 20, 23, 24, 25 y 29 a 33, toda la tabla de monedas, y el 28 sin la planilla + un test del nodo que se abre y se cierra + probado con
   la app levantada + gate en verde.
 - **Evidencia:** `CorregirNotaIT`, `CorregirPracticoIT`, `CorregirConcurrenteIT`; roturas: mover monedas sin cambio de
   veredicto, restar lo no recuperado del mismo intento, no releer tras el bloqueo, no
@@ -119,7 +119,7 @@ Es de la primera entrega y va después de T3; lleva el 9 para no cambiar los nú
 
 ## T6 — La regla de la nota final
 
-- **Depende de:** ninguna
+- **Depende de:** la respuesta del dueño a la pregunta 3
 - **Puede tocar:** `challenges/domain/rules` y sus tests
 - **No puede tocar:** el resto
 - **Riesgo:** medio
