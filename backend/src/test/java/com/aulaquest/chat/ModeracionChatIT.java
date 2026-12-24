@@ -15,6 +15,7 @@ import java.util.function.Function;
 import com.aulaquest.chat.Chat.Cuenta;
 import com.aulaquest.chat.Chat.Curso;
 import com.aulaquest.chat.Chat.Inscripto;
+import com.aulaquest.chat.domain.port.MessageSeal;
 import com.aulaquest.identity.application.AccountService;
 import com.aulaquest.identity.domain.Role;
 import com.aulaquest.testsupport.IntegrationTest;
@@ -41,10 +42,12 @@ class ModeracionChatIT {
 	private final Chat chat;
 	private final JdbcTemplate jdbc;
 	private final TransactionTemplate transaction;
+	private final MessageSeal sello;
 
 	@Autowired
 	ModeracionChatIT(TestOrganizations organizations, AccountService accounts, RestTestClient http, JdbcTemplate jdbc,
-			PlatformTransactionManager transactions) {
+			PlatformTransactionManager transactions, MessageSeal sello) {
+		this.sello = sello;
 		this.organizations = organizations;
 		this.chat = new Chat(accounts, http);
 		this.jdbc = jdbc;
@@ -263,9 +266,11 @@ class ModeracionChatIT {
 		assertThat(jdbc.queryForList("SELECT action, reason, actor_id, report_id FROM chat_moderation_action"
 				+ " WHERE room_id = ? ORDER BY created_at, id", sala)).extracting(f -> f.get("action"))
 				.containsExactlyInAnyOrder("RESOLVE_REPORT", "DISMISS_REPORT");
-		Map<String, Object> registro = jdbc.queryForMap("SELECT message_id, reason, actor_id, report_id"
-				+ " FROM chat_moderation_action WHERE action = 'RESOLVE_REPORT' AND room_id = ?", sala);
-		assertThat(registro).containsEntry("message_id", mensaje).containsEntry("reason", "se habló con el alumno")
+		Map<String, Object> registro = jdbc.queryForMap("SELECT id, organization_id, message_id, action, reason_sealed,"
+				+ " actor_id, report_id FROM chat_moderation_action WHERE action = 'RESOLVE_REPORT' AND room_id = ?", sala);
+		assertThat(registro).containsEntry("message_id", mensaje);
+		assertThat(motivo(registro)).isEqualTo("se habló con el alumno");
+		assertThat(registro)
 				.containsEntry("actor_id", docenteId).containsEntry("report_id", uno);
 
 		// Cerrado el reporte, el mismo miembro puede volver a reportar el mensaje.
@@ -454,8 +459,16 @@ class ModeracionChatIT {
 	// --- ayudas ----------------------------------------------------------------------------------------------------------
 
 	private List<Map<String, Object>> acciones(UUID mensaje) {
-		return jdbc.queryForList("SELECT action, reason FROM chat_moderation_action WHERE message_id = ? ORDER BY created_at, id",
-				mensaje);
+		return jdbc.queryForList("SELECT id, organization_id, message_id, actor_id, action, reason_sealed"
+				+ " FROM chat_moderation_action WHERE message_id = ? ORDER BY created_at, id", mensaje).stream()
+				.map(fila -> Map.<String, Object>of("action", fila.get("action"), "reason", motivo(fila))).toList();
+	}
+
+	/** El motivo se guarda cifrado y atado a su fila: se abre como lo abriría la aplicación. */
+	private String motivo(Map<String, Object> fila) {
+		return sello.open((String) fila.get("reason_sealed"), "chat_moderation_action.reason|" + fila.get("organization_id")
+				+ "|" + fila.get("id") + "|" + fila.get("message_id") + "|" + fila.get("actor_id") + "|" + fila.get("action"))
+				.orElseThrow();
 	}
 
 	@SuppressWarnings("unchecked")
