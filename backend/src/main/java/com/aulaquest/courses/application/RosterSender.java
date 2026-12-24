@@ -10,6 +10,7 @@ import java.util.UUID;
 
 import com.aulaquest.courses.domain.Cohort;
 import com.aulaquest.courses.domain.InvitationSlot;
+import com.aulaquest.courses.domain.NotSentReason;
 import com.aulaquest.courses.domain.RosterEntry;
 import com.aulaquest.courses.domain.port.Cohorts;
 import com.aulaquest.courses.domain.port.InvitationSlots;
@@ -174,7 +175,7 @@ public class RosterSender {
 		Optional<EnrollmentRules.Closed> closed = cohort.enrollmentRules()
 				.check(cohort.status() == CohortStatus.ACTIVE, time.today(), enrollments.occupied(entry.cohortId()));
 		if (closed.isPresent()) {
-			entry.holdBack(closed.get());
+			entry.holdBack(NotSentReason.of(closed.get()));
 			return Outcome.NOT_SENT;
 		}
 		Instant now = time.now();
@@ -183,15 +184,16 @@ public class RosterSender {
 			case INVITED -> {
 				// Con el tope de enlaces agotado no salió nada: ni figura como enviada ni gasta lugar.
 				if (!delivery.mailed()) {
-					entry.unqueue();
+					entry.holdBack(NotSentReason.RECENTLY_SENT);
 					return Outcome.NOT_SENT;
 				}
 				entry.invited(now);
 			}
 			case ALREADY_ACTIVE -> {
 				UUID organizationId = TenantScope.current().orElseThrow();
+				// El mismo motivo que sin enlace: no dice si la cuenta está activada.
 				if (!notices.allow(organizationId, entry.email(), now)) {
-					entry.unqueue();
+					entry.holdBack(NotSentReason.RECENTLY_SENT);
 					return Outcome.NOT_SENT;
 				}
 				mail.send(notice(entry.email(), cohort));

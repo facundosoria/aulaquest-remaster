@@ -2,12 +2,12 @@ package com.aulaquest.courses.application;
 
 import java.util.UUID;
 
+import com.aulaquest.courses.domain.NotSentReason;
 import com.aulaquest.courses.domain.RosterEntry;
 import com.aulaquest.courses.domain.RosterStatus;
-import com.aulaquest.courses.domain.rules.EnrollmentRules;
 
 public record RosterEntryView(UUID id, String email, String firstNames, String lastNames, String studentNumber,
-		RosterStatus status, EnrollmentRules.Closed notSentReason) {
+		RosterStatus status, NotSentReason notSentReason) {
 
 	static RosterEntryView of(RosterEntry entry) {
 		return of(entry, entry.status());

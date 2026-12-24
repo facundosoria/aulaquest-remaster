@@ -201,6 +201,9 @@ docente; que el gestor nunca pueda volver a invitar.
   | n.º 822 | `lo_que_no_manda_correo_...` | Gastar lugar sin correo; marcar enviada sin correo |
   | n.º 823 | `una_falla_pasajera_...`, `una_fila_que_siempre_cae_...` | Sin reintento ni cola; cortar en la primera caída; no cortar nunca |
   | Borrar espera a la tarea | `borrar_una_fila_espera_...` | Borrar sin bloquear la fila |
+  | Tope de avisos, por organización y 15 minutos | `los_avisos_se_cuentan_por_organizacion`, `el_contador_de_avisos_no_se_limpia_antes_...` | Contar solo por correo; limpiar a los 5 minutos |
+  | La invitada sigue invitada; el motivo se va al inscribirse | `con_la_inscripcion_cerrada_la_ya_invitada_...` | Pasarla a `NOT_INVITED`; no limpiar al usar la fila |
+  | Motivo con el tope gastado | `con_el_tope_gastado_el_docente_ve_...` | Sacar la fila de la cola sin motivo |
 
 ## T5 — Quien está en la lista queda validado
 
