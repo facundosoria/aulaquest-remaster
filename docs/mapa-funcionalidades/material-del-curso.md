@@ -37,7 +37,7 @@ curl -b docente.jar -H 'Content-Type: application/json' -d '{"title":"Unidad 1"}
 curl -b alumno.jar http://localhost:8080/api/v1/courses/cohorts/<id>/sections
 ```
 
-Los tests que las recorren son `SeccionesIT`, `ContenidosIT`, `OrdenarMaterialIT` y `LinkRulesTest`: desde `backend/`, `./mvnw verify -Dmodulo=courses`. Con la app levantada, `cd e2e && npx playwright test tests/material.spec.ts`.
+Los tests que las recorren son `SeccionesIT`, `ContenidosIT`, `OrdenarMaterialIT` y `LinkRulesTest`: desde `backend/`, `./mvnw verify -Dmodulo=courses`. Con la app levantada, `cd e2e && npx playwright test tests/material.spec.ts tests/material-del-curso.spec.ts`.
 
 ## Qué prueba que funciona
 
