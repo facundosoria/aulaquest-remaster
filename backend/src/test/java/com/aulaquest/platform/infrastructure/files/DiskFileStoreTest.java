@@ -8,12 +8,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
@@ -114,8 +116,8 @@ class DiskFileStoreTest {
 			DiskFileStore store = new DiskFileStore(configured, root -> new DiskFileStore.Space(GB, GB));
 			assertThat(store.available()).isFalse();
 			is(() -> store.store(stream("abc"), 10, ANY), FileProblem.FILES_UNAVAILABLE);
-			is(() -> store.open(java.util.UUID.randomUUID()), FileProblem.FILES_UNAVAILABLE);
-			is(() -> store.delete(java.util.UUID.randomUUID()), FileProblem.FILES_UNAVAILABLE);
+			is(() -> store.open(UUID.randomUUID()), FileProblem.FILES_UNAVAILABLE);
+			is(() -> store.delete(UUID.randomUUID()), FileProblem.FILES_UNAVAILABLE);
 		}
 	}
 
@@ -154,23 +156,33 @@ class DiskFileStoreTest {
 	@Test
 	void dos_subidas_que_estrenan_la_misma_subcarpeta_no_fallan() throws Exception {
 		int uploads = 8;
-		var barrier = new CyclicBarrier(uploads);
+		var sent = new AtomicInteger();
+		// De a ocho, los ids empiezan igual: cada tanda estrena una subcarpeta.
+		var store = new DiskFileStore(dir.toString(), root -> new DiskFileStore.Space(100 * GB, 100 * GB),
+				() -> UUID.fromString("%02x000000-0000-4000-8000-%012x".formatted(
+						sent.get() / uploads, sent.getAndIncrement())));
 		ExecutorService threads = Executors.newFixedThreadPool(uploads);
 		try {
-			Callable<Void> upload = () -> {
-				for (int i = 0; i < 200; i++) {
-					barrier.await(10, TimeUnit.SECONDS);
-					DiskFileStore.createIfMissing(dir.resolve("s" + i));
+			for (int round = 0; round < 200; round++) {
+				// Las ocho llegan juntas a crear la subcarpeta.
+				var barrier = new CyclicBarrier(uploads);
+				Callable<StoredFile> upload = () -> store.store(stream("a"), 10, file -> {
+					try {
+						barrier.await(10, TimeUnit.SECONDS);
+					}
+					catch (Exception e) {
+						throw new AssertionError(e);
+					}
+				});
+				for (Future<StoredFile> done : threads.invokeAll(Collections.nCopies(uploads, upload))) {
+					done.get();
 				}
-				return null;
-			};
-			for (Future<Void> done : threads.invokeAll(Collections.nCopies(uploads, upload))) {
-				done.get();
 			}
 		}
 		finally {
 			threads.shutdownNow();
 		}
+		assertThat(files()).hasSize(200 * uploads);
 	}
 
 	@Test
