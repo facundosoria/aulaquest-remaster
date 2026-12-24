@@ -44,5 +44,6 @@ Tests: `PlanillaIT`, `FilaPropiaIT`, `CourseGradeTest`, `CondicionFinalEnPlanill
 
 ## Cuidados
 
-- La celda puede no coincidir con `results`: allí un intento de recuperación sí cuenta.
+- La celda puede no coincidir con `results` en quien ya estaba aprobado gracias a una recuperación: allí lo conserva
+  (`PLAN.md` §11 n.º 835).
 - La cantidad de columnas no tiene tope: es la de desafíos de la cohorte.

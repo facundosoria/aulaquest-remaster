@@ -190,12 +190,13 @@ public class GradeCorrector {
 		boolean passedElsewhere = !attempt.isRecovery()
 				&& attempts.existsByChallengeIdAndStudentIdAndKindAndPassedTrueAndAnnulledAtIsNullAndIdNot(
 						attempt.challengeId(), attempt.studentId(), AttemptKind.NORMAL, attemptId);
+		boolean keptPass = RecoveryPass.gave(attempts, result);
 		Change change = annulment ? annulled(challenge, attempt, command.id(), user)
 				: corrected(challenge, settings, attempt, command.id(), score, passedElsewhere);
 		attempts.saveAndFlush(attempt);
 
 		ChallengeResultStatus previous = result.status();
-		recount(result, settings, now);
+		recount(result, settings, keptPass, now);
 		if (annulment) {
 			result.annulled(attempts.countByChallengeIdAndStudentIdAndAnnulledAtIsNull(result.challengeId(),
 					result.studentId()), now);
@@ -288,17 +289,18 @@ public class GradeCorrector {
 		return new Change(after, receipt.coinsMoved(), receipt.livesMoved());
 	}
 
-	/** El resultado, de nuevo desde todos los intentos corregidos del alumno en el desafío. */
-	private void recount(Result result, ChallengeSettings settings, Instant now) {
-		List<Attempt> graded = attempts.findByChallengeIdAndStudentIdAndStatusAndAnnulledAtIsNull(result.challengeId(),
-				result.studentId(), AttemptStatus.GRADED);
+	/** El resultado, de nuevo desde los intentos corregidos del alumno en el desafío ({@link RecoveryPass}). */
+	private void recount(Result result, ChallengeSettings settings, boolean keptPass, Instant now) {
+		List<Attempt> graded = RecoveryPass.counting(attempts.findByChallengeIdAndStudentIdAndStatusAndAnnulledAtIsNull(
+				result.challengeId(), result.studentId(), AttemptStatus.GRADED), keptPass);
 		List<CountedAttempt.Graded> counted = graded.stream()
 				.map(a -> new CountedAttempt.Graded(a.id(), a.number(), a.score(), Boolean.TRUE.equals(a.passed())))
 				.toList();
-		Instant earliestPass = graded.stream().filter(a -> Boolean.TRUE.equals(a.passed())).map(Attempt::closedAt)
+		// Lo conservado no cambia de fecha: es la que dice que lo dio una recuperación.
+		Instant earliestPass = keptPass ? null : graded.stream().filter(a -> Boolean.TRUE.equals(a.passed())).map(Attempt::closedAt)
 				.min(Instant::compareTo).orElse(null);
 		CountedAttempt.Graded chosen = settings.countedAttempt().select(counted).orElse(null);
-		result.correct(ResultStatus.of(earliestPass != null, counted.size(), settings.retries()),
+		result.correct(ResultStatus.of(keptPass || earliestPass != null, counted.size(), settings.retries()),
 				chosen == null ? null : chosen.id(), chosen == null ? null : chosen.score(), earliestPass, now);
 	}
 

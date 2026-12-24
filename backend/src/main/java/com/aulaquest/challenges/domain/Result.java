@@ -107,7 +107,8 @@ public class Result {
 	 * Lo que queda después de corregir una nota: acá un aprobado sí puede dejar de estarlo, y con él la fecha. Si sigue
 	 * aprobado conserva la que tenía, salvo que todos los intentos hoy aprobados se hayan cerrado después.
 	 *
-	 * @param earliestPass cuándo se cerró el primero de los que hoy están aprobados; {@code null} si no hay
+	 * @param earliestPass cuándo se cerró el primero de los que hoy están aprobados; {@code null} si no hay o si la fecha
+	 *            no se toca
 	 */
 	public void correct(ChallengeResultStatus status, UUID countedAttemptId, BigDecimal countedScore,
 			Instant earliestPass, Instant now) {
@@ -115,7 +116,7 @@ public class Result {
 			firstPassedAt = null;
 		} else if (firstPassedAt == null) {
 			firstPassedAt = now;
-		} else if (earliestPass.isAfter(firstPassedAt)) {
+		} else if (earliestPass != null && earliestPass.isAfter(firstPassedAt)) {
 			firstPassedAt = earliestPass;
 		}
 		this.status = Objects.requireNonNull(status);
