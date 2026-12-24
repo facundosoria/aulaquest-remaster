@@ -17,6 +17,7 @@ import com.aulaquest.economy.domain.port.Accounts;
 import com.aulaquest.economy.domain.port.LifeRecoveryRecords;
 import com.aulaquest.economy.domain.rules.Coins;
 import com.aulaquest.economy.spi.AccountView;
+import com.aulaquest.economy.spi.AdjustmentReceipt;
 import com.aulaquest.economy.spi.ChallengeSettlement;
 import com.aulaquest.economy.spi.ChallengeStakes;
 import com.aulaquest.economy.spi.Charge;
@@ -25,12 +26,14 @@ import com.aulaquest.economy.spi.EconomyAccounts;
 import com.aulaquest.economy.spi.EconomyLedger;
 import com.aulaquest.economy.spi.ItemDelivery;
 import com.aulaquest.economy.spi.ItemReceipt;
+import com.aulaquest.economy.spi.LifeOutcome;
 import com.aulaquest.economy.spi.LifeRecovery;
 import com.aulaquest.economy.spi.LifeStake;
 import com.aulaquest.economy.spi.LivesPurchase;
 import com.aulaquest.economy.spi.LivesReceipt;
 import com.aulaquest.economy.spi.RecoveryReceipt;
 import com.aulaquest.economy.spi.ReleaseReceipt;
+import com.aulaquest.economy.spi.SettlementAdjustment;
 import com.aulaquest.economy.spi.SettlementReceipt;
 import com.aulaquest.economy.spi.StakeReceipt;
 import com.aulaquest.platform.spi.error.ProblemException;
@@ -162,6 +165,31 @@ public class EconomySpiService implements EconomyAccounts, EconomyLedger, Challe
 
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
+	public AdjustmentReceipt adjust(SettlementAdjustment adjustment) {
+		requireOrganization();
+		Objects.requireNonNull(adjustment, "Falta el ajuste");
+		required(adjustment.revisionId(), "la revisión");
+		required(adjustment.attemptId(), "el intento");
+		BigDecimal target = required(adjustment.targetCoins(), "lo que corresponde");
+		if (target.signum() < 0 || target.stripTrailingZeros().scale() > Coins.SCALE
+				|| target.compareTo(Coins.MAX_BALANCE) > 0) {
+			throw new IllegalArgumentException("Lo que corresponde es 0 o más, con hasta dos decimales: " + target);
+		}
+		if (!adjustment.passed() && target.signum() > 0) {
+			throw new IllegalArgumentException("A un intento desaprobado no le corresponden monedas: " + target);
+		}
+		if (required(adjustment.lifeOutcome(), "qué pasa con la vida") != LifeOutcome.UNTOUCHED) {
+			throw new IllegalArgumentException("Todavía no se ajustan vidas: " + adjustment.lifeOutcome());
+		}
+		String description = description(adjustment.description());
+		UUID accountId = ensured(adjustment.cohortId(), adjustment.studentId());
+		Ledger.Adjusted adjusted = ledger.adjust(accountId, adjustment.revisionId(), adjustment.attemptId(),
+				adjustment.passed(), target.setScale(Coins.SCALE), adjustment.lifeOutcome().name(), description);
+		return new AdjustmentReceipt(adjusted.coinsMoved(), adjusted.coinsKept(), 0, adjusted.repeated());
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
 	public ReleaseReceipt releaseLife(UUID cohortId, UUID studentId, UUID attemptId) {
 		requireOrganization();
 		required(attemptId, "el intento");
@@ -180,6 +208,10 @@ public class EconomySpiService implements EconomyAccounts, EconomyLedger, Challe
 		// La constancia se lee y se escribe con la cuenta bloqueada (releída): dos llamadas del mismo intento en la
 		// misma cuenta esperan una a la otra, y la segunda ve la constancia de la primera.
 		ledger.lock(accountId);
+		if (ledger.adjustedElsewhere(accountId, recovery.attemptId())) {
+			throw new ProblemException(ProblemType.CONFLICT, "El intento " + recovery.attemptId()
+					+ " ya se ajustó en otra cuenta.");
+		}
 		Optional<LifeRecoveryRecord> before = recoveries.findByAttemptId(recovery.attemptId());
 		if (before.isPresent()) {
 			if (!before.get().accountId().equals(accountId)) {

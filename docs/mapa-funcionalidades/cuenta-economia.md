@@ -34,6 +34,12 @@ alumno ve la suya; el personal de la cohorte ve las de todos.
   cortado en el saldo máximo); `releaseLife` la libera sin asiento si se cancela. Cada intento se
   liquida una sola vez (`economy_settlement`), aunque no haya movido nada: la segunda devuelve lo
   mismo. Archivar o retirar libera las vidas en juego.
+- **Ajuste por nota corregida** (solo por el `spi`, todavía sin quién lo llame ni endpoint):
+  `ChallengeStakes.adjust` acomoda las monedas de un intento cuando su veredicto cambia: lo que
+  corresponde menos lo que el intento ya tiene pagado (`CHALLENGE_ADJUST_CREDIT` cortado en el saldo
+  máximo, o `CHALLENGE_ADJUST_DEBIT` cortado en el saldo disponible). Deja constancia por revisión
+  (`economy_settlement_adjustment`) aunque no mueva nada; la misma revisión con otro contenido es
+  409, y la cuenta cerrada, también. No mueve vidas todavía.
 - Desde otros módulos (`economy.spi`): `EconomyAccounts.find` (lectura), `EconomyLedger.charge`
   (cobro), `creditPurchasedLives` (vidas compradas, todas o ninguna hasta `max_lives`),
   `deliverItem` (ver [`inventario.md`](inventario.md)). Todos piden la transacción de quien llama,
@@ -78,7 +84,7 @@ curl -b docente.jar http://localhost:8080/api/v1/economy/cohorts/<cohorte>/accou
 ```
 
 Los tests que la recorren son `CuentasEconomiaIT`, `LibroIT`, `EconomiaSpiIT`, `CuentaAseguradaIT`,
-`VidasEnJuegoIT`, `RepasoDeCuentasIT` y `AislamientoEconomiaIT` (todos validan las invariantes con
+`VidasEnJuegoIT`, `AjusteDeLiquidacionIT`, `RepasoDeCuentasIT` y `AislamientoEconomiaIT` (todos validan las invariantes con
 `EconomyInvariants`), más `EconomyAccessTest`, `AccountTest` y los de `domain/rules`: desde
 `backend/`, `./mvnw verify -Dmodulo=economy`.
 

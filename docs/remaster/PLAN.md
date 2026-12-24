@@ -906,6 +906,9 @@ los n.º 7 a 10 de `challenges` son alineaciones ya resueltas con otras specs):
 20. **Compartir preguntas entre cohortes y organizaciones** (el mercado de preguntas del viejo) choca
     con el aislamiento por organización: necesita una decisión del plan.
 21. **`ai` va a necesitar leer preguntas**: cuando llegue, a `theoretical` le hace falta un `spi`.
+| 700 | `economy` (`adjust`): dos pedidos de la misma revisión son el mismo si coinciden cuenta, intento, veredicto, lo que corresponde y la vida; **el texto no cuenta**. Se contesta lo que se hizo la primera vez, aunque la cuenta ya esté cerrada (como `settle`) | El texto es lo que se le muestra al alumno, no lo que se mueve: un reintento con otra redacción no tiene que dar 409 | Comparar también el texto |
+| 701 | `economy` (`adjust`): no vuelve a preguntarle a `courses` si el alumno sigue cursando cuando la cuenta está abierta; con la cuenta cerrada se asegura como en `settle` y, si no corresponde, 409. Lo confirma quien llama | Es el mismo camino de `settle`, y `challenges` ya confirma con `courses` antes de corregir | Preguntar siempre a `courses` dentro de `adjust` |
+| 702 | `economy` (`adjust`): "lo que el intento ya tiene pagado" es su asiento `CHALLENGE_CREDIT` más lo movido por sus constancias de ajuste. No mira la liquidación: un intento sin liquidar tiene pagado 0. Hasta T10, `lifeOutcome` distinto de `UNTOUCHED` se rechaza | Sale de los asientos, que no se cambian; las constancias dicen qué asientos son de ese intento, porque el asiento de un ajuste lleva la revisión | Un campo de pagado que se actualiza en la liquidación (la liquidación no se cambia) |
 
 ## 12. Mediciones del piloto
 
