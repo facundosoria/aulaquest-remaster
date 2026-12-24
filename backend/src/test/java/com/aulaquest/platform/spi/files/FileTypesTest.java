@@ -135,6 +135,10 @@ class FileTypesTest {
 		Path csv = bytes('a', 0xF1, 'o', ';', 0x80, ';', 0x93, 'x', 0x94, '\r', '\n');
 		assertThat(check("notas.csv", csv)).isEqualTo(FileType.CSV);
 		assertThat(check("notas.txt", csv)).isEqualTo(FileType.TXT);
+		// UTF-8 válido con un control de los altos: leído como Windows-1252 parecería texto.
+		for (Path control : List.of(bytes(0xC2, 0x9B), bytes(0xC2, 0x85))) {
+			rejected("notas.csv", control);
+		}
 		for (Path bad : List.of(bytes(0xF1, 0), bytes(0xF1, 0x1B), bytes(0xF1, 0x81), bytes(0xF1, 0x9D))) {
 			rejected("notas.csv", bad);
 		}
@@ -194,6 +198,53 @@ class FileTypesTest {
 		var other = word();
 		other.put("word/_rels/document.xml.rels", relationships("<Otra Type=\"" + REL + "styles\"/>"));
 		rejected("guia.docx", zip(other));
+	}
+
+	@Test
+	void un_zip_solo_entra_como_el_libro_incrustado() throws IOException {
+		var workbook = with(document("xl/workbook.xml", "spreadsheetml.sheet.main+xml"), "xl/vbaProject.bin",
+				"application/vnd.ms-office.vbaProject");
+		String macros = new String(Files.readAllBytes(zip(workbook)), StandardCharsets.ISO_8859_1);
+		for (String type : List.of("application/x-fontdata", OFFICE + "obfuscatedFont",
+				OFFICE + "spreadsheetml.printerSettings", OFFICE + "spreadsheetml.customProperty", "video/mp4")) {
+			var parts = with(word(), "word/embeddings/libro.bin", type);
+			parts.put("word/embeddings/libro.bin", macros);
+			parts.put("word/_rels/document.xml.rels", relationships(entry(REL + "package", null, "embeddings/libro.bin")));
+			rejected("guia.docx", zip(parts));
+		}
+	}
+
+	@Test
+	void el_indice_y_las_relaciones_juntos_tienen_tope() throws IOException {
+		// Cada una entra, y entre todas pasan el tope sin llegar a los elementos.
+		String wide = relationships(" ".repeat(OfficeDocument.MAX_XML - 200));
+		var parts = word();
+		for (int i = 0; i < OfficeDocument.MAX_XML_TOTAL / OfficeDocument.MAX_XML; i++) {
+			parts.put("word/_rels/p" + i + ".xml.rels", wide);
+		}
+		rejected("guia.docx", zip(parts));
+		parts.remove("word/_rels/p0.xml.rels");
+		assertThat(check("guia.docx", zip(parts))).isEqualTo(FileType.DOCX);
+	}
+
+	@Test
+	void un_enlace_solo_lleva_a_la_web_a_un_correo_o_adentro_del_documento() throws IOException {
+		for (String target : List.of("http://ejemplo.test/a", "HTTPS://ejemplo.test", "mailto:alguien@ejemplo.test",
+				"#Unidad2")) {
+			assertThat(check("guia.docx", zip(link("External", target)))).isEqualTo(FileType.DOCX);
+		}
+		assertThat(check("guia.docx", zip(link(null, "#Unidad2")))).isEqualTo(FileType.DOCX);
+		for (String target : List.of("javascript:alert(1)", "file://servidor/a.exe", "file:///C:/a.exe",
+				"\\\\servidor\\a", "//servidor/a", "otro.xlsx", "../../a.log", "ms-word:ofe|u|x", " http://a", "")) {
+			reason("guia.docx", zip(link("External", target)), "blocked-link", "http o https");
+			reason("guia.docx", zip(link(null, target)), "blocked-link", "http o https");
+		}
+	}
+
+	private Map<String, String> link(String mode, String target) {
+		var parts = word();
+		parts.put("word/_rels/document.xml.rels", relationship("hyperlink", mode, target));
+		return parts;
 	}
 
 	@Test
