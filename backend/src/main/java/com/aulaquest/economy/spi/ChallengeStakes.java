@@ -40,6 +40,10 @@ public interface ChallengeStakes {
 	 * <p>De vidas mueve como mucho una, lo que falte para dejar el intento como pide {@link LifeOutcome}, según
 	 * su reserva o su recuperación y los ajustes anteriores. No saca una vida puesta en juego ni pasa el máximo de
 	 * {@code PAR-12}, y la que liberó un retiro, una cancelación o {@code keepLife} no se toca.
+	 *
+	 * <p>Un intento es de una sola cuenta: con movimientos en otra (otro alumno u otra cohorte), es
+	 * {@code IllegalArgumentException}. Quien llama tiene bloqueado el intento: el bloqueo de acá es por cuenta, y dos
+	 * ajustes a la vez del mismo intento en dos cuentas no se verían entre sí.
 	 */
 	AdjustmentReceipt adjust(SettlementAdjustment adjustment);
 
