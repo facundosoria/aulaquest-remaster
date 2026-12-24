@@ -231,13 +231,14 @@ Es de la primera entrega y va después de T3; lleva el 9 para no cambiar los nú
   revisión.
 - **Tamaño estimado:** 250 líneas.
 
-- **Estado (2026-12-24):** hecha la parte de `reporting`. La de `notifications` va en `tarea/notas-t5b` y espera que el
-  dueño apruebe sumar `ATTEMPT_CORRECTED` a la lista cerrada de `NotificationKindTest`.
+- **Estado (2026-12-24):** hechas las dos partes. La de `notifications` (`tarea/notas-t5b`) espera que el dueño apruebe
+  sumar `ATTEMPT_CORRECTED` a la lista cerrada de `NotificationKindTest`: sin eso su gate queda rojo.
 
 | Qué | Test | Rotura que lo hace fallar | Estado |
 |---|---|---|---|
 | 21, el panel, con el evento repetido y sin lanzar | `ActividadPorEventosIT.anular_y_corregir_llegan_al_panel_y_el_evento_repetido_no_cambia_nada` | sacar el oyente; que mueva la última actividad | comprobado |
-| 21, el aviso | — | — | no hecho en esta rama |
+| 21, un aviso por cambio, sin la nota ni quién, con el evento repetido | `AvisoDeCorreccionIT` | referencia por intento en vez de por revisión; sacar el oyente | comprobado |
+| El aviso entra en su columna | `CorrectionNoticeTextsTest` | ninguna propia | comprobado |
 
 ## T6 — La regla de la nota final
 

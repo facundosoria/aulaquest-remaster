@@ -929,6 +929,8 @@ los n.º 7 a 10 de `challenges` son alineaciones ya resueltas con otras specs):
 | 738 | `challenges`: anular es una revisión más (entra en las 50) y su motivo se lee en el historial; el intento solo dice `annulledAt`. No cambia de quién es la nota: la automática de un práctico sigue con su `gradeNotice` | Un solo lugar para el motivo; el docente no puso ninguna nota | Guardar el motivo en el intento y mostrarlo ahí |
 | 750 | `reporting`: con `AttemptCorrected` vuelve a preguntar intentos, aprobados y fallados a `challenges`; no mueve la última actividad ni deja constancia del evento | Copiar de nuevo ya es idempotente, y lo que hizo el docente no es actividad del alumno | Sumar o restar según el evento, con un `CountedFact` por revisión |
 | 751 | `reporting`: las vidas agotadas ya contadas no bajan aunque una corrección devuelva la vida | Cuenta las veces que pasó, no las vidas que hay | Descontar al devolver la vida |
+| 752 | `notifications`: la nota que cambia avisa con un tipo propio, `ATTEMPT_CORRECTED`, con la revisión como referencia y enlace al intento | Dos cambios del mismo intento son dos avisos y el mismo evento repetido, uno | Reusar `ATTEMPT_GRADED`; una referencia por intento |
+| 753 | `notifications`: el aviso no lleva las notas, el motivo, el número de intento ni quién; el alumno los ve en el historial del intento. Anular tiene su propio texto | Como `ATTEMPT_GRADED`, la nota no sale de `challenges`; el evento no trae esos datos y `challenges` no se toca en T5 | Sumar un `spi` para copiar la nota y el motivo al aviso |
 
 ## 12. Mediciones del piloto
 
