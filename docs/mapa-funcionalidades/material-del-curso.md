@@ -41,7 +41,7 @@ curl -b docente.jar -H 'Content-Type: application/json' -d '{"title":"Unidad 1"}
 curl -b alumno.jar http://localhost:8080/api/v1/courses/cohorts/<id>/sections
 ```
 
-Los tests que las recorren son `SeccionesIT`, `ContenidosIT`, `OrdenarMaterialIT`, `BajarArchivoIT`, `ArchivosIT`, `LimpiezaDeArchivosIT`, `FileCleanupTest` y `LinkRulesTest`: desde `backend/`, `./mvnw verify -Dmodulo=courses`. Con la app levantada, `cd e2e && npx playwright test tests/material.spec.ts tests/material-del-curso.spec.ts`.
+Los tests que las recorren son `SeccionesIT`, `ContenidosIT`, `OrdenarMaterialIT`, `BajarArchivoIT`, `ArchivosIT`, `LimpiezaDeArchivosIT`, `TransferenciasArchivosIT`, `FileCleanupTest` y `LinkRulesTest`: desde `backend/`, `./mvnw verify -Dmodulo=courses`. Con la app levantada, `cd e2e && npx playwright test tests/material.spec.ts tests/material-del-curso.spec.ts`.
 
 ## Qué prueba que funciona
 
@@ -54,7 +54,7 @@ Los tests que las recorren son `SeccionesIT`, `ContenidosIT`, `OrdenarMaterialIT
 
 - A las 3:30 la limpieza (`FileCleanup`) borra del disco lo borrado hace más de 7 días y lo que nadie usa. Ante una
   duda no borra nada y lo dice en el log. **Un módulo nuevo que guarde archivos tiene que implementar
-  `FileReferences`**, o se los borran.
+  `FileReferences`**, o se los borran. Borrar una sección, un contenido o dar de baja la cohorte anota sus archivos.
 - Hasta 20 MB cada archivo (413) y 500 MB por cohorte (409 `storage-quota-exceeded`). El tipo se decide por el
   contenido (400 `file-type-not-allowed`). El nombre no lleva barras ni caracteres de control, y hasta 255.
 - Los archivos necesitan `AULAQUEST_FILES_DIR` (`backend/README.md`): sin carpeta, o si el archivo falta en el disco, 503.

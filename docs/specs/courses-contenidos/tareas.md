@@ -217,9 +217,19 @@ archivos de prueba se arman en el test: no se sube material de nadie.
   | Si un módulo falla o no hay organizaciones, nada | comprobado | `si_una_pregunta_falla_...` | seguir tras la falla |
   | Carpeta vacía, ajena o incompleta, o base que no conoce nada: nada | comprobado | `si_falta_un_archivo_en_uso_...`, `si_la_base_no_conoce_...` | sin cada uno de los dos controles |
   | Aviso al arrancar | comprobado el control; el texto en el log, no | `al_arrancar_nota_...` | no mirar la base |
-  | Cohorte dada de baja: sus archivos quedan | comprobado | `LimpiezaDeArchivosIT` | |
+  | Cohorte dada de baja: lo que no está anotado queda | comprobado | `LimpiezaDeArchivosIT`, `con_dos_organizaciones_...` | |
 
   No hay organizaciones "dadas de baja": solo activas y suspendidas.
+
+  Menores de la revisión de T6 y T10 (§11 n.º 834, 860 y 861):
+
+  | Criterio | Estado | Test | Rotura que lo pone en rojo |
+  |---|---|---|---|
+  | Dar de baja una cohorte anota sus archivos y a los 7 días salen del disco | comprobado | `LimpiezaDeArchivosIT`, `dar_de_baja_una_cohorte_...` | no anotar; no sacar la fila |
+  | Lo que entra mientras se la da de baja también se anota | comprobado | `un_archivo_que_entra_mientras_...` | no tomar la cohorte |
+  | Ante una falla que no es un rechazo, el archivo queda hasta la limpieza | comprobado | `si_la_base_falla_al_guardar_...` | borrar ante cualquier falla |
+  | El permiso se mira antes de recibir el cuerpo | comprobado | `TransferenciasArchivosIT`, `a_quien_no_puede_subir_...` | no mirarlo antes |
+  | Tiempo máximo al subir y al bajar, y la bajada cortada cierra la conexión | comprobado, con el reloj adelantado | `una_subida_que_pasa_...`, `una_bajada_que_pasa_...` | sin el tiempo en cada una; sin `Connection: close` |
 
 ## T8 — Copia, restauración y recorrido
 
