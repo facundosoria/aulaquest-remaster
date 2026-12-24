@@ -171,9 +171,12 @@ public class ChatModerationService {
 		ChatNames.Lookup lookup = names.of(people);
 		return found.stream().map(action -> {
 			Message message = byId.get(action.messageId());
+			// La sala no está en lo cifrado: un registro cuyo mensaje es de otra sala se movió en la base, y de él no se
+			// muestra ni el mensaje (puede ser de otra cohorte o de un directo) ni el motivo.
+			boolean moved = message == null || !message.roomId().equals(action.roomId());
 			return new ModerationActionDetails(action.id(), action.action(), lookup.person(action.actorId()),
-					message == null ? null : views.of(List.of(message), user, true, lookup).get(0), action.reportId(),
-					action.reason(), action.createdAt());
+					moved ? null : views.of(List.of(message), user, true, lookup).get(0), action.reportId(),
+					moved && action.reason() != null ? Message.UNAVAILABLE : action.reason(), action.createdAt());
 		}).toList();
 	}
 

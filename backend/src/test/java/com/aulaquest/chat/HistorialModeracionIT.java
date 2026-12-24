@@ -13,6 +13,7 @@ import com.aulaquest.chat.Chat.Cuenta;
 import com.aulaquest.chat.Chat.Curso;
 import com.aulaquest.identity.application.AccountService;
 import com.aulaquest.identity.domain.Role;
+import com.aulaquest.testsupport.HeardLog;
 import com.aulaquest.testsupport.IntegrationTest;
 import com.aulaquest.testsupport.TestOrganization;
 import com.aulaquest.testsupport.TestOrganizations;
@@ -88,6 +89,70 @@ class HistorialModeracionIT {
 			problema(historial(sinPermiso, cohorte, ""), 403, "forbidden");
 		}
 		problema(historial(organizations.create().as(Role.ADMIN), cohorte, ""), 404, "not-found");
+	}
+
+	@Test
+	void el_moderador_ve_el_texto_de_un_mensaje_que_sigue_oculto() {
+		Curso curso = Chat.curso(organizations.create());
+		UUID cohorte = curso.cohorte().id();
+		UUID mensaje = mandarId(curso.alumno(), salaId(curso.alumno(), cohorte), "lo oculto");
+		ocultar(curso.docente(), mensaje, "el motivo").expectStatus().isOk();
+
+		assertThat(items(historial(curso.docente(), cohorte, "").expectStatus().isOk())).singleElement()
+				.satisfies(fila -> assertThat(fila.get("message")).asString().contains("body=lo oculto")
+						.contains("hidden=true"));
+	}
+
+	@Test
+	void un_motivo_que_no_se_abre_deja_su_linea_en_el_log_sin_el_texto() {
+		Curso curso = Chat.curso(organizations.create());
+		UUID cohorte = curso.cohorte().id();
+		UUID sala = salaId(curso.alumno(), cohorte);
+		UUID uno = mandarId(curso.alumno(), sala, "uno");
+		UUID dos = mandarId(curso.alumno(), sala, "dos");
+		ocultar(curso.docente(), uno, "motivo reservado uno").expectStatus().isOk();
+		ocultar(curso.docente(), dos, "motivo reservado dos").expectStatus().isOk();
+		jdbc.update("UPDATE chat_moderation_action SET reason_sealed = reason_sealed || 'x' WHERE message_id = ?", uno);
+		jdbc.update("UPDATE chat_moderation_action SET reason_sealed = replace(reason_sealed, 'v1:test:',"
+				+ " 'v1:retirada-9:') WHERE message_id = ?", dos);
+		List<UUID> registros = jdbc.queryForList("SELECT id FROM chat_moderation_action WHERE message_id IN (?, ?)",
+				UUID.class, uno, dos);
+
+		String log;
+		try (HeardLog oido = new HeardLog()) {
+			historial(curso.docente(), cohorte, "").expectStatus().isOk();
+			log = oido.text();
+		}
+
+		assertThat(registros).hasSize(2).allSatisfy(registro -> assertThat(log)
+				.contains(registro + " (motivo del registro de moderación)"));
+		assertThat(log).contains("retirada-9").doesNotContain("motivo reservado");
+	}
+
+	@Test
+	void un_registro_movido_en_la_base_no_muestra_el_mensaje_de_otra_sala_ni_el_motivo() {
+		TestOrganization escuela = organizations.create();
+		Curso una = Chat.curso(escuela);
+		Curso otra = Chat.curso(escuela);
+		UUID salaUna = salaId(una.alumno(), una.cohorte().id());
+		UUID salaOtra = salaId(otra.alumno(), otra.cohorte().id());
+		UUID mensaje = mandarId(una.alumno(), salaUna, "de la primera");
+		ocultar(una.docente(), mensaje, "motivo de la primera").expectStatus().isOk();
+
+		// A otra cohorte, cambiando la sala.
+		jdbc.update("UPDATE chat_moderation_action SET room_id = ? WHERE message_id = ?", salaOtra, mensaje);
+		assertThat(items(historial(otra.docente(), otra.cohorte().id(), "").expectStatus().isOk())).singleElement()
+				.satisfies(fila -> {
+					assertThat(fila.get("message")).isNull();
+					assertThat(fila.get("reason")).isEqualTo("[mensaje no disponible]");
+				});
+
+		// A un mensaje de otra sala, cambiando el mensaje.
+		UUID ajeno = mandarId(otra.alumno(), salaOtra, "de la segunda");
+		jdbc.update("UPDATE chat_moderation_action SET room_id = ?, message_id = ? WHERE message_id = ?", salaUna, ajeno,
+				mensaje);
+		assertThat(items(historial(una.docente(), una.cohorte().id(), "").expectStatus().isOk())).singleElement()
+				.satisfies(fila -> assertThat(fila.get("message")).isNull());
 	}
 
 	@Test

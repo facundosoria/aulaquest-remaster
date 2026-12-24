@@ -67,4 +67,6 @@
   no se puede descifrar llega como "[mensaje no disponible]", sin impedir ver el resto.
 - **Listo cuando:** los casos anteriores tienen test y `git gate` está en verde.
 - **Evidencia:** criterio 10 `comprobado` con `HistorialModeracionIT` y `ModerationOpeningTest`. Cae un test al no exigir
-  la moderación de la cohorte, no descifrar al cargar, leer en claro siempre o cambiar el orden.
+  la moderación de la cohorte, no descifrar al cargar, leer en claro siempre, cambiar el orden, no avisar de un motivo
+  ilegible, ocultarle el texto al moderador, no filtrar por sala o no mirar la sala del mensaje.
+- **Pendiente:** índice por organización, sala y fecha en `chat_moderation_action` (pide migración).

@@ -61,6 +61,9 @@ nota. La API del chat no cambia.
 - En un reporte, quien escribe en la base puede cambiar sin que se note: el **motivo elegido** (`chat_report.reason`),
   la **sala** y la **cohorte**, el estado y las horas. No entran en lo autenticado. Quién resolvió entra en las notas,
   no en el comentario, que se cifra antes de que alguien resuelva.
+- La **sala** de un registro de moderación no está en lo cifrado. Quien escribe en la base puede cambiar a la vez la
+  sala del registro y la de su mensaje, y el historial de esa otra cohorte los muestra. Sumarla pide cambiar el formato
+  de lo ya guardado.
 - Con un nonce al azar, una clave sirve hasta 2^32 mensajes (NIST SP 800-38D): mucho antes se rota. Un id de clave no
   se reusa con otra clave.
 
@@ -105,7 +108,8 @@ nota. La API del chat no cambia.
 10. Dado quien modera la cohorte, entonces ve el registro de moderación de su sala, de lo más nuevo a lo más viejo y
    paginado (hasta 100): acción, cuándo, quién, el mensaje, el reporte si lo hubo y el motivo o las notas. Un alumno, un
    docente de solo lectura o de otra cohorte reciben 403, y otra organización 404. Un motivo ilegible llega como
-   "[mensaje no disponible]" sin impedir ver el resto, y deja la línea de log del criterio 8.
+   "[mensaje no disponible]" sin impedir ver el resto, y deja la línea de log del criterio 8. Un registro cuyo mensaje
+    no es de su sala no muestra el mensaje ni el motivo.
 
 ## Dudas abiertas
 
