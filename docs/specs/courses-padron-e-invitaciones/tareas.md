@@ -1,7 +1,9 @@
 # Tareas: padrón, invitaciones y registro
 
-**Propuesta, sin aprobar.** Identificador para el gate: `courses-padron-e-invitaciones/T<n>`. Cada tarea es un
+**Preguntas 2, 4 y 5 decididas el 2026-12-24.** Identificador para el gate: `courses-padron-e-invitaciones/T<n>`. Cada tarea es un
 pull request de unas 400 líneas con sus tests.
+
+T1 y T2 no dependen de la pregunta 6, que sigue sin decidir: a T2 le alcanza con la primera parte de T3.
 
 Orden: T1 y T3 (en paralelo) → T2 → T8 y T5. Con eso ya sirve sin correos (lista, y quien está queda validado). T4 y T6
 esperan a T2; T7 a todas. **T2 va después de `courses-contenidos/T1`**: las dos tocan `CoursesPermissions` y
@@ -27,7 +29,7 @@ Los correos de los tests son de `example.com`.
 
 ## T2 — La lista: importar y ver
 
-- **Depende de:** T1, T3, `courses-contenidos/T1`
+- **Depende de:** T1, la primera parte de T3, `courses-contenidos/T1`
 - **Puede tocar:** `courses`, su migración, sus tests, mapa
 - **No puede tocar:** `EnrollmentService`, otros módulos
 - **Riesgo:** alto, datos personales y migración
@@ -50,16 +52,22 @@ Los correos de los tests son de `example.com`.
 ## T3 — `identity` invita alumnos para otro módulo
 
 - **Depende de:** ninguna
-- **Puede tocar:** `identity/spi`, `InvitationService`, sus tests
-- **No puede tocar:** `courses`, la matriz de quién invita a quién salvo el caso de una dada de baja
+- **Puede tocar:** `identity/spi`, `InvitationService`, `identity/domain` (exponer las reglas de `Account` sin cambiarlas,
+  `AccountManagementPolicy`, la consulta de bajas por correo en `domain/port`), sus tests, `invitaciones.md` y `cuentas.md`
+  del mapa
+- **No puede tocar:** `courses`, qué acepta `Account`, la matriz de quién invita a quién (`InvitationPolicy`)
 - **Riesgo:** alto; lectura completa
 - **Qué hacer:** `StudentInvitations` como en `plan.md`: `problemsWith` con las reglas de `Account`, sin copiarlas, e
-  `invite`. Que solo un administrador vuelva a invitar a una dada de baja.
-- **Listo cuando:** las cinco respuestas, lo de `identity` del criterio 21, dos invitaciones a la vez y un solo enlace
+  `invite`. Van en dos pull requests:
+  1. `StudentInvitations`: es lo que esperan T2, T4 y T6;
+  2. quién vuelve a invitar a una dada de baja. **Es un cambio de lo que hace `develop` y no se empieza hasta que el dueño
+     conteste la pregunta 6.** Si contesta que no, no se hace y todo lo demás queda igual.
+- **Listo cuando:** la segunda parte, el criterio 22, con un docente y un alumno. La primera, las cinco respuestas, lo de `identity` del criterio 21, dos invitaciones a la vez y un solo enlace
   vivo + gate en verde.
 - **Evidencia:** `InvitacionDeAlumnosIT`, `ReglasDeAlumnoTest`; roturas: no borrar el enlace anterior, no mirar las dadas
-  de baja, confundir una invitación anulada con una baja.
-- **Tamaño estimado:** 380 líneas.
+  de baja, confundir una invitación anulada con una baja. De la segunda, `VolverAInvitarIT`; rotura: dejar que el gestor
+  invite a una que dio de baja un administrador.
+- **Tamaño estimado:** 340 líneas la primera y 150 la segunda.
 
 ## T4 — Mandar las invitaciones de a poco
 
