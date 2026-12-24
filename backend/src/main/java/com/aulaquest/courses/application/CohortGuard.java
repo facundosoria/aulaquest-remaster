@@ -8,6 +8,7 @@ import com.aulaquest.courses.domain.CohortAccess;
 import com.aulaquest.courses.domain.EnrollmentStatus;
 import com.aulaquest.courses.domain.port.Cohorts;
 import com.aulaquest.courses.domain.port.Enrollments;
+import com.aulaquest.courses.spi.CohortStatus;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
 import com.aulaquest.platform.spi.security.AuthenticatedUser;
@@ -46,6 +47,13 @@ class CohortGuard {
 	Guarded requireLocked(UUID cohortId, AuthenticatedUser user, Predicate<CohortAccess> allowed) {
 		Cohort cohort = cohorts.findForUpdateByIdAndActiveTrue(cohortId).orElseThrow(CohortGuard::notFound);
 		return check(new Guarded(cohort, accessTo(cohort, user)), allowed);
+	}
+
+	/** Para escribir el material: la cohorte bloqueada, con permiso y sin archivar (409). */
+	void requireWritableContents(UUID cohortId, AuthenticatedUser user) {
+		if (requireLocked(cohortId, user, CohortAccess::canWriteContents).cohort().status() == CohortStatus.ARCHIVED) {
+			throw new ProblemException(ProblemType.CONFLICT, "La cohorte está archivada: su material no cambia.");
+		}
 	}
 
 	CohortAccess accessTo(Cohort cohort, AuthenticatedUser user) {
