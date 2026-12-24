@@ -59,6 +59,44 @@ test('el docente arma y ordena la materia; el alumno ve lo visible, en ese orden
   await rechaza(c.docente.put(seccion, { data: { title: 'Pisada', visible: true, version: 1 } }), 409, 'conflict');
 });
 
+// Pide la app levantada con `AULAQUEST_FILES_DIR`; sin la carpeta se saltea.
+test('el docente sube un archivo y quien cursa lo baja igual, como descarga', async () => {
+  const c = await clientes('docente', 'alumno', 'alumno2', 'ajeno_docente');
+  const { cohorte } = await armarCurso(c.docente, c.alumno);
+  const unidad = await crear(c.docente, `${BASE}/cohorts/${cohorte}/sections`, { title: 'Unidad' });
+  await ok(c.docente.put(`${BASE}/sections/${unidad.id}`, { data: { title: 'Unidad', visible: true, version: 0 } }));
+  const nombre = 'Guía de "Álgebra" (2º).pdf';
+  const bytes = Buffer.from('%PDF-1.7 apunte de prueba');
+  const subir = (quien: typeof c.docente, name: string, data: Buffer) =>
+    quien.post(`${BASE}/sections/${unidad.id}/files?name=${encodeURIComponent(name)}&title=Apunte`, {
+      headers: { 'content-type': 'application/octet-stream' },
+      data,
+    });
+  const respuesta = await subir(c.docente, nombre, bytes);
+  test.skip(respuesta.status() === 503, 'la app levantada no tiene carpeta de archivos (AULAQUEST_FILES_DIR)');
+  const subido = await ok(respuesta, 201);
+  const archivo = `${BASE}/contents/${subido.id}/file`;
+
+  const bajada = await c.alumno.get(archivo);
+  expect(bajada.status()).toBe(200);
+  expect((await bajada.body()).equals(bytes)).toBe(true);
+  expect(bajada.headers()['content-disposition']).toContain('attachment');
+  expect(bajada.headers()['content-disposition']).toContain(`filename*=UTF-8''Gu%C3%ADa%20`);
+  expect(bajada.headers()['x-content-type-options']).toBe('nosniff');
+  expect(bajada.headers()['content-security-policy']).toBe("sandbox; default-src 'none'");
+  expect((await ok(c.docente.get(`${BASE}/cohorts/${cohorte}/storage`))).usedBytes).toBe(bytes.length);
+
+  await rechaza(c.alumno2.get(archivo), 403, 'forbidden');
+  await rechaza(c.ajeno_docente.get(archivo), 404);
+  await sinSesion(['get', archivo]);
+  await rechaza(subir(c.alumno, 'a.pdf', bytes), 403, 'forbidden');
+  await rechaza(subir(c.docente, 'apunte.pdf', Buffer.from('<html></html>')), 400, 'file-type-not-allowed');
+
+  expect((await c.docente.delete(`${BASE}/contents/${subido.id}`)).status()).toBe(204);
+  await rechaza(c.alumno.get(archivo), 404);
+  expect((await ok(c.docente.get(`${BASE}/cohorts/${cohorte}/storage`))).usedBytes).toBe(0);
+});
+
 test('con la cohorte archivada no se ordena', async () => {
   const c = await clientes('docente');
   const { cohorte } = await armarCurso(c.docente);
