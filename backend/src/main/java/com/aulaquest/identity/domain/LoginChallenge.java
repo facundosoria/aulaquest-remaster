@@ -57,6 +57,10 @@ public class LoginChallenge {
 	@Column(name = "consumed_at")
 	private Instant consumedAt;
 
+	/** La de la clave con la que se pidió. */
+	@Column(name = "password_fingerprint")
+	private String passwordFingerprint;
+
 	protected LoginChallenge() {
 	}
 
@@ -65,6 +69,15 @@ public class LoginChallenge {
 		this.accountId = accountId;
 		this.createdAt = now;
 		renew(code, hasher, now);
+	}
+
+	public LoginChallenge boundTo(String fingerprint) {
+		this.passwordFingerprint = fingerprint;
+		return this;
+	}
+
+	public String passwordFingerprint() {
+		return passwordFingerprint;
 	}
 
 	/** Seis dígitos al azar. */

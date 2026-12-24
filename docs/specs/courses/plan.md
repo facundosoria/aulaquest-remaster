@@ -192,6 +192,7 @@ public record AccountSummary(UUID id, String email, String firstNames, String la
 | 13, 14, 17 | `InscripcionIT` y `CohortesIT` con un oyente de prueba anidado que registra los eventos |
 | 16 a 18 | `ArchivoIT`, con una `CohortArchiveCondition` de prueba anidada que bloquea |
 | 19 | `AislamientoCursosIT` con dos organizaciones |
+| 21 a 27 | `ReinscripcionIT` y `ReinscripcionCuentaIT` (`POST /enrollments/{id}/reactivate`) |
 | 20 | `CursosSpiIT`: una sonda que llama al `spi` dentro de un pedido |
 
 ## Riesgos

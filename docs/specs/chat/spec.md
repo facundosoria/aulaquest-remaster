@@ -46,7 +46,7 @@ El backend nuevo no tiene chat.
 
 Specs siguientes de `chat`, en este orden sugerido:
 
-1. `chat-cifrado`: el texto cifrado en la base, con claves por entorno, como el viejo (AES-256-GCM:
+1. `chat-cifrado` (hecha: `docs/specs/chat-cifrado`): el texto cifrado en la base, con claves por entorno, como el viejo (AES-256-GCM:
    `cht/message/crypto/MessageCipher.java:38-112`). **Tiene que estar antes de producción** (ver
    "Huecos del plan").
 2. `chat-tiempo-real`: los mensajes nuevos llegan sin preguntar. El viejo usaba STOMP con un broker

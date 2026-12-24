@@ -36,7 +36,37 @@ Fuera de `local` hacen falta, además de las tres variables de la base (`AULAQUE
 | `AULAQUEST_ALLOWED_ORIGINS` | Orígenes del front, separados por coma. Un pedido que modifica desde otro origen se rechaza. |
 | `AULAQUEST_FRONT_URL` | Dirección del front. Con ella se arman los enlaces de los correos. |
 | `AULAQUEST_MAIL_FROM` | Remitente de los correos. |
+| `AULAQUEST_CHAT_ENCRYPTION_KEYS` | Claves con las que se cifran los mensajes del chat, como `id:base64` separadas por coma (id de 1 a 32 letras, números o guiones). Cada una son 32 bytes al azar en Base64 (ver abajo cómo generarla). Perder una es perder los mensajes escritos con ella. |
+| `AULAQUEST_CHAT_ENCRYPTION_ACTIVE_KEY` | El id de la clave con la que se escribe. Para rotar: sumar una clave nueva, ponerla acá y dejar las anteriores, que siguen leyendo lo suyo. |
 | `AULAQUEST_SMTP_HOST` | Servidor de correo. El puerto es 587 salvo `AULAQUEST_SMTP_PORT`; usuario y clave, `SPRING_MAIL_USERNAME` y `SPRING_MAIL_PASSWORD`. Exige STARTTLS; `AULAQUEST_SMTP_STARTTLS=false` lo apaga para un servidor que no cifra. |
+
+Para generar una clave del chat, en PowerShell (sirve el de Windows y el 7):
+
+```powershell
+$bytes = New-Object byte[] 32
+[System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+"k1:" + [Convert]::ToBase64String($bytes)
+```
+
+La aplicación no arranca con una clave de ceros ni, fuera de `local` y `test` (sin ningún otro perfil al lado), con
+una que sea texto: una contraseña escrita a mano no sirve. Un id de clave **no se reusa** con otra clave: lo escrito
+con la anterior dejaría de leerse. Con un nonce al azar, una clave sirve hasta 2^32 mensajes (NIST SP 800-38D); mucho
+antes de eso se rota.
+
+Para **retirar** una clave. Mientras su id esté anotado en la tabla `chat_key_use`, cada arranque sin ella avisa,
+también si se la sacó a propósito. Sacarla solo es seguro cuando no queda ningún mensaje cifrado con ella (hoy no hay
+herramienta que los reescriba con otra): esta consulta tiene que dar 0, con el id en lugar de `k1`.
+
+```sql
+SELECT count(*) FROM chat_message WHERE body_sealed LIKE 'v1:k1:%';
+```
+
+Con 0, y con otra clave como activa en todas las instancias: sacar `k1` de `AULAQUEST_CHAT_ENCRYPTION_KEYS`,
+reiniciar y borrar su fila. El id no se vuelve a usar.
+
+```sql
+DELETE FROM chat_key_use WHERE key_id = 'k1';
+```
 
 El código por correo al entrar está prendido salvo `aulaquest.identity.second-factor.email-enabled=false` (así está en `local` y en los tests).
 
@@ -85,6 +115,46 @@ $cuerpo = @{ token = "<token del enlace>"; password = "<la clave elegida, 12 car
 Invoke-WebRequest -UseBasicParsing -Method Post -Uri http://localhost:8080/api/v1/auth/activation `
   -ContentType "application/json; charset=utf-8" -Body $cuerpo
 ```
+
+### Si un administrador perdió su correo
+
+Con el mismo jar y las mismas variables:
+
+```powershell
+java -jar (Get-Item target\aulaquest-backend-*.jar) `
+  "--aulaquest.identity.recover-admin.organization=escuela-demo" `
+  "--aulaquest.identity.recover-admin.email=el-que-tiene-hoy@escuela.test"
+```
+
+Imprime un código que vale 15 minutos y sirve una vez. Con él se eligen el correo y la clave nuevos con
+`POST /api/v1/auth/admin-recovery` (`{token, email, password}`); responde 204. Ni el código ni la clave van escritos
+en el comando, porque quedarían en el historial de la consola.
+
+PowerShell:
+
+```powershell
+$codigo = Read-Host "Código" -AsSecureString
+$clave = Read-Host "Clave nueva" -AsSecureString
+$claro = { param($s) [System.Net.NetworkCredential]::new('', $s).Password }
+$cuerpo = @{ token = & $claro $codigo; email = 'el-nuevo@escuela.test'; password = & $claro $clave } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/auth/admin-recovery `
+  -ContentType 'application/json; charset=utf-8' -Body ([System.Text.Encoding]::UTF8.GetBytes($cuerpo))
+Remove-Variable codigo, clave, cuerpo
+```
+
+Linux (bash, con `jq`):
+
+```bash
+read -rsp 'Código: ' CODIGO; echo
+read -rsp 'Clave nueva: ' CLAVE; echo
+CODIGO="$CODIGO" CLAVE="$CLAVE" jq -n '{token: env.CODIGO, email: "el-nuevo@escuela.test", password: env.CLAVE}' |
+  curl -sS -i -X POST http://localhost:8080/api/v1/auth/admin-recovery -H 'Content-Type: application/json' --data-binary @-
+unset CODIGO CLAVE
+```
+
+No redirijas la salida del comando a un archivo. Si corre en un contenedor (`docker run`, `docker compose run`), el
+código queda además en el registro de ese contenedor: corrélo con `--rm`, o borrá el contenedor al terminar, y fijate
+que el registro no se mande a otro lado.
 
 ## Módulos
 
