@@ -10,6 +10,7 @@ import com.aulaquest.challenges.domain.ChallengesPermissions;
 import com.aulaquest.challenges.domain.port.Attempts;
 import com.aulaquest.challenges.domain.port.Challenges;
 import com.aulaquest.courses.spi.CohortRoster;
+import com.aulaquest.courses.spi.FinalStatuses;
 import com.aulaquest.courses.spi.RosterStudent;
 import com.aulaquest.identity.domain.Role;
 import com.aulaquest.platform.spi.security.AuthenticatedUser;
@@ -35,6 +36,8 @@ class FilaPropiaIT {
 	private ChallengesGuard guard;
 	@Autowired
 	private CohortRoster roster;
+	@Autowired
+	private FinalStatuses finalStatuses;
 
 	/** Con un padrón que no deja leerlo entero, responde igual. */
 	@Test
@@ -51,7 +54,7 @@ class FilaPropiaIT {
 				return roster.validatedStudent(cohortId, accountId);
 			}
 		};
-		GradesheetService gradesheet = new GradesheetService(challenges, attempts, guard, soloUno);
+		GradesheetService gradesheet = new GradesheetService(challenges, attempts, guard, soloUno, finalStatuses);
 		AuthenticatedUser student = new AuthenticatedUser(curso.alumnoId(), curso.escuela().id(), UUID.randomUUID(),
 				Role.STUDENT.name(), Set.of(ChallengesPermissions.ATTEMPTS_SELF), false);
 
