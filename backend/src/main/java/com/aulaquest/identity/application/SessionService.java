@@ -14,6 +14,7 @@ import com.aulaquest.identity.domain.AttemptLimit;
 import com.aulaquest.identity.domain.Organization;
 import com.aulaquest.identity.domain.RefreshToken;
 import com.aulaquest.identity.domain.Session;
+import com.aulaquest.identity.domain.TermsRule;
 import com.aulaquest.identity.domain.port.AccessTokens;
 import com.aulaquest.identity.domain.port.Accounts;
 import com.aulaquest.identity.domain.port.Organizations;
@@ -21,6 +22,7 @@ import com.aulaquest.identity.domain.port.PasswordHasher;
 import com.aulaquest.identity.domain.port.RefreshTokens;
 import com.aulaquest.identity.domain.port.RowLocks;
 import com.aulaquest.identity.domain.port.Sessions;
+import com.aulaquest.identity.domain.port.TermsVersions;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
 import com.aulaquest.platform.spi.security.AuthenticatedUser;
@@ -54,6 +56,8 @@ public class SessionService {
 	private final SecondFactorService secondFactor;
 	private final SessionIssuer sessionIssuer;
 	private final IdentitySettings settings;
+	private final TermsVersions termsVersions;
+	private final TermsSettings termsSettings;
 	private final Clock clock;
 	private final TransactionTemplate write;
 	private final TransactionTemplate read;
@@ -64,7 +68,8 @@ public class SessionService {
 			RefreshTokens refreshTokens, RowLocks locks, CredentialLock credentials, AccessTokens accessTokens,
 			PasswordHasher passwordHasher,
 			AttemptGuard attempts, SecondFactorService secondFactor, SessionIssuer sessionIssuer,
-			IdentitySettings settings, Clock clock, PlatformTransactionManager transactions) {
+			IdentitySettings settings, TermsVersions termsVersions, TermsSettings termsSettings, Clock clock,
+			PlatformTransactionManager transactions) {
 		this.organizations = organizations;
 		this.accounts = accounts;
 		this.sessions = sessions;
@@ -77,6 +82,8 @@ public class SessionService {
 		this.secondFactor = secondFactor;
 		this.sessionIssuer = sessionIssuer;
 		this.settings = settings;
+		this.termsVersions = termsVersions;
+		this.termsSettings = termsSettings;
 		this.clock = clock;
 		this.write = new TransactionTemplate(transactions);
 		this.read = new TransactionTemplate(transactions);
@@ -205,7 +212,7 @@ public class SessionService {
 							.map(account -> new VerifiedAccess(
 									new AuthenticatedUser(account.id(), claims.organizationId(), claims.sessionId(),
 											account.role().name(), sessionIssuer.permissionsOf(account.role()),
-											account.mustChangePassword()),
+											account.mustChangePassword(), blockedByTerms(account.id(), now)),
 									claims.expiresAt()));
 				})));
 	}
@@ -215,8 +222,20 @@ public class SessionService {
 		return read.execute(tx -> {
 			Organization organization = organizations.findById(user.organizationId()).orElseThrow(SessionService::closed);
 			Account account = accounts.findById(user.accountId()).orElseThrow(SessionService::closed);
-			return sessionIssuer.view(organization, account);
+			SessionView view = sessionIssuer.view(organization, account);
+			return new SessionView(view.account(), view.organization(), view.permissions(),
+					pendingTerms(account.id(), clock.instant()).orElse(null));
 		});
+	}
+
+	/** Con la exigencia apagada no se pregunta: nadie queda frenado. */
+	private boolean blockedByTerms(UUID accountId, Instant now) {
+		return termsSettings.enforced() && pendingTerms(accountId, now).filter(TermsRule.Pending::blocking).isPresent();
+	}
+
+	private Optional<TermsRule.Pending> pendingTerms(UUID accountId, Instant now) {
+		TermsVersions.Missing missing = termsVersions.missingFor(accountId);
+		return TermsRule.pending(missing.getLatest(), missing.getRequiredFrom(), termsSettings.enforced(), now);
 	}
 
 	private Optional<RefreshToken> find(String refreshToken) {

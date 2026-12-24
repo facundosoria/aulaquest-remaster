@@ -1,8 +1,8 @@
 # Términos legales
 
 El administrador de una organización escribe el texto que le da la institución y lo publica. Lo publicado no se edita ni
-se borra. Cualquiera lo puede leer y quien tiene sesión lo puede aceptar. Se pide al activar la cuenta; a quien ya
-entró todavía no lo frena (`docs/specs/identity-terminos/tareas.md`).
+se borra. Cualquiera lo puede leer y quien tiene sesión lo puede aceptar. Se pide al activar la cuenta, y a quien ya
+estaba se le da un plazo y después se lo frena hasta que acepte (`docs/specs/identity-terminos`).
 
 ## Partes
 
@@ -21,7 +21,9 @@ entró todavía no lo frena (`docs/specs/identity-terminos/tareas.md`).
 
 - El freno (`EndpointAccessInterceptor`, con `AuthenticatedUser.termsPending`): frenada, una persona solo anda por lo
   marcado `@AllowedBeforeTerms` (datos propios, cambiar la clave, aceptar y ver lo aceptado) y por su intento abierto
-  (`@AllowedForOpenAttempt`, con `OpenAttempts` de `challenges`). Todavía nadie queda frenado.
+  (`@AllowedForOpenAttempt`, con `OpenAttempts` de `challenges`).
+- A quien le falta aceptar, `GET /api/v1/auth/me` le dice `terms: {version, requiredFrom, blocking}`; vencida la fecha
+  más cercana de lo que le falta, queda frenado (`domain/TermsRule`). Aceptar tiene efecto en el pedido siguiente.
 
 ## Cómo se llega
 
@@ -40,7 +42,7 @@ curl -b alumno.jar -H 'Content-Type: application/json' -d '{"version":1}' \
   http://localhost:8080/api/v1/auth/terms/acceptances
 ```
 
-Tests: `TerminosIT`, `AceptarTerminosIT`, `ConstanciaDeTerminosIT`, `PublicarTerminosIT`, `PublicarTerminosConcurrenteIT`, `ActivarConTerminosIT`, `EndpointsFrenadosIT`, `EndpointAccessInterceptorTest` y `TermsTextTest` (`./mvnw verify -Dmodulo=identity`).
+Tests: `TerminosIT`, `AceptarTerminosIT`, `ConstanciaDeTerminosIT`, `PublicarTerminosIT`, `PublicarTerminosConcurrenteIT`, `ActivarConTerminosIT`, `EndpointsFrenadosIT`, `EndpointAccessInterceptorTest`, `FrenoDeTerminosIT`, `NadieAfueraIT`, `TerminarIntentoFrenadoIT`, `TermsRuleTest` y `TermsTextTest` (`./mvnw verify -Dmodulo=identity`).
 
 ## Qué prueba que funciona
 
