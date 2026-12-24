@@ -114,6 +114,28 @@ class CorreccionEndpointsIT {
 	}
 
 	@Test
+	void un_preview_mal_escrito_es_400_y_no_corrige() {
+		Desafios.Curso curso = Desafios.curso(organizations.create());
+		UUID desafio = publicado(curso, teorico, Map.of("coins", 100), 50);
+		UUID a = id(intentar(curso.alumno(), desafio));
+		Map<String, Object> pedido = pedido(0, "70", "x");
+		Map<String, Object> intento = notas.intento(a);
+
+		for (String consulta : List.of("?preview", "?preview=", "?preview=quizas", "?preview=1", "?preview=TRUE",
+				"?preview=true&preview=false", "?preview=false&preview=true", "?preview=true&preview=true")) {
+			Desafios.post(curso.docente(), CORRECCIONES + consulta, pedido, a).expectStatus().isBadRequest();
+		}
+
+		assertThat(notas.intento(a)).isEqualTo(intento);
+		assertThat(notas.saldo(curso)).isEqualTo("0.00");
+		assertThat(notas.revisiones(a)).isZero();
+		assertThat(notas.ajustes(a)).isZero();
+
+		Desafios.post(curso.docente(), CORRECCIONES + "?preview=false", pedido, a).expectStatus().isOk();
+		assertThat(notas.revisiones(a)).isEqualTo(1);
+	}
+
+	@Test
 	void corrige_el_docente_de_la_cohorte_y_nadie_mas() {
 		Desafios.Curso curso = Desafios.curso(organizations.create());
 		UUID a = id(intentar(curso.alumno(), publicado(curso, teorico, Map.of(), 50)));

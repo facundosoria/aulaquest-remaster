@@ -251,6 +251,21 @@ class AnularIntentoIT {
 	}
 
 	@Test
+	void un_preview_mal_escrito_es_400_y_no_anula() {
+		Desafios.Curso curso = curso();
+		UUID a = id(intentar(curso.alumno(), publicado(curso, teorico, Map.of("coins", 100), 70)));
+		Map<String, Object> pedido = Map.of("id", UUID.randomUUID(), "expectedRevision", 0, "reason", "x");
+
+		for (String consulta : List.of("?preview", "?preview=", "?preview=quizas", "?preview=true&preview=false")) {
+			Desafios.post(curso.docente(), ANULACION + consulta, pedido, a).expectStatus().isBadRequest();
+		}
+
+		assertThat(notas.revisiones(a)).isZero();
+		assertThat(notas.ajustes(a)).isZero();
+		assertThat(notas.saldo(curso)).isEqualTo("100.00");
+	}
+
+	@Test
 	void anula_el_docente_de_la_cohorte_con_motivo_y_con_el_alumno_cursando() {
 		Desafios.Curso curso = curso();
 		UUID a = id(intentar(curso.alumno(), publicado(curso, teorico, Map.of(), 70)));

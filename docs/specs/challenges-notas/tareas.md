@@ -167,6 +167,7 @@ Va después de T1; lleva el 10 para no cambiar los números que ya cita `grading
 | La vista previa calcula lo mismo y no cambia nada | `la_vista_previa_contesta_lo_mismo_que_corregir_y_no_cambia_nada` | no deshacer la transacción | comprobado |
 | La vista previa no publica eventos | `la_vista_previa_no_publica_eventos` | publicar también en la vista previa | comprobado |
 | La vista previa rechaza lo mismo | `la_vista_previa_rechaza_lo_mismo_que_corregir` | ninguna propia | comprobado |
+| Un `preview` que no es `true` ni `false` es 400 y no escribe | `un_preview_mal_escrito_es_400_y_no_corrige` | tomarlo como `false`; tomar el vacío como ausente | comprobado |
 | Quién corrige, por HTTP | `corrige_el_docente_de_la_cohorte_y_nadie_mas` | ninguna propia (la del permiso, en la primera mitad) | comprobado |
 | Historial: la más nueva primero; el alumno sin `gradeNotice` ni lo del personal | `el_historial_va_del_mas_nuevo_al_mas_viejo_y_el_alumno_no_ve_lo_del_personal` | mandarle el aviso al dueño; invertir el orden; mandarle quién corrigió | comprobado |
 | Quién ve el historial | `el_historial_lo_ve_el_dueno_y_quien_ve_los_resultados` | sacar el control de acceso | comprobado |
@@ -215,6 +216,7 @@ Es de la primera entrega y va después de T3; lleva el 9 para no cambiar los nú
 | Un desaprobado no paga de nuevo | `anular_un_desaprobado_no_cobra_...` | mandarlo como desaprobado a `economy` | comprobado |
 | El abierto que cierra después | `el_abierto_que_cierra_despues_...` | que el cierre cuente el anulado | comprobado |
 | Práctico: el aviso y el corrector tardío | `anular_un_practico_...` | contar la anulación como nota del docente | comprobado |
+| Un `preview` mal escrito es 400 y no anula | `un_preview_mal_escrito_es_400_y_no_anula` | tomarlo como `false` | comprobado |
 | Quién anula y cuándo | `anula_el_docente_de_la_cohorte_...` | ninguna propia | comprobado |
 
 ## T5 — Avisar
