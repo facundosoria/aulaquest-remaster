@@ -235,16 +235,199 @@ class InvitarPadronIT {
 			pasaUnMinuto();
 		}
 
-		// La primera invitación y tres enlaces nuevos; el aviso, uno solo dentro de los 5 minutos.
+		// La primera invitación y tres enlaces nuevos; avisos, tres.
 		assertThat(mails.countTo(pendiente)).isEqualTo(4);
-		assertThat(mails.countTo(activo)).isEqualTo(activoAntes + 1);
+		assertThat(mails.countTo(activo)).isEqualTo(activoAntes + 3);
 		assertThat(estados(aula)).containsOnly("INVITED");
 
-		jdbc.update("update courses_roster_entry set invited_at = invited_at - interval '5 minutes' "
-				+ "where cohort_id = ?", aula.cohort());
+		pasaLaVentanaDeAvisos();
 		encolar(aula, both);
 		sender.sendBatch();
-		assertThat(mails.countTo(activo)).isEqualTo(activoAntes + 2);
+		assertThat(mails.countTo(activo)).isEqualTo(activoAntes + 4);
+	}
+
+	@Test
+	void borrar_y_volver_a_cargar_no_reinicia_los_avisos_y_la_ventana_vencida_se_borra() {
+		jdbc.update("delete from courses_invitation_notice");
+		Aula aula = aula();
+		String activo = correoDe(cursos.cuenta(aula.escuela(), Role.STUDENT, "Recargado"));
+		int before = mails.countTo(activo);
+
+		int sent = 0;
+		for (int round = 0; round < 8; round++) {
+			UUID row = enLista(aula, activo);
+			encolar(aula);
+			sent += sender.sendBatch();
+			if (round >= 3) {
+				assertThat(estado(aula, activo)).isEqualTo("NOT_INVITED");
+			}
+			aula.docente().delete().uri(Cursos.BASE + "/cohorts/{id}/roster/{entry}", aula.cohort(), row).exchange()
+					.expectStatus().isNoContent();
+			pasaUnMinuto();
+		}
+
+		assertThat(sent).isEqualTo(3);
+		assertThat(mails.countTo(activo)).isEqualTo(before + 3);
+		// Se guarda una huella, no el correo, y se va sola.
+		assertThat(jdbc.queryForList("select key_hash from courses_invitation_notice", String.class)).singleElement()
+				.satisfies(key -> assertThat(key).hasSize(64).doesNotContain("@"));
+		pasaLaVentanaDeAvisos();
+		sender.sendBatch();
+		assertThat(jdbc.queryForObject("select count(*) from courses_invitation_notice", Integer.class)).isZero();
+	}
+
+	@Test
+	void los_avisos_de_una_persona_se_cuentan_entre_todas_sus_cohortes() {
+		Aula first = aula();
+		String activo = correoDe(cursos.cuenta(first.escuela(), Role.STUDENT, "Repetido"));
+		int before = mails.countTo(activo);
+		List<Aula> aulas = new ArrayList<>(List.of(first));
+		for (int i = 0; i < 4; i++) {
+			Cursos.Activa otra = cursos.cohorteActiva(first.escuela(), first.docente());
+			aulas.add(new Aula(first.escuela(), first.docente(), otra.id(), otra.code()));
+		}
+		for (Aula aula : aulas) {
+			enLista(aula, activo);
+			encolar(aula);
+		}
+
+		assertThat(sender.sendBatch()).isEqualTo(3);
+		assertThat(mails.countTo(activo)).isEqualTo(before + 3);
+	}
+
+	@Test
+	void una_falla_pasajera_de_la_base_se_reintenta_y_no_descarta_la_fila() {
+		for (String state : List.of("40P01", "55P03", "40001")) {
+			Aula aula = aula();
+			String once = correo("pasajera");
+			String always = correo("insistente");
+			enLista(aula, once);
+			enLista(aula, always);
+			encolar(aula);
+			jdbc.execute("create sequence prueba_pasajera");
+			falla(once, state, "if nextval('prueba_pasajera') > 1 then return new; end if;");
+			falla(always, state, "");
+			try {
+				assertThat(sender.sendBatch()).as(state).isEqualTo(1);
+			} finally {
+				sinFallas();
+				jdbc.execute("drop sequence prueba_pasajera");
+			}
+
+			assertThat(estado(aula, once)).as(state).isEqualTo("INVITED");
+			assertThat(estado(aula, always)).as(state).isEqualTo("QUEUED");
+			assertThat(sender.sendBatch()).as(state).isEqualTo(1);
+			assertThat(mails.countTo(always)).as(state).isEqualTo(1);
+		}
+	}
+
+	@Test
+	void una_fila_que_siempre_cae_no_frena_a_las_demas_y_dos_cortan_la_vuelta() {
+		Aula aula = aula();
+		List<String> broken = List.of(correo("caida-1"), correo("caida-2"), correo("caida-3"));
+		broken.subList(0, 1).forEach(email -> enLista(aula, email));
+		encolar(aula);
+		String good = correo("detras");
+		enLista(aula, good);
+		encolar(aula);
+		broken.forEach(email -> falla(email, "57014", ""));
+		try {
+			assertThat(sender.sendBatch()).isEqualTo(1);
+			assertThat(mails.countTo(good)).isEqualTo(1);
+
+			broken.subList(1, 3).forEach(email -> enLista(aula, email));
+			encolar(aula);
+			String later = correo("al-final");
+			enLista(aula, later);
+			encolar(aula);
+			pasaUnMinuto();
+			// Las dos caídas más viejas cortan la vuelta; quedan al final, y en la siguiente sale la buena.
+			assertThat(sender.sendBatch()).isZero();
+			assertThat(sender.sendBatch()).isEqualTo(1);
+			assertThat(mails.countTo(later)).isEqualTo(1);
+		} finally {
+			sinFallas();
+		}
+		assertThat(contar(aula, "QUEUED")).isEqualTo(3);
+	}
+
+	@Test
+	void con_la_inscripcion_cerrada_o_llena_no_se_invita_y_el_docente_ve_el_motivo() {
+		Aula aula = aula();
+		String late = correo("tarde");
+		enLista(aula, late);
+		jdbc.update("update courses_cohort set enrollment_deadline = current_date - 2 where id = ?", aula.cohort());
+		encolar(aula);
+		Aula full = aula();
+		inscribir(full, cursos.cuenta(full.escuela(), Role.STUDENT, "Unico"), "1");
+		jdbc.update("update courses_cohort set max_students = 1 where id = ?", full.cohort());
+		String extra = correo("sobra");
+		enLista(full, extra);
+		encolar(full);
+
+		assertThat(sender.sendBatch()).isZero();
+
+		assertThat(mails.countTo(late) + mails.countTo(extra)).isZero();
+		assertThat(cuentas(aula.escuela(), late)).isEmpty();
+		assertThat(mostrado(aula, late)).containsEntry("status", "NOT_INVITED").containsEntry("notSentReason", "CLOSED");
+		assertThat(mostrado(full, extra)).containsEntry("status", "NOT_INVITED").containsEntry("notSentReason", "FULL");
+		jdbc.update("update courses_cohort set max_students = 5 where id = ?", full.cohort());
+		assertThat(encolar(full)).isEqualTo(1);
+		assertThat(sender.sendBatch()).isEqualTo(1);
+		assertThat(mostrado(full, extra)).containsEntry("status", "INVITED").containsEntry("notSentReason", null);
+	}
+
+	@Test
+	void lo_que_no_manda_correo_no_gasta_lugar_ni_figura_como_enviado() {
+		Aula aula = aula();
+		String teacher = aula.escuela().user(Role.PROFESSOR).email();
+		String exhausted = correo("agotada");
+		invitarAMano(aula.escuela(), exhausted);
+		UUID account = jdbc.queryForObject("select id from identity_account where organization_id = ? and email = ?",
+				UUID.class, aula.escuela().id(), exhausted);
+		for (int i = 0; i < 3; i++) {
+			aula.escuela().as(Role.ADMIN).post().uri("/api/v1/accounts/{id}/invitation", account).exchange()
+					.expectStatus().isNoContent();
+		}
+		enLista(aula, exhausted);
+		enLista(aula, teacher);
+		int before = mails.countTo(exhausted);
+		encolar(aula);
+
+		assertThat(sender.sendBatch()).isZero();
+
+		assertThat(mails.countTo(exhausted)).isEqualTo(before);
+		assertThat(estado(aula, exhausted)).isEqualTo("NOT_INVITED");
+		assertThat(jdbc.queryForObject("select count(*) from courses_invitation_slot where used_at is not null",
+				Integer.class)).isZero();
+	}
+
+	@Test
+	void borrar_una_fila_espera_a_la_tarea_que_la_esta_enviando() throws Exception {
+		Aula aula = aula();
+		String email = correo("borrada");
+		UUID row = enLista(aula, email);
+		encolar(aula);
+		ExecutorService threads = Executors.newFixedThreadPool(2);
+		try {
+			List<Future<Integer>> both = new ArrayList<>();
+			transaction.executeWithoutResult(tx -> {
+				jdbc.queryForList("select id from identity_organization where id = ? for update",
+						aula.escuela().id());
+				both.add(threads.submit(sender::sendBatch));
+				hasta(() -> frenados("identity_organization") > 0);
+				both.add(threads.submit(() -> aula.docente().delete()
+						.uri(Cursos.BASE + "/cohorts/{id}/roster/{entry}", aula.cohort(), row).exchange()
+						.returnResult(Void.class).getStatus().value()));
+				hasta(() -> frenados("") > 1);
+			});
+			assertThat(both.get(0).get(30, TimeUnit.SECONDS)).isEqualTo(1);
+			assertThat(both.get(1).get(30, TimeUnit.SECONDS)).isEqualTo(204);
+		} finally {
+			threads.shutdownNow();
+		}
+		assertThat(mails.countTo(email)).isEqualTo(1);
+		assertThat(estados(aula)).isEmpty();
 	}
 
 	@Test
@@ -630,6 +813,16 @@ class InvitarPadronIT {
 	/** Como si hubiera pasado el minuto del tope. */
 	private void pasaUnMinuto() {
 		jdbc.update("update courses_invitation_slot set used_at = used_at - interval '61 seconds'");
+	}
+
+	private void pasaLaVentanaDeAvisos() {
+		pasaUnMinuto();
+		jdbc.update("update courses_invitation_notice set window_started_at = window_started_at - interval '15 minutes'");
+	}
+
+	private static Map<String, Object> mostrado(Aula aula, String email) {
+		return items(get(aula.docente(), "/cohorts/{id}/roster", aula.cohort()).expectStatus().isOk()).stream()
+				.filter(row -> email.equals(row.get("email"))).findFirst().orElseThrow();
 	}
 
 	/** La base rechaza marcar como invitada la fila de ese correo. */

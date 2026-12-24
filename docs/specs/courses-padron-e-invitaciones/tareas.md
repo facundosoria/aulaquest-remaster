@@ -190,14 +190,17 @@ docente; que el gestor nunca pueda volver a invitar.
   | 9, el tope | `salen_veinte_por_minuto_...`, `lo_que_otra_instancia_...`, `dos_instancias_a_la_vez_...` | Contar el tope por organización |
   | 9, sin dos invitaciones | `lo_que_falla_al_marcar_...`, `si_la_base_se_cae_...` | Marcar `INVITED` en otra transacción que la cuenta |
   | 10 | `cada_correo_recibe_lo_que_corresponde_...` | Dejar en cola una fila que falló |
-  | 11 | `volver_a_invitar_..._tiene_tope` | Sacar la pausa del aviso |
+  | 11 | `volver_a_invitar_..._tiene_tope`, `borrar_y_volver_a_cargar_...`, `los_avisos_de_una_persona_...` | Contar el aviso por fila; no limpiar la ventana vencida |
   | 20 | `veinte_filas_que_fallan_...` | Dejar en cola una fila que falló |
   | 21 | `con_la_cuenta_suspendida_...` | Dejar en cola una fila que falló |
   | Reintento | `ante_una_invitacion_a_mano_...`, `ante_un_choque_de_datos_...` | No reintentar |
   | `ACTIVATED` | `activada_se_muestra_solo_en_las_invitadas_...` | Preguntar por todas las filas |
   | Ya inscriptos | `quien_ya_tiene_inscripcion_..._no_se_encola_ni_se_invita` | No saltear al encolar; no saltear al enviar |
   | La fila bloqueada | `mientras_el_alumno_confirma_...`, `una_confirmacion_que_llega_...` | — |
-  | n.º 827 | `si_la_cohorte_se_archiva_...` | No mirar que la cohorte siga activa |
+  | n.º 827 | `si_la_cohorte_se_archiva_...`, `con_la_inscripcion_cerrada_o_llena_...` | Invitar con la inscripción cerrada |
+  | n.º 822 | `lo_que_no_manda_correo_...` | Gastar lugar sin correo; marcar enviada sin correo |
+  | n.º 823 | `una_falla_pasajera_...`, `una_fila_que_siempre_cae_...` | Sin reintento ni cola; cortar en la primera caída; no cortar nunca |
+  | Borrar espera a la tarea | `borrar_una_fila_espera_...` | Borrar sin bloquear la fila |
 
 ## T5 — Quien está en la lista queda validado
 
