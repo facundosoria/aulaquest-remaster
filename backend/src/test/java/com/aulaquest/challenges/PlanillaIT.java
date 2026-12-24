@@ -174,6 +174,8 @@ class PlanillaIT {
 		assertThat(mia).containsEntry("accountId", curso.alumnoId().toString()).containsEntry("finalScore", 70.0)
 				.containsEntry("finalGradeStatus", "APPROVED");
 		assertThat(celdas(mia)).singleElement().satisfies(c -> assertThat(c).containsEntry("countedScore", 70.0));
+		assertThat(body(Desafios.get(otro.client(), MIA, curso.cohorte().id()).expectStatus().isOk()))
+				.containsEntry("accountId", otro.id().toString()).containsEntry("finalScore", 90.0);
 		// El personal sí ve el archivado, y para él le falta.
 		assertThat(filas(planilla(curso.docente(), curso)).getFirst()).containsEntry("finalGradeStatus", "IN_PROGRESS");
 		Desafios.retirar(curso.docente(), curso.inscripcion());
