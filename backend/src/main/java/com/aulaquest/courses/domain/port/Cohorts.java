@@ -27,6 +27,8 @@ public interface Cohorts {
 
 	Optional<Cohort> findByIdAndActiveTrue(UUID id);
 
+	List<Cohort> findByIdInAndActiveTrue(Collection<UUID> ids);
+
 	/**
 	 * La fila bloqueada hasta el final de la transacción. Inscribirse, cargar condiciones finales y
 	 * archivar pasan por acá: uno espera al otro, y el archivo nunca ve un lote a medias ni una

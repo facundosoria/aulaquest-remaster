@@ -13,6 +13,8 @@ Cada sección lleva enlaces; los archivos vienen después (`docs/specs/courses-c
 - Agregar un enlace (va al final de la sección): `POST …/sections/{id}/links` con `{title, description, url}`.
 - Editarlo: `PUT …/contents/{id}` con `{title, description, url, version}`; borrarlo: `DELETE …/contents/{id}`.
 - Los enlaces se leen con su sección, en `contents`.
+- Ordenar: `PUT …/cohorts/{cohortId}/sections/order` y `PUT …/sections/{id}/contents/order` con `{ids}`, que
+  nombra todo lo que hay, cada uno una vez (si no, 400). Lo que se mueve cambia de versión.
 
 ## Cómo se llega
 
@@ -35,7 +37,7 @@ curl -b docente.jar -H 'Content-Type: application/json' -d '{"title":"Unidad 1"}
 curl -b alumno.jar http://localhost:8080/api/v1/courses/cohorts/<id>/sections
 ```
 
-Los tests que las recorren son `SeccionesIT`, `ContenidosIT` y `LinkRulesTest`: desde `backend/`, `./mvnw verify -Dmodulo=courses`. Con la app levantada, `cd e2e && npx playwright test tests/material.spec.ts`.
+Los tests que las recorren son `SeccionesIT`, `ContenidosIT`, `OrdenarMaterialIT` y `LinkRulesTest`: desde `backend/`, `./mvnw verify -Dmodulo=courses`. Con la app levantada, `cd e2e && npx playwright test tests/material.spec.ts tests/material-del-curso.spec.ts`.
 
 ## Qué prueba que funciona
 

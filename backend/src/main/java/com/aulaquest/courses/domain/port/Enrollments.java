@@ -33,6 +33,9 @@ public interface Enrollments {
 	/** Cualquier inscripción sin retirar de la cuenta en la cohorte, también una rechazada. */
 	boolean existsByCohortIdAndAccountIdAndActiveTrue(UUID cohortId, UUID accountId);
 
+	/** Si alguna vez lo retiraron de la cohorte y esa inscripción sigue retirada. */
+	boolean existsByCohortIdAndAccountIdAndActiveFalse(UUID cohortId, UUID accountId);
+
 	boolean existsByCohortIdAndAccountIdAndActiveTrueAndStatus(UUID cohortId, UUID accountId, EnrollmentStatus status);
 
 	boolean existsByCohortIdAndStudentNumberAndActiveTrueAndStatusIn(UUID cohortId, String studentNumber,
@@ -61,6 +64,10 @@ public interface Enrollments {
 
 	/** De esas cuentas, las inscripciones sin retirar con ese estado en la cohorte. Para {@code FinalStatuses}. */
 	List<Enrollment> findByCohortIdAndAccountIdInAndActiveTrueAndStatus(UUID cohortId, Collection<UUID> accountIds,
+			EnrollmentStatus status);
+
+	/** La de una cuenta. Para {@code CohortRoster.validatedStudent}. */
+	Optional<Enrollment> findByCohortIdAndAccountIdAndActiveTrueAndStatus(UUID cohortId, UUID accountId,
 			EnrollmentStatus status);
 
 	/** De esas cohortes, en cuáles la cuenta tiene una inscripción sin retirar con ese estado. */

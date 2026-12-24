@@ -78,9 +78,7 @@ public class GradesheetService {
 	@Transactional(readOnly = true)
 	public GradesheetView.Row mine(AuthenticatedUser user, UUID cohortId) {
 		guard.require(cohortId, user, ChallengesAccess::canAttempt);
-		RosterStudent self = roster.validatedStudents(cohortId).stream()
-				.filter(student -> student.accountId().equals(user.accountId())).findFirst()
-				.orElseThrow(ChallengesGuard::forbidden);
+		RosterStudent self = roster.validatedStudent(cohortId, user.accountId()).orElseThrow(ChallengesGuard::forbidden);
 		List<Challenge> columns = columns(cohortId,
 				archived -> attempts.findChallengeIdsTakenBy(archived, user.accountId()));
 		return rows(cohortId, columns, List.of(self), false).getFirst();
@@ -135,7 +133,8 @@ public class GradesheetService {
 				&& graded.stream().anyMatch(a -> a.id().equals(counted.id()) && a.gradedByTeacher());
 		GradeNotice notice = counted == null ? null
 				: GradeNotice.of(challenge.kind(), counted.score(), staff, corrected);
-		return new GradesheetView.Cell(challenge.id(), status(challenge, used, graded),
+		return new GradesheetView.Cell(challenge.id(), staff ? null : challenge.title(),
+				staff ? null : challenge.settings().mandatory(), status(challenge, used, graded),
 				counted == null ? null : counted.score(), counted == null ? null : counted.id(), used.size(), pending,
 				corrected, notice);
 	}

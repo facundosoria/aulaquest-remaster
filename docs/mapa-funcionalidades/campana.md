@@ -23,6 +23,7 @@ todos como leídos. Los avisos los escriben solos los oyentes de `notifications`
 |---|---|---|---|
 | `CHALLENGE_PUBLISHED` | `challenges` `ChallengePublished` | cada alumno validado de la cohorte | el desafío |
 | `ATTEMPT_GRADED` | `challenges` `AttemptGraded` | el alumno del intento (sin la nota) | el intento |
+| `ATTEMPT_CORRECTED` | `challenges` `AttemptCorrected` (corregir o anular) | el alumno del intento (sin las notas, el motivo ni quién) | la revisión: un aviso por cambio |
 | `COINS_GRANTED` | `economy` `CoinsMoved` `MANUAL_GRANT_CREDIT` | el alumno | el asiento |
 | `COINS_REMOVED` | `economy` `CoinsMoved` `MANUAL_GRANT_DEBIT` | el alumno | el asiento |
 | `COINS_GRANT_VOIDED` | `economy` `CoinsMoved` `REVERSAL` | el alumno | el asiento |
@@ -72,7 +73,8 @@ curl -c alumno.txt  -X POST localhost:8080/api/v1/auth/login -H 'Content-Type: a
 
 Tests de integración (`./mvnw verify -Dmodulo=notifications`): `CampanaIT`, `RetencionCampanaIT`,
 `HoraDespuesDelBloqueoCampanaIT`, `AvisosDesafiosYMonedasIT`, `AvisosComunidadIT`, `AvisosIT`,
-`AislamientoCampanaIT`; las reglas puras, `NotificationTextsTest`, `NotificationLinksTest`, `NotificationKindTest`.
+`AislamientoCampanaIT`,
+`AvisoDeCorreccionIT`; las reglas puras, `NotificationTextsTest`, `NotificationLinksTest`, `NotificationKindTest`.
 
 ## Qué prueba que funciona
 

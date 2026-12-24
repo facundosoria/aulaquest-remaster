@@ -232,14 +232,16 @@ Es de la primera entrega y va después de T3; lleva el 9 para no cambiar los nú
   revisión.
 - **Tamaño estimado:** 250 líneas.
 
-- **Estado (2026-12-24):** hecha la parte de `reporting`. La de `notifications` va en `tarea/notas-t5b` y espera que el
-  dueño apruebe sumar `ATTEMPT_CORRECTED` a la lista cerrada de `NotificationKindTest`.
+- **Estado (2026-12-24):** hechas las dos partes. La de `notifications` (`tarea/notas-t5b`) espera que el dueño apruebe
+  sumar `ATTEMPT_CORRECTED` a la lista cerrada de `NotificationKindTest`: sin eso su gate queda rojo.
 
 | Qué | Test | Rotura que lo hace fallar | Estado |
 |---|---|---|---|
 | 21, el panel, con el evento repetido y sin lanzar | `ActividadPorEventosIT.anular_y_corregir_llegan_al_panel_y_el_evento_repetido_no_cambia_nada` | sacar el oyente; que mueva la última actividad | comprobado |
 | Un intento corregido repone aprobados y fallados que un aviso perdido dejó atrasados | `ActividadPorEventosIT.un_intento_corregido_tambien_vuelve_a_preguntar_aprobados_y_fallados` | copiar solo los intentos, al entregar y al vencer | comprobado |
-| 21, el aviso | — | — | no hecho en esta rama |
+| 21, un aviso por cambio, sin la nota ni quién, con el evento repetido | `AvisoDeCorreccionIT` | referencia por intento en vez de por revisión; sacar el oyente | comprobado |
+| Un aviso que falla no le lanza a quien publicó | `AttemptCorrectedListenerIT` | correr el oyente sin atajar (`TenantScope.run`) | comprobado |
+| El aviso entra en su columna | `CorrectionNoticeTextsTest` | ninguna propia | comprobado |
 
 ## T6 — La regla de la nota final
 
@@ -282,6 +284,14 @@ Es de la primera entrega y va después de T3; lleva el 9 para no cambiar los nú
 | 6 | `la_pagina_tiene_tope_...` | una consulta por alumno; sin tope de página | comprobado |
 | 28, la celda | `la_nota_automatica_de_un_practico_...` | mandar `gradeNotice` en `grades/me`; no sacarlo a la nota del docente | comprobado |
 | Algo en corrección | `algo_en_correccion_...` | no marcar lo pendiente | comprobado |
+| Recuperación en corrección (revisión) | `una_recuperacion_en_correccion_...` | mirar lo pendiente solo en los intentos normales | comprobado |
+| Abierto sin gratis (revisión) | `con_un_intento_abierto_...` | sacar la rama del abierto | comprobado |
+| Qué es "rendido" (revisión) | `un_archivado_sin_un_intento_que_cuente_...` | contar anulados, cancelados o recuperación en cada consulta | comprobado |
+| Título en la fila propia (revisión) | `la_fila_propia_dice_el_titulo_...` | no mandarlo; mandarlo al personal | comprobado |
+| Sin leer el padrón (revisión) | `FilaPropiaIT` | volver a `validatedStudents` | comprobado |
+
+La revisión pidió además sumar en `courses` la lectura de un solo alumno del padrón, fuera de lo que esta tarea podía
+tocar.
 
 ## T8 — La condición final a la vista
 
@@ -293,3 +303,12 @@ Es de la primera entrega y va después de T3; lleva el 9 para no cambiar los nú
 - **Listo cuando:** criterio 22 + recorrido de punta a punta por API + gate en verde.
 - **Evidencia:** `CondicionFinalEnPlanillaIT`, `e2e/tests/planilla-y-correccion.spec.ts`.
 - **Tamaño estimado:** 280 líneas.
+
+## T11 — `results` sin la recuperación
+
+- **Depende de:** nada. Sin hacer.
+- **Puede tocar:** `challenges` (cómo se calcula `Result`), sus tests, mapa
+- **Riesgo:** alto, cambia un resultado que abre camino
+- **Qué hacer:** un intento de recuperación no cuenta para `Result`, como en la planilla y en el viejo
+  (`ec/progress/service/ProgressRules.java:263-267`); hoy `AttemptCloser` los mira todos (`PLAN.md` §11 n.º 792).
+- **Listo cuando:** quien solo aprobó en recuperación no figura aprobado en `results` + gate en verde.
