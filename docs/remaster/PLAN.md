@@ -951,6 +951,9 @@ los n.º 7 a 10 de `challenges` son alineaciones ya resueltas con otras specs):
 | 816 | `identity`: al activar, la versión vigente se lee con la cuenta y el enlace tomados y sin tomar la organización; una publicación simultánea puede dejar aceptada la anterior | La nueva tiene su plazo de al menos 7 días, y activar no hace fila detrás de publicar | Bloquear la organización en cada activación |
 | 817 | `identity`: sin ningún texto publicado, `termsVersion` se ignora al activar | Criterio 1: anda igual que antes | 409 si llega un número |
 | 818 | `identity`: el aviso de la exigencia apagada sale en WARN al armar `InvitationService` | Lo pide el plan y así se prueba sin otro arranque | Un bean aparte |
+| 819 | `challenges`: para el freno, un intento vencido que todavía no cerró la tarea **no** cuenta como abierto | La spec dice que entregado o vencido queda frenado; ante la duda, se frena | Dejarlo entregar y que el cierre lo marque vencido |
+| 840 | `platform`: los términos se miran antes que el permiso | Quien está frenado recibe siempre el mismo error, y puede salir aceptando | Permiso primero |
+| 841 | `platform`: la lista de endpoints exentos y la de los del intento abierto las fija `EndpointsFrenadosIT` sobre los endpoints registrados | Sumar una exención es cambiar un test a la vista | Confiar en la anotación |
 
 Las decisiones 770 a 779 son **propuestas** de `docs/specs/identity-terminos`, que define sus rutas abreviadas; valen cuando el dueño apruebe la spec.
 
