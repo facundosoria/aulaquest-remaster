@@ -22,7 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Lo que lee el alumno: la tienda de su cohorte y sus compras. La tienda lista las ofertas activas y sin
- * vencer, también las agotadas, cada una con si se puede comprar ahora y por qué no; en una cohorte que ya
+ * vencer de un tipo que se vende, también las agotadas, cada una con si se puede comprar ahora y por qué no; en una cohorte que ya
  * no está activa, ninguna se puede comprar.
  */
 @Service
@@ -33,9 +33,11 @@ public class StoreService {
 	private final MarketGuard guard;
 	private final TransactionTemplate readOnly;
 	private final Clock clock;
+	private final SellableItems sellable;
 
 	public StoreService(Offers offers, Orders orders, MarketGuard guard, PlatformTransactionManager transactions,
-			Clock clock) {
+			Clock clock, SellableItems sellable) {
+		this.sellable = sellable;
 		this.offers = offers;
 		this.orders = orders;
 		this.guard = guard;
@@ -50,17 +52,18 @@ public class StoreService {
 		return readOnly.execute(status -> {
 			boolean active = guard.require(cohortId, user, MarketAccess::canSeeStore).cohort().status() == CohortStatus.ACTIVE;
 			Instant now = now();
-			return offers.findStore(cohortId, now, pageable).map(offer -> StoreOfferDetails.of(offer, active, now));
+			return offers.findStore(cohortId, sellable.types(), now, pageable).map(offer -> StoreOfferDetails.of(offer, active, now));
 		});
 	}
 
-	/** Una oferta de la tienda; una desactivada o vencida no está en la tienda: 404. */
+	/** Una oferta de la tienda; una desactivada, vencida o de un tipo que no se vende no está en la tienda: 404. */
 	public StoreOfferDetails storeOffer(AuthenticatedUser user, UUID cohortId, UUID offerId) {
 		return readOnly.execute(status -> {
 			boolean active = guard.require(cohortId, user, MarketAccess::canSeeStore).cohort().status() == CohortStatus.ACTIVE;
 			Instant now = now();
 			Offer offer = offers.findByIdAndCohortId(offerId, cohortId)
-					.filter(found -> found.active() && (found.expiresAt() == null || found.expiresAt().isAfter(now)))
+					.filter(found -> found.active() && sellable.sells(found.itemType())
+							&& (found.expiresAt() == null || found.expiresAt().isAfter(now)))
 					.orElseThrow(OfferService::notFound);
 			return StoreOfferDetails.of(offer, active, now);
 		});

@@ -47,9 +47,11 @@ public class OfferService {
 	private final TransactionTemplate transaction;
 	private final TransactionTemplate readOnly;
 	private final Clock clock;
+	private final SellableItems sellable;
 
 	public OfferService(Templates templates, Offers offers, RowLocks locks, MarketGuard guard,
-			PlatformTransactionManager transactions, Clock clock) {
+			PlatformTransactionManager transactions, Clock clock, SellableItems sellable) {
+		this.sellable = sellable;
 		this.templates = templates;
 		this.offers = offers;
 		this.locks = locks;
@@ -65,8 +67,8 @@ public class OfferService {
 		if (!MarketAccess.canSeeTemplates(user.permissions())) {
 			throw MarketGuard.forbidden();
 		}
-		return readOnly.execute(status -> templates.findAllByOrderByTemplateKeyAsc().stream().map(TemplateDetails::of)
-				.toList());
+		return readOnly.execute(status -> templates.findAllByOrderByTemplateKeyAsc().stream()
+				.map(template -> TemplateDetails.of(template, sellable.sells(template.itemType()))).toList());
 	}
 
 	/** Las ofertas de la cohorte, la más nueva primero; {@code active} filtra si viene. */
@@ -76,14 +78,14 @@ public class OfferService {
 			guard.require(cohortId, user, MarketAccess::canSeeOffers);
 			Page<Offer> found = active == null ? offers.findByCohortId(cohortId, pageable)
 					: offers.findByCohortIdAndActive(cohortId, active, pageable);
-			return found.map(OfferDetails::of);
+			return found.map(this::details);
 		});
 	}
 
 	public OfferDetails get(AuthenticatedUser user, UUID cohortId, UUID offerId) {
 		return readOnly.execute(status -> {
 			guard.require(cohortId, user, MarketAccess::canSeeOffers);
-			return OfferDetails.of(offers.findByIdAndCohortId(offerId, cohortId).orElseThrow(OfferService::notFound));
+			return details(offers.findByIdAndCohortId(offerId, cohortId).orElseThrow(OfferService::notFound));
 		});
 	}
 
@@ -101,11 +103,12 @@ public class OfferService {
 			if (template == null) {
 				throw new ProblemException(ProblemType.VALIDATION_ERROR, "No existe esa plantilla.");
 			}
+			sellable.requireForOffer(template.itemType());
 			Mechanics mechanics = OfferRules.mechanics(template.itemType(), template.defaults(), input.mechanics());
 			Instant now = now();
 			Instant expiresAt = OfferRules.expiresAt(input.expiresAt(), now);
 			boolean active = input.active() == null || input.active();
-			return OfferDetails.of(offers.saveAndFlush(new Offer(cohortId, template.key(), template.itemType(), name,
+			return details(offers.saveAndFlush(new Offer(cohortId, template.key(), template.itemType(), name,
 					description, price, totalStock, expiresAt, active, mechanics, now, user.accountId())));
 		});
 	}
@@ -132,10 +135,18 @@ public class OfferService {
 			Integer totalStock = input.totalStock() == null ? offer.totalStock() : OfferRules.totalStock(input.totalStock());
 			Instant expiresAt = input.expiresAt() == null ? offer.expiresAt() : OfferRules.expiresAt(input.expiresAt(), now);
 			boolean active = input.active() == null ? offer.active() : input.active();
+			// De un tipo que no se vende, lo único que se admite es dejarla desactivada.
+			if (active) {
+				sellable.requireForOffer(offer.itemType());
+			}
 			Mechanics mechanics = OfferRules.mechanics(offer.itemType(), offer.mechanics(), input.mechanics());
 			offer.update(name, description, price, totalStock, expiresAt, active, mechanics, now, user.accountId());
-			return OfferDetails.of(offers.saveAndFlush(offer));
+			return details(offers.saveAndFlush(offer));
 		});
+	}
+
+	private OfferDetails details(Offer offer) {
+		return OfferDetails.of(offer, sellable.sells(offer.itemType()));
 	}
 
 	/** La tienda no se cambia en una cohorte en borrador o archivada. */
