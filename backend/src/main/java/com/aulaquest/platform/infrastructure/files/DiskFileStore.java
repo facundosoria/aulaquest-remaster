@@ -29,6 +29,9 @@ import org.slf4j.LoggerFactory;
 /**
  * Los archivos en {@code <carpeta>/<2 primeras letras del id>/<id>}. Nada de la ruta sale de afuera. Se escriben primero
  * en {@code <carpeta>/tmp} y se mueven enteros: con la aplicación cortada a la mitad, ahí queda lo único a medias.
+ *
+ * <p>La carpeta tiene que existir: no se crea. Una que falta suele ser un disco sin montar, y creándola el material
+ * terminaría en el disco del sistema, que nadie copia.
  */
 class DiskFileStore implements FileStore {
 
@@ -54,7 +57,15 @@ class DiskFileStore implements FileStore {
 		}
 		try {
 			Path root = Path.of(dir).toAbsolutePath().normalize();
-			Files.createDirectories(root.resolve(TEMPORARY));
+			if (!Files.isDirectory(root)) {
+				log.warn("La carpeta de AULAQUEST_FILES_DIR no existe: los archivos están apagados hasta que exista y "
+						+ "se reinicie.");
+				return null;
+			}
+			// Solo adentro de la que ya está.
+			if (!Files.isDirectory(root.resolve(TEMPORARY))) {
+				Files.createDirectory(root.resolve(TEMPORARY));
+			}
 			Files.delete(Files.createTempFile(root.resolve(TEMPORARY), "prueba-", ""));
 			return root;
 		}
@@ -81,21 +92,46 @@ class DiskFileStore implements FileStore {
 		}
 		UUID id = UUID.randomUUID();
 		Path temporary = null;
+		Path moved = null;
 		try {
 			temporary = Files.createTempFile(root.resolve(TEMPORARY), "subida-", "");
 			MessageDigest digest = sha256();
 			long size = receive(content, temporary, maxBytes, digest);
 			check.accept(temporary);
 			Path target = path(id);
-			Files.createDirectories(target.getParent());
+			// Sin crear la raíz: si desapareció, falla en vez de rehacerla.
+			if (!Files.isDirectory(target.getParent())) {
+				Files.createDirectory(target.getParent());
+			}
 			Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE);
+			moved = target;
+			force(target.getParent());
+			force(root);
+			moved = null;
 			return new StoredFile(id, size, HexFormat.of().formatHex(digest.digest()));
 		}
-		catch (IOException e) {
-			throw new UncheckedIOException(e);
+		catch (IOException | UncheckedIOException failed) {
+			// Lo que manda el cliente ya se trató al leerlo: esto es el disco, lleno o que dejó de estar.
+			log.error("No se pudo guardar un archivo: {}", failed.getClass().getName(), failed);
+			throw unavailable("No se pudo guardar el archivo en el servidor. Probá más tarde.");
 		}
 		finally {
 			discard(temporary);
+			discard(moved);
+		}
+	}
+
+	/** Fuerza a disco la carpeta, para que el nombre sobreviva a un corte de luz. Windows no deja abrir una. */
+	private static void force(Path directory) throws IOException {
+		FileChannel channel;
+		try {
+			channel = FileChannel.open(directory, StandardOpenOption.READ);
+		}
+		catch (IOException notAllowed) {
+			return;
+		}
+		try (channel) {
+			channel.force(true);
 		}
 	}
 
@@ -171,16 +207,16 @@ class DiskFileStore implements FileStore {
 		}
 	}
 
-	private static void discard(Path temporary) {
-		if (temporary == null) {
+	private static void discard(Path leftover) {
+		if (leftover == null) {
 			return;
 		}
 		try {
-			Files.deleteIfExists(temporary);
+			Files.deleteIfExists(leftover);
 		}
 		catch (IOException e) {
-			// Queda en tmp: la limpieza lo saca. No tapa el error que se esté propagando.
-			log.warn("No se pudo borrar un temporal de archivos: {}", e.getClass().getName());
+			// Queda en el disco: la limpieza lo saca. No tapa el error que se esté propagando.
+			log.warn("No se pudo borrar un archivo a medias: {}", e.getClass().getName());
 		}
 	}
 

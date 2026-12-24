@@ -15,6 +15,7 @@ import static com.aulaquest.courses.domain.CoursesPermissions.COHORTS_WRITE;
 import static com.aulaquest.courses.domain.CoursesPermissions.COHORTS_WRITE_ALL;
 import static com.aulaquest.courses.domain.CoursesPermissions.ENROLLMENTS_READ;
 import static com.aulaquest.courses.domain.CoursesPermissions.ENROLLMENTS_WRITE;
+import static com.aulaquest.courses.domain.CoursesPermissions.ROSTER_WRITE;
 
 /**
  * Qué puede hacer alguien en una cohorte. El permiso (de su rol en la organización) dice qué acción
@@ -74,6 +75,11 @@ public record CohortAccess(Optional<StaffRole> role, boolean validatedStudent, S
 	/** Aprobar, rechazar, retirar y cargar la condición final: gestor o docente de la cohorte, o el administrador. */
 	public boolean canWriteEnrollments() {
 		return has(ENROLLMENTS_WRITE) && (writesHere() || has(COHORTS_WRITE_ALL));
+	}
+
+	/** Cargar la lista: quien resuelve las inscripciones, porque la lista las valida. */
+	public boolean canWriteRoster() {
+		return has(ROSTER_WRITE) && canWriteEnrollments();
 	}
 
 	/** El material: quien da la cohorte, quien la cursa o quien ve todas. */

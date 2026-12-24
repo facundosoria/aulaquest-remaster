@@ -101,6 +101,16 @@ class BajarArchivoIT {
 	}
 
 	@Test
+	void un_texto_se_baja_sin_anunciar_codificacion() {
+		Aula aula = aula();
+		UUID archivo = archivo(aula);
+		jdbc.update("UPDATE courses_content SET media_type = 'text/csv' WHERE id = ?", archivo);
+
+		get(aula.docente(), FILE, archivo).expectStatus().isOk().expectHeader()
+				.valueEquals(HttpHeaders.CONTENT_TYPE, "text/csv");
+	}
+
+	@Test
 	void no_baja_nada_quien_no_cursa_ni_de_una_seccion_oculta() {
 		Aula aula = aula();
 		UUID archivo = archivo(aula);

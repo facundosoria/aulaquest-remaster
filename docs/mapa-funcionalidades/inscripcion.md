@@ -6,7 +6,10 @@ rechaza o retira la inscripción (y puede deshacer el retiro) y, al final, carga
 ## Partes
 
 - Inscribirse: `POST /api/v1/courses/enrollments` con `{invitationCode, studentNumber}`. Queda
-  `PENDING`.
+  `PENDING`. Si está en la lista de la cohorte ([`padron.md`](padron.md)) con el correo de su cuenta, queda
+  `VALIDATED` y con `type: ROSTER`, sin que nadie apruebe.
+- Ver las cohortes en cuya lista está y todavía no confirmó: `GET …/enrollments/available` →
+  `[{cohortId, name, startDate, endDate, invitationCode, studentNumber}]`.
 - Ver las propias (pendientes y validadas): `GET …/enrollments/me`.
 - Ver las de una cohorte (`?status=`; las retiradas, con `?withdrawn=true`):
   `GET …/cohorts/{id}/enrollments`.
@@ -28,7 +31,7 @@ Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
 | Aprobar, rechazar, retirar, reinscribir, condición final | `courses.enrollments.write` | Papel `GESTOR` o `PROFESSOR` en la cohorte; el administrador en cualquiera |
 
 Código: `backend/.../courses` (`EnrollmentController`, `EnrollmentService`, `Enrollment`, reglas en
-`domain/rules/EnrollmentRules` y `domain/FinalStatusBatch`). Aprobar llama a `identity.spi.CourseValidations`
+`domain/rules/EnrollmentRules` y `domain/FinalStatusBatch`). Aprobar y confirmar estando en la lista llaman a `identity.spi.CourseValidations`
 (`CourseValidationService`).
 
 ## Cómo se prueba
@@ -48,12 +51,15 @@ curl -b docente.jar -X PUT -H 'Content-Type: application/json' \
 ```
 
 Los tests que la recorren son `InscripcionIT`, `ReinscripcionIT`, `ReinscripcionCuentaIT`, `ArchivoIT`, `EnrollmentTest`,
-`EnrollmentRulesTest`, `FinalStatusBatchTest`, `ActivarAlumnoIT` y `CourseValidationTest`: desde `backend/`, `./mvnw verify -Dmodulo=courses`.
+`EnrollmentRulesTest`, `FinalStatusBatchTest`, `ActivarAlumnoIT`, `InscripcionConPadronIT` y `CourseValidationTest`: desde `backend/`, `./mvnw verify -Dmodulo=courses`.
 
 ## Qué prueba que funciona
 
 - Inscribirse responde 201 `PENDING` y aparece en `/me`; aprobar responde 200 `VALIDATED` con
   `type: MANUAL_TEACHER` y el motivo, y desde ahí el alumno ve la cohorte con `myRole: STUDENT`.
+- Estando en la lista, inscribirse responde 201 `VALIDATED` con el legajo de la lista (el que escriba vale solo si la
+  lista no lo trae), pasa lo mismo que al aprobar y la fila queda `ENROLLED`. Coincidir solo en el legajo no valida.
+- No valida la lista: una fila ya usada, ni a quien está retirado de esa cohorte. Quedan `PENDING`.
 - Si la cuenta del alumno estaba en `PENDING_COURSE`, al aprobar queda `ACTIVE`, en la misma transacción. Cualquier
   otro estado no cambia, y retirarlo no la vuelve atrás.
 - Inscribirse a un borrador, fuera del período o sin lugar responde 409 `cohort-not-open` con
@@ -69,8 +75,9 @@ Los tests que la recorren son `InscripcionIT`, `ReinscripcionIT`, `Reinscripcion
 
 ## Cuidados
 
-- El lector del archivo del padrón ya está (`domain/rules/RosterCsv`, `RosterCsvTest`), todavía sin endpoint ni lista
-  guardada: la inscripción no lo usa (`docs/specs/courses-padron-e-invitaciones`).
+- La lista compara el correo de la cuenta, que se comprobó al activarla; nunca el legajo, que lo escribe el alumno.
+- Si el legajo de la lista ya lo usa otra inscripción de la cohorte, confirmar es 409 hasta que el docente la resuelva.
+- Aprobar a mano no marca la fila de la lista.
 - El código se compara sin espacios ni mayúsculas, dentro de la organización de la sesión.
 - Un alumno rechazado no se vuelve a inscribir con el código; uno retirado, sí. El legajo no se
   repite entre las pendientes y validadas de la cohorte.
@@ -82,6 +89,6 @@ Los tests que la recorren son `InscripcionIT`, `ReinscripcionIT`, `Reinscripcion
   ve ni las resuelve.
 - Retirar bloquea la fila de la cohorte, como archivar y la condición final: si el archivo entra a
   la vez, el retiro espera y responde 409.
-- Solo se anuncian la aprobación y la reinscripción de una validada (`StudentEnrolled`) y el retiro
+- Solo se anuncian la aprobación, la confirmación por la lista y la reinscripción de una validada (`StudentEnrolled`) y el retiro
   de una validada (`StudentUnenrolled`).
 - La vida que estaba en juego al retirarlo no vuelve a jugarse al reinscribirlo.

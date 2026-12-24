@@ -177,4 +177,140 @@ class ProjectAssemblerTest {
 		assertThat(Files.getPosixFilePermissions(work.resolve("p/correr.txt")))
 				.isEqualTo(PosixFilePermissions.fromString("rw-r--r--"));
 	}
+
+	// ---- La solución del docente (grading-confianza/T4)
+
+	private ProjectAssembler.Project assembleSolution(Tar source, Tar tests) throws Exception {
+		return ProjectAssembler.assemble(source.stream(), tests.stream(), work.resolve("p"),
+				ProjectAssembler.Code.REFERENCE);
+	}
+
+	private static Tar withSolution() {
+		return tar().file("tests/src/SumaTest.java", "prueba").file("tests/reference/src/Suma.java", "resuelto")
+				.file("tests/reference/src/Nueva.java", "nueva");
+	}
+
+	@Test
+	void la_solucion_va_encima_de_main_sin_su_prefijo_y_reemplaza_lo_que_se_llama_igual() throws Exception {
+		ProjectAssembler.Project project = assembleSolution(
+				tar().file("src/Suma.java", "inicial").file("src/Otro.java", "de main"), withSolution());
+
+		assertThat(onDisk()).containsExactlyInAnyOrderEntriesOf(Map.of("src/Suma.java", "resuelto", "src/Nueva.java",
+				"nueva", "src/Otro.java", "de main", "src/SumaTest.java", "prueba"));
+		assertThat(project.testFiles()).containsExactly("src/SumaTest.java");
+	}
+
+	@Test
+	void en_una_entrega_ningun_archivo_de_la_solucion_llega_al_disco() throws Exception {
+		assemble(tar().file("src/Suma.java", "del alumno"), withSolution());
+
+		assertThat(onDisk()).containsExactlyInAnyOrderEntriesOf(
+				Map.of("src/Suma.java", "del alumno", "src/SumaTest.java", "prueba"));
+	}
+
+	@Test
+	void la_solucion_gana_tambien_si_solo_cambian_las_mayusculas_y_las_pruebas_le_ganan_a_ella() throws Exception {
+		assembleSolution(tar().file("lib/Suma.java", "inicial"), tar().file("tests/src/SumaTest.java", "prueba")
+				.file("tests/reference/Lib/SUMA.java", "resuelto").file("tests/reference/src/SumaTest.java", "otra"));
+
+		assertThat(onDisk()).containsExactlyInAnyOrderEntriesOf(
+				Map.of("Lib/SUMA.java", "resuelto", "src/SumaTest.java", "prueba"));
+	}
+
+	@Test
+	void la_carpeta_de_la_solucion_se_reconoce_con_cualquier_mayuscula() throws Exception {
+		assembleSolution(tar().file("src/Suma.java", "inicial"), tar().file("tests/src/SumaTest.java", "prueba")
+				.file("tests/REFERENCE/src/Suma.java", "resuelto"));
+
+		assertThat(onDisk()).containsExactlyInAnyOrderEntriesOf(
+				Map.of("src/Suma.java", "resuelto", "src/SumaTest.java", "prueba"));
+	}
+
+	@Test
+	void un_archivo_de_la_solucion_donde_main_tiene_una_carpeta_se_rechaza() {
+		Tar main = tar().file("src/app/Suma.java", "inicial");
+		for (String loose : new String[] { "tests/reference/src", "tests/reference/SRC/App" }) {
+			Tar tests = tar().file("tests/src/SumaTest.java", "prueba").file(loose, "suelto");
+
+			assertThatThrownBy(() -> assembleSolution(main, tests)).isInstanceOfSatisfying(ArchiveRejected.class,
+					e -> assertThat(e.reason()).isEqualTo("REFERENCE_HIDES_FOLDER"));
+			assertThat(work.resolve("p")).doesNotExist();
+		}
+	}
+
+	@Test
+	void una_carpeta_de_la_solucion_con_otras_mayusculas_no_hace_desaparecer_a_las_vecinas() {
+		Tar main = tar().file("src/com/app/A.java", "inicial").file("src/com/app/B.java", "vecina");
+		Tar tests = tar().file("tests/src/SumaTest.java", "prueba").file("tests/reference/Src/com/app/A.java", "resuelto");
+
+		assertThatThrownBy(() -> assembleSolution(main, tests)).isInstanceOfSatisfying(ArchiveRejected.class,
+				e -> assertThat(e.reason()).isEqualTo("REFERENCE_HIDES_FOLDER"));
+		assertThat(work.resolve("p")).doesNotExist();
+	}
+
+	@Test
+	void las_mayusculas_de_main_tampoco_importan() throws Exception {
+		Tar loose = tar().file("tests/src/SumaTest.java", "prueba").file("tests/reference/src", "suelto");
+		assertThatThrownBy(() -> assembleSolution(tar().file("Src/App/Suma.java", "inicial"), loose))
+				.isInstanceOfSatisfying(ArchiveRejected.class,
+						e -> assertThat(e.reason()).isEqualTo("REFERENCE_HIDES_FOLDER"));
+
+		// Reemplazada entera, no se pierde nada: entra con el nombre de la solución.
+		assembleSolution(tar().file("Src/App/Suma.java", "inicial"), tar().file("tests/src/SumaTest.java", "prueba")
+				.file("tests/reference/src/app/Suma.java", "resuelto"));
+		assertThat(onDisk()).containsExactlyInAnyOrderEntriesOf(
+				Map.of("src/app/Suma.java", "resuelto", "src/SumaTest.java", "prueba"));
+	}
+
+	@Test
+	void lo_de_main_que_no_viaja_no_cuenta_como_perdido() throws Exception {
+		assembleSolution(tar().file("docs/x.pdf", "de main").file("src/Suma.java", "inicial"),
+				tar().file("tests/src/SumaTest.java", "prueba").file("tests/reference/docs", "suelto")
+						.file("tests/reference/src/Suma.java", "resuelto"));
+
+		assertThat(onDisk()).containsExactlyInAnyOrderEntriesOf(
+				Map.of("src/Suma.java", "resuelto", "src/SumaTest.java", "prueba"));
+	}
+
+	@Test
+	void sin_un_java_de_la_solucion_que_llegue_al_proyecto_se_rechaza() {
+		Tar main = tar().file("src/Suma.java", "inicial");
+		for (Tar tests : new Tar[] { tar().file("tests/src/SumaTest.java", "prueba"),
+				tar().file("tests/src/SumaTest.java", "prueba").file("tests/reference/datos.txt", "1"),
+				tar().file("tests/src/SumaTest.java", "prueba").file("tests/reference/target/Suma.java", "no entra"),
+				tar().file("tests/src/SumaTest.java", "prueba").file("tests/reference/src/SumaTest.java", "tapada") }) {
+			assertThatThrownBy(() -> assembleSolution(main, tests)).isInstanceOfSatisfying(ArchiveRejected.class,
+					e -> assertThat(e.reason()).isEqualTo("REFERENCE_EMPTY"));
+			assertThat(work.resolve("p")).doesNotExist();
+		}
+	}
+
+	@Test
+	void los_topes_se_cuentan_con_main_y_la_solucion_juntos() throws Exception {
+		Tar main = tar();
+		Tar more = tar().file("tests/src/SumaTest.java", "prueba");
+		Tar same = tar().file("tests/src/SumaTest.java", "prueba");
+		String big = "a".repeat(TarReader.MAX_FILE_BYTES);
+		for (int i = 0; i < 3; i++) {
+			main.file("src/A" + i + ".java", big);
+			more.file("tests/reference/src/B" + i + ".java", big);
+			same.file("tests/reference/src/A" + i + ".java", big);
+		}
+		assertThatThrownBy(() -> assembleSolution(main, more)).isInstanceOfSatisfying(ArchiveRejected.class,
+				e -> assertThat(e.reason()).isEqualTo("SOURCE_TOTAL_TOO_LARGE"));
+		// Lo reemplazado no cuenta dos veces: los mismos 60 MiB en los mismos nombres son 30.
+		assertThat(assembleSolution(main, same).testFiles()).hasSize(1);
+	}
+
+	@Test
+	void los_archivos_de_main_y_de_la_solucion_suman_para_el_tope_de_entradas() {
+		Tar main = tar();
+		Tar tests = tar().file("tests/src/SumaTest.java", "prueba");
+		for (int i = 0; i < TarReader.MAX_ENTRIES / 2 + 1; i++) {
+			main.file("src/A" + i + ".java", "");
+			tests.file("tests/reference/src/B" + i + ".java", "");
+		}
+		assertThatThrownBy(() -> assembleSolution(main, tests)).isInstanceOfSatisfying(ArchiveRejected.class,
+				e -> assertThat(e.reason()).isEqualTo("SOURCE_TOO_MANY_ENTRIES"));
+	}
 }
