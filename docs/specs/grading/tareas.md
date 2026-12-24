@@ -916,6 +916,32 @@ la primera prueba. En las mismas condiciones, 8 corridas seguidas en verde (105 
   | Sin programas setuid ni setgid en la imagen (n.º 520) | `COMPLETED` aprobado | `la_imagen_no_trae_programas_que_cambien_de_usuario` | sin el `chmod a-s` |
   | La consola, por SHA-256 | Con otro SHA-256 la imagen no se construye | `TrabajosHostilesJavaIT.build` | cambiar un dígito |
 
+- **T7g, 2 de 2** (sonnet-medio, 2026-12-23; `tarea/grader-t7g-2`): criterios 24 a 26 y 28.
+
+  | Criterio | Resultado medido (Docker Desktop) | Test (`TrabajosHostilesJavaIT`) | Rotura (falla ese test) |
+  |---|---|---|---|
+  | 24, archivos | `COMPLETED`, 0 de 8: `/`, `/etc`, `/tmp`, `/input` y `/opt/grader` de solo lectura; `/work` se llena; 33 MiB no entran; un binario en `/work` no corre | `no_escribe_fuera_de_work_ni_tiene_privilegios_ni_ve_la_credencial` (suite `criterio24`) | raíz con escritura (`tmp`); `/work` con `exec` (`binario`); sin `fsize` (`grande`) |
+  | 25, privilegios | usuario y grupo 1000, `CapEff`, `CapPrm` y `CapBnd` en cero, `NoNewPrivs: 1` | `no_escribe_fuera_de_work_ni_tiene_privilegios_ni_ve_la_credencial` (suite `criterio25`) | sin `no-new-privileges`; como `root` (el corredor sale con 1 y cae el trabajo entero, sin nombrar criterio) |
+  | 26, salida | 10 MiB por la consola y 10 MiB directo al contenedor: `COMPLETED`, 65.536 bytes de evidencia, registro de 2,5 MB | `de_10_mib_de_salida_quedan_64_kib_...` | registro de 64 MiB |
+  | 27 y 29 | No repetidos con la imagen (n.º 521) | `JobCycleTest` | |
+  | 28, entorno | La suite no ve ninguna variable; en `/proc/1/environ` están las de la imagen y `SUITE_HEAP_MB`, sin la credencial | `no_escribe_fuera_de_work_ni_tiene_privilegios_ni_ve_la_credencial` (suite `criterio28`) | una variable más |
+
+  - 24, 25 y 28 piden los mismos límites y van en un solo trabajo (un contenedor, una compilación) con una suite por
+    criterio, para bajar el costo del paso `grader`: en GitHub tardó 264 s y 252 s (límite 240). El fallo nombra el
+    criterio y la prueba. El 26 va aparte: sus 20 MiB de salida pueden tapar la evidencia de los demás.
+  - Medido en frío en un Docker anidado con 4 CPU (`clean verify -Pdocker`, 4 corridas de cada uno, alternadas):
+    antes 213, 184, 166 y 206 s; después 237, 162, 187 y 224 s. La máquina tenía otros Maven y la diferencia **no se ve
+    en el total del paso**. La suma de los tres tests bajó de 18,9 a 8,8 s (una corrida de cada uno), pero corren
+    en 4 hilos. No alcanza para asegurar los 240 s en GitHub.
+  - Los unitarios se reparten en 4 JVM (`forkCount` de surefire en `grader/pom.xml`): en el Docker anidado con 4 CPU y
+    las imágenes bajadas, mediana de 5 corridas alternadas, los unitarios pasan de 24 a 16 s y `verify` de 137 a 126 s.
+    Las 5 en verde. La integración no mejora con 5, 6 u 8 pruebas a la vez: la frena la CPU. No llega a los 190 s
+    buscados en la máquina lenta de GitHub.
+  - **No comprobado:** Linux nativo (la "Antes de habilitar" 4) y GitHub Actions; la memoria al tope se repitió con
+    384 MB, no con 1.024.
+  - **Siguen sin implementar** las n.º 401, 402 y 487 (decididas el 2026-12-23, `docs/specs/grading-confianza/`), y la lista "Antes de habilitar el worker" (3 a 7): el worker no se
+    habilita y la imagen no se publica.
+
 ## T8 — Circuito completo y cierre
 
 - **Depende de:** T6, T7 y la tarea de `practical` que implementa `GradingSources` y encola
