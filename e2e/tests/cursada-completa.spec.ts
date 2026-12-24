@@ -454,6 +454,7 @@ test('una cursada entera, de la materia al archivo', async () => {
       ['crear desafío', () => docente.post(`${CH}/cohorts/${cohorte}/challenges`, {
         data: { kind: 'THEORETICAL', title: 'Tarde', difficulty: 'MEDIUM' },
       })],
+      ['editar desafío', () => docente.patch(`${CH}/challenges/${a}`, { data: { title: 'Tarde' } })],
       ['archivar desafío', () => docente.post(`${CH}/challenges/${r}/archive`)],
       ['abrir intento', () => abrir(api.beto, b)],
       ['corregir nota', () => docente.post(`${CH}/attempts/${intentos.abierta}/corrections`, {
