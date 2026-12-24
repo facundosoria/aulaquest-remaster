@@ -155,6 +155,22 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 - **Listo cuando:** 5 y 6 + en contenedor, una solución que aprueba y un `main` sin tocar que no + gate.
 - **Roturas mínimas:** copiar `reference/` con `schema` 1 (falla 6); dejar el prefijo; contar los límites antes.
 
+- **Evidencia (2026-12-24), todo comprobado**; cada rotura se probó a mano y dio rojo ese test. §11 n.º 740 a 744.
+
+| Criterio | Test | Rotura que atrapa |
+|---|---|---|
+| 5 | `ProjectAssemblerTest.la_solucion_va_encima_de_main…`, `.la_solucion_gana…`; en contenedor, `SolucionDeReferenciaIT` | Dejar el prefijo; que `main` le gane a la solución |
+| 5, mayúsculas de `reference/` | `.la_carpeta_de_la_solucion_se_reconoce_con_cualquier_mayuscula` | Sacar el `toLowerCase` de `isReference` |
+| 5, archivo sobre carpeta | `.un_archivo_de_la_solucion_donde_main_tiene_una_carpeta_se_rechaza` | Juntar sin mirar las carpetas de `main` |
+| 5, carpeta con otras mayúsculas | `.una_carpeta_de_la_solucion_con_otras_mayusculas…`, `.las_mayusculas_de_main_tampoco_importan` | Rechazar solo el archivo sobre carpeta; comparar lo reemplazado con mayúsculas |
+| 5, solo cuenta lo que iba a viajar | `.lo_de_main_que_no_viaja_no_cuenta_como_perdido` | Sacar `isStudentSource` de `overlay` |
+| 5, sin `.java` | `.sin_un_java_de_la_solucion…`, `JavaCorridorTest.el_ciclo_le_pide_la_solucion…` | Sin `REFERENCE_EMPTY`; el ciclo sin pasar el modo |
+| 6 | `.en_una_entrega_ningun_archivo_de_la_solucion…` | Copiar `reference/` con `schema` 1 |
+| 6, el plan | `JavaCorridorTest.ningun_schema_vale_sin_lo_suyo…`, `.el_plan_de_la_solucion_pide…` | No mirar `solution` en el 2; permitirla en el 1 |
+| Topes juntos | `.los_topes_se_cuentan_con_main_y_la_solucion_juntos`, `.los_archivos_de_main_y_de_la_solucion…` | Contar antes de juntar |
+
+  El test de contenedor suma 2 contenedores y unos 14 s de un hilo al paso `grader` (unos 4 s de reloj con 4 hilos).
+
 ## T5 — El worker dice la imagen y los motivos
 
 - **Depende de:** T1, T4
@@ -257,6 +273,8 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
   probando de nuevo: el mensaje al docente para ese motivo le dice que vuelva a probar.
 - **De la revisión de T7:** el cupo de 5 pruebas en curso es por organización y la cola es de 100 para todas: revisarlo
   al llegar a 10 organizaciones con prácticos, que serían 50 lugares.
+- **De la revisión de T4:** la prueba puede volver `REJECTED` con `REFERENCE_EMPTY` o con `REFERENCE_HIDES_FOLDER`
+  (`PLAN.md` §11 n.º 744): el docente tiene que ver los dos, cada uno con qué corregir en `tests/reference/`.
 - **Listo cuando:** 15 (lo que ve el docente) y 19 a 23 (sin `REFERENCE_SAME_AS_MAIN`) + gate con el backend completo.
 - **Roturas mínimas:** mirar la última prueba sin comparar la versión (falla 21); no bloquear el contenido en
   `notReadyReason` (falla 22 con hilos); dejar leer al alumno.
