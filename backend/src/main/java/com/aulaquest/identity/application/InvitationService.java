@@ -2,7 +2,6 @@ package com.aulaquest.identity.application;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -84,8 +83,7 @@ public class InvitationService {
 	@Transactional
 	public AccountView invite(AuthenticatedUser inviter, String email, String firstNames, String lastNames,
 			String roleName) {
-		Role role = Arrays.stream(Role.values()).filter(candidate -> candidate.name().equals(roleName)).findFirst()
-				.orElseThrow(() -> new ProblemException(ProblemType.VALIDATION_ERROR, "El rol no es válido."));
+		Role role = Role.named(roleName);
 		InvitationPolicy.requireMayInvite(Role.valueOf(inviter.role()), role);
 		String normalizedEmail = Account.normalizeEmail(email);
 		requireAllowedDomain(normalizedEmail);

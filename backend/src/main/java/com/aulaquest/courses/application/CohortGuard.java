@@ -24,7 +24,10 @@ class CohortGuard {
 	private final Cohorts cohorts;
 	private final Enrollments enrollments;
 
-	CohortGuard(Cohorts cohorts, Enrollments enrollments) {
+	private final ProfessorAccounts professors;
+
+	CohortGuard(Cohorts cohorts, Enrollments enrollments, ProfessorAccounts professors) {
+		this.professors = professors;
 		this.cohorts = cohorts;
 		this.enrollments = enrollments;
 	}
@@ -48,7 +51,7 @@ class CohortGuard {
 	CohortAccess accessTo(Cohort cohort, AuthenticatedUser user) {
 		boolean student = enrollments.existsByCohortIdAndAccountIdAndActiveTrueAndStatus(cohort.id(), user.accountId(),
 				EnrollmentStatus.VALIDATED);
-		return new CohortAccess(cohort.roleOf(user.accountId()), student, user.permissions());
+		return new CohortAccess(professors.roleIn(cohort, user.accountId()), student, user.permissions());
 	}
 
 	static ProblemException notFound() {

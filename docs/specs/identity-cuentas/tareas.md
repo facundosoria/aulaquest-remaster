@@ -38,7 +38,19 @@ Ramas encadenadas sobre `develop`. Todas de riesgo alto (login, sesiones, permis
 - **Riesgo:** alto.
 - **Qué hacer:** contrato del rol.
 - **Listo cuando:** criterios 9 a 12 y `git gate` en verde.
-- **Evidencia:**
+- **Evidencia:** `comprobado`. `CambiarRolIT` (la rotura que lo hace fallar):
+
+  | Criterio | Test | Rotura |
+  |---|---|---|
+  | 9 | `el_gestor_solo_mueve_...` | el gestor alcanza cualquier rol |
+  | 10 | `cambiar_el_rol_cierra_las_sesiones_...` | no cerrar; cerrar también con el mismo rol; sin constancia |
+  | 11 | `quien_da_una_cohorte_o_esta_inscripto_...`, `inscribirse_a_la_vez_...`, `asignar_un_docente_a_la_vez_...` | ignorar cohortes; ignorar inscripciones; inscribir o asignar sin tomar la cuenta |
+  | 12 | `un_alumno_sin_curso_...` | cambiar una sin activar; dejar pendiente de curso a quien deja de ser alumno |
+
+  A mano en `local` con `curl`: gestor que hace administrador 403; sesión vieja del que cambia de rol 401 y al entrar puede listar; docente con cohorte y alumno inscripto 409 con su motivo.
+
+Al juntar la reinscripción de `courses` (ya en `develop`): `CambiarRolIT.no_se_deshace_el_retiro_de_quien_dejo_de_ser_alumno_tampoco_a_la_vez`,
+que falla sin la llamada en `reactivate`.
 
 ## T3 — Devolverle el acceso a un administrador
 
@@ -48,7 +60,29 @@ Ramas encadenadas sobre `develop`. Todas de riesgo alto (login, sesiones, permis
 - **Riesgo:** alto.
 - **Qué hacer:** el comando y el endpoint que usa el código.
 - **Listo cuando:** criterios 13 a 15 y `git gate` en verde.
-- **Evidencia:**
+- **Evidencia:** `comprobado`. `RecuperarAdministradorIT` y `RecoverAdminCommandConfigTest` (la rotura que los hace
+  fallar):
+
+  | Criterio | Test | Rotura |
+  |---|---|---|
+  | 13 | `solo_un_administrador_activo_...`, `un_codigo_nuevo_anula_...` | dar código a cualquiera; no anular el anterior; que dure horas |
+  | 14 | `el_codigo_solo_sale_por_la_salida_...` | código al log; no cerrar sesiones; sin avisos; sin constancia |
+  | 15 | los anteriores, `lo_rechazado_no_gasta_...`, `un_enlace_de_otra_cosa_...`, `un_codigo_que_vence_mientras_...` | no gastar el código; aceptar otro propósito; hora antes del bloqueo; sin dominio; correo ocupado |
+
+  A mano en `local`: el comando sale con 0 y el código no está en el log de la app; usarlo 204 y repetirlo 400; la sesión anterior 401 y se entra con lo nuevo; dos filas en `identity_account_change` y el aviso en Mailpit a los dos correos.
+
+Vuelta 1 de la revisión (criterios 15 y 15 bis). Cada rotura se corrió y su test falló:
+
+| Test | Rotura |
+|---|---|
+| `ClaveQueCambiaIT.un_intento_...` (recuperación × entrar, crear y completar el desafío y cambiar la clave con sesión; cambio con sesión; enlace) | no mirar la huella; crear o completar el desafío sin mirarla; cambiar la clave con sesión sin mirarla |
+| `ClaveQueCambiaIT.un_login_entre_cerrar_las_sesiones_y_confirmar_el_cambio_no_deja_sesion` | cambiar la clave, con sesión o con el enlace, sin tomar la cuenta |
+| `ClaveQueCambiaIT.quien_cambio_su_clave_no_termina_una_baja_con_la_anterior` | la baja no vuelve a mirar la clave |
+| `ClaveQueCambiaIT.un_enlace_de_clave_pedido_...` | no mirar que el correo siga siendo ese |
+| `RecuperarAdministradorIT.recuperar_anula_los_enlaces_de_clave_y_los_desafios_que_habia` | dejar los desafíos; dejar los enlaces |
+| `RecuperarAdministradorIT.si_el_aviso_no_se_puede_guardar_la_recuperacion_no_queda` | avisar después del commit |
+| `RecuperarAdministradorIT.un_codigo_de_antes_de_cortar_la_cuenta_o_cambiarle_el_rol_no_vuelve_a_servir` | cortar o cambiar el rol sin anular el código |
+| `RecuperarAdministradorIT.el_codigo_solo_sale_...` | la constancia sin los correos |
 
 ## T4 — Corregir el nombre propio
 
@@ -58,4 +92,12 @@ Ramas encadenadas sobre `develop`. Todas de riesgo alto (login, sesiones, permis
 - **Riesgo:** alto (está en `identity`).
 - **Qué hacer:** contrato del nombre.
 - **Listo cuando:** criterio 16 y `git gate` en verde.
-- **Evidencia:**
+- **Evidencia:** `comprobado`. `CorregirNombreIT`:
+
+  | Criterio | Test | Rotura |
+  |---|---|---|
+  | 16 | `cambia_solo_el_nombre_propio_...`, `el_tope_se_mide_normalizado_...` | sin NFC; sin juntar espacios; sin validar; sin tope de entrada |
+  | 16 | `cada_cambio_de_nombre_deja_constancia_y_repetirlo_no` (vuelta 1 de la revisión) | no guardar la constancia; guardarla aunque no cambie |
+
+  A mano en `local` con `curl`: un nombre descompuesto y con espacios de más queda compuesto y con uno solo, el `role`
+  mandado de más no cambia nada, y 101 caracteres dan 400.

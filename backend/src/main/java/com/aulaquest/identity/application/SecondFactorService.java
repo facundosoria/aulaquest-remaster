@@ -33,6 +33,7 @@ public class SecondFactorService {
 
 	private final LoginChallenges challenges;
 	private final RowLocks locks;
+	private final CredentialLock credentials;
 	private final Organizations organizations;
 	private final Accounts accounts;
 	private final AttemptGuard attempts;
@@ -42,11 +43,13 @@ public class SecondFactorService {
 	private final Clock clock;
 	private final TransactionTemplate write;
 
-	public SecondFactorService(LoginChallenges challenges, RowLocks locks, Organizations organizations, Accounts accounts,
+	public SecondFactorService(LoginChallenges challenges, RowLocks locks, CredentialLock credentials,
+			Organizations organizations, Accounts accounts,
 			AttemptGuard attempts, SessionIssuer sessionIssuer, MailSender mail, KeyedHasher hasher, Clock clock,
 			PlatformTransactionManager transactions) {
 		this.challenges = challenges;
 		this.locks = locks;
+		this.credentials = credentials;
 		this.organizations = organizations;
 		this.accounts = accounts;
 		this.attempts = attempts;
@@ -61,11 +64,14 @@ public class SecondFactorService {
 	ChallengeView challenge(Organization organization, Account account) {
 		attempts.attempt(organization.id(), AttemptLimit.SECOND_FACTOR_CODE, account.email());
 		String code = LoginChallenge.newCode();
+		String compared = CredentialLock.fingerprintOf(account);
 		LoginChallenge challenge = write.execute(tx -> {
+			credentials.lockToSignIn(account.id(), compared);
 			// Borrar el anterior puede esperar su fila (un verify o un resend en curso): el nuevo vence a los cinco
 			// minutos de después de esperar.
 			challenges.deleteByAccountId(account.id());
-			return challenges.save(new LoginChallenge(organization.id(), account.id(), code, hasher, clock.instant()));
+			return challenges.save(new LoginChallenge(organization.id(), account.id(), code, hasher, clock.instant())
+					.boundTo(compared));
 		});
 		mail.send(IdentityMails.loginCode(account, code));
 		return new ChallengeView(challenge.id(), ChallengeView.mask(account.email()), challenge.expiresAt());
@@ -109,11 +115,12 @@ public class SecondFactorService {
 			// suspensión a la vez espera y cierra esta sesión, o se la ve y no se abre.
 			Optional<Organization> organization = organizations.findById(challenge.organizationId())
 					.filter(Organization::isActive);
-			Optional<Account> account = locks.lockAccount(challenge.accountId())
-					.filter(candidate -> candidate.status().canSignIn());
-			return organization.isEmpty() || account.isEmpty()
+			// Si la clave ya no es la del desafío, quien pide se entera como quien escribe una clave incorrecta.
+			Account account = credentials.lock(challenge.accountId(), challenge.passwordFingerprint())
+					.orElseThrow(CredentialLock::wrongCredentials);
+			return organization.isEmpty() || !account.status().canSignIn()
 					? Optional.<IssuedSession>empty()
-					: Optional.of(sessionIssuer.open(organization.get(), account.get()));
+					: Optional.of(sessionIssuer.open(organization.get(), account));
 		}));
 		return session.orElseThrow(SecondFactorService::invalidCode);
 	}

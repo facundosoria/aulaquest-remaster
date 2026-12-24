@@ -1,5 +1,6 @@
 package com.aulaquest.identity.domain;
 
+import java.text.Normalizer;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Locale;
@@ -142,6 +143,20 @@ public class Account {
 		become(AccountStatus.ACTIVE);
 	}
 
+	/**
+	 * Solo una cuenta activada y viva. Un alumno sin curso que deja de ser alumno ya no espera ninguno: queda activa.
+	 */
+	public void changeRole(Role next) {
+		if (status == AccountStatus.PENDING_EMAIL || status == AccountStatus.DEACTIVATED) {
+			throw new ProblemException(ProblemType.CONFLICT,
+					"El rol se cambia en una cuenta activada y sin dar de baja.");
+		}
+		this.role = next;
+		if (status == AccountStatus.PENDING_COURSE) {
+			become(AccountStatus.ACTIVE);
+		}
+	}
+
 	public void deactivate(Instant now) {
 		become(AccountStatus.DEACTIVATED);
 		this.deactivatedAt = now;
@@ -151,6 +166,26 @@ public class Account {
 	public void changePassword(String newPasswordHash) {
 		this.passwordHash = newPasswordHash;
 		this.mustChangePassword = false;
+	}
+
+	/** El administrador que perdió su correo elige otro, junto con su clave. */
+	public void recoverAccess(String newEmail, String newPasswordHash) {
+		this.email = normalizeEmail(newEmail);
+		changePassword(newPasswordHash);
+	}
+
+	/**
+	 * La persona corrige su nombre. Se guarda compuesto (NFC) y con un solo espacio entre palabras, y pasa por la misma
+	 * lista y el mismo tope que el de una cuenta nueva, medido ya normalizado.
+	 */
+	public void rename(String newFirstNames, String newLastNames) {
+		String first = requireName(tidy(newFirstNames), "Los nombres");
+		this.lastNames = requireName(tidy(newLastNames), "Los apellidos");
+		this.firstNames = first;
+	}
+
+	private static String tidy(String name) {
+		return name == null ? null : Normalizer.normalize(name, Normalizer.Form.NFC).strip().replaceAll(" {2,}", " ");
 	}
 
 	private void become(AccountStatus next) {

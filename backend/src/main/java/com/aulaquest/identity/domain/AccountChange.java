@@ -21,7 +21,11 @@ public class AccountChange {
 	public enum Action {
 		SUSPENDED,
 		REACTIVATED,
-		DEACTIVATED
+		DEACTIVATED,
+		ROLE_CHANGED,
+		ACCESS_RECOVERY_ISSUED,
+		ACCESS_RECOVERY_USED,
+		NAME_CHANGED
 	}
 
 	@Id
@@ -32,7 +36,7 @@ public class AccountChange {
 	@Column(name = "organization_id", nullable = false, updatable = false)
 	private UUID organizationId;
 
-	/** Nulo: lo hizo quien opera el servidor. */
+	/** Nulo: lo hizo quien opera el servidor. Los valores son estados o, al cambiar el rol, roles. */
 	@Column(name = "actor_id", updatable = false)
 	private UUID actorId;
 
