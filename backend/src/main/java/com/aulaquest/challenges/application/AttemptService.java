@@ -156,7 +156,7 @@ public class AttemptService {
 		}
 		ChallengeKind kind = readOnly.execute(status -> challenges.findById(attempt.challengeId())
 				.orElseThrow(ChallengeService::notFound).kind());
-		return AttemptDetails.of(attempt, GradeNotice.of(kind, attempt.score(), true, attempt.revision() > 0));
+		return AttemptDetails.of(attempt, GradeNotice.of(kind, attempt.score(), true, attempt.gradedByTeacher()));
 	}
 
 	private OpenedAttempt openLocked(AuthenticatedUser user, UUID challengeId) {
@@ -207,8 +207,9 @@ public class AttemptService {
 		int number = attempts.maxNumber(challengeId, studentId) + 1;
 		// Uno de recuperación no pone vida, no paga ni da XP; los de recuperación no cuentan para los gratis ni como
 		// "ya aprobó" de los demás (spec de roadmap, "Recuperación").
-		int normalNumber = attempts.countByChallengeIdAndStudentIdAndKind(challengeId, studentId, AttemptKind.NORMAL) + 1;
-		boolean alreadyPassed = !recovery && attempts.existsByChallengeIdAndStudentIdAndKindAndPassedTrue(challengeId,
+		int normalNumber = attempts.countByChallengeIdAndStudentIdAndKindAndAnnulledAtIsNull(challengeId, studentId,
+				AttemptKind.NORMAL) + 1;
+		boolean alreadyPassed = !recovery && attempts.existsByChallengeIdAndStudentIdAndKindAndPassedTrueAndAnnulledAtIsNull(challengeId,
 				studentId, AttemptKind.NORMAL);
 		boolean lifeAtStake = !recovery && AttemptBudget.lifeAtStake(normalNumber, settings.retries(), alreadyPassed);
 		int coins = recovery ? 0 : Rewards.coins(settings.coins(), settings.mandatory(), parameters.challengeCoins());
@@ -223,7 +224,8 @@ public class AttemptService {
 		if (lifeAtStake) {
 			stakes.stakeLife(new LifeStake(challenge.cohortId(), studentId, attempt.id()));
 		}
-		result.opened(number, openedAt);
+		// Los usados: con un anulado, menos que el número del que se abre.
+		result.opened(attempts.countByChallengeIdAndStudentIdAndAnnulledAtIsNull(challengeId, studentId), openedAt);
 		if (fresh) {
 			events.publishEvent(new ChallengeResultChanged(TenantScope.current().orElseThrow(), challenge.cohortId(),
 					challengeId, studentId, null, ChallengeResultStatus.IN_PROGRESS, null, openedAt));

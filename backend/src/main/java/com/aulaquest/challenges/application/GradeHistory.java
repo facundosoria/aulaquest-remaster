@@ -63,7 +63,8 @@ public class GradeHistory {
 				staff ? revision.createdBy() : null,
 				new GradeCorrector.Grade(before.score(), before.passed(),
 						GradeNotice.of(kind, before.score(), staff, revision.number() > 1)),
-				new GradeCorrector.Grade(after.score(), after.passed(), GradeNotice.of(kind, after.score(), staff, true)),
+				new GradeCorrector.Grade(after.score(), after.passed(), GradeNotice.of(kind, after.score(), staff,
+						revision.kind() != GradeRevision.Kind.ANNULMENT || revision.number() > 1)),
 				effect.coinsMoved(), staff ? effect.coinsNotRecovered() : null, after.xp() - before.xp(),
 				effect.livesMoved(), effect.resultStatus(), staff ? effect.otherPassedAttempt() : null);
 	}
