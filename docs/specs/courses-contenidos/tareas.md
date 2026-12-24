@@ -1,6 +1,6 @@
 # Tareas: secciones, enlaces y archivos
 
-**Propuesta, sin aprobar.** Identificador para el gate: `courses-contenidos/T<n>`. Cada tarea es un pull request de unas
+**T1, T2, T9 y T3 aprobadas por el dueño el 2026-12-24;** la segunda entrega, todavía no. Identificador para el gate: `courses-contenidos/T<n>`. Cada tarea es un pull request de unas
 400 líneas con sus tests.
 
 **Primera entrega:** T1 → T2 → T9 → T3. **Segunda:** T4 (independiente) → T5 → T6 → T10 → T7 → T8; T6 espera además a T9.
@@ -111,9 +111,11 @@ archivos de prueba se arman en el test: no se sube material de nadie.
 - **Puede tocar:** `platform` (la limpieza), `courses` (`FileReferences`), sus tests
 - **No puede tocar:** los endpoints
 - **Riesgo:** alto, borra archivos
-- **Qué hacer:** la tarea nocturna como en `plan.md`.
-- **Listo cuando:** criterios 14 y 15, y que con una carpeta vacía o un módulo que falla no borra nada + gate en verde.
-- **Evidencia:** `LimpiezaDeArchivosIT`, con un archivo subido 60 días antes; roturas: contar los 7 días desde la subida, seguir si un módulo falla.
+- **Qué hacer:** la tarea nocturna como en `plan.md`. **Mira todas las organizaciones** antes de borrar.
+- **Listo cuando:** criterios 14 y 15, y que con una carpeta vacía o un módulo que falla no borra nada, y un test con dos
+  organizaciones que tienen archivos en uso y borrados + gate en verde.
+- **Evidencia:** `LimpiezaDeArchivosIT`, con un archivo subido 60 días antes; roturas: contar los 7 días desde la subida, mirar una sola
+  organización, seguir si un módulo falla.
 - **Tamaño estimado:** 330 líneas.
 
 ## T8 — Copia, restauración y recorrido

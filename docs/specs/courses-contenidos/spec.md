@@ -1,6 +1,7 @@
 # Courses-contenidos: secciones, enlaces y archivos del curso
 
-**Estado: propuesta, falta la aprobación del dueño.** Función n.º 1 de las que faltan. Sigue a
+**Estado: primera entrega (T1, T2, T9 y T3) aprobada por el dueño el 2026-12-24.** La segunda, archivos, sigue como
+propuesta. Función n.º 1 de las que faltan. Sigue a
 `docs/specs/courses/spec.md` ("Fuera de alcance" n.º 1).
 
 Rutas del sistema viejo: `course/` es `services/course/src/main/java/ar/edu/utn/frc/tup/p4/` y `course-props` es
@@ -140,7 +141,8 @@ Un archivo no se reemplaza: se sube otro y se borra el anterior.
 14. Borrar: 404 enseguida y se libera el cupo. Un archivo **subido hace 60 días** y borrado hoy sigue en el disco a los 6
     días de borrado y no está a los 8. Borrar la sección hace lo mismo con sus archivos.
 15. Si la aplicación se corta mientras sube, no aparece un contenido a medias, y lo que quedó en el disco se borra a los 7
-    días de su fecha. Si se corta mientras limpia, la noche siguiente termina.
+    días de su fecha. Si se corta mientras limpia, la noche siguiente termina. La limpieza mira **todas** las
+    organizaciones: con archivos en uso en dos, no borra ninguno, y lo borrado hace 8 días en cada una se va de las dos.
 16. Con diez bajadas lentas a la vez (cinco personas, dos cada una), la número once recibe 503 con `Retry-After`, y pedir
     las secciones de otra cohorte contesta 200 en menos de un segundo. La tercera de una misma persona es 503 aunque
     haya lugar, y una que pasa los 10 minutos se corta y libera el suyo.
@@ -149,6 +151,8 @@ Un archivo no se reemplaza: se sube otro y se borra el anterior.
     escriben los pasos.
 
 ## Dudas abiertas (para el dueño)
+
+Ninguna frena la primera entrega: las tres primeras son de archivos, y la 4 se puede sumar después.
 
 1. **¿Dónde se guardan?** Recomiendo el disco del servidor, con copia diaria a otro lugar. ¿A dónde puede ir esa
    copia, y quién la configura?

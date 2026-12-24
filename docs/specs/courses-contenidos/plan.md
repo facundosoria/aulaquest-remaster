@@ -1,6 +1,6 @@
 # Plan: secciones, enlaces y archivos
 
-**Propuesta, sin aprobar.** Rutas abreviadas como en `spec.md`.
+**Primera entrega aprobada el 2026-12-24; la segunda, propuesta.** Rutas abreviadas como en `spec.md`.
 
 ## Enfoque
 
@@ -26,6 +26,10 @@
     un error: la noche siguiente saca la anotación;
   - lo que ningún módulo usa ni tiene anotado (lo que dejó un corte al subir), si la fecha del archivo tiene más de 7
     días.
+
+  La carpeta es una sola para toda la instalación, así que la tarea junta las respuestas de **todas las organizaciones**,
+  una por una, antes de borrar nada: preguntando en una sola, los archivos de las demás parecerían sin uso. Si una falla,
+  no borra nada.
 
   Esos 7 días hacen que una copia de la base de ayer encuentre sus archivos. La fecha del archivo no sirve para lo
   borrado: es la de subida, y un apunte de marzo se iría la misma noche.
@@ -67,7 +71,8 @@
   `delete(id)`; `available()`.
 - `platform.spi.files.FileReferences`: puerto que implementa cada módulo que guarda archivos. `usedOrDeleted(ids)` dice, de
   cada id que conoce, si lo usa o cuándo lo borró; `deletedBefore(instant)` da lo que ya se puede borrar; `forget(ids)`
-  saca la anotación. La limpieza borra solo lo que **ninguno** usa; si uno falla, no borra nada.
+  saca la anotación. Cada respuesta es de la organización puesta en el hilo. La limpieza borra solo lo que **ninguno** usa
+  en **ninguna** organización; si uno falla, no borra nada.
 
 ### Configuración
 
@@ -92,7 +97,7 @@ ni direcciones.
 
 - **`courses-padron-e-invitaciones`:** quien queda validado por la lista ve el material. Las dos suman permisos en
   `CoursesPermissions` y `CoursesPermissionGrants`: **T1 de esta va primero y su T2 después**, nunca en paralelo.
-- **`challenges-notas`:** solo `PLAN.md` y el mapa. Orden sugerido entre las tres: `challenges-notas` T1 a T3 y la
+- **`challenges-notas`:** solo `PLAN.md` y el mapa. Orden sugerido entre las tres: `challenges-notas` T1, T10, T2 y T3 y la
   primera entrega de esta; después la lista del curso; al final `challenges-notas` T9 y los archivos.
 - **`roadmap`:** el nodo con enlace sigue igual. Que apunte a una sección es otra spec (`docs/specs/roadmap/plan.md:365`).
 - **`practical`:** `BodyLimitFilter` ya tiene una ruta suya de 5 MiB; se suma otra, no se cambia.
