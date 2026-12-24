@@ -67,6 +67,13 @@ archivos de prueba se arman en el test: no se sube material de nadie.
 - **Listo cuando:** criterio 9 y un ZIP que se infla sin límite + gate en verde.
 - **Evidencia:** `FileTypesTest`; roturas: mirar solo la extensión, no buscar macros.
 - **Tamaño estimado:** 350 líneas.
+- **Estado (2026-12-24):** hecha; del criterio 9, lo del tipo ("no queda nada en el disco" es de T5 y T10).
+
+  | Qué | Estado | Test (`FileTypesTest`) | Rotura que lo pone en rojo |
+  |---|---|---|---|
+  | 9: HTML, SVG, ZIP cualquiera, macros, nulos | comprobado | `lo_que_no_es_lo_que_dice_...`, `un_office_con_macros_...`, `un_texto_con_nulos_...` | mirar solo la extensión; no mirar el tipo de cada parte; dejar pasar cualquier enlace de afuera; texto con controles; XML con DTD |
+  | ZIP que se infla | comprobado | `un_zip_que_se_infla_...` | sin tope de tamaño; sin tope de entradas |
+  | Con documentos reales de Word, Excel o PowerPoint | no pude comprobar | | |
 
 ## T5 — Guardar en el disco
 
