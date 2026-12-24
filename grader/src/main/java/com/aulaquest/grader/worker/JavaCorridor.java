@@ -60,7 +60,7 @@ public class JavaCorridor implements Corridor {
 		for (JsonNode suite : job.runPlan().path("suites")) {
 			planned.add(new JavaResults.Planned(suite.path("id").asString(), suite.path("points").intValue()));
 		}
-		return JavaResults.read(planned, run);
+		return JavaResults.read(planned, run, job.takesReasons());
 	}
 
 	@Override

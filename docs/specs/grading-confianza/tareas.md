@@ -185,6 +185,20 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 - **Aviso:** la n.º 484 no cambia: esas salidas siguen sin cobrarse, solo se dice el motivo. Los tests que afirman "no
   deja resultado" siguen valiendo sin `contract: 2`; si alguno no se puede dejar como está, frenar y avisar.
 
+- **Evidencia (2026-12-24), todo comprobado**; cada rotura se probó a mano y dio rojo. §11 n.º 745 a 749, medición en §12.
+
+| Criterio | Test | Rotura que atrapa |
+|---|---|---|
+| 4 | `ContratoClientTest.habla_el_contrato_2_solo_si…`, `ContratoCicloTest` | Mandar siempre los campos; perder el `contract` leído |
+| 4, el pedido | `MonolithClientTest.pide_trabajo_de_sus_perfiles…`, con `"contract":2` | No declararlo |
+| 7 | `JavaResultsTest.una_suite_que_no_se_conto_dice_por_que` | Perder un motivo de la tabla |
+| 15 | `MotivosIT` | Perder `NOT_WHOLE` |
+| 41, el worker | `JavaResultsTest.morir_despues_de_compiled…`, `ContratoCicloTest` | Informarlo sin `compiled`, con 70 o 255, o a un monolito viejo |
+| Imagen | `ContainerRunnerTest.la_imagen_de_la_corrida…`, `MotivosIT` | Tomarla de la configuración; mandarla sin validar |
+| Almacén | `BarridoTest.con_otro_almacen_de_imagenes_no_sirve` | No exigir containerd |
+
+  `MotivosIT` suma 2 contenedores y unos 18 s de un hilo al paso `grader` (unos 5 s de reloj con 4 hilos).
+
 ## T7 — Correr la solución, sin pantalla
 
 - **Depende de:** T3
