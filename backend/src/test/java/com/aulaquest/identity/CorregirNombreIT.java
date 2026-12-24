@@ -70,6 +70,23 @@ class CorregirNombreIT {
 	}
 
 	@Test
+	void cada_cambio_de_nombre_deja_constancia_y_repetirlo_no() {
+		TestOrganization escuela = organizations.create();
+		TestUser alumno = escuela.user(Role.STUDENT);
+		RestTestClient signedIn = escuela.as(Role.STUDENT);
+		// El nombre de otra persona se puede poner: queda anotado quién lo hizo y qué decía antes.
+		Map<String, String> other = Map.of("firstNames", "a".repeat(100), "lastNames", "b".repeat(100));
+
+		rename(signedIn, other).expectStatus().isOk();
+		rename(signedIn, other).expectStatus().isOk();
+
+		assertThat(jdbc.queryForList("select actor_id, action, previous_value, new_value from identity_account_change "
+				+ "where account_id = ?", alumno.id())).containsExactly(Map.of("actor_id", alumno.id(), "action",
+						"NAME_CHANGED", "previous_value", "Usuario STUDENT", "new_value",
+						"a".repeat(100) + " " + "b".repeat(100)));
+	}
+
+	@Test
 	void sin_sesion_no_se_cambia_nada() {
 		rename(http, Map.of("firstNames", "A", "lastNames", "B")).expectStatus().isUnauthorized();
 	}

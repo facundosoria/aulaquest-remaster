@@ -10,7 +10,7 @@ Ver las cuentas de la organización propia, crear otro administrador y cortarle 
   `{email, firstNames, lastNames, password}`.
 
 - Corregir el nombre propio (cualquier rol): `PATCH /api/v1/auth/me` con `{firstNames, lastNames}`; hasta 100
-  caracteres cada uno (`CorregirNombreIT`).
+  caracteres cada uno (`CorregirNombreIT`). Cada cambio queda en `identity_account_change`.
 - Cambiar el rol: `PUT /api/v1/accounts/{id}/role` con `{role}`.
 - Suspender y reactivar: `POST` y `DELETE /api/v1/accounts/{id}/suspension`.
 - Dar de baja: `POST /api/v1/accounts/{id}/deactivation` con `{currentPassword, email, challengeId?, code?}`. Con

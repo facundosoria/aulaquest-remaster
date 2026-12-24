@@ -420,3 +420,4 @@ quedaron como regla en `AGENTS.md`, "Cómo se trabaja", n.º 9 y n.º 10):
 | 2026-12-23 | identity-cuentas/T3 | `regla-perdida-del-viejo` | La constancia de la recuperación no guardaba el correo anterior ni el nuevo (menor 13) | revision | los guarda, con test |
 | 2026-12-23 | identity-cuentas/T3 | `test-intermitente` | El test del aviso al correo anterior lo buscaba en una dirección que comparten las organizaciones de prueba (menor 14) | revision | correo único |
 | 2026-12-23 | identity-cuentas/T3 | `afirmacion-sin-medir` | Las n.º 570 a 572 citaban líneas que el archivo viejo no tiene (menor 1) | revision | corregidas |
+| 2026-12-23 | identity-cuentas/T4 | `regla-con-huecos` | El nombre propio se cambiaba sin dejar rastro: un alumno podía ponerse el de un docente y no quedaba constancia (menor 15) | revision | constancia `NAME_CHANGED` (n.º 573), con test |

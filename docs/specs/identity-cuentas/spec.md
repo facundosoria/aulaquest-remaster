@@ -91,7 +91,8 @@ Recuperación (T3):
 Nombre (T4):
 
 16. Cada persona corrige sus nombres y apellidos y nada más; se guardan normalizados (NFC, un solo espacio), con
-    hasta 100 caracteres cada uno y la misma lista de caracteres que una cuenta nueva.
+    hasta 100 caracteres cada uno y la misma lista de caracteres que una cuenta nueva. Cada cambio deja quién, cuándo,
+    antes y después; mandar el mismo nombre no deja nada. Un nombre repetido entre cuentas se acepta.
 
 ## Dudas abiertas (preguntas para el dueño, ninguna frena)
 
