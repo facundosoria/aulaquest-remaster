@@ -74,6 +74,28 @@ class CondicionFinalEnPlanillaIT {
 		assertThat(filas(curso).getFirst()).containsEntry("finalStatus", "REGULAR");
 	}
 
+	/** Criterio 18 y n.º 797: el reintento no cambia nada de la nota ni de las monedas; solo el aviso. */
+	@Test
+	void el_reintento_da_la_misma_nota_y_monedas_y_el_aviso_de_ahora() {
+		Desafios.Curso curso = Desafios.curso(organizations.create());
+		UUID intento = UUID.fromString((String) intentar(curso.alumno(), publicado(curso, contenido,
+				Map.of("mandatory", true, "coins", 100), 90)).get("id"));
+		Map<String, Object> pedido = Map.of("id", UUID.randomUUID(), "expectedRevision", 0, "score", 20, "reason", "x");
+		Map<String, Object> primera = cambiar(curso, intento, "corrections", pedido);
+		Object cuenta = body(Desafios.cuentaPropia(curso.alumno(), curso.cohorte().id()).expectStatus().isOk());
+		cargar(curso, curso.inscripcion(), "REGULAR");
+
+		Map<String, Object> reintento = cambiar(curso, intento, "corrections", pedido);
+
+		assertThat(primera).containsEntry("finalStatusLoaded", false).containsEntry("coinsMoved", -100.0);
+		assertThat(reintento).containsEntry("finalStatusLoaded", true);
+		Map<String, Object> sinAviso = new java.util.HashMap<>(reintento);
+		sinAviso.put("finalStatusLoaded", false);
+		assertThat(sinAviso).isEqualTo(primera);
+		assertThat(body(Desafios.cuentaPropia(curso.alumno(), curso.cohorte().id()).expectStatus().isOk()))
+				.isEqualTo(cuenta);
+	}
+
 	@Test
 	void solo_responde_por_los_que_cursan_esa_cohorte_en_su_organizacion() {
 		Desafios.Curso curso = Desafios.curso(organizations.create());
