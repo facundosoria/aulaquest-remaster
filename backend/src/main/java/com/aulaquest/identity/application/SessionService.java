@@ -96,13 +96,13 @@ public class SessionService {
 			boolean passwordMatches = passwordHasher.matches(password,
 					found.map(Account::passwordHash).orElse(hashOfNoAccount));
 			if (found.isEmpty() || !passwordMatches) {
-				throw new ProblemException(ProblemType.INVALID_CREDENTIALS, "El email o la contraseña no son correctos.");
+				throw wrongCredentials();
 			}
 			attempts.succeeded(organization.id(), AttemptLimit.LOGIN, email);
 			// El estado se dice recién con la clave correcta: a quien no la sabe no se le revela nada.
 			Account account = found.get();
 			if (account.status() == AccountStatus.SUSPENDED) {
-				throw new ProblemException(ProblemType.ACCOUNT_SUSPENDED, "La cuenta está suspendida.");
+				throw suspended();
 			}
 			if (!account.status().canSignIn()) {
 				throw new ProblemException(ProblemType.ACCOUNT_PENDING_ACTIVATION,
@@ -111,8 +111,23 @@ public class SessionService {
 			if (organization.requiresEmailSecondFactor(settings.secondFactor().emailEnabled())) {
 				return new LoginResult.CodeRequired(secondFactor.challenge(organization, account));
 			}
-			return new LoginResult.SignedIn(write.execute(tx -> sessionIssuer.open(organization, account)));
+			return new LoginResult.SignedIn(write.execute(tx -> open(organization, account.id())));
 		});
+	}
+
+	/**
+	 * Abre la sesión con la cuenta tomada: una suspensión a la vez espera y la cierra, o se la ve y no se abre. Sin
+	 * esto quedaba una sesión abierta que volvía a servir al reactivar.
+	 */
+	private IssuedSession open(Organization organization, UUID accountId) {
+		Account account = locks.lockAccount(accountId).orElseThrow(SessionService::wrongCredentials);
+		if (account.status() == AccountStatus.SUSPENDED) {
+			throw suspended();
+		}
+		if (!account.status().canSignIn()) {
+			throw wrongCredentials();
+		}
+		return sessionIssuer.open(organization, account);
 	}
 
 	/** Cambia el token de renovación por uno nuevo y entrega otro token de acceso. */
@@ -223,6 +238,14 @@ public class SessionService {
 
 	private static String lowercase(String value) {
 		return value == null ? "" : value.strip().toLowerCase(Locale.ROOT);
+	}
+
+	private static ProblemException wrongCredentials() {
+		return new ProblemException(ProblemType.INVALID_CREDENTIALS, "El email o la contraseña no son correctos.");
+	}
+
+	private static ProblemException suspended() {
+		return new ProblemException(ProblemType.ACCOUNT_SUSPENDED, "La cuenta está suspendida.");
 	}
 
 	private static ProblemException closed() {
