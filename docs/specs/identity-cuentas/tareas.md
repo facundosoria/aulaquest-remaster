@@ -1,0 +1,61 @@
+# Tareas: cuentas
+
+Ramas encadenadas sobre `develop`. Todas de riesgo alto (login, sesiones, permisos): las lee la persona entera.
+
+## T1 — Suspender, reactivar y dar de baja
+
+- **Depende de:** ninguna
+- **Puede tocar:** `backend/.../identity`, sus tests y migración; `docs/specs/identity-cuentas/`, el mapa, `PLAN.md` §11.
+- **No puede tocar:** otros módulos.
+- **Riesgo:** alto.
+- **Qué hacer:** contratos de estado y la constancia.
+- **Listo cuando:** criterios 1 a 8 y `git gate` en verde.
+- **Evidencia:** `comprobado`. `EstadoDeCuentaIT` (entre paréntesis, la rotura que lo hace fallar):
+
+  | Criterio | Test | Rotura |
+  |---|---|---|
+  | 1 | `cada_rol_llega_solo_adonde_le_toca_y_nadie_a_si_mismo` | el gestor alcanza alumnos |
+  | 2 | `suspender_corta_las_sesiones_y_reactivar_no_las_devuelve` | no cerrar las sesiones |
+  | 3 | `una_cuenta_sin_activar_no_se_reactiva_ni_se_suspende_ni_se_da_de_baja` | reactivar sin mirar el estado |
+  | 4 | `cada_rol_llega_solo_adonde_le_toca_y_nadie_a_si_mismo` | dejar actuar sobre uno mismo |
+  | 5 | `dos_administradores_que_se_suspenden_a_la_vez_dejan_uno_activo` | no bloquear las cuentas |
+  | 6 | `un_login_que_se_cruza_con_la_suspension_no_deja_una_sesion`, `un_codigo_que_se_cruza_...` | abrir la sesión sin bloquear la cuenta (login; código) |
+  | 7 | `dar_de_baja_pide_la_clave_y_el_correo_...`, `cinco_claves_equivocadas_...`, `con_segundo_factor_...` | sin clave; sin correo; sin freno; sin código; código de otra cuenta; sin borrar enlaces |
+  | 8 | los dos de suspender y dar de baja | no guardar la constancia |
+  | 7 | `un_desafio_creado_antes_de_suspender_no_sirve_al_reactivar` | cortar sin borrar los desafíos |
+  | 8 bis | `un_gestor_solo_reactiva_a_quien_suspendio_un_gestor` | el gestor reactiva a cualquiera; contar la primera suspensión |
+  | 8 bis | `la_baja_y_la_confirmacion_de_un_enlace_de_clave_a_la_vez_no_se_traban` | tomar el enlace antes que la cuenta |
+
+  A mano en `local` con `curl`: gestor sobre alumno 403; a sí mismo 409; suspender 204, `/me` 401 y login 403
+  `account-suspended`; reactivar 204 y la sesión vieja 401; baja con clave mala 401, con la buena 204 y login 401; tres
+  filas en `identity_account_change`.
+
+## T2 — Cambiar el rol
+
+- **Depende de:** T1
+- **Puede tocar:** lo de T1 y, en `courses`, la respuesta a `RoleCommitments` y el bloqueo al inscribir y asignar.
+- **No puede tocar:** el resto.
+- **Riesgo:** alto.
+- **Qué hacer:** contrato del rol.
+- **Listo cuando:** criterios 9 a 12 y `git gate` en verde.
+- **Evidencia:**
+
+## T3 — Devolverle el acceso a un administrador
+
+- **Depende de:** T1
+- **Puede tocar:** lo de T1 y `backend/README.md`.
+- **No puede tocar:** otros módulos.
+- **Riesgo:** alto.
+- **Qué hacer:** el comando y el endpoint que usa el código.
+- **Listo cuando:** criterios 13 a 15 y `git gate` en verde.
+- **Evidencia:**
+
+## T4 — Corregir el nombre propio
+
+- **Depende de:** ninguna
+- **Puede tocar:** lo de T1.
+- **No puede tocar:** otros módulos.
+- **Riesgo:** alto (está en `identity`).
+- **Qué hacer:** contrato del nombre.
+- **Listo cuando:** criterio 16 y `git gate` en verde.
+- **Evidencia:**
