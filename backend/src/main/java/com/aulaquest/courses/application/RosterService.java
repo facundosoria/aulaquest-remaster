@@ -76,8 +76,8 @@ public class RosterService {
 	/**
 	 * Agrega una persona, con las mismas reglas y el mismo tope que una fila del archivo.
 	 *
-	 * @throws ProblemException 400 si un dato no sirve y 409 si ya está o la lista está llena, con
-	 *     {@code errors: [{field, code}]}
+	 * @throws ProblemException 400 si un dato no sirve y 409 si ya está, los dos con
+	 *     {@code errors: [{field, code}]}; 409 sin esa lista si la lista está llena
 	 */
 	public RosterEntryView add(AuthenticatedUser user, UUID cohortId, String email, String firstNames,
 			String lastNames, String studentNumber) {
