@@ -336,4 +336,5 @@ tocar.
 | Se corrige y se anula | `..._lo_conserva_al_corregir_...`, `..._al_anular` | no conservar al corregir; fallar sin fecha de otro aprobado | comprobado |
 | Con un normal después | `con_un_normal_aprobado_despues_...` | reconocerlo solo por no tener un normal aprobado | comprobado |
 | Aprobado por una corrección vieja | `el_aprobado_por_una_correccion_vieja_...` | reconocerlo solo por la fecha | comprobado |
+| La fecha conservada no se mueve (revisión) | `la_fecha_conservada_no_se_mueve_...` | usar siempre la fecha del primer aprobado | comprobado |
 | Monedas, vidas y XP | los anteriores | no devolver la vida; tomar lo conservado como "ya aprobó" al pagar | comprobado |
