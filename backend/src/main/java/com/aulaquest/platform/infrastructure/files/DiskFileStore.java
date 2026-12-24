@@ -18,6 +18,7 @@ import java.util.HexFormat;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
@@ -42,11 +43,18 @@ class DiskFileStore implements FileStore {
 	/** La carpeta, o {@code null} si los archivos están apagados. */
 	private final Path root;
 	private final Function<Path, Space> space;
+	private final Supplier<UUID> ids;
 
 	record Space(long usable, long total) {
 	}
 
 	DiskFileStore(String dir, Function<Path, Space> space) {
+		this(dir, space, UUID::randomUUID);
+	}
+
+	/** @param ids de dónde salen los nombres; un test los elige para que dos subidas caigan en la misma subcarpeta */
+	DiskFileStore(String dir, Function<Path, Space> space, Supplier<UUID> ids) {
+		this.ids = ids;
 		this.root = prepare(dir);
 		this.space = space;
 	}
@@ -91,7 +99,7 @@ class DiskFileStore implements FileStore {
 			log.warn("El disco de los archivos tiene menos del 10 % libre: no se aceptan subidas.");
 			throw unavailable("No queda lugar en el servidor para subir archivos.");
 		}
-		UUID id = UUID.randomUUID();
+		UUID id = ids.get();
 		Path temporary = null;
 		Path moved = null;
 		try {
