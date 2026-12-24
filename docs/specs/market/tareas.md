@@ -257,4 +257,4 @@ test que lo cubre y al menos una rotura a propósito que ese test atrapa (`crite
 | 16 | `SellableItemsTest`; `SinEfectoIT.solo_se_publica_la_pocion`; `tienda.spec.ts` | la lista de producción con los cuatro; publicar sin mirar | comprobado |
 | 17 | `SinEfectoIT.una_oferta_vieja_...` | editar sin mirar | comprobado |
 | 18 | `SinEfectoIT.una_oferta_vieja_...` | la lista de la tienda, el detalle y la compra sin filtrar | comprobado |
-| 19 | `SinEfectoIT.lo_ya_comprado_queda_...` | ninguna propia: fija que la compra repetida no pasa por la lista | comprobado |
+| 19 | `SinEfectoIT.lo_ya_comprado_queda_...` | rechazar también la compra repetida (la encontró la revisión) | comprobado |

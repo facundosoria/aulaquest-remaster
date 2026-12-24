@@ -165,6 +165,9 @@ Comprar pedía la inscripción aunque el permiso lo tuvieran también el adminis
 
 ## Criterios de aceptación
 
+Desde T6 solo se venden los ítems que tienen efecto, hoy las vidas (criterios 16 a 19). Los criterios 1 y 6
+usan un escudo como ejemplo: valen para cuando el escudo entre en esa lista, y sus tests la registran completa.
+
 **Ofertas**
 
 1. Dado un docente con papel en una cohorte activa, cuando publica una oferta desde
