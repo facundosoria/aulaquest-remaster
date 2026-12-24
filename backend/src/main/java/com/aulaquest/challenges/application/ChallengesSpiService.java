@@ -75,7 +75,8 @@ public class ChallengesSpiService implements ChallengeDirectory, ChallengeResult
 	@Transactional(readOnly = true)
 	public int gradedAttempts(UUID cohortId, UUID studentId) {
 		requireTenant();
-		return attempts.countByCohortIdAndStudentIdAndStatus(cohortId, studentId, AttemptStatus.GRADED);
+		return attempts.countByCohortIdAndStudentIdAndStatusAndAnnulledAtIsNull(cohortId, studentId,
+				AttemptStatus.GRADED);
 	}
 
 	/**

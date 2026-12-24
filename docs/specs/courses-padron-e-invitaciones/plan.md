@@ -74,8 +74,10 @@
 ### Bloqueos
 
 - Importar e inscribir: la cohorte (`FOR UPDATE`, como hoy) y después la fila de la lista.
-- La tarea de envío: la fila (`SKIP LOCKED`) y después la cuenta, de a una por transacción. Inscribir también
-  bloquea la cuenta al final. No hay ciclo.
+- La tarea de envío: la fila (`SKIP LOCKED`), después la organización y después la cuenta, de a una por transacción
+  (`StudentInvitations.invite` toma las dos últimas). Inscribir también bloquea la cuenta al final. No hay ciclo.
+- Ante el 409 o el choque del contador de reenvíos, la tarea de envío y el registro reintentan **una vez** en una
+  transacción nueva; recién después la fila pasa a `CANNOT_INVITE`.
 - Inscribir por la lista conserva `requireStillStudent`: la cuenta se toma al final con `AccountLocks` y tiene que seguir
   siendo de alumno. Validada, publica `StudentEnrolled` y llama a `CourseValidations.studentValidated`, igual que aprobar.
 - Inscribir valida solo con una fila **sin usar** y el mismo correo de la cuenta. Ese correo está comprobado: la

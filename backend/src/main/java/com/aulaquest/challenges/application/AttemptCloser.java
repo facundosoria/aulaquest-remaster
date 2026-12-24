@@ -14,9 +14,11 @@ import com.aulaquest.challenges.domain.port.ChallengeVersions;
 import com.aulaquest.challenges.domain.port.Challenges;
 import com.aulaquest.challenges.domain.rules.ChallengeSettings;
 import com.aulaquest.challenges.domain.rules.CountedAttempt;
+import com.aulaquest.challenges.domain.rules.PrizeDue;
 import com.aulaquest.challenges.domain.rules.ResultStatus;
 import com.aulaquest.challenges.domain.rules.Rewards;
 import com.aulaquest.challenges.domain.rules.Verdict;
+import com.aulaquest.challenges.spi.AttemptKind;
 import com.aulaquest.challenges.spi.AttemptStatus;
 import com.aulaquest.challenges.spi.ChallengeContent;
 import com.aulaquest.challenges.spi.ChallengeResultStatus;
@@ -39,8 +41,8 @@ import org.springframework.transaction.annotation.Transactional;
  * El único que cierra un intento: la entrega, la tarea de vencimiento, el primer acceso a un intento
  * vencido y el aviso del contenido de que la nota está ({@code AttemptCompletion}) pasan por acá. Recibe el
  * resultado y el intento ya bloqueados (en ese orden) y decide: si el alumno ya no cursa, cancelado y la vida
- * liberada; si no, la nota del contenido, el veredicto, el premio, la liquidación con {@code economy} (lo último
- * que se bloquea), la vida que devuelve uno de recuperación aprobado y el resultado del alumno.
+ * liberada; si no, la nota del contenido, el veredicto, el premio y la vida (según lo que valga en ese momento:
+ * otro intento aprobado los anula), la liquidación con {@code economy} (lo último que se bloquea), la vida que devuelve uno de recuperación aprobado y el resultado del alumno.
  *
  * <p>Antes de pedir la nota le pregunta al contenido si ya la tiene ({@code startGrading}). Si contesta
  * {@code PENDING}, el intento no se cierra: queda abierto, en corrección, con la hora y quién lo iba a cerrar
@@ -145,10 +147,16 @@ class AttemptCloser {
 		ChallengeSettings settings = versions.findById(attempt.versionId()).orElseThrow().settings();
 		BigDecimal score = content.grade(attempt.id());
 		boolean passed = Verdict.passed(score, settings.approvalThreshold());
-		Rewards.Award award = Rewards.award(passed, attempt.rewardsSuppressed(), attempt.rewardCoins(),
-				attempt.rewardXpMax(), score);
+		// Con el resultado bloqueado: si otro intento normal tiene aprobado el desafío ahora, este no paga ni cuesta la
+		// vida que puso en juego. Uno de recuperación no depende de los demás.
+		boolean passedElsewhere = !attempt.isRecovery() && attempts.existsByChallengeIdAndStudentIdAndKindAndPassedTrueAndAnnulledAtIsNull(
+				attempt.challengeId(), attempt.studentId(), AttemptKind.NORMAL);
+		attempt.decideRewards(passedElsewhere);
+		int due = PrizeDue.coins(passed, attempt.rewardCoins(),
+				attempts.unrecoveredCoins(attempt.challengeId(), attempt.studentId(), attempt.id()), passedElsewhere);
+		Rewards.Award award = Rewards.award(passed, passedElsewhere, due, attempt.rewardXpMax(), score);
 		SettlementReceipt receipt = stakes.settle(new ChallengeSettlement(attempt.cohortId(), attempt.studentId(),
-				attempt.id(), passed, BigDecimal.valueOf(award.coins()), challenge.title()));
+				attempt.id(), passed, BigDecimal.valueOf(award.coins()), challenge.title(), passedElsewhere));
 		// Si la cuenta ya estaba en el máximo, economy no acredita: el intento dice lo que se pagó.
 		int coins = receipt.coinEntryId() == null ? 0 : award.coins();
 		// Uno de recuperación aprobado devuelve una vida, cortada en el máximo; desaprobado, nada. Cada uno aprobado
@@ -175,7 +183,8 @@ class AttemptCloser {
 	/** El resultado se recalcula con todos los intentos corregidos del alumno en el desafío. */
 	private void settle(Result result, ChallengeSettings settings, boolean passedNow, Instant now) {
 		List<CountedAttempt.Graded> graded = attempts
-				.findByChallengeIdAndStudentIdAndStatus(result.challengeId(), result.studentId(), AttemptStatus.GRADED)
+				.findByChallengeIdAndStudentIdAndStatusAndAnnulledAtIsNull(result.challengeId(), result.studentId(),
+						AttemptStatus.GRADED)
 				.stream()
 				.map(a -> new CountedAttempt.Graded(a.id(), a.number(), a.score(), Boolean.TRUE.equals(a.passed())))
 				.toList();
