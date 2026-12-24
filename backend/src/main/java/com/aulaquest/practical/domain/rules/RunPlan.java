@@ -29,6 +29,7 @@ import tools.jackson.core.json.JsonFactory;
 public final class RunPlan {
 
 	public static final int SCHEMA = 1;
+	public static final int REFERENCE_SCHEMA = 2;
 	public static final int STRIP_COMPONENTS = 1;
 
 	private static final JsonFactory JSON = JsonFactory.builder()
@@ -42,6 +43,15 @@ public final class RunPlan {
 	public static String json(List<PlanSuite> suites) {
 		return "{\"schema\":" + SCHEMA + ",\"stripComponents\":" + STRIP_COMPONENTS + ",\"suites\":" + suitesJson(suites)
 				+ "}";
+	}
+
+	/**
+	 * El plan de la prueba de la solución ({@code grading-confianza/plan.md}, "Plan de corrida"): {@code schema} 2 le
+	 * dice al worker que ponga {@code tests/reference/} encima de {@code main}. El de las entregas no cambia.
+	 */
+	public static String referenceJson(List<PlanSuite> suites) {
+		return "{\"schema\":" + REFERENCE_SCHEMA + ",\"stripComponents\":" + STRIP_COMPONENTS
+				+ ",\"solution\":\"REFERENCE\",\"suites\":" + suitesJson(suites) + "}";
 	}
 
 	/** Los bytes del plan de corrida en UTF-8: lo que mide el tope de {@link ContentRules#MAX_SUITES_BYTES}. */
