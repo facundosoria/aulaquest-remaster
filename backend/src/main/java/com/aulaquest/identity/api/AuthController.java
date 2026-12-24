@@ -104,7 +104,7 @@ public class AuthController {
 	@PublicEndpoint
 	@PostMapping("/activation")
 	public ResponseEntity<Void> activate(@Valid @RequestBody ActivationRequest request) {
-		invitations.activate(request.token(), request.password());
+		invitations.activate(request.token(), request.password(), request.termsVersion());
 		return ResponseEntity.noContent().build();
 	}
 
