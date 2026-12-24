@@ -45,6 +45,8 @@ final class OfficeDocument {
 	static final long MAX_UNCOMPRESSED = 200L * 1024 * 1024;
 	/** Las partes que se leen a memoria: el índice de tipos y las relaciones. */
 	static final int MAX_XML = 1024 * 1024;
+	/** Todos juntos: en un documento común suman menos de 100 KB. */
+	static final int MAX_XML_TOTAL = 4 * 1024 * 1024;
 	/** Elementos de todos los índices y relaciones juntos, y cuánto pueden anidarse. */
 	static final int MAX_ELEMENTS = 50_000;
 	private static final int MAX_DEPTH = 2;
@@ -79,6 +81,9 @@ final class OfficeDocument {
 			"FeaturePropertyBag", "slide", "slideLayout", "slideMaster", "slideUpdateInfo", "notesMaster", "notesSlide",
 			"handoutMaster", "presProps", "viewProps", "tags", "revisionInfo", "changesInfo")
 			.map(name -> name.toLowerCase(Locale.ROOT)).collect(Collectors.toUnmodifiableSet());
+
+	/** Lo único a donde puede llevar un enlace que sale del documento. */
+	private static final List<String> LINK_STARTS = List.of("http://", "https://", "mailto:", "#");
 
 	/** La plantilla propia que Word anota: un archivo de una unidad del equipo, nunca un servidor. */
 	private static final Pattern LOCAL_TEMPLATE = Pattern.compile("file:///[A-Za-z]:(?:/|\\\\|%5[Cc]).*");
@@ -192,9 +197,12 @@ final class OfficeDocument {
 		return begins(head, 'P', 'K', 3, 4);
 	}
 
-	/** Ningún tipo empieza como un documento OLE ni como un ejecutable; los XML y las imágenes, como lo que son. */
+	/**
+	 * Ninguna parte empieza como un documento OLE, un ejecutable o un ZIP (el libro incrustado, que sí lo es, no pasa
+	 * por acá); los XML y las imágenes, como lo que son.
+	 */
 	private static boolean startsAs(String declared, byte[] head) {
-		if (begins(head, 0xD0, 0xCF, 0x11, 0xE0) || begins(head, 'M', 'Z')) {
+		if (begins(head, 0xD0, 0xCF, 0x11, 0xE0) || begins(head, 'M', 'Z') || isZip(head)) {
 			return false;
 		}
 		if (head.length == 0) {
@@ -311,6 +319,9 @@ final class OfficeDocument {
 		if (!RELATIONSHIP_NAMES.contains(name)) {
 			return false;
 		}
+		if (name.equals("hyperlink")) {
+			return isAllowedLink(mode, target);
+		}
 		if (mode.isEmpty() || mode.equals("Internal")) {
 			// Adentro del documento se apunta con una ruta: ni esquema, ni unidad, ni servidor.
 			int colon = target.indexOf(':');
@@ -322,11 +333,21 @@ final class OfficeDocument {
 			return false;
 		}
 		return switch (name) {
-			case "hyperlink" -> true;
 			case "attachedtemplate" -> LOCAL_TEMPLATE.matcher(target).matches();
 			case "image", "hdphoto", "media", "audio", "video" -> throw linkedMedia();
 			default -> false;
 		};
+	}
+
+	/** Un relativo o {@code \\\\servidor} no trae esquema: por eso tiene que empezar con uno de la lista. */
+	private static boolean isAllowedLink(String mode, String target) {
+		String start = target.toLowerCase(Locale.ROOT);
+		boolean knownMode = mode.isEmpty() || mode.equals("Internal") || mode.equals("External");
+		if (knownMode && LINK_STARTS.stream().anyMatch(start::startsWith)) {
+			return true;
+		}
+		throw rejected("blocked-link", "El documento tiene un enlace que no es web ni de correo: a un archivo, a otra "
+				+ "carpeta o a un servidor. Quitalo o cambialo por una dirección http o https, y volvé a subirlo.");
 	}
 
 	private static ProblemException linkedMedia() {
@@ -347,6 +368,7 @@ final class OfficeDocument {
 	private static final class Budget {
 
 		private long spent;
+		private long indexBytes;
 		private long entries;
 		private int elements;
 
@@ -367,7 +389,8 @@ final class OfficeDocument {
 			try (InputStream in = zip.getInputStream(entry)) {
 				bytes = in.readNBytes(MAX_XML + 1);
 			}
-			if (bytes.length > MAX_XML) {
+			indexBytes += bytes.length;
+			if (bytes.length > MAX_XML || indexBytes > MAX_XML_TOTAL) {
 				throw new TooBig();
 			}
 			spend(bytes.length);

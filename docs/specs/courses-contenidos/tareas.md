@@ -109,6 +109,10 @@ archivos de prueba se arman en el test: no se sube material de nadie.
   | Macros u OLE declarados como otra cosa | comprobado | `cada_parte_empieza_...`, `solo_valen_las_relaciones_...`, `el_libro_incrustado_...` | no mirar OLE ni `MZ`; no mirar XML ni imagen; sin lista de relaciones; no abrir el incrustado; dos niveles |
   | Índice y nombres tramposos | comprobado | `el_indice_las_entradas_...` | `.rels` con otro tipo; entradas repetidas; unidad en el nombre; sin `PK`; sin `WEBP` |
   | Afuera solo enlace y plantilla local, y el motivo | comprobado | `afuera_solo_apuntan_...`, `una_imagen_enlazada_...` | destino absoluto interno; cualquier plantilla; modo raro; sin motivo |
+  | Un ZIP disfrazado de fuente, impresora, propiedad o video | comprobado | `un_zip_solo_entra_como_el_libro_...` | no mirar `PK` |
+  | Tope a índice y relaciones juntos | comprobado | `el_indice_y_las_relaciones_juntos_...` | sin tope a la suma |
+  | Enlaces: web, correo o el mismo documento | comprobado | `un_enlace_solo_lleva_...` | aceptar cualquier enlace |
+  | Windows-1252 solo si no es UTF-8 | comprobado | `un_texto_en_windows_1252_...` | probarlo también tras un control |
   | Windows-1252 | comprobado | `un_texto_en_windows_1252_...` | solo UTF-8 |
   | Con el corpus público de Apache POI (659 DOCX, XLSX y PPTX, fuera del repo) | comprobado: 529 aceptados, ninguna excepción | | |
   | Con documentos reales de Word, Excel o PowerPoint | no pude comprobar | | |
@@ -133,6 +137,7 @@ archivos de prueba se arman en el test: no se sube material de nadie.
   | 15: limpiar lo viejo de `tmp` | no hecho: es de T7 | | |
   | 16: 10, 4, 2 por persona y 10 minutos | comprobado sin HTTP; por el endpoint es de T6 | `TransferenciasTest` | no soltar el lugar; sin tope por persona; sin tiempo máximo |
   | Disco lleno o carpeta que desaparece al subir: 503 | comprobado, simulando la falla; con un disco lleno de verdad lo vio la revisión (daba 500) | `DiskFileStoreTest.una_falla_del_disco_...` | dejar salir la falla; crear la carpeta que falta |
+  | Dos subidas que estrenan la misma subcarpeta | comprobado | `DiskFileStoreTest.dos_subidas_que_estrenan_...` | no tolerar que ya exista |
   | La carpeta se fuerza a disco después de mover | no pude comprobar: Windows no deja abrirla y un corte de luz no se prueba | | |
   | 17: sin carpeta arranca | comprobado; el 503 al subir es de T10 | `ArchivosApagadosIT`, `sin_carpeta_o_...` | dar por disponible sin carpeta |
 
@@ -178,7 +183,8 @@ archivos de prueba se arman en el test: no se sube material de nadie.
 - **Puede tocar:** `platform` (la limpieza), `courses` (`FileReferences`), sus tests
 - **No puede tocar:** los endpoints
 - **Riesgo:** alto, borra archivos
-- **Qué hacer:** la tarea nocturna como en `plan.md`. **Mira todas las organizaciones** antes de borrar.
+- **Qué hacer:** la tarea nocturna como en `plan.md`. **Mira todas las organizaciones** antes de borrar. Y al arrancar,
+  si la carpeta está vacía y la base tiene archivos, avisar en el log: es un disco sin montar o perdido.
 - **Listo cuando:** criterios 14 y 15, y que con una carpeta vacía o un módulo que falla no borra nada, y un test con dos
   organizaciones que tienen archivos en uso y borrados + gate en verde.
 - **Evidencia:** `LimpiezaDeArchivosIT`, con un archivo subido 60 días antes; roturas: contar los 7 días desde la subida, mirar una sola
