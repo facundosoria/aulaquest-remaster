@@ -4,14 +4,14 @@
 
 ## Enfoque
 
-- **Primero lo que necesitan los prácticos.** La primera entrega (T1 a T3) es solo corregir. Trabaja sobre el intento de
+- **Primero lo que necesitan los prácticos.** La primera entrega (T1, T10, T2 y T3) es solo corregir. Trabaja sobre el intento de
   `challenges`, que es igual para teóricos y prácticos: no espera a `practical` ni lo toca. Contesta la pregunta n.º 1 de
   `docs/specs/grading-confianza/spec.md`. T9, de la misma entrega, suma el práctico que quedó sin corregir y sí toca
   `practical`.
 - **El corrector no pisa al docente.** `AttemptCompletion.complete` sobre un intento cerrado ya no hace nada; se fija
   con un test. `practical` conserva la nota automática como dato suyo; la que vale se lee de `challenges`.
 - **Poner la nota a un práctico sin corregir (T9)** es el mismo `POST corrections`, sobre un intento en corrección:
-  1. `GradeCorrector` toma la cohorte, el resultado y el intento, como siempre. Si está en corrección, le pregunta al
+  1. `GradeCorrector` toma el resultado, el intento y la cohorte, como siempre. Si está en corrección, le pregunta al
      contenido con `ChallengeContent.lockForManualGrade`;
   2. `practical` **bloquea el espacio** (`practical_workspace`), la misma fila que bloquean la entrega del alumno
      (`startGrading`) y la repetición del docente, y bajo ese bloqueo lee las entregas: la más nueva por `created_at`
@@ -27,7 +27,7 @@
   | Nota y resultado del corrector | Nada: si hay algo en cola, la nota es 409. Uno de una entrega ya `FAILED` se ignora por su clave | — |
   | Dos docentes | El resultado y la revisión esperada | El segundo, 409 |
 
-  El orden es cohorte, resultado, intento, espacio y cuenta de `economy`. La repetición toma espacio, entrega y cola, y
+  El orden es el de todos: resultado, intento, cohorte, espacio (el contenido) y cuenta de `economy`. La repetición toma espacio, entrega y cola, y
   no bloquea nada de `challenges`: no hay ciclo.
 - **`gradeNotice` lo decide un solo punto**, `GradeNotice` (lo crea `grading-confianza/T13`). Acá se le suma "la nota que
   se muestra no la puso el docente", y lo usan todas las respuestas nuevas.
@@ -40,19 +40,27 @@
   `spi`. Un solo lugar define "intento válido" (corregido y sin anular) y lo usan el resultado, el
   presupuesto, "ya aprobó" y la planilla.
 - **Un solo servicio, `GradeCorrector`**, hace corregir y anular en una transacción:
-  1. cohorte `FOR SHARE` con `CohortMemberships.confirmStudying`; después resultado e intento, y se
-     releen. Es el orden de hoy. La hora se toma acá;
+  1. los bloqueos, en el orden que ya usa `AttemptService.openLocked` (`challenges/domain/port/RowLocks.java`): desafío
+     (compartido), resultado, intento, cohorte `FOR SHARE` con `CohortMemberships.confirmStudying`, contenido (solo T9) y,
+     al final, la cuenta de `economy`. Cada fila se relee al bloquearla. La hora se toma después de `confirmStudying`;
   2. pedido repetido (por `id`) antes que nada; después, revisión esperada y estado;
   3. nota, aprobado y experiencia con el umbral y los premios congelados; resultado recalculado desde los
      intentos válidos (camino propio: `Result.settle` no deja bajar un aprobado, y sigue sin dejar);
   4. `ChallengeStakes.adjust`, la cuenta al final;
   5. la revisión, con lo que `economy` movió de verdad, y los eventos.
-- **`economy` calcula la diferencia desde su propio libro:** lo que corresponde menos la suma de los
-  asientos de ese intento. Ir y volver no acumula errores. Reemplaza a los "estados" del viejo.
-- **No se paga dos veces.** Lo no recuperado queda en `challenges_attempt.unrecovered_coins`. Al cobrar
-  (corregir o cerrar), el premio es el congelado menos lo no recuperado del alumno en ese desafío, y es 0 si
-  otro intento válido ya aprobó. Eso obliga a que `AttemptCloser` lo mire **al cerrar** además de al abrir:
-  una corrección puede aprobar el desafío mientras el alumno tiene otro intento abierto.
+- **Las monedas siguen una sola fórmula**, la de `spec.md` ("La cuenta de las monedas"). `challenges` decide si cambió el
+  veredicto y calcula *lo que corresponde*; `economy` resta los asientos de ese intento desde su propio libro, corta y
+  dice cuánto movió y cuánto quedó pagado. **Sin cambio de veredicto no se llama a `economy`:** la constancia es la
+  revisión.
+- **Lo no recuperado** queda en `challenges_attempt.unrecovered_coins` y se resta solo al pagar **otro** intento. El mismo
+  ya lo tiene en sus asientos: restarlo dos veces era el error de la versión anterior.
+- **El premio y la vida se deciden al cerrar**, no al abrir. `AttemptCloser` mira, con el resultado bloqueado, si otro
+  intento `NORMAL` válido está aprobado, y vuelve a escribir `rewards_suppressed`; corregir hace lo mismo cuando cambia
+  el veredicto. Si otro aprobó y este desaprueba, `settle` lleva `keepLife` y la reserva se libera con el motivo
+  `ALREADY_PASSED` (propuesta, pregunta 4).
+- **Qué vida se mueve al corregir** sale de la reserva del intento: `PASSED` se puede perder, `COMMITTED` se puede
+  devolver, y `CANCELLED`, `ACCOUNT_CLOSED` (retiro) y `ALREADY_PASSED` no se tocan. En uno de recuperación, de si
+  devolvió una.
 
 ## Contratos
 
@@ -83,7 +91,8 @@
 
 ### Datos
 
-- `db/migration/challenges`: `challenges_attempt` suma `revision` (0) y `unrecovered_coins` (0, no negativo); con la
+- Toda migración lleva una fecha posterior a la última de `develop` al juntar (hoy `V202612240100`).
+- `db/migration/challenges`: `challenges_attempt` suma `revision` (0) y `unrecovered_coins numeric(12,2)` (0, no negativo); con la
   segunda entrega, `annulled_at` y `annulled_by`, con `CHECK` de que solo se anula lo corregido.
   `challenges_grade_revision`: `id` (el del pedido), `organization_id`, `attempt_id`, `number`, `kind`
   (`CORRECTION`, `ANNULMENT` y, con T9, `MANUAL_GRADE`, la única sin valores anteriores), `reason varchar(500)`, antes y después de nota, aprobado y experiencia,
@@ -91,14 +100,16 @@
   `(organization_id, attempt_id, number)`.
 - `db/migration/economy`: tipos `CHALLENGE_ADJUST_CREDIT` y `CHALLENGE_ADJUST_DEBIT` de moneda y de vida en
   los `CHECK`; `economy_settlement_adjustment` (constancia), único `(organization_id, revision_id)`, también
-  cuando no movió nada. `Settlement` sigue inmutable.
+  cuando no movió nada. El motivo `ALREADY_PASSED` en el `CHECK` de `economy_life_hold`. `Settlement` sigue inmutable.
 
 ### `spi`
 
 - `economy.spi.ChallengeStakes.adjust(SettlementAdjustment)`: `{revisionId, attemptId, cohortId, studentId,
-  targetCoins, lifeOutcome (LOST, NOT_LOST, RECOVERED, NOT_RECOVERED, UNTOUCHED), description}` →
-  `{coinsMoved, coinsMissing, livesMoved, repeated}`. `MANDATORY`. Misma revisión con otro contenido, 409.
+  passed, targetCoins, lifeOutcome (LOST, NOT_LOST, RECOVERED, NOT_RECOVERED, UNTOUCHED), description}` →
+  `{coinsMoved, coinsKept, livesMoved, repeated}`. `coinsKept` es lo que el intento sigue teniendo pagado: si quedó
+  desaprobado, es lo no recuperado. `MANDATORY`. Misma revisión con otro contenido, 409; cuenta cerrada, 409.
   El débito se corta en las monedas disponibles; la vida, en las no reservadas y en `PAR-12`.
+- `economy.spi.ChallengeSettlement` suma `keepLife`, con un constructor sin él para quien ya lo usa.
 - `challenges.spi.ChallengeContent.lockForManualGrade(UUID attemptId)` → `boolean`, por defecto `false`. Se llama con el
   resultado y el intento bloqueados: dice si el docente puede poner la nota y deja frenada cualquier entrega nueva hasta
   el fin de la transacción. Solo `practical` lo implementa.
@@ -122,16 +133,17 @@
 
 ## Con qué choca
 
-- **`grading-confianza`** (rama `tarea/grading-confianza-spec`): no se cambia. Su lista de entregas para mirar es donde
+- **`grading-confianza`** (su spec y su T13 ya están en `develop`; T14 falta): no se cambia. Su lista de entregas para mirar es donde
   el docente encuentra qué corregir. La corrección de acá tiene que estar **antes de usar prácticos que deciden una
-  aprobación**. Su T13 toca los mismos archivos que T3, T4 y T7: van después de ella. T9 va después de su T14, porque
-  cambia "repetir". Su spec nombra T1 a T3 como lo que hace falta: ahora es T1, T2, T3 y T9.
+  aprobación**. `GradeNotice` ya existe y acá se amplía. T9 va después de su T14, porque
+  cambia "repetir", y de `practical/T8`. Su spec nombra T1 a T3 como lo que hace falta: ahora es T1, T10, T2, T3 y T9.
 - **`practical`** (sus entregas todavía no están en el código): cuando muestre la nota de una entrega tiene que decir que
   es la automática y tomar de `challenges` la vigente. Va en la tarea de `practical` que haga esa pantalla.
 - **`theoretical-correccion`:** sin cambios. Con la clave visible solo al aprobar, una corrección puede
   mostrarla u ocultarla.
 - **`courses-padron-e-invitaciones` y `courses-contenidos`:** no comparten archivos salvo `courses.spi`,
-  donde cada una suma el suyo, `PLAN.md` y el mapa.
+  donde cada una suma el suyo, `PLAN.md` y el mapa. Orden sugerido entre las tres: T1 a T3 de esta y la primera entrega
+  de material; después la lista del curso; al final T9 y los archivos.
 - **`market`:** devolver una compra después de una corrección acredita normalmente; lo no recuperado no se
   cobra de ahí.
 
@@ -141,7 +153,9 @@
 |---|---|
 | 1, 2, 3 | `CourseGradeTest` |
 | 4, 5, 6 | `PlanillaIT` (cuenta consultas) |
-| 7 a 13 | `CorregirNotaIT`, `CorrectionRulesTest`, `AjusteDeLiquidacionIT` |
+| 7 a 13 | `CorregirNotaIT`, `CorrectionRulesTest` (la tabla de monedas, fila por fila), `AjusteDeLiquidacionIT`, `AjusteDeVidasIT` |
+| 30 | `AjusteDeVidasIT`, `CorregirNotaIT` |
+| 31, 32 | `PremioAlCerrarIT` (la regla), `CorregirNotaIT` (con la corrección de verdad) |
 | 14 a 17 | `AnularIntentoIT` |
 | 18, 19, 20 | `CorregirConcurrenteIT` (hilos y transacciones reales) |
 | 23, 24, 25 | `CorregirPracticoIT`, con el contenido `PRACTICAL` de prueba de `challenges` |
@@ -154,7 +168,7 @@
 ## Riesgos
 
 - **Plata y vidas** (zona de lectura completa). Una diferencia mal calculada crea o borra monedas. Se cubre
-  con `EconomyInvariants` después de cada test y una secuencia larga de idas y vueltas.
+  con `EconomyInvariants` después de cada test, la tabla de casos y una secuencia larga de idas y vueltas.
 - **Un lugar que siga contando anulados.** Hoy hay tres consultas en `AttemptService` y `ChallengeService`;
   T4 las pasa todas por la misma definición.
 - **El alumno gasta rápido.** Con la recomendación de la pregunta 1, quien gasta antes de la corrección sale

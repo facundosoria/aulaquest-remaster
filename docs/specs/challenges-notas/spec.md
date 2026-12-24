@@ -18,7 +18,7 @@ mal, no hay forma de cambiarla: lo único que puede hacer es ajustar monedas a m
 
 **Con los prácticos es más urgente.** Su nota automática es orientativa: un alumno decidido puede falsearla, y si
 de ella depende una aprobación el docente tiene que mirar el código (`docs/specs/grading-confianza/spec.md`, "Lo que
-esto no garantiza", todavía en la rama `tarea/grading-confianza-spec`; `PLAN.md` §11 n.º 401). Pero hoy, si lo mira
+esto no garantiza"; `PLAN.md` §11 n.º 401). Pero hoy, si lo mira
 y no está de acuerdo, no puede hacer nada, y esa aprobación ya pagó monedas y abrió el camino (misma spec,
 "Preguntas para el dueño" n.º 1). Lo que falta para eso es la primera entrega de esta spec.
 
@@ -58,7 +58,10 @@ y no está de acuerdo, no puede hacer nada, y esa aprobación ya pagó monedas y
   una; al aprobar se devolvía la perdida, sin pasar el máximo
   (`acc/services/impl/challenges/ChallengeLifeShieldAdjuster.java:86-151`).
 - **Camino:** de aprobado a desaprobado, sin otro intento aprobado, el nodo se reabría y lo que dependía
-  de él se volvía a cerrar (`rm/services/ProgressService.java:370-383`).
+  de él se volvía a cerrar (`rm/services/ProgressService.java:302-325`, `:360-372`). Un nodo de examen no se
+  reabría (`cannotReopen`, mismo lugar).
+- **Intentos de recuperación:** sin monedas. Al desaprobar se sacaba la vida que habían devuelto; al aprobar se
+  daba, hasta el máximo (`acc/services/impl/challenges/ChallengeLifeShieldAdjuster.java`, `adjustRecovery`).
 
 **Anular**
 
@@ -68,10 +71,12 @@ y no está de acuerdo, no puede hacer nada, y esa aprobación ya pagó monedas y
 - Para uno ya corregido había una "reversión": una sola vez, con motivo, devolvía lo económico pero
   **dejaba la nota y el nodo como estaban** (`ec/attempts/service/AttemptReversal.java:94-136`,
   `rm/services/AttemptReversalService.java:52-75`). Las dos eran del docente y del administrador
-  (`reg:2244-2267`).
+  (`reg:2244-2267`); cambiar la nota total de un teórico, solo del docente.
 
-- Eso valía para los teóricos. Un práctico esperando nota se corregía a mano en el motor
-  (`ec/attempts/service/ManualGradingService.java:99-153`), que no aceptaba teóricos.
+**Poner a mano la nota de un práctico**
+
+- El motor la aceptaba solo si el desafío estaba configurado como manual, o mixto y ya con resultado. Uno automático,
+  nunca; un teórico, tampoco (`ec/attempts/service/ManualGradingService.java:99-153`, la condición en `:135`).
 
 ## Qué se quiere lograr
 
@@ -88,7 +93,7 @@ práctico que decida una aprobación**. No necesita la planilla: el docente lleg
 - **Poner la nota de un práctico que quedó sin corregir.** Si la última entrega falló y no hay ninguna en la cola, el
   docente mira el código y pone la nota, con motivo. El intento se cierra como si la hubiera puesto el corrector. Sin
   esto queda abierto y no deja archivar el desafío ni la cohorte (`docs/specs/grading-confianza/spec.md`, "Comparar una
-  entrega").
+  entrega"). Es una función nueva: el viejo no lo permitía en un práctico automático.
 - **El aviso de que la nota es orientativa** (`gradeNotice`) acompaña toda nota automática de un práctico que ve el
   personal, también en la planilla, al corregir y en el historial. La que puso el docente no lo lleva, y al alumno no le
   llega.
@@ -99,16 +104,54 @@ práctico que decida una aprobación**. No necesita la planilla: el docente lleg
 
 | | La nota deja de aprobar, o se anula | La nota pasa a aprobar |
 |---|---|---|
-| **Monedas** | Se sacan las que dio. Si ya las gastó, se sacan las que tenga: el saldo nunca queda en negativo. Lo que faltó queda anotado y el docente lo ve | Se acreditan las que correspondían al abrir el intento |
+| **Monedas** | Se sacan las que dio. Si ya las gastó, se sacan las que tenga: el saldo nunca queda en negativo. Lo que faltó queda anotado y el docente lo ve | Se acredita el premio fijado al abrir el intento, menos lo que el alumno ya conserva de ese desafío |
 | **Experiencia** | Se descuenta entera: no se gasta | Se suma según la nota |
-| **Vida** | Si el intento puso una en juego y aprobó, la pierde ahora, si tiene alguna libre. Si se anula uno que la había perdido, la recupera | Recupera la que perdió, sin pasar el máximo |
-| **Camino** | Los nodos que dependían se vuelven a cerrar. Lo que ya resolvió adelante conserva su nota y su premio, y un intento ya abierto sigue | Se abren |
+| **Vida** | Si el intento puso una en juego y aprobó, la pierde ahora, si tiene alguna libre. Uno de recuperación pierde la que había devuelto. Si se anula uno que la había perdido, la recupera | Recupera la que perdió, sin pasar el máximo. Uno de recuperación devuelve una, igual |
+| **Camino** | Los nodos que dependían se vuelven a cerrar. Lo que ya resolvió adelante conserva su nota y su premio, y un intento ya abierto sigue. La excepción del viejo para los nodos de examen no aplica: acá no hay (`docs/specs/roadmap/spec.md`, "Fuera de alcance") | Se abren |
 
-- Si aprueba igual y solo cambia el número, cambia la experiencia; monedas y vidas no se tocan.
+- **Si no cambia aprobado o desaprobado, monedas y vidas no se tocan**, como en el viejo. De 70 a 90 cambia la
+  experiencia; de 40 a 45, solo la nota.
 - **No se cobra dos veces.** Un desafío paga un premio por alumno. Lo que quedó sin poder descontar se
   resta del próximo premio **de ese mismo desafío**; no es una deuda para otras cosas.
+- Una vida que se liberó porque el alumno fue retirado no vuelve a jugarse si lo reinscriben
+  (`docs/specs/courses/spec.md`, "Reinscripción"): corregir ese intento no la saca.
 - El premio va con su intento: si se anula el que pagó y hay otro aprobado, el desafío sigue aprobado
   pero el premio no pasa al otro. El docente lo ve antes de confirmar y puede compensar a mano.
+
+**La cuenta de las monedas.** Una sola regla, para cerrar, corregir y anular:
+
+> Solo si cambia el veredicto: **movimiento = lo que corresponde − lo que el intento ya tiene pagado.**
+
+- *Lo que corresponde*, si queda desaprobado o anulado: 0. Si queda aprobado: el premio fijado al abrir, menos lo no
+  recuperado de los **otros** intentos del alumno en ese desafío; nunca menos de 0, sin centavos, y 0 si otro intento
+  normal válido ya lo tiene aprobado.
+- *Lo que ya tiene pagado:* la suma de los asientos de ese intento.
+- Al sacar, el movimiento se corta en las monedas disponibles. Al aprobar nunca se saca, y se corta en el saldo máximo.
+- *Lo no recuperado* de un intento: si queda desaprobado o anulado, lo que siga teniendo pagado; si aprueba, 0.
+
+Casos, con un premio de 100. "Pagado" y "no recuperado" son del intento A, después del paso:
+
+| Caso | Saldo antes | Corresponde | Movimiento | Pagado | No recuperado |
+|---|---|---|---|---|---|
+| Sube: A de 50 a 70 | 0 | 100 | +100 | 100 | 0 |
+| Baja: A de 70 a 40, sin gastar | 100 | 0 | −100 | 0 | 0 |
+| Baja con saldo gastado: A de 70 a 40 | 30 | 0 | −30 | 70 | 70 |
+| … y vuelve a aprobar: A de 40 a 70 | 0 | 100 | +30 | 100 | 0 |
+| … o dos cambios seguidos: A de 40 a 45, y ganó 50 en otro desafío | 50 | — | 0 | 70 | 70 |
+| … y después A de 45 a 70 | 50 | 100 | +30 | 100 | 0 |
+| … o aprueba otro intento, B | 0 | 100 − 70 = 30 | +30, a B | 70 | 70 |
+| Sigue aprobado: A de 70 a 90, y el saldo máximo solo dejó pagar 60 | máximo | — | 0 | 60 | 0 |
+| Baja ese mismo: A de 90 a 40 | 60 o más | 0 | −60 | 0 | 0 |
+
+### Si el alumno tiene otro intento abierto de ese desafío
+
+Hoy, al abrir queda fijado si ese intento paga y si arriesga una vida. Una corrección puede cambiar lo que valía en ese
+momento, así que las dos cosas se miran de nuevo **al cerrarlo**:
+
+- **Se bajó el que estaba aprobado:** si el abierto aprueba, paga según la cuenta de arriba. Si desaprueba, no pierde una
+  vida: al abrirlo no arriesgó ninguna.
+- **Se subió otro a aprobado:** si el abierto aprueba, no paga. Si desaprueba, **no pierde la vida que arriesgó**: se la
+  devuelve. *Propuesta, pregunta 4.*
 
 ### La nota final y la condición
 
@@ -155,18 +198,30 @@ sola: la respuesta lo avisa.
    resultado queda aprobado, se acreditan las monedas congeladas y la experiencia de 70, y se abre el nodo
    siguiente.
 8. Dado un 70 que pagó 100 monedas y el alumno tiene 30, cuando se corrige a 40, entonces el saldo queda en
-   0, quedan anotadas 70 sin recuperar, la experiencia baja entera y el nodo siguiente se cierra.
+   0, quedan anotadas 70 sin recuperar, la experiencia baja entera y el nodo siguiente se cierra. Cada fila de la tabla
+   de monedas tiene su test.
 9. Dado el caso anterior, cuando se corrige otra vez a 70, o aprueba otro intento del desafío, entonces
-   cobra 30: en total nunca más de 100 por ese desafío.
+   cobra 30: en total nunca más de 100 por ese desafío. Si en cambio pasa de 40 a 45 y mientras tanto ganó 50 en otro
+   desafío, esas 50 no se tocan, y al volver a 70 cobra 30.
 10. Con una vida perdida y corregido a aprobado, la recupera; con el máximo, no, y no es un error. Con una
     vida en juego y corregido a desaprobado, la pierde; si no tiene libres, no pasa nada más. Ir y volver
-    varias veces nunca suma ni resta más de una.
-11. De 70 a 90, los dos aprobados: cambia la experiencia y no hay asiento en `economy`.
+    varias veces nunca suma ni resta más de una. Si la vida se liberó por un retiro, corregir no la saca.
+11. De 70 a 90, los dos aprobados: cambia la experiencia y no hay asiento en `economy`, tampoco si el premio se había
+    cortado por el saldo máximo.
 12. Motivo vacío o de más de 500 caracteres, nota fuera de 0 a 100 o con tres decimales: 400. La misma nota
     que ya tiene, un intento abierto, en corrección (salvo el 26), cancelado o anulado: 409.
-13. Con la cohorte archivada o el alumno retirado: 409 y no cambia nada.
+13. Con la cohorte archivada, el alumno retirado, o la cuenta de `economy` todavía cerrada (se perdió el aviso de una
+    reinscripción) cuando hay que mover algo: 409 y no cambia nada, tampoco la nota.
+30. Dado un intento de recuperación aprobado que devolvió una vida, cuando se corrige a desaprobado, entonces se saca esa
+    vida si hay una libre; al revés, la devuelve, hasta el máximo. Nunca mueve monedas ni experiencia, y tenerlo aprobado
+    no le quita el premio a uno normal.
+31. Dado un intento abierto mientras otro estaba aprobado, cuando ese otro se baja y el abierto aprueba, entonces paga
+    según la tabla; si desaprueba, no pierde vida.
+32. Dado un intento abierto con una vida en juego, cuando otro del desafío se sube a aprobado y el abierto desaprueba,
+    entonces la vida se libera sin perderse, y corregir después ese intento no la mueve; si aprueba, no paga
+    (propuesta, pregunta 4).
 
-**Prácticos** (primera entrega, junto con 7 a 13 y 18 a 20; del 28, la planilla va en la tercera)
+**Prácticos** (primera entrega, junto con 7 a 13, 18 a 20 y 30 a 32; del 28, la planilla va en la tercera)
 
 23. Dado un práctico que el corrector aprobó con 100, cuando el docente lo corrige a 0 con motivo, entonces queda
     desaprobado y pasa lo mismo que en el 8: monedas, experiencia, vida y camino.
@@ -217,6 +272,9 @@ sola: la respuesta lo avisa.
 1. **Monedas ya gastadas.** Recomiendo sacar solo lo que tenga y anotar el resto, sin deuda. Las otras
    opciones: no dejar corregir, o dejar el saldo negativo como el viejo, que hoy la base prohíbe.
 2. **Quién corrige y anula**, también los prácticos. Recomiendo el docente y el gestor con papel en la cohorte, igual que la
-   corrección de abiertas, y no el administrador. En el viejo eran el docente y el administrador.
+   corrección de abiertas, y no el administrador. En el viejo, la nota total de un teórico la cambiaba solo el docente;
+   anular y revertir, el docente y el administrador.
 3. **La nota final.** Recomiendo la regla del viejo: promedio de obligatorios, aprueba con 60, y lo no
    rendido no baja el promedio pero deja la cursada "en curso". ¿Es la que usa la cátedra?
+4. **La vida de un intento a medio hacer**, si mientras tanto le aprueban otro del mismo desafío. Recomiendo que no la
+   pierda aunque desapruebe: ya tiene el desafío aprobado.
