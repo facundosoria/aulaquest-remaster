@@ -3,6 +3,7 @@ package com.aulaquest.reporting.infrastructure;
 import java.util.UUID;
 
 import com.aulaquest.challenges.spi.ClosedBy;
+import com.aulaquest.challenges.spi.event.AttemptCorrected;
 import com.aulaquest.challenges.spi.event.AttemptGraded;
 import com.aulaquest.challenges.spi.event.ChallengeResultChanged;
 import com.aulaquest.economy.spi.event.LivesExhausted;
@@ -55,6 +56,16 @@ class ActivityEvents {
 						recorder.resultsChanged(event.cohortId(), event.studentId(), event.occurredAt());
 					}
 				});
+	}
+
+	/**
+	 * Se corrigió o se anuló un intento: se vuelven a preguntar intentos, aprobados y fallados, así que repetirlo da
+	 * lo mismo. Anular un desaprobado baja los intentos sin cambiar ningún resultado. No es actividad del alumno.
+	 */
+	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+	public void on(AttemptCorrected event) {
+		safely(event.organizationId(), "AttemptCorrected attempt=" + event.attemptId(),
+				() -> recorder.resultsChanged(event.cohortId(), event.studentId(), event.occurredAt()));
 	}
 
 	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
