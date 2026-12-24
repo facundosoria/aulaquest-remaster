@@ -7,6 +7,7 @@ import com.aulaquest.platform.spi.error.DatabaseOutage;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemKind;
 import com.aulaquest.platform.spi.error.ProblemType;
+import com.aulaquest.platform.spi.json.BrokenTextMessage;
 import com.aulaquest.platform.spi.json.LoneSurrogate;
 import org.apache.tomcat.util.http.InvalidParameterException;
 import org.hibernate.JDBCException;
@@ -30,6 +31,7 @@ import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 /**
@@ -71,18 +73,21 @@ public class GlobalExceptionHandler {
 
 	/** Al log van solo las clases: el mensaje de Jackson copia trozos del cuerpo, que puede traer una clave o un token. */
 	@ExceptionHandler(HttpMessageNotReadableException.class)
-	public ProblemDetail handleUnreadableBody(HttpMessageNotReadableException exception) {
+	public ProblemDetail handleUnreadableBody(HttpMessageNotReadableException exception, HandlerMethod handler) {
 		log.info("Cuerpo ilegible: {}", exception.getMostSpecificCause().getClass().getName());
 		for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
 			if (cause instanceof LoneSurrogate broken) {
-				return loneSurrogate(broken.field());
+				return loneSurrogate(broken.field(), handler.getMethodAnnotation(BrokenTextMessage.class));
 			}
 		}
 		return problem(ProblemType.VALIDATION_ERROR, "El cuerpo de la solicitud no se puede interpretar.");
 	}
 
-	/** Dice el campo como lo dicen los errores de validación, y nunca el texto. */
-	private static ProblemDetail loneSurrogate(String field) {
+	/** Dice el campo como lo dicen los errores de validación, o lo que pidió el endpoint, y nunca el texto. */
+	private static ProblemDetail loneSurrogate(String field, BrokenTextMessage own) {
+		if (own != null) {
+			return problem(ProblemType.VALIDATION_ERROR, own.value());
+		}
 		String message = "Tiene medio carácter (un surrogate suelto), que no se puede guardar.";
 		ProblemDetail problem = problem(ProblemType.VALIDATION_ERROR,
 				"Un texto de la solicitud tiene medio carácter (un surrogate suelto).");
