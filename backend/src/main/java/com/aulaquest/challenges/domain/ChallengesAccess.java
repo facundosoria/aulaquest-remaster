@@ -9,6 +9,7 @@ import static com.aulaquest.challenges.domain.ChallengesPermissions.ATTEMPTS_SEL
 import static com.aulaquest.challenges.domain.ChallengesPermissions.CHALLENGES_MANAGE_ALL;
 import static com.aulaquest.challenges.domain.ChallengesPermissions.CHALLENGES_READ;
 import static com.aulaquest.challenges.domain.ChallengesPermissions.CHALLENGES_WRITE;
+import static com.aulaquest.challenges.domain.ChallengesPermissions.RESULTS_CORRECT;
 import static com.aulaquest.challenges.domain.ChallengesPermissions.RESULTS_READ;
 
 /**
@@ -44,6 +45,11 @@ public record ChallengesAccess(Optional<StaffRole> role, boolean validatedStuden
 	/** Los resultados de un desafío y los intentos de los alumnos: cualquier papel, o el administrador. */
 	public boolean canSeeResults() {
 		return (has(RESULTS_READ) && role.isPresent()) || has(CHALLENGES_MANAGE_ALL);
+	}
+
+	/** Corregir notas: papel de gestor o docente. El administrador sin papel, no. */
+	public boolean canCorrect() {
+		return has(RESULTS_CORRECT) && role.map(StaffRole::canWrite).orElse(false);
 	}
 
 	/** Ver los publicados, abrir, entregar y ver lo suyo: el alumno que cursa la cohorte. */

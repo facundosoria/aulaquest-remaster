@@ -24,6 +24,10 @@ Solo backend. Invitar, reenviar y anular piden sesión y el permiso `identity.ac
 
 La tabla está en un solo lugar: `InvitationPolicy`.
 
+**Volver a invitar a alguien dado de baja** (decidido por el agente, a confirmar por el dueño): el gestor puede si la
+última baja de ese correo la hizo quien hoy es gestor; si no, o si la hizo un comando del servidor, solo un
+administrador (el gestor recibe 409). Una invitación anulada no es una baja. Tests: `VolverAInvitarIT`.
+
 ## Cómo se prueba
 
 Con la app levantada (ver el índice), después de entrar como `admin@demo.test`:
@@ -52,6 +56,25 @@ De punta a punta, con la app levantada: `e2e/tests/invitaciones.spec.ts`.
 
 Tests: `InvitacionesIT`, `ActivacionIT` y `ReenvioIT` (`./mvnw verify -Dmodulo=identity`), `InvitationMatrixTest`,
 `InvitationEmailTest` y `ActivationRequestTest`.
+
+## Desde otro módulo
+
+`identity.spi.StudentInvitations` es lo que usan los demás módulos para invitar alumnos (la lista del curso). No tiene
+endpoint propio. Tests: `InvitacionDeAlumnosIT` y `ReglasDeAlumnoTest`.
+
+- `problemsWith` contesta con las reglas de las cuentas (`Account`): `invalid_email`, `domain_not_allowed`,
+  `invalid_name`. No dice si el correo ya tiene cuenta.
+- `invite` siempre invita con rol alumno, en la organización del hilo y dentro de la transacción de quien llama:
+
+| Qué hay con ese correo | Respuesta | Correo |
+|---|---|---|
+| Nada, o solo una invitación anulada | `INVITED`, cuenta nueva | Enlace |
+| Alumno pendiente | `INVITED` | Enlace nuevo; agotado el cupo (3 cada 15 minutos, el mismo del reenvío), ninguno |
+| Alumno activado | `ALREADY_ACTIVE` | Ninguno |
+| Cuenta de otro rol | `NOT_A_STUDENT` | Ninguno |
+| Cuenta suspendida, o ninguna viva y una dada de baja | `BLOCKED` | Ninguno |
+| Organización suspendida | `BLOCKED` | Ninguno |
+| Datos que no pasan `problemsWith` | `INVALID` | Ninguno |
 
 ## Qué prueba que funciona
 
