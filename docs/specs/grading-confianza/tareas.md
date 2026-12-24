@@ -255,6 +255,8 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 - **De la revisión de T2:** si las dos vueltas para publicar caen en días distintos y la cantidad depende de la fecha, la
   prueba queda `NOT_PASSED` con `UNSTABLE_TEST_COUNT` aunque solo cambió la fecha. No toca a ningún alumno y se arregla
   probando de nuevo: el mensaje al docente para ese motivo le dice que vuelva a probar.
+- **De la revisión de T7:** el cupo de 5 pruebas en curso es por organización y la cola es de 100 para todas: revisarlo
+  al llegar a 10 organizaciones con prácticos, que serían 50 lugares.
 - **Listo cuando:** 15 (lo que ve el docente) y 19 a 23 (sin `REFERENCE_SAME_AS_MAIN`) + gate con el backend completo.
 - **Roturas mínimas:** mirar la última prueba sin comparar la versión (falla 21); no bloquear el contenido en
   `notReadyReason` (falla 22 con hilos); dejar leer al alumno.
@@ -291,6 +293,9 @@ T13 y esas tareas tocan `challenges`: no van en paralelo.
 
 - **De la revisión de T7:** una prueba vieja en cola ocupa el lugar único del desafío: antes de crear el control
   automático hay que reemplazarla (con su bloqueo), o el alta choca con el índice.
+- **De la revisión de T7:** los controles automáticos no gastan el cupo de 5: una sola organización con muchos desafíos
+  podría llenar la cola. Hace falta un tope de pruebas en cola para toda la instalación, con su test; la revisión
+  propone 50 y el número lo decide el dueño.
 
 ## T11 — Lo que ve cada uno
 
