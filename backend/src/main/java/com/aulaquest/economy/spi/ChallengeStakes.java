@@ -36,6 +36,10 @@ public interface ChallengeStakes {
 	 * {@code conflict}. Asegura y reabre la cuenta como {@link #settle}; cerrada por retiro o archivo,
 	 * {@code account-closed}. No mira si {@code courses} sigue diciendo que cursa una cuenta abierta: quien llama
 	 * lo confirma antes.
+	 *
+	 * <p>Un intento es de una sola cuenta: con movimientos en otra (otro alumno u otra cohorte), es
+	 * {@code IllegalArgumentException}. Quien llama tiene bloqueado el intento: el bloqueo de acá es por cuenta, y dos
+	 * ajustes a la vez del mismo intento en dos cuentas no se verían entre sí.
 	 */
 	AdjustmentReceipt adjust(SettlementAdjustment adjustment);
 
