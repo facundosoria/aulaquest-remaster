@@ -29,6 +29,11 @@ public final class CoursesPermissions {
 	/** Inscribirse y ver las propias. */
 	public static final String ENROLLMENTS_SELF = "courses.enrollments.self";
 
+	/** Leer el material: quien da la cohorte, quien la cursa y quien ve todas. */
+	public static final String CONTENTS_READ = "courses.contents.read";
+	/** Cambiar el material: donde pueda editar la cohorte. */
+	public static final String CONTENTS_WRITE = "courses.contents.write";
+
 	private CoursesPermissions() {
 	}
 }
