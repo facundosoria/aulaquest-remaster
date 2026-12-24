@@ -1,6 +1,6 @@
 # Plan: términos legales
 
-**Propuesta, sin aprobar.** Rutas abreviadas como en `spec.md`.
+**Aprobada por el dueño (2026-12-24).** Rutas abreviadas como en `spec.md`.
 
 ## Enfoque
 
