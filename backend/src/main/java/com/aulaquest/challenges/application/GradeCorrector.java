@@ -261,8 +261,8 @@ public class GradeCorrector {
 	/**
 	 * Anular no le corresponde nada. Las monedas se sacan solo si estaba aprobado: en uno desaprobado no cambia el
 	 * veredicto, así que a {@code economy} se le dice que no saque ({@code passed}) y solo acomoda la vida. La vida,
-	 * como en la tabla de la spec: el que aprobó la pierde si la puso en juego, el que la había perdido la recupera, y
-	 * uno de recuperación pierde la que dio.
+	 * como en la tabla de la spec: el que aprobó la pierde si la puso en juego, el que la había perdido la recupera
+	 * (también si está aprobado y no se la pudieron devolver al corregir), y uno de recuperación pierde la que dio.
 	 */
 	private Change annulled(Challenge challenge, Attempt attempt, UUID requestId, AuthenticatedUser user) {
 		boolean wasPassed = attempt.passed();
@@ -272,7 +272,7 @@ public class GradeCorrector {
 			return adjusted(challenge, attempt, requestId, false, 0, LifeOutcome.NOT_RECOVERED, after);
 		}
 		return adjusted(challenge, attempt, requestId, !wasPassed, 0,
-				wasPassed ? LifeOutcome.LOST : LifeOutcome.NOT_LOST, after);
+				wasPassed && !Boolean.TRUE.equals(attempt.lifeLost()) ? LifeOutcome.LOST : LifeOutcome.NOT_LOST, after);
 	}
 
 	/** La cuenta, lo último que se bloquea. */

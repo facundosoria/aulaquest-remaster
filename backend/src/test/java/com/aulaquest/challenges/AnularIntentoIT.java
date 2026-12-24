@@ -163,6 +163,75 @@ class AnularIntentoIT {
 		EconomyInvariants.assertHold(jdbc, curso.cohorte().id());
 	}
 
+	/** Criterio 15: aprobado al corregir sin lugar para devolver la vida; al anularlo, con lugar, vuelve. */
+	@Test
+	void anular_un_aprobado_que_seguia_con_la_vida_perdida_la_devuelve() {
+		Desafios.Curso curso = curso();
+		UUID desafio = publicado(curso, teorico, Map.of("coins", 100), 10, 20);
+		// El primero es gratis; el segundo pone la vida en juego y la pierde.
+		intentar(curso.alumno(), desafio);
+		UUID a = id(intentar(curso.alumno(), desafio));
+		Desafios.parametro(curso.escuela(), "PAR-12", Map.of("initial_lives", 2, "max_lives", 2));
+		assertThat(notas.corregir(curso, a, "90").livesMoved()).isZero();
+		assertThat(notas.intento(a)).containsEntry("passed", true).containsEntry("life_lost", true);
+		Desafios.parametro(curso.escuela(), "PAR-12", Map.of("initial_lives", 3, "max_lives", 10));
+
+		GradeCorrector.Correction hecho = anular(curso, a);
+
+		assertThat(hecho.livesMoved()).isEqualTo(1);
+		assertThat(hecho.coinsMoved()).isEqualByComparingTo("-100");
+		assertThat(notas.intento(a)).containsEntry("life_lost", false);
+		assertThat(notas.vidas(curso)).isEqualTo("3 0");
+		EconomyInvariants.assertHold(jdbc, curso.cohorte().id());
+	}
+
+	/** El anulado no es "ya aprobó": otro que pasa a aprobar paga. */
+	@Test
+	void despues_de_anular_el_aprobado_corregir_otro_a_aprobado_paga() {
+		Desafios.Curso curso = curso();
+		UUID desafio = publicado(curso, teorico, Map.of("coins", 100, "xp", 250), 90, 10);
+		UUID a = id(intentar(curso.alumno(), desafio));
+		UUID b = id(intentar(curso.alumno(), desafio));
+		anular(curso, a);
+
+		GradeCorrector.Correction hecho = notas.corregir(curso, b, "90");
+
+		assertThat(hecho.otherPassedAttempt()).isFalse();
+		assertThat(hecho.coinsMoved()).isEqualByComparingTo("100");
+		assertThat(hecho.xpMoved()).isPositive();
+	}
+
+	/** El cierre no cuenta el anulado: un desaprobado después no queda aprobado. */
+	@Test
+	void despues_de_anular_el_unico_aprobado_un_desaprobado_no_deja_el_desafio_aprobado() {
+		Desafios.Curso curso = curso();
+		UUID desafio = publicado(curso, teorico, Map.of(), 90, 10);
+		anular(curso, id(intentar(curso.alumno(), desafio)));
+
+		intentar(curso.alumno(), desafio);
+
+		assertThat((String) notas.resultado(desafio).get("status")).isNotEqualTo("PASSED");
+		assertThat(notas.resultado(desafio).get("first_passed_at")).isNull();
+	}
+
+	@Test
+	void el_alumno_recupera_el_intento_gratis_del_anulado() {
+		Desafios.Curso curso = curso();
+		UUID desafio = publicado(curso, teorico, Map.of(), 10);
+		Object antes = gratis(curso, desafio);
+		UUID a = id(intentar(curso.alumno(), desafio));
+		assertThat(gratis(curso, desafio)).isNotEqualTo(antes);
+
+		anular(curso, a);
+
+		assertThat(gratis(curso, desafio)).isEqualTo(antes);
+	}
+
+	private static Object gratis(Desafios.Curso curso, UUID desafio) {
+		return body(Desafios.get(curso.alumno(), Desafios.BASE + "/challenges/{id}", desafio).expectStatus().isOk())
+				.get("freeAttemptsLeft");
+	}
+
 	@Test
 	void anular_uno_de_recuperacion_saca_la_vida_que_dio() {
 		Desafios.Curso curso = curso();
