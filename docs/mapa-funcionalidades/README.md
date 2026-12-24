@@ -18,7 +18,7 @@ Una sección por módulo: cada uno agrega sus filas solo en la suya.
 | Iniciar sesión (entrar, renovar, salir, quién soy) | Todos los roles | [`iniciar-sesion.md`](iniciar-sesion.md) | `backend/.../identity` (`AuthController`, `SessionService`) |
 | Segundo factor por correo (código al entrar, pedir otro) | Todos los roles | [`segundo-factor.md`](segundo-factor.md) | `backend/.../identity` (`AuthController`, `SecondFactorService`) |
 | Clave (recuperarla, cambiarla, clave inicial, bloqueo por intentos) | Todos los roles | [`clave.md`](clave.md) | `backend/.../identity` (`AuthController`, `PasswordService`, `AttemptGuard`) |
-| Cuentas (listar, ver, crear un administrador, suspender, reactivar y dar de baja) | Administrador y gestor | [`cuentas.md`](cuentas.md) | `backend/.../identity` (`AccountController`, `AccountService`, `AccountStatusService`) |
+| Cuentas (listar, ver, crear un administrador, suspender, reactivar, dar de baja y cambiar el rol) | Administrador y gestor | [`cuentas.md`](cuentas.md) | `backend/.../identity` (`AccountController`, `AccountService`, `AccountStatusService`, `AccountRoleService`; `courses`: `CourseRoleCommitments`) |
 | Invitaciones (dar de alta por correo una cuenta de cualquier rol y activarla; reenviar y anular) | Administrador y gestor; activa la persona invitada | [`invitaciones.md`](invitaciones.md) | `backend/.../identity` (`AccountController`, `AuthController`, `InvitationService`, `InvitationPolicy`) |
 | Primer administrador (crear una organización y su primer administrador con un comando del servidor) | Quien opera la instalación | [`primer-administrador.md`](primer-administrador.md) | `backend/.../identity` (`FirstAdminCommand`, `FirstAdminService`) |
 
