@@ -52,6 +52,10 @@ public interface Attempts {
 			+ " and a.studentId = :studentId and a.id <> :exceptId")
 	BigDecimal unrecoveredCoins(UUID challengeId, UUID studentId, UUID exceptId);
 
+	/** Si aprobó otro intento de ese tipo, sin contar {@code exceptId}: para corregir ese. */
+	boolean existsByChallengeIdAndStudentIdAndKindAndPassedTrueAndIdNot(UUID challengeId, UUID studentId,
+			AttemptKind kind, UUID exceptId);
+
 	long countByCohortIdAndStatus(UUID cohortId, AttemptStatus status);
 
 	/** Para {@code ChallengeResults.gradedAttempts}. */

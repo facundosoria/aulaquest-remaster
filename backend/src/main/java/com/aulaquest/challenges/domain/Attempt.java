@@ -222,6 +222,47 @@ public class Attempt {
 		clearGradingRequest();
 	}
 
+	/**
+	 * La nota que pone el docente a un intento ya corregido. Lo que eso movió en la cuenta se anota con
+	 * {@link #adjusted}.
+	 *
+	 * @param xp la que da hoy; 0 si desaprueba
+	 * @param passedElsewhere si otro intento normal tiene aprobado el desafío
+	 */
+	public void correct(BigDecimal score, boolean passed, int xp, boolean passedElsewhere) {
+		if (status != AttemptStatus.GRADED) {
+			throw new IllegalStateException("Solo se corrige un intento corregido, no uno " + status);
+		}
+		if (xp < 0 || !passed && xp > 0 || kind == AttemptKind.RECOVERY && (xp != 0 || passedElsewhere)) {
+			throw new IllegalArgumentException("Esa experiencia no le corresponde a este intento: " + xp);
+		}
+		this.score = score.setScale(2, RoundingMode.UNNECESSARY);
+		this.passed = passed;
+		this.xpAwarded = xp;
+		this.rewardsSuppressed = passedElsewhere;
+		this.revision++;
+	}
+
+	/**
+	 * Lo que quedó después de acomodar la cuenta.
+	 *
+	 * @param kept las monedas que este intento sigue teniendo pagadas
+	 * @param livesMoved las vidas que se movieron <b>en esta revisión</b>: -1, 0 o 1. {@code life_lost} y
+	 *     {@code life_recovered} dicen cómo quedó después de todas
+	 */
+	public void adjusted(BigDecimal kept, int livesMoved) {
+		this.coinsAwarded = kept.setScale(0, RoundingMode.DOWN).intValueExact();
+		this.unrecoveredCoins = passed ? BigDecimal.ZERO : kept;
+		if (livesMoved == 0) {
+			return;
+		}
+		if (kind == AttemptKind.RECOVERY) {
+			this.lifeRecovered = livesMoved > 0;
+		} else {
+			this.lifeLost = livesMoved < 0;
+		}
+	}
+
 	/** Lo cierra sin nota (el alumno ya no cursa), una sola vez. */
 	public void cancel(ClosedBy by, Instant now) {
 		requireOpen();
