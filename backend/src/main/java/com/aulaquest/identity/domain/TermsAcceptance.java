@@ -61,4 +61,12 @@ public class TermsAcceptance {
 		this.step = step;
 		this.acceptedAt = now;
 	}
+
+	public int number() {
+		return number;
+	}
+
+	public Instant acceptedAt() {
+		return acceptedAt;
+	}
 }

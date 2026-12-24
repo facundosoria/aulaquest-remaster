@@ -101,6 +101,10 @@ public class TermsVersion {
 		return summary;
 	}
 
+	public UUID publishedBy() {
+		return publishedBy;
+	}
+
 	public Instant publishedAt() {
 		return publishedAt;
 	}
