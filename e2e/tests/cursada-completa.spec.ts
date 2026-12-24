@@ -315,7 +315,7 @@ test('una cursada entera, de la materia al archivo', async () => {
     return { deBeto, abierta: abierto.id as string };
   });
 
-  const oferta = await test.step('7. tienda, compra e inventario', async () => {
+  const oferta = await test.step('7. tienda y compra de una vida', async () => {
     const oferta = await crear(docente, `${MKT}/cohorts/${cohorte}/offers`, {
       templateKey: 'tpl-life-potion', name: `Vida ${corrida}`, price: 350, totalStock: 5,
     });
@@ -328,7 +328,8 @@ test('una cursada entera, de la materia al archivo', async () => {
     expect((await ok(comprar(api.ana, 'ana'), 200)).id).toBe(compra.id);
     expect(await saldoYVidas(api.ana)).toEqual([250, 3]);
     expect((await ok(api.ana.get(`${MKT}/orders/me?cohortId=${cohorte}`))).items.map((o: Json) => o.id)).toEqual([compra.id]);
-    // Lo único que hoy se vende es la vida, y no es un ítem: el inventario queda vacío.
+    // Hoy lo único que se vende es la vida, porque los demás ítems todavía no tienen efecto: suma vidas (de 2 a 3,
+    // arriba) y no es un ítem, así que el inventario queda vacío.
     expect((await ok(api.ana.get(`${ECO}/cohorts/${cohorte}/accounts/me/items`))).items).toEqual([]);
     ids.push(oferta.id, compra.id);
     rutasPropias.push(`${MKT}/cohorts/${cohorte}/offers/${oferta.id}`, `${MKT}/cohorts/${cohorte}/store`);
