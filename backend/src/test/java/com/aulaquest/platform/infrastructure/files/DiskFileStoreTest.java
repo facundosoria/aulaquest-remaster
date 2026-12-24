@@ -1,0 +1,141 @@
+package com.aulaquest.platform.infrastructure.files;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
+
+import com.aulaquest.platform.spi.error.ProblemException;
+import com.aulaquest.platform.spi.error.ProblemKind;
+import com.aulaquest.platform.spi.error.ProblemType;
+import com.aulaquest.platform.spi.files.FileProblem;
+import com.aulaquest.platform.spi.files.StoredFile;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class DiskFileStoreTest {
+
+	private static final Consumer<Path> ANY = file -> { };
+	private static final long GB = 1L << 30;
+
+	@TempDir
+	Path dir;
+
+	@Test
+	void guarda_con_su_propio_nombre_abre_igual_y_borra() throws IOException {
+		DiskFileStore store = store();
+		StoredFile stored = store.store(stream("abc"), 10,
+				received -> assertThat(received.getParent()).isEqualTo(dir.resolve("tmp")));
+
+		assertThat(stored.size()).isEqualTo(3);
+		assertThat(stored.sha256()).isEqualTo("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+		String name = stored.id().toString();
+		assertThat(files()).containsExactly(dir.resolve(name.substring(0, 2)).resolve(name));
+		try (InputStream in = store.open(stored.id())) {
+			assertThat(in.readAllBytes()).asString().isEqualTo("abc");
+		}
+		store.delete(stored.id());
+		store.delete(stored.id());
+		assertThat(files()).isEmpty();
+		is(() -> store.open(stored.id()), FileProblem.FILES_UNAVAILABLE);
+	}
+
+	@Test
+	void el_tope_justo_entra_y_un_byte_mas_corta_sin_leer_el_resto() throws IOException {
+		DiskFileStore store = store();
+		int max = 200_000;
+		assertThat(store.store(new ByteArrayInputStream(new byte[max]), max, ANY).size()).isEqualTo(max);
+
+		var long_ = new ByteArrayInputStream(new byte[10 * max]);
+		is(() -> store.store(long_, max, ANY), ProblemType.PAYLOAD_TOO_LARGE);
+		assertThat(long_.available()).isGreaterThan(8 * max);
+		is(() -> store.store(stream(""), max, ANY), ProblemType.VALIDATION_ERROR);
+		assertThat(files()).hasSize(1);
+	}
+
+	@Test
+	void lo_que_se_rechaza_o_se_corta_no_deja_nada() throws IOException {
+		DiskFileStore store = store();
+		assertThatThrownBy(() -> store.store(stream("<html>"), 100, file -> {
+			throw new ProblemException(FileProblem.FILE_TYPE_NOT_ALLOWED, "no");
+		})).isInstanceOf(ProblemException.class);
+		assertThatThrownBy(() -> store.store(stream("abc"), 100, file -> {
+			throw new IllegalStateException("falla");
+		})).isInstanceOf(IllegalStateException.class);
+		InputStream cut = new InputStream() {
+			private int sent;
+
+			@Override
+			public int read() throws IOException {
+				if (sent++ >= 3) {
+					throw new IOException("se cortó");
+				}
+				return 'a';
+			}
+		};
+		is(() -> store.store(cut, 100, ANY), ProblemType.VALIDATION_ERROR);
+		assertThat(files()).isEmpty();
+	}
+
+	@Test
+	void con_menos_del_10_por_ciento_libre_no_se_sube_y_bajar_sigue() throws IOException {
+		StoredFile stored = store().store(stream("abc"), 10, ANY);
+		DiskFileStore full = new DiskFileStore(dir.toString(), root -> new DiskFileStore.Space(10 * GB + 99, 100 * GB));
+
+		is(() -> full.store(stream("x"), 100, ANY), FileProblem.FILES_UNAVAILABLE);
+		try (InputStream in = full.open(stored.id())) {
+			assertThat(in.read()).isEqualTo('a');
+		}
+		var justo = new DiskFileStore(dir.toString(), root -> new DiskFileStore.Space(10 * GB + 100, 100 * GB));
+		assertThat(justo.store(stream("x"), 100, ANY).size()).isOne();
+	}
+
+	@Test
+	void sin_carpeta_o_si_no_se_puede_escribir_arranca_apagado() throws IOException {
+		Path file = Files.writeString(dir.resolve("ocupado"), "x");
+		for (String configured : new String[] { null, "", "  ", file.toString() }) {
+			DiskFileStore store = new DiskFileStore(configured, root -> new DiskFileStore.Space(GB, GB));
+			assertThat(store.available()).isFalse();
+			is(() -> store.store(stream("abc"), 10, ANY), FileProblem.FILES_UNAVAILABLE);
+			is(() -> store.open(java.util.UUID.randomUUID()), FileProblem.FILES_UNAVAILABLE);
+			is(() -> store.delete(java.util.UUID.randomUUID()), FileProblem.FILES_UNAVAILABLE);
+		}
+	}
+
+	@Test
+	void si_la_carpeta_desaparece_deja_de_estar_disponible() throws IOException {
+		DiskFileStore store = store();
+		Files.delete(dir.resolve("tmp"));
+
+		assertThat(store.available()).isFalse();
+		is(() -> store.store(stream("abc"), 10, ANY), FileProblem.FILES_UNAVAILABLE);
+		assertThat(files()).isEmpty();
+	}
+
+	private DiskFileStore store() {
+		return new DiskFileStore(dir.toString(), root -> new DiskFileStore.Space(100 * GB, 100 * GB));
+	}
+
+	private static InputStream stream(String content) {
+		return new ByteArrayInputStream(content.getBytes());
+	}
+
+	private List<Path> files() throws IOException {
+		try (Stream<Path> walk = Files.walk(dir)) {
+			return walk.filter(Files::isRegularFile).toList();
+		}
+	}
+
+	private static void is(ThrowingCallable call, ProblemKind type) {
+		assertThatThrownBy(call).isInstanceOfSatisfying(ProblemException.class,
+				problem -> assertThat(problem.type()).isEqualTo(type));
+	}
+}

@@ -112,6 +112,9 @@ management:
 
 aulaquest:
   version: "@project.version@"
+  files:
+    # La carpeta de los archivos subidos. Vacía, los archivos están apagados (503) y lo demás anda igual.
+    dir: ${AULAQUEST_FILES_DIR:}
   security:
     # Orígenes del front, separados por coma. Un pedido que modifica desde otro origen se rechaza.
     allowed-origins: ${AULAQUEST_ALLOWED_ORIGINS}

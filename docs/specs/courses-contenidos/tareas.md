@@ -86,6 +86,15 @@ archivos de prueba se arman en el test: no se sube material de nadie.
 - **Evidencia:** `DiskFileStoreTest`, `TransferenciasTest`; roturas: usar el nombre del usuario en la ruta, no borrar el
   temporal, no soltar el lugar al cortar una bajada.
 - **Tamaño estimado:** 420 líneas.
+- **Estado (2026-12-24):** hecha, en lo que es de `platform`.
+
+  | Qué | Estado | Test | Rotura que lo pone en rojo |
+  |---|---|---|---|
+  | 13: nada del nombre en la ruta | comprobado | `DiskFileStoreTest.guarda_con_su_propio_nombre_...` | `FileStore` no recibe ningún nombre; guardar fuera de `<2 letras>/<id>` |
+  | 15: cortado al subir no queda a medias | comprobado | `lo_que_se_rechaza_o_se_corta_...` | no borrar el temporal |
+  | 15: limpiar lo viejo de `tmp` | no hecho: es de T7 | | |
+  | 16: 10, 4, 2 por persona y 10 minutos | comprobado sin HTTP; por el endpoint es de T6 | `TransferenciasTest` | no soltar el lugar; sin tope por persona; sin tiempo máximo |
+  | 17: sin carpeta arranca | comprobado; el 503 al subir es de T10 | `ArchivosApagadosIT`, `sin_carpeta_o_...` | dar por disponible sin carpeta |
 
 ## T6 — Bajar
 

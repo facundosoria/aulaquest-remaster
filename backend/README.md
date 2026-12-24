@@ -71,6 +71,14 @@ reiniciar y borrar su fila. El id no se vuelve a usar.
 DELETE FROM chat_key_use WHERE key_id = 'k1';
 ```
 
+### Archivos
+
+Los archivos subidos van a la carpeta de `AULAQUEST_FILES_DIR`, que la aplicación crea si no está. **Sin la variable,
+los archivos están apagados** (503 `files-unavailable`) y el resto anda igual. No la sirve ningún servidor web y **hay
+que copiarla todos los días fuera del servidor**: sin eso, si se rompe el disco se pierde el material. Conviene un
+volumen propio: con menos de 10 % libre no se aceptan subidas. En una máquina de desarrollo, una carpeta fuera del
+repositorio y fuera del disco del sistema (en PowerShell, `$env:AULAQUEST_FILES_DIR = 'D:\dev-cache\aulaquest-archivos'`).
+
 El código por correo al entrar está prendido salvo `aulaquest.identity.second-factor.email-enabled=false` (así está en `local` y en los tests).
 
 ## Primer administrador
