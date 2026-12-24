@@ -139,6 +139,23 @@ class PremioAlCerrarIT {
 		EconomyInvariants.assertHold(jdbc, curso.cohorte().id());
 	}
 
+	/** Uno de recuperación no mira los demás: cierra igual aunque un normal ya esté aprobado. */
+	@Test
+	void uno_de_recuperacion_cierra_con_el_desafio_ya_aprobado_por_uno_normal() {
+		Desafios.Curso curso = Desafios.curso(organizations.create());
+		UUID desafio = publicado(curso, contenido, Map.of("coins", 100), 80, 90);
+		intentar(curso.alumno(), desafio);
+		UUID segundo = id(abrir(curso.alumno(), desafio).expectStatus().isCreated());
+		assertThat(jdbc.update("UPDATE challenges_attempt SET kind = 'RECOVERY', life_at_stake = false, reward_coins = 0,"
+				+ " reward_xp_max = 0 WHERE id = ?", segundo)).isEqualTo(1);
+
+		assertThat(body(entregar(curso.alumno(), segundo).expectStatus().isOk())).containsEntry("passed", true)
+				.containsEntry("coinsAwarded", 0);
+
+		assertThat(suprimido(segundo)).isFalse();
+		EconomyInvariants.assertHold(jdbc, curso.cohorte().id());
+	}
+
 	/** Lo que no se le pudo sacar a otro intento se resta del premio de este, sin centavos. */
 	@Test
 	void el_premio_descuenta_lo_no_recuperado_de_los_otros() {

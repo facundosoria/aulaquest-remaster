@@ -102,7 +102,7 @@ Va después de T1; lleva el 10 para no cambiar los números que ya cita `grading
 - **Evidencia:** `PremioAlCerrarIT`; roturas: mirar solo si había aprobado al abrir, contar uno de recuperación como
   aprobado.
 - **Tamaño estimado:** 340 líneas.
-- **Estado (2026-12-24):** hecha. Evidencia en `PremioAlCerrarIT` (8 pruebas) y `PrizeDueTest` (4). Todavía no hay
+- **Estado (2026-12-24):** hecha. Evidencia en `PremioAlCerrarIT` (9 pruebas) y `PrizeDueTest` (4). Todavía no hay
   corrección: las pruebas escriben en la base el cambio de la nota del otro intento. Los criterios 31 y 32 con una
   corrección de verdad son de T3.
 
@@ -113,6 +113,7 @@ Va después de T1; lleva el 10 para no cambiar los números que ya cita `grading
 | 32: se subió otro y el abierto desaprueba: la vida vuelve | `si_otro_se_subio_a_aprobado_el_abierto_que_desaprueba_no_pierde_la_vida` | liquidar sin `keepLife`; mirar solo lo de al abrir | comprobado |
 | 32: y si aprueba, no paga | `si_otro_se_subio_a_aprobado_el_abierto_que_aprueba_no_paga` | mirar solo lo de al abrir | comprobado |
 | Uno de recuperación no cuenta como aprobado | `uno_de_recuperacion_aprobado_no_le_quita_el_premio_a_uno_normal` | contarlo | comprobado |
+| Uno de recuperación cierra con un normal ya aprobado | `uno_de_recuperacion_cierra_con_el_desafio_ya_aprobado_por_uno_normal` | sacar `!attempt.isRecovery()` del cierre | comprobado |
 | El premio resta lo no recuperado de los otros, sin centavos | `el_premio_descuenta_lo_no_recuperado_de_los_otros`, `PrizeDueTest` | no restarlo | comprobado |
 | Decide después del bloqueo del resultado (hilos) | `decide_con_lo_que_dejo_quien_tenia_el_resultado` | mirar solo lo de al abrir | comprobado |
 | El historial solo se inserta | `el_historial_de_revisiones_no_se_cambia_ni_se_borra` | ninguna rotura probada (es el trigger de la migración) | comprobado |
