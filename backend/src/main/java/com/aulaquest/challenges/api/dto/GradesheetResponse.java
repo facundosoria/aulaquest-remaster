@@ -9,6 +9,7 @@ import com.aulaquest.challenges.application.GradesheetView;
 import com.aulaquest.challenges.domain.rules.CourseGrade;
 import com.aulaquest.challenges.domain.rules.GradeNotice;
 import com.aulaquest.challenges.spi.ChallengeStatus;
+import com.aulaquest.courses.spi.StudentFinalStatus;
 import com.aulaquest.platform.spi.page.PageResponse;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
@@ -19,11 +20,11 @@ public record GradesheetResponse(List<Column> challenges, PageResponse<Row> stud
 	}
 
 	public record Row(UUID accountId, String firstNames, String lastNames, String studentNumber, Instant enrolledAt,
-			BigDecimal finalScore, CourseGrade.Status finalGradeStatus, List<Cell> cells) {
+			BigDecimal finalScore, CourseGrade.Status finalGradeStatus, StudentFinalStatus finalStatus, List<Cell> cells) {
 
 		public static Row of(GradesheetView.Row row) {
 			return new Row(row.accountId(), row.firstNames(), row.lastNames(), row.studentNumber(), row.enrolledAt(),
-					row.finalScore(), row.finalGradeStatus(), row.cells().stream().map(Cell::of).toList());
+					row.finalScore(), row.finalGradeStatus(), row.finalStatus(), row.cells().stream().map(Cell::of).toList());
 		}
 	}
 

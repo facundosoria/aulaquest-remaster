@@ -950,6 +950,9 @@ los n.º 7 a 10 de `challenges` son alineaciones ya resueltas con otras specs):
 | 794 | `challenges` (planilla): los alumnos van en el orden del padrón y la página se corta sobre él; las columnas, por título | El mismo orden de `CohortRoster`; el viejo ordenaba las columnas por título | Ordenar por apellido (pide cambiar `courses`) |
 | 795 | `challenges` (planilla): `grades/me` es solo para quien cursa; un retirado recibe 403 aunque siga viendo sus `results/me` | La planilla es de quienes cursan (criterio 4) | Mostrarle su última fila |
 | 796 | `challenges` (planilla): las celdas se leen por desafío y alumno de la página, sin índice nuevo | Usa el único de `challenges_attempt`; no hace falta migración | Consultar por cohorte con un índice nuevo |
+| 797 | `challenges` (condición final): `finalStatusLoaded` dice si la condición está cargada al responder, no al corregir; el reintento del mismo pedido puede decir otra cosa si el docente la cargó entre medio | Es un aviso y así no hace falta migración; la nota de la respuesta no cambia | Guardarlo en la revisión |
+| 798 | `courses` (condición final): `FinalStatuses` solo lee y solo responde por validados sin retirar que la tienen; usa su propio enum en `spi` con los mismos nombres | Son los alumnos de la planilla y `domain` no sale del módulo | Mover `FinalStatus` a `spi` |
+| 799 | `challenges` (planilla): la columna `finalStatus` la ve también el alumno en `grades/me`; `results` no la lleva | Ya la ve en `enrollments/me` | Mostrarla solo al personal |
 
 Las decisiones 770 a 779 son **propuestas** de `docs/specs/identity-terminos`, que define sus rutas abreviadas; valen cuando el dueño apruebe la spec.
 

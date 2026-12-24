@@ -59,6 +59,10 @@ public interface Enrollments {
 
 	List<Enrollment> findByCohortIdAndActiveTrueAndStatus(UUID cohortId, EnrollmentStatus status);
 
+	/** De esas cuentas, las inscripciones sin retirar con ese estado en la cohorte. Para {@code FinalStatuses}. */
+	List<Enrollment> findByCohortIdAndAccountIdInAndActiveTrueAndStatus(UUID cohortId, Collection<UUID> accountIds,
+			EnrollmentStatus status);
+
 	/** De esas cohortes, en cuáles la cuenta tiene una inscripción sin retirar con ese estado. */
 	@Query("""
 			select e.cohortId from Enrollment e

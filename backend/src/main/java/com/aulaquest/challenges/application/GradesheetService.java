@@ -21,7 +21,9 @@ import com.aulaquest.challenges.spi.AttemptKind;
 import com.aulaquest.challenges.spi.AttemptStatus;
 import com.aulaquest.challenges.spi.ChallengeStatus;
 import com.aulaquest.courses.spi.CohortRoster;
+import com.aulaquest.courses.spi.FinalStatuses;
 import com.aulaquest.courses.spi.RosterStudent;
+import com.aulaquest.courses.spi.StudentFinalStatus;
 import com.aulaquest.platform.spi.page.Pages;
 import com.aulaquest.platform.spi.security.AuthenticatedUser;
 import org.springframework.data.domain.Page;
@@ -49,12 +51,15 @@ public class GradesheetService {
 	private final Attempts attempts;
 	private final ChallengesGuard guard;
 	private final CohortRoster roster;
+	private final FinalStatuses finalStatuses;
 
-	public GradesheetService(Challenges challenges, Attempts attempts, ChallengesGuard guard, CohortRoster roster) {
+	public GradesheetService(Challenges challenges, Attempts attempts, ChallengesGuard guard, CohortRoster roster,
+			FinalStatuses finalStatuses) {
 		this.challenges = challenges;
 		this.attempts = attempts;
 		this.guard = guard;
 		this.roster = roster;
+		this.finalStatuses = finalStatuses;
 	}
 
 	/** Para el personal con papel en la cohorte y el administrador. Los alumnos, en el orden en que se inscribieron. */
@@ -65,7 +70,7 @@ public class GradesheetService {
 		List<RosterStudent> all = roster.validatedStudents(cohortId);
 		List<RosterStudent> shown = all.stream().skip(pageable.getOffset()).limit(pageable.getPageSize()).toList();
 		List<Challenge> columns = columns(cohortId, attempts::findTakenChallengeIds);
-		Page<GradesheetView.Row> rows = new PageImpl<>(rows(columns, shown, true), pageable, all.size());
+		Page<GradesheetView.Row> rows = new PageImpl<>(rows(cohortId, columns, shown, true), pageable, all.size());
 		return new GradesheetView(columns.stream().map(GradesheetService::column).toList(), rows);
 	}
 
@@ -78,7 +83,7 @@ public class GradesheetService {
 				.orElseThrow(ChallengesGuard::forbidden);
 		List<Challenge> columns = columns(cohortId,
 				archived -> attempts.findChallengeIdsTakenBy(archived, user.accountId()));
-		return rows(columns, List.of(self), false).getFirst();
+		return rows(cohortId, columns, List.of(self), false).getFirst();
 	}
 
 	/** Los publicados, y los archivados que alguien rindió. Un borrador nunca. */
@@ -92,16 +97,20 @@ public class GradesheetService {
 				.sorted(BY_TITLE).toList();
 	}
 
-	private List<GradesheetView.Row> rows(List<Challenge> columns, List<RosterStudent> students, boolean staff) {
+	private List<GradesheetView.Row> rows(UUID cohortId, List<Challenge> columns, List<RosterStudent> students,
+			boolean staff) {
 		Map<Key, List<Attempt>> found = columns.isEmpty() || students.isEmpty() ? Map.of()
 				: attempts.findByChallengeIdInAndStudentIdIn(columns.stream().map(Challenge::id).toList(),
 						students.stream().map(RosterStudent::accountId).toList())
 						.stream().collect(Collectors.groupingBy(a -> new Key(a.studentId(), a.challengeId())));
-		return students.stream().map(student -> row(columns, student, found, staff)).toList();
+		Map<UUID, StudentFinalStatus> statuses = finalStatuses.of(cohortId,
+				students.stream().map(RosterStudent::accountId).toList());
+		return students.stream()
+				.map(student -> row(columns, student, found, statuses.get(student.accountId()), staff)).toList();
 	}
 
 	private static GradesheetView.Row row(List<Challenge> columns, RosterStudent student,
-			Map<Key, List<Attempt>> found, boolean staff) {
+			Map<Key, List<Attempt>> found, StudentFinalStatus finalStatus, boolean staff) {
 		List<GradesheetView.Cell> cells = columns.stream().map(challenge -> cell(challenge,
 				found.getOrDefault(new Key(student.accountId(), challenge.id()), List.of()), staff)).toList();
 		CourseGrade grade = CourseGrade.of(java.util.stream.IntStream.range(0, cells.size())
@@ -109,7 +118,7 @@ public class GradesheetService {
 						cells.get(i).countedScore(), cells.get(i).gradingPending()))
 				.toList());
 		return new GradesheetView.Row(student.accountId(), student.firstNames(), student.lastNames(),
-				student.studentNumber(), student.enrolledAt(), grade.finalScore(), grade.status(), cells);
+				student.studentNumber(), student.enrolledAt(), grade.finalScore(), grade.status(), finalStatus, cells);
 	}
 
 	/** Cómo está el alumno en ese desafío, con sus intentos de cualquier estado y tipo. */
