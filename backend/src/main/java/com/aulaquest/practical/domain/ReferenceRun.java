@@ -1,0 +1,258 @@
+package com.aulaquest.practical.domain;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+
+import com.aulaquest.grading.spi.Outcome;
+import com.aulaquest.practical.domain.rules.ContentVersion;
+import com.aulaquest.practical.domain.rules.SourceRef.ReferenceKey;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
+import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.TenantId;
+import org.hibernate.type.SqlTypes;
+import org.springframework.data.domain.Persistable;
+
+/**
+ * Una prueba de la solución para una versión del contenido ({@code grading-confianza/plan.md}, "practical: prueba de la
+ * solución"). Nace en cola, con su primer trabajo por encolar.
+ *
+ * <p>Su id lo pone ella, porque la clave de sus trabajos lo lleva: es {@link Persistable} para que guardarla la primera
+ * vez inserte.
+ */
+@Entity
+@Table(name = "practical_reference_run")
+public class ReferenceRun implements Persistable<UUID> {
+
+	/** Una sola en cola por desafío. */
+	public static final String QUEUED_CONSTRAINT = "practical_reference_run_queued_key";
+
+	/** Lo que dijo una corrida de una suite. */
+	public record SuiteRun(String suiteId, int passedTests, int totalTests, String reason) {
+	}
+
+	@Id
+	@Column(nullable = false, updatable = false)
+	private UUID id;
+
+	@TenantId
+	@Column(name = "organization_id", nullable = false, updatable = false)
+	private UUID organizationId;
+
+	@Column(name = "challenge_id", nullable = false, updatable = false)
+	private UUID challengeId;
+
+	@Enumerated(EnumType.STRING)
+	@Column(nullable = false, updatable = false, length = 20)
+	private ReferenceRunPurpose purpose;
+
+	@Enumerated(EnumType.STRING)
+	@Column(nullable = false, length = 20)
+	private ReferenceRunStatus status;
+
+	@JdbcTypeCode(SqlTypes.CHAR)
+	@Column(name = "main_sha", nullable = false, updatable = false, length = 40)
+	private String mainSha;
+
+	@JdbcTypeCode(SqlTypes.CHAR)
+	@Column(name = "tests_sha", nullable = false, updatable = false, length = 40)
+	private String testsSha;
+
+	@JdbcTypeCode(SqlTypes.CHAR)
+	@Column(name = "plan_hash", nullable = false, updatable = false, length = 64)
+	private String planHash;
+
+	@Column(nullable = false)
+	private int round;
+
+	@Column(name = "job_count", nullable = false)
+	private int jobCount;
+
+	@Column(name = "request_key", nullable = false, length = 100)
+	private String requestKey;
+
+	@Column(name = "next_job_at")
+	private Instant nextJobAt;
+
+	@Column(length = 71)
+	private String image;
+
+	@JdbcTypeCode(SqlTypes.JSON)
+	@Column(name = "suite_counts")
+	private String suiteCounts;
+
+	@JdbcTypeCode(SqlTypes.JSON)
+	@Column
+	private String suites;
+
+	@Enumerated(EnumType.STRING)
+	@Column(length = 20)
+	private Outcome outcome;
+
+	@Column(length = 100)
+	private String reason;
+
+	@Column(name = "requested_by", updatable = false)
+	private UUID requestedBy;
+
+	@Column(name = "created_at", nullable = false, updatable = false)
+	private Instant createdAt;
+
+	@Column(name = "run_started_at")
+	private Instant runStartedAt;
+
+	@Column(name = "run_finished_at")
+	private Instant runFinishedAt;
+
+	@Column(name = "finished_at")
+	private Instant finishedAt;
+
+	@Transient
+	private boolean isNew;
+
+	protected ReferenceRun() {
+	}
+
+	private ReferenceRun(UUID challengeId, ReferenceRunPurpose purpose, ContentVersion version, UUID requestedBy,
+			Instant jobAt, Instant now) {
+		this.id = UUID.randomUUID();
+		this.challengeId = Objects.requireNonNull(challengeId);
+		this.purpose = purpose;
+		this.status = ReferenceRunStatus.QUEUED;
+		this.mainSha = version.mainSha();
+		this.testsSha = version.testsSha();
+		this.planHash = version.planHash();
+		this.requestedBy = requestedBy;
+		this.createdAt = Objects.requireNonNull(now);
+		job(1, 1, jobAt);
+		this.isNew = true;
+	}
+
+	/** La que pide un docente para publicar. Su primer trabajo se puede encolar ya. */
+	public static ReferenceRun publish(UUID challengeId, ContentVersion version, UUID requestedBy, Instant now) {
+		return new ReferenceRun(challengeId, ReferenceRunPurpose.PUBLISH, version, Objects.requireNonNull(requestedBy),
+				now, now);
+	}
+
+	/**
+	 * Un control.
+	 *
+	 * @param requestedBy quién lo pidió; {@code null} si lo pide el sistema
+	 * @param jobAt       desde cuándo se puede encolar
+	 */
+	public static ReferenceRun control(UUID challengeId, ContentVersion version, UUID requestedBy, Instant jobAt,
+			Instant now) {
+		return new ReferenceRun(challengeId, ReferenceRunPurpose.CONTROL, version, requestedBy, jobAt, now);
+	}
+
+	private void job(int nextRound, int job, Instant jobAt) {
+		this.requestKey = new ReferenceKey(id, nextRound, job).format();
+		this.round = nextRound;
+		this.jobCount = job;
+		this.nextJobAt = Objects.requireNonNull(jobAt);
+	}
+
+	@PostLoad
+	@PostPersist
+	void markStored() {
+		this.isNew = false;
+	}
+
+	@Override
+	public UUID getId() {
+		return id;
+	}
+
+	@Override
+	public boolean isNew() {
+		return isNew;
+	}
+
+	public UUID id() {
+		return id;
+	}
+
+	public UUID challengeId() {
+		return challengeId;
+	}
+
+	public ReferenceRunPurpose purpose() {
+		return purpose;
+	}
+
+	public ReferenceRunStatus status() {
+		return status;
+	}
+
+	public ContentVersion version() {
+		return new ContentVersion(mainSha, testsSha, planHash);
+	}
+
+	public int round() {
+		return round;
+	}
+
+	public int jobCount() {
+		return jobCount;
+	}
+
+	/** La clave del trabajo vigente. */
+	public String requestKey() {
+		return requestKey;
+	}
+
+	/** Desde cuándo encolar el trabajo vigente; {@code null} si ya está encolado o la prueba terminó. */
+	public Instant nextJobAt() {
+		return nextJobAt;
+	}
+
+	public String image() {
+		return image;
+	}
+
+	public Map<String, Integer> suiteCounts() {
+		return ReferenceRunJson.counts(suiteCounts);
+	}
+
+	public List<SuiteRun> suites() {
+		return ReferenceRunJson.suites(suites);
+	}
+
+	public Outcome outcome() {
+		return outcome;
+	}
+
+	public String reason() {
+		return reason;
+	}
+
+	public UUID requestedBy() {
+		return requestedBy;
+	}
+
+	public Instant createdAt() {
+		return createdAt;
+	}
+
+	public Instant runStartedAt() {
+		return runStartedAt;
+	}
+
+	public Instant runFinishedAt() {
+		return runFinishedAt;
+	}
+
+	public Instant finishedAt() {
+		return finishedAt;
+	}
+}
