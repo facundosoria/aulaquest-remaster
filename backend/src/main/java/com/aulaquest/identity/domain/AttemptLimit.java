@@ -23,6 +23,8 @@ public enum AttemptLimit {
 	SECOND_FACTOR_FAILURE(4, Duration.ofHours(1), false),
 	/** Pedidos de recuperación de clave, también los de una cuenta pendiente, que reciben su invitación. */
 	PASSWORD_RESET(3, Duration.ofMinutes(15), false),
+	/** Pedidos de acceso con el código de un curso. Se cuenta por correo, esté o no en una lista. */
+	REGISTRATION(3, Duration.ofMinutes(15), false),
 	/** Reenvíos de la invitación, a mano o pedidos por otro módulo ({@code StudentInvitations}). Se cuenta por cuenta. */
 	INVITATION_RESEND(3, Duration.ofMinutes(15), false),
 	/**
