@@ -25594,7 +25594,10 @@
         "formula": "A value starts like a formula.",
         "invalidCharacter": "The row has a character that is not allowed.",
         "required": "A required value is missing.",
-        "tooLong": "A value is too long."
+        "tooLong": "A value is too long.",
+        "domainNotAllowed": "The email domain is not allowed in the organization.",
+        "nameInvalid": "The first or last name is not valid.",
+        "alreadyInRoster": "That person is already on the course list."
       }
     },
     "courseCard": {

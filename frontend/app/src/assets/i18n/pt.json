@@ -25598,7 +25598,10 @@
         "formula": "Um dado começa como uma fórmula.",
         "invalidCharacter": "A linha tem um caractere que não é permitido.",
         "required": "Falta um dado obrigatório.",
-        "tooLong": "Um dado é longo demais."
+        "tooLong": "Um dado é longo demais.",
+        "domainNotAllowed": "O domínio do e-mail não é permitido na organização.",
+        "nameInvalid": "O nome ou o sobrenome não é válido.",
+        "alreadyInRoster": "Essa pessoa já está na lista do curso."
       }
     },
     "courseCard": {

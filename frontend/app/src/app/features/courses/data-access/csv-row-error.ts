@@ -22,6 +22,11 @@ const MONOLITH_CODES: Readonly<Record<string, string>> = {
   REQUIRED: 'courses.csvSummary.rowErrors.required',
   TOO_LONG: 'courses.csvSummary.rowErrors.tooLong',
   DUPLICATE: 'courses.csvSummary.rowErrors.duplicated',
+  ALREADY_IN_ROSTER: 'courses.csvSummary.rowErrors.alreadyInRoster',
+  // These come from the check of the account, in lower case.
+  invalid_email: 'courses.csvSummary.rowErrors.emailInvalid',
+  domain_not_allowed: 'courses.csvSummary.rowErrors.domainNotAllowed',
+  invalid_name: 'courses.csvSummary.rowErrors.nameInvalid',
 };
 
 /**

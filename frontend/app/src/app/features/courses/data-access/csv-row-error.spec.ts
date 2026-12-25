@@ -46,6 +46,10 @@ describe('csvRowErrorKey con los códigos del monolito', () => {
       ['REQUIRED', 'required'],
       ['TOO_LONG', 'tooLong'],
       ['DUPLICATE', 'duplicated'],
+      ['ALREADY_IN_ROSTER', 'alreadyInRoster'],
+      ['invalid_email', 'emailInvalid'],
+      ['domain_not_allowed', 'domainNotAllowed'],
+      ['invalid_name', 'nameInvalid'],
     ];
     for (const [message, key] of cases) {
       expect(csvRowErrorKey({ field: 'email', message })).toBe(`courses.csvSummary.rowErrors.${key}`);
