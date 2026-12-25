@@ -125,6 +125,7 @@
           [course]="loaded"
           [aiCredits]="aiCredits()"
           [aiCreditsLink]="aiCreditsLink()"
+          [xpHistory]="!monolith"
           (filter)="filterBy($event)"
         />
         <!-- Latest auctions beside the equipment, and the latest movements under them. -->
@@ -215,44 +216,46 @@
             }
           </ng-template>
 
-          <generic-section-card
-            fill
-            stack
-            icon="trophy"
-            [headingLevel]="2"
-            [title]="'accounting.recent.auctionsTitle' | t"
-          >
-            <ng-container
-              [ngTemplateOutlet]="recentList"
-              [ngTemplateOutletContext]="{
-                $implicit: recentAuctions(),
-                emptyTitleKey: 'accounting.recent.auctionsEmptyTitle',
-                emptyKey: 'accounting.recent.auctionsEmpty',
-              }"
-            />
-            <div class="card-foot">
-              <a
-                genericButton
-                variant="ghost"
-                size="sm"
-                class="see-more"
-                [routerLink]="movementsPath()"
-                [queryParams]="movementsParams('auctions')"
-                [attr.aria-label]="'accounting.recent.seeMoreAuctions' | t"
-              >
-                {{ 'accounting.recent.seeMore' | t }}
-              </a>
-              <a
-                genericButton
-                variant="primary"
-                size="sm"
-                class="auctions-action"
-                [routerLink]="['/courses', loaded.courseId, 'market', 'auctions']"
-              >
-                {{ 'accounting.recent.seeActiveAuctions' | t }}
-              </a>
-            </div>
-          </generic-section-card>
+          @if (!monolith) {
+            <generic-section-card
+              fill
+              stack
+              icon="trophy"
+              [headingLevel]="2"
+              [title]="'accounting.recent.auctionsTitle' | t"
+            >
+              <ng-container
+                [ngTemplateOutlet]="recentList"
+                [ngTemplateOutletContext]="{
+                  $implicit: recentAuctions(),
+                  emptyTitleKey: 'accounting.recent.auctionsEmptyTitle',
+                  emptyKey: 'accounting.recent.auctionsEmpty',
+                }"
+              />
+              <div class="card-foot">
+                <a
+                  genericButton
+                  variant="ghost"
+                  size="sm"
+                  class="see-more"
+                  [routerLink]="movementsPath()"
+                  [queryParams]="movementsParams('auctions')"
+                  [attr.aria-label]="'accounting.recent.seeMoreAuctions' | t"
+                >
+                  {{ 'accounting.recent.seeMore' | t }}
+                </a>
+                <a
+                  genericButton
+                  variant="primary"
+                  size="sm"
+                  class="auctions-action"
+                  [routerLink]="['/courses', loaded.courseId, 'market', 'auctions']"
+                >
+                  {{ 'accounting.recent.seeActiveAuctions' | t }}
+                </a>
+              </div>
+            </generic-section-card>
+          }
           <app-wallet-inventory-panel
             [course]="loaded"
             (manage)="goToInventory()"

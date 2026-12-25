@@ -53,6 +53,8 @@ alumno ve la suya; el personal de la cohorte ve las de todos.
 
 ## Cómo se llega
 
+Pantalla: la billetera del front en modo monolito muestra saldo, XP y movimientos con estas rutas.
+
 Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
 
 | Quién | Permiso | Qué puede |
