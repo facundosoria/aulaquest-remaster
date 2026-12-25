@@ -23,7 +23,11 @@ inscriban con su código, y archivarla cuando termina.
 
 ## Cómo se llega
 
-Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)). El permiso dice qué se
+Pantalla: el front compilado en modo monolito (`npm run dev:monolith`) lista las cursadas y abre una
+en `/courses` y `/courses/<id>`; hasta que entre el inicio de sesión del front (T2 de
+`docs/specs/front-monolito`) no se puede entrar por ahí.
+
+Por la API, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)). El permiso dice qué se
 puede intentar; el papel en la cohorte, en cuál.
 
 | Acción | Permiso | Quién |
