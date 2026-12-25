@@ -53,7 +53,8 @@ Los tests que las recorren son `SeccionesIT`, `ContenidosIT`, `OrdenarMaterialIT
 ## Cuidados
 
 - A las 3:30 la limpieza (`FileCleanup`) borra del disco lo borrado hace más de 7 días y lo que nadie usa. Ante una
-  duda no borra nada y lo dice en el log. **Un módulo nuevo que guarde archivos tiene que implementar
+  duda no borra nada y lo dice en el log. Si hay más archivos que la base no conoce que el 1 % de los que conoce (hasta
+  20, al menos 1), no borra ninguno de esos: hay que mirar la carpeta a mano. No sigue subcarpetas que sean enlaces. **Un módulo nuevo que guarde archivos tiene que implementar
   `FileReferences`**, o se los borran.
 - Hasta 20 MB cada archivo (413) y 500 MB por cohorte (409 `storage-quota-exceeded`). El tipo se decide por el
   contenido (400 `file-type-not-allowed`). El nombre no lleva barras ni caracteres de control, y hasta 255.

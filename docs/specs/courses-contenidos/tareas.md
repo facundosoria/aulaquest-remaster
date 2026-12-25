@@ -221,6 +221,16 @@ archivos de prueba se arman en el test: no se sube material de nadie.
 
   No hay organizaciones "dadas de baja": solo activas y suspendidas.
 
+  Corrección tras la revisión (§11 n.º 875 y 876), en `FileCleanupTest`:
+
+  | Criterio | Estado | Test | Rotura que lo pone en rojo |
+  |---|---|---|---|
+  | Carpeta de otra instalación, base restaurada vieja y módulo sin `FileReferences`: no se borra lo desconocido | comprobado | `una_base_con_un_solo_archivo_...`, `una_base_restaurada_...`, `un_modulo_que_no_contesta_...` | sin el tope |
+  | El tope justo se borra y con uno más, ninguno | comprobado | `el_tope_justo_...`, `el_tope_de_desconocidos_...` | `>=` en vez de `>` |
+  | Lo anotado se sigue limpiando | comprobado | `un_modulo_que_no_contesta_...` | frenar toda la limpieza |
+  | Lo anotado que sigue en uso no se borra | comprobado | `lo_anotado_que_sigue_en_uso_...` | borrar lo anotado sin mirar el uso |
+  | No se siguen subcarpetas enlazadas | comprobado con una unión de Windows | `una_subcarpeta_que_es_un_enlace_...` | volver a `Files::isDirectory` |
+
 ## T8 — Copia, restauración y recorrido
 
 - **Depende de:** T7
