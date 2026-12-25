@@ -1,5 +1,5 @@
 #!/bin/sh
-# Casos de prueba de scripts/gate-alcance y scripts/gate-arrastre. Corre como primer paso del gate.
+# Casos de prueba de scripts/gate-alcance, scripts/gate-arrastre y las IP de scripts/gate-anonimizacion. Corre como primer paso del gate.
 set -eu
 cd "$(dirname "$0")"
 
@@ -68,8 +68,28 @@ arrastre 2 "una sola dependencia"         b
 arrastre 3 "no cuenta dos veces"          b,c
 arrastre 4 "módulos sin relación"         c,d
 
+# ip <pasa|frena> <descripción> <a.b> <c.d>: la dirección va partida para que este archivo no tenga ninguna entera.
+textos=$(mktemp -d)
+trap 'rm -rf "$fuentes" "$textos"' EXIT
+ip() {
+  printf 'hasta %s.%s).\n' "$3" "$4" > "$textos/texto.txt"
+  if GATE_RANGO='' sh ./gate-anonimizacion ip "$textos" > /dev/null; then obtenido=pasa; else obtenido=frena; fi
+  if [ "$obtenido" != "$1" ]; then
+    echo "FALLO: $2: esperaba $1 y dio '$obtenido'"
+    fallas=$((fallas + 1))
+  fi
+}
+
+ip pasa  "mil millones con puntos"        1.000 000.000
+ip pasa  "dos mil millones con puntos"    2.000 000.000
+ip pasa  "una IP privada"                 10.1 2.3
+ip frena "una IP pública"                 8.8 4.4
+ip frena "IP pública de tres cifras"      8.100 200.100
+ip frena "IP pública con ceros sueltos"   8.0 0.0
+ip frena "casi un número redondo"         1.000 000.001
+
 if [ "$fallas" -gt 0 ]; then
   echo "$fallas casos fallaron"
   exit 1
 fi
-echo "gate-alcance y gate-arrastre: todos los casos pasan"
+echo "gate-alcance, gate-arrastre y gate-anonimizacion: todos los casos pasan"
