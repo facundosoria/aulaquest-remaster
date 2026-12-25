@@ -85,6 +85,13 @@ public final class NotificationTexts {
 		};
 	}
 
+	/** Sin la fecha ni el resumen: los dicen los datos propios y la pantalla de los términos. */
+	public static Text termsPublished() {
+		return new Text("Hay términos nuevos para aceptar",
+				"Se publicó una versión nueva de los términos. Entrá a leerlos y aceptarlos: pasado el plazo, hace falta "
+						+ "para seguir usando la plataforma.");
+	}
+
 	public static Text answerPosted(String postTitle) {
 		return new Text(
 				compose(MAX_TITLE, "Respondieron tu pregunta «", data(postTitle), "»"),

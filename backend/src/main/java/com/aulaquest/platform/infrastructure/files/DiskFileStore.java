@@ -47,6 +47,8 @@ class DiskFileStore implements FileStore {
 
 	private static final Logger log = LoggerFactory.getLogger(DiskFileStore.class);
 	private static final String TEMPORARY = "tmp";
+	/** En un disco grande, el 10 % es mucho más de lo que hace falta dejar libre. */
+	private static final long ENOUGH_FREE = 5L << 30;
 
 	/** La carpeta, o {@code null} si los archivos están apagados. */
 	private final Path root;
@@ -102,9 +104,9 @@ class DiskFileStore implements FileStore {
 	public StoredFile store(InputStream content, long maxBytes, Consumer<Path> check) {
 		requireAvailable();
 		Space disk = space.apply(root);
-		// Libre al menos el 10 % después de guardar el más grande que puede llegar.
-		if (disk.usable() - maxBytes < disk.total() / 10) {
-			log.warn("El disco de los archivos tiene menos del 10 % libre: no se aceptan subidas.");
+		// Libre al menos el 10 %, o 5 GB si es menos, después de guardar el más grande que puede llegar.
+		if (disk.usable() - maxBytes < Math.min(disk.total() / 10, ENOUGH_FREE)) {
+			log.warn("El disco de los archivos tiene menos del 10 % y menos de 5 GB libres: no se aceptan subidas.");
 			throw unavailable("No queda lugar en el servidor para subir archivos.");
 		}
 		UUID id = ids.get();

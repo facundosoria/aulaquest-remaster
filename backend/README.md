@@ -2,7 +2,7 @@
 
 Monolito modular: un solo desplegable Spring Boot 4 (Java 21) y un PostgreSQL. El plan, las decisiones y las etapas están en [`docs/remaster/PLAN.md`](../docs/remaster/PLAN.md).
 
-Hoy tienen código `platform` (lo común a todos), `identity` (organizaciones, cuentas y sesión) y `administration` (parámetros y ajustes de la organización). El resto de los módulos está vacío.
+Qué anda y qué falta está en [`docs/remaster/PENDIENTES.md`](../docs/remaster/PENDIENTES.md). De `practical` solo está escrita la conexión con GitHub.
 
 ## Comandos
 

@@ -43,6 +43,10 @@ public final class NotificationLinks {
 		return "/courses/" + required(cohortId, "cohorte") + "/community/moderation";
 	}
 
+	public static String terms() {
+		return "/terms";
+	}
+
 	/**
 	 * La ruta de ese destino. {@code cohortId} y {@code subjectId} son los ids que el destino pida: el intento
 	 * solo el suyo; la cuenta y los reportes solo la cohorte; el desafío y la publicación los dos.
@@ -54,6 +58,7 @@ public final class NotificationLinks {
 			case COINS_ACCOUNT -> coinsAccount(cohortId);
 			case POST -> post(cohortId, subjectId);
 			case REPORTS -> reports(cohortId);
+			case TERMS -> terms();
 		};
 	}
 

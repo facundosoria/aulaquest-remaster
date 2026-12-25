@@ -17,6 +17,7 @@ import com.aulaquest.identity.domain.port.Accounts;
 import com.aulaquest.identity.spi.AccountDirectory;
 import com.aulaquest.identity.spi.AccountSummary;
 import com.aulaquest.platform.spi.tenant.TenantScope;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -69,6 +70,18 @@ public class AccountDirectoryService implements AccountDirectory {
 				.stream().map(Account::email).collect(Collectors.toSet());
 		return emails.stream().filter(email -> email != null && found.contains(normalized(email)))
 				.collect(Collectors.toSet());
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public List<UUID> activatedIds(UUID after, int limit) {
+		requireOrganization();
+		if (limit < 1 || limit > MAX_IDS) {
+			throw new IllegalArgumentException("Se traen de 1 a " + MAX_IDS + " cuentas de una vez");
+		}
+		// El id de ceros es el menor: así la primera tanda es la misma consulta que las demás.
+		return accounts.findIdsAfter(EnumSet.of(AccountStatus.ACTIVE, AccountStatus.PENDING_COURSE),
+				after == null ? new UUID(0, 0) : after, Limit.of(limit));
 	}
 
 	private static String normalized(String email) {

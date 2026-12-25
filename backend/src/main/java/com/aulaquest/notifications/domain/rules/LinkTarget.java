@@ -14,5 +14,7 @@ public enum LinkTarget {
 	/** Una publicación de la comunidad de una cohorte. */
 	POST,
 	/** Los reportes de la comunidad de una cohorte, para el personal. */
-	REPORTS
+	REPORTS,
+	/** Los términos de la organización, para aceptarlos. */
+	TERMS
 }
