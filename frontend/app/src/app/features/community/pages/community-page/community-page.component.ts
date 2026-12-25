@@ -36,6 +36,7 @@ import {
   ToastService,
 } from '@2026-p4-fe/ui';
 
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { VisionColorPipe } from '../../../../core/a11y/vision-color.pipe';
 import { OverlayFocusDirective } from '../../../../core/a11y/overlay-focus.directive';
@@ -161,6 +162,7 @@ const FORUM_QUERY_PARAM = 'foro';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CommunityPageComponent {
+  protected readonly monolith = MONOLITH;
   readonly store = inject(CommunityStore);
   readonly feed = inject(CommunityFeedStore);
   readonly side = inject(CommunitySideStore);

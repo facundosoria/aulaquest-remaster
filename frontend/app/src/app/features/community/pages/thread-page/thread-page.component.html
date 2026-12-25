@@ -262,13 +262,15 @@
               (toggled)="toggleCommentComposer('post')"
             />
 
-            <div
-              class="stat-item"
-              [attr.aria-label]="'community.thread.viewsCount' | t: { count: p.viewsCount }"
-            >
-              <generic-icon name="eye" [size]="16" aria-hidden="true" />
-              <span>{{ p.viewsCount }}</span>
-            </div>
+            @if (!monolith) {
+              <div
+                class="stat-item"
+                [attr.aria-label]="'community.thread.viewsCount' | t: { count: p.viewsCount }"
+              >
+                <generic-icon name="eye" [size]="16" aria-hidden="true" />
+                <span>{{ p.viewsCount }}</span>
+              </div>
+            }
           </div>
 
           @if (canValidatePost()) {
@@ -384,15 +386,17 @@
               [topHeadingLevel]="3"
             />
 
-            <app-post-attachment-upload
-              [items]="answerAttachmentUploads()"
-              [existingCount]="0"
-              [disabled]="isSubmitting()"
-              [showUploadAction]="false"
-              [showRetryAction]="false"
-              (filesSelected)="onAnswerAttachmentFilesSelected($event)"
-              (removeRequested)="onAnswerAttachmentUploadRemoved($event)"
-            />
+            @if (!monolith) {
+              <app-post-attachment-upload
+                [items]="answerAttachmentUploads()"
+                [existingCount]="0"
+                [disabled]="isSubmitting()"
+                [showUploadAction]="false"
+                [showRetryAction]="false"
+                (filesSelected)="onAnswerAttachmentFilesSelected($event)"
+                (removeRequested)="onAnswerAttachmentUploadRemoved($event)"
+              />
+            }
 
             @if (answerError()) {
               <p class="error-msg" role="alert">{{ answerError() | t }}</p>

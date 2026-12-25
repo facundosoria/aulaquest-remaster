@@ -54,23 +54,25 @@
               </div>
             </div>
 
-            <app-community-hero-search
-              [(searchText)]="feed.searchText"
-              [forums]="forums()"
-              [forumId]="selectedForumId()"
-              [tags]="feed.query().tags"
-              [tagLimitReached]="feed.isTagLimitReached()"
-              [status]="status()"
-              [recentSearches]="recentSearches()"
-              [filters]="activeFilters()"
-              (forumSelected)="onForumSelected($event)"
-              (tagSelected)="$event ? feed.toggleTag($event) : feed.clearTags()"
-              (statusSelected)="feed.setStatus($event)"
-              (searchPicked)="feed.setSearch($event)"
-              (recentsCleared)="clearRecentSearches()"
-              (filterRemoved)="removeFilter($event)"
-              (filtersCleared)="feed.resetAll()"
-            />
+            @if (!monolith) {
+              <app-community-hero-search
+                [(searchText)]="feed.searchText"
+                [forums]="forums()"
+                [forumId]="selectedForumId()"
+                [tags]="feed.query().tags"
+                [tagLimitReached]="feed.isTagLimitReached()"
+                [status]="status()"
+                [recentSearches]="recentSearches()"
+                [filters]="activeFilters()"
+                (forumSelected)="onForumSelected($event)"
+                (tagSelected)="$event ? feed.toggleTag($event) : feed.clearTags()"
+                (statusSelected)="feed.setStatus($event)"
+                (searchPicked)="feed.setSearch($event)"
+                (recentsCleared)="clearRecentSearches()"
+                (filterRemoved)="removeFilter($event)"
+                (filtersCleared)="feed.resetAll()"
+              />
+            }
           </div>
         </generic-card>
       </div>

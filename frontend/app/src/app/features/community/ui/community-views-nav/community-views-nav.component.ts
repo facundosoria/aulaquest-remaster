@@ -11,6 +11,7 @@ import {
 
 import { GenericIcon, GenericIconName, GenericListItem } from '@2026-p4-fe/ui';
 
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 import { VisionColorPipe } from '../../../../core/a11y/vision-color.pipe';
 import { TPipe } from '../../../../core/i18n';
 import { FeedTab } from '../../data-access/feed.models';
@@ -34,7 +35,10 @@ export class CommunityViewsNavComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly headingId = `community-views-nav-${nextInstanceId++}`;
-  protected readonly views = FEED_VIEWS;
+  /** The monolith has no featured, answered or resolution views. */
+  protected readonly views = MONOLITH
+    ? FEED_VIEWS.filter(view => view === 'all' || view === 'unanswered')
+    : FEED_VIEWS;
   protected readonly icons: Record<FeedView, GenericIconName> = {
     all: 'inbox',
     featured: 'star',
