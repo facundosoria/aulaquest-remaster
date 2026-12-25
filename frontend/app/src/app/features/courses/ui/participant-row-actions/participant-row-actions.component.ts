@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output } f
 import { GenericDropdown, type GenericMenuItem } from '@2026-p4-fe/ui';
 
 import { I18nPort, TPipe } from '../../../../core/i18n';
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 
 /**
  * ⋮ menu of a participants-table row: opens the progress of a student, opens or closes the inline
@@ -70,7 +71,8 @@ export class ParticipantRowActionsComponent {
         disabled: !this.canWithdraw(),
         danger: true,
       },
-    ];
+      // The monolith has no groups to edit on a row.
+    ].filter(item => !MONOLITH || item.id !== 'edit');
   });
 
   onSelect(item: GenericMenuItem): void {

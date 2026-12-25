@@ -12,6 +12,9 @@ export type RosterUploadChannel = 'MANUAL' | 'CSV';
  */
 export interface ManualEnrollmentRequest {
   institutionalEmail: string;
+  /** Only the monolith asks for them. */
+  firstName?: string;
+  lastName?: string;
 }
 
 /**

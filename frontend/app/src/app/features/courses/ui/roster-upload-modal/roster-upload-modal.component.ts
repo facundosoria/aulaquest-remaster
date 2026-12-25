@@ -39,6 +39,7 @@ import {
   isValidInstitutionalEmail,
 } from '../../data-access/roster-upload.models';
 import { CsvImportSummaryComponent } from '../csv-import-summary/csv-import-summary.component';
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 
 /**
  * Shared roster upload modal: lets the professor alternate between manual
@@ -118,6 +119,24 @@ import { CsvImportSummaryComponent } from '../csv-import-summary/csv-import-summ
                 (valueChange)="setEmail($event)"
               />
 
+              <!-- The monolith adds a student with their names. -->
+              @if (monolith) {
+                <generic-input
+                  [label]="'courses.rosterUpload.firstNames' | t"
+                  [value]="firstNames()"
+                  [error]="firstNamesError()"
+                  [disabled]="manualSubmitting()"
+                  (valueChange)="firstNames.set($event); firstNamesError.set('')"
+                />
+                <generic-input
+                  [label]="'courses.rosterUpload.lastNames' | t"
+                  [value]="lastNames()"
+                  [error]="lastNamesError()"
+                  [disabled]="manualSubmitting()"
+                  (valueChange)="lastNames.set($event); lastNamesError.set('')"
+                />
+              }
+
               <div class="actions">
                 <generic-button
                   type="button"
@@ -157,7 +176,12 @@ import { CsvImportSummaryComponent } from '../csv-import-summary/csv-import-summ
 
               <div class="template-row">
                 <p class="template-hint">
-                  {{ 'courses.rosterUpload.templateHint' | t }}
+                  {{
+                    (monolith
+                      ? 'courses.rosterUpload.templateHintColumns'
+                      : 'courses.rosterUpload.templateHint'
+                    ) | t
+                  }}
                   <code>{{ templateHeader }}</code>
                 </p>
                 <generic-button
@@ -322,6 +346,7 @@ export class RosterUploadModalComponent {
 
   /** Column the roster file must carry, shown next to the template download. */
   protected readonly templateHeader = CSV_TEMPLATE_HEADER;
+  protected readonly monolith = MONOLITH;
 
   /**
    * Whether the professor may write in this cohort.
@@ -360,6 +385,13 @@ export class RosterUploadModalComponent {
 
   /** Emitted with the validated email; the page owns the enrollment call. */
   readonly manualSubmitted = output<string>();
+
+  /** Monolith: the names of the student about to be submitted; emitted before the email. */
+  readonly namesSubmitted = output<{ firstName: string; lastName: string }>();
+  readonly firstNames = signal('');
+  readonly lastNames = signal('');
+  readonly firstNamesError = signal('');
+  readonly lastNamesError = signal('');
 
   /** Emitted with the validated file; the page owns the import call. */
   readonly csvSubmitted = output<File>();
@@ -418,7 +450,11 @@ export class RosterUploadModalComponent {
   constructor() {
     // The input is cleared only once the page reports the backend stored the student.
     effect(() => {
-      if (this.manualResult()) this.email.set('');
+      if (this.manualResult()) {
+        this.email.set('');
+        this.firstNames.set('');
+        this.lastNames.set('');
+      }
     });
   }
 
@@ -456,6 +492,15 @@ export class RosterUploadModalComponent {
 
     this.emailError.set('');
     this.manualBlocked.set(false);
+    if (this.monolith) {
+      const firstName = this.firstNames().trim();
+      const lastName = this.lastNames().trim();
+      const required = this.i18n.t('courses.rosterUpload.nameRequired');
+      this.firstNamesError.set(firstName ? '' : required);
+      this.lastNamesError.set(lastName ? '' : required);
+      if (!firstName || !lastName) return;
+      this.namesSubmitted.emit({ firstName, lastName });
+    }
     this.manualSubmitted.emit(email);
   }
 

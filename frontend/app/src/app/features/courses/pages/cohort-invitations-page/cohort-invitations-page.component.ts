@@ -59,6 +59,7 @@ import {
 } from '../../data-access/cohort-invitations.models';
 import { cohortSearchTerm } from '../../data-access/cohort-participant.models';
 import { CoursesService } from '../../data-access/courses.service';
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 
 /** Pause after the last keystroke before the roster is queried. */
 const SEARCH_DEBOUNCE_MS = 300;
@@ -306,6 +307,7 @@ export class CohortInvitationsPageComponent {
   readonly isLoadingActions = signal(false);
   /** A single-entry resend is in flight: the row menu says so instead of looking idle. */
   readonly isResending = signal(false);
+  protected readonly monolith = MONOLITH;
 
   /** "Más acciones" of the header: the export of the mails that did not arrive. */
   readonly headerMenuItems = computed<GenericMenuItem[]>(() => {

@@ -11,6 +11,7 @@ import {
 import { GenericButton, GenericCallout, GenericModal, GenericTextarea } from '@2026-p4-fe/ui';
 import { OverlayFocusDirective } from '../../../../core/a11y/overlay-focus.directive';
 import { I18nPort, TPipe } from '../../../../core/i18n';
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 
 /**
  * Decision taken from the modal: approve or reject a pending enrollment, or
@@ -39,7 +40,7 @@ export type EnrollmentDecisionMode = 'approve' | 'reject' | 'withdraw';
       [closeLabel]="'common.actions.close' | t"
       [open]="true"
       [title]="'courses.decisionModal.titles.' + mode() | t"
-      [subtitle]="'courses.decisionModal.subtitles.' + mode() | t"
+      [subtitle]="subtitleKey() | t"
       size="md"
       [dismissable]="!submitting()"
       (closed)="cancelled.emit()"
@@ -119,6 +120,13 @@ export class EnrollmentDecisionModalComponent {
   readonly cancelled = output<void>();
 
   private readonly i18n = inject(I18nPort);
+
+  protected readonly monolith = MONOLITH;
+  /** The monolith keeps a rejection for good, and the confirmation says so. */
+  readonly subtitleKey = computed(
+    () =>
+      `courses.decisionModal.subtitles.${this.monolith && this.mode() === 'reject' ? 'rejectFinal' : this.mode()}`,
+  );
 
   readonly reason = signal('');
   readonly hasSubmitted = signal(false);
