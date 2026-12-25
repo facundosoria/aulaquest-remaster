@@ -241,3 +241,15 @@ archivos de prueba se arman en el test: no se sube material de nadie.
 - **Listo cuando:** criterio 18 + gate en verde.
 - **Evidencia:** la restauración hecha, con lo que se vio; `e2e/tests/material-del-curso.spec.ts`.
 - **Tamaño estimado:** 200 líneas.
+- **Estado (2026-12-24):** hecha.
+
+  | Criterio | Estado | Cómo se comprobó |
+  |---|---|---|
+  | 18: copia y restauración | comprobado, con los archivos escritos a mano | Base y carpeta de prueba en `D:`: `pg_dump`, copia, borrado de las dos, `pg_restore` en base vacía y copia a carpeta vacía; las 2 bajadas idénticas y el cupo 54.000 |
+  | Restaurar la base sin la carpeta se nota | comprobado | El log avisó que la carpeta está vacía; con la carpeta copiada, ningún aviso |
+  | Recorrido de subir y bajar | comprobado, sin la reserva de disco | `material-del-curso.spec.ts`, 13 de 13. `D:` tenía menos del 10 % libre y la app rechazaba subir: se corrió con la reserva en cero, sin commitear |
+  | El mismo recorrido y la subida de la restauración con la reserva puesta | no pude comprobar | |
+  | El disparo de las 3:30 | no pude comprobar | La tarea se prueba llamándola |
+
+  Tras la revisión: el README dice con qué usuario copiar en Linux y qué código de `robocopy` es falla (tomado de la
+  revisión, que lo corrió; no lo repetí en Linux), y el recorrido se saltea solo sin `AULAQUEST_FILES_DIR`.
