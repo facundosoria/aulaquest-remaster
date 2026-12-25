@@ -24,6 +24,54 @@ Valen para todas:
 Los tamaños se midieron sobre la versión 5 más `tarea/front-sesion` f52133e75, que todavía no
 cerró. T1 no lleva nada de sesión: el corte al salir y la renovación van en T39.
 
+## Qué pull request llevó cada tarea
+
+El número de tarea que vale es el de este archivo. Los pull requests #150 a #154 se titularon con los números del plan
+general, que no coinciden. #145 es esta spec y #157, la imagen de la web.
+
+| Tarea | Pull request |
+|---|---|
+| T1 | #147 |
+| T2 | #155 |
+| T3 | #181 |
+| T4 | #182 |
+| T5 | #185 |
+| T6 | #186 |
+| T7 | #187 |
+| T8 | #188 |
+| T9 | #189 |
+| T10 | #190 |
+| T11 | #179 |
+| T12 | #180 |
+| T13 | #150 (dice T10) |
+| T14 | #151 (dice T11a) |
+| T15 | #152 (dice T11b) |
+| T16 | #153 (dice T12); arreglo posterior, #162 |
+| T17 | #154 (dice T13) |
+| T18 | #158 |
+| T19 | #159 |
+| T20 | #160 |
+| T21 | #161 |
+| T22 | #163 |
+| T23 | #164 |
+| T24 | #165 |
+| T25 | #166 |
+| T26 | #167 |
+| T27 | #168 |
+| T28 | #169 |
+| T29 | #173 |
+| T30 | #174 |
+| T31 | #175 |
+| T32 | #170 |
+| T33 | #171; nombres en las inscripciones, #183 y #184 |
+| T34 | #172 |
+| T35 | #176 |
+| T36 | #177 |
+| T37 | #178 |
+| T38 | #146 |
+| T39 | #156 |
+| T40 | **todavía no entró**: rama `tarea/front-textos`, sin subir |
+
 ## T1 — Modo monolito: configuración, interceptor y errores
 
 - **Tamaño medido:** 282 líneas de código, 0 de tests, 0 de traducciones
