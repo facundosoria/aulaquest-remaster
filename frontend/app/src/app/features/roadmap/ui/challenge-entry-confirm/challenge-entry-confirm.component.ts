@@ -57,6 +57,20 @@ interface EntryItemGroup {
       (confirmed)="confirmed.emit()"
       (cancelled)="cancelled.emit()"
     >
+      @if (lifeStake(); as stake) {
+        <div class="notes">
+          <p data-life-stake>
+            @if (stake.lives === null) {
+              {{ 'attemptEntry.lifeStake.unknown' | t }}
+            } @else {
+              {{
+                (stake.lives === 1 ? 'attemptEntry.lifeStake.one' : 'attemptEntry.lifeStake.other')
+                  | t: { count: stake.lives }
+              }}
+            }
+          </p>
+        </div>
+      }
       @if (hasItems()) {
         <div class="group">
           <ul class="items" [attr.aria-label]="'attemptEntry.listLabel' | t">
@@ -201,6 +215,9 @@ export class ChallengeEntryConfirmComponent {
   readonly exact = input(false);
   /** Cohort id of the course, for the link to the inventory. */
   readonly courseId = input.required<string>();
+
+  /** The life this entry puts at stake, with the free lives left; null when it stakes none. */
+  readonly lifeStake = input<{ lives: number | null } | null>(null);
 
   /** The student enters with the items. */
   readonly confirmed = output<void>();

@@ -28,6 +28,8 @@ que dicen qué hay que aprobar o completar, o cuánta XP hace falta, para abrir 
 
 ## Cómo se llega
 
+Pantalla: el front en modo monolito tiene el editor del camino del docente y el camino del alumno (`features/challenges/monolith`), con sus rutas en `monolith-challenges.routes.ts`.
+
 Solo backend.
 - Ver: `roadmap.roadmaps.read`, que tienen el docente con papel en la cohorte, el gestor y el administrador.
 - Armar: `roadmap.roadmaps.write`, que tienen el docente con papel de escritura, el gestor y el administrador.

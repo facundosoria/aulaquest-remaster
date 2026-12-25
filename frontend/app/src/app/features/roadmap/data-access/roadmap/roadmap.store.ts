@@ -68,6 +68,7 @@ import { SyncChannelService } from './sync-channel.service';
 import { RoadmapSelection } from './roadmap-selection';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { I18nPort } from '../../../../core/i18n';
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 import { LoggerService } from '../../../../core/logger/logger.service';
 
 /**
@@ -482,6 +483,11 @@ export class RoadmapStore {
         this._progressFailed.set(false);
         if (!opened || !studentId || !courseCohortId || !groupKnown) return of(undefined);
         const settle = (): void => this._progressSettledKey.set(progressKeyOf(query));
+        // The monolith keeps no progress in this shape: settled without asking.
+        if (MONOLITH) {
+          settle();
+          return of(undefined);
+        }
         return this.port.getProgress(studentId, courseCohortId, groupId ?? undefined).pipe(
           // A course with no progress yet (or, against the real backend, a
           // student.not-enrolled 403 until Cursos/Cursos exists) must not crash every
