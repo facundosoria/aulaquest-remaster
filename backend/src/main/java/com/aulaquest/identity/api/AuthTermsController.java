@@ -6,6 +6,7 @@ import com.aulaquest.identity.application.TermsAcceptanceService;
 import com.aulaquest.identity.application.TermsAcceptanceView;
 import com.aulaquest.identity.application.TermsReadingService;
 import com.aulaquest.platform.spi.page.PageResponse;
+import com.aulaquest.platform.spi.security.AllowedBeforeTerms;
 import com.aulaquest.platform.spi.security.Authenticated;
 import com.aulaquest.platform.spi.security.CurrentUser;
 import com.aulaquest.platform.spi.security.PublicEndpoint;
@@ -47,6 +48,7 @@ public class AuthTermsController {
 	}
 
 	@Authenticated
+	@AllowedBeforeTerms
 	@PostMapping("/acceptances")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	public void accept(@Valid @RequestBody TermsAcceptanceRequest request) {
@@ -55,6 +57,7 @@ public class AuthTermsController {
 
 	/** Las propias. */
 	@Authenticated
+	@AllowedBeforeTerms
 	@GetMapping("/acceptances")
 	public PageResponse<TermsAcceptanceView> acceptances(@RequestParam(defaultValue = "0") int page,
 			@RequestParam(defaultValue = "20") int size) {

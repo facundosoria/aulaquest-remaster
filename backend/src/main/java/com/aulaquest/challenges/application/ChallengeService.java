@@ -22,7 +22,7 @@ import com.aulaquest.challenges.spi.ChallengeContent;
 import com.aulaquest.challenges.spi.ChallengeStatus;
 import com.aulaquest.challenges.spi.event.ChallengeArchived;
 import com.aulaquest.challenges.spi.event.ChallengePublished;
-import com.aulaquest.courses.spi.CohortStatus;
+import com.aulaquest.courses.spi.CohortMemberships;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
 import com.aulaquest.platform.spi.page.Pages;
@@ -50,19 +50,21 @@ public class ChallengeService {
 	private final Attempts attempts;
 	private final RowLocks locks;
 	private final ChallengesGuard guard;
+	private final CohortMemberships memberships;
 	private final ChallengeContents contents;
 	private final RewardParameters parameters;
 	private final ApplicationEventPublisher events;
 	private final Clock clock;
 
 	public ChallengeService(Challenges challenges, ChallengeVersions versions, Attempts attempts, RowLocks locks,
-			ChallengesGuard guard, ChallengeContents contents, RewardParameters parameters,
+			ChallengesGuard guard, CohortMemberships memberships, ChallengeContents contents, RewardParameters parameters,
 			ApplicationEventPublisher events, Clock clock) {
 		this.challenges = challenges;
 		this.versions = versions;
 		this.attempts = attempts;
 		this.locks = locks;
 		this.guard = guard;
+		this.memberships = memberships;
 		this.contents = contents;
 		this.parameters = parameters;
 		this.events = events;
@@ -88,10 +90,8 @@ public class ChallengeService {
 
 	@Transactional
 	public ChallengeDetails create(AuthenticatedUser user, UUID cohortId, ChallengeInput input) {
-		ChallengesGuard.Guarded guarded = guard.require(cohortId, user, ChallengesAccess::canWrite);
-		if (guarded.cohort().status() == CohortStatus.ARCHIVED) {
-			throw new ProblemException(ProblemType.CONFLICT, "La cohorte está archivada.");
-		}
+		guard.require(cohortId, user, ChallengesAccess::canWrite);
+		requireOpen(cohortId);
 		if (input.kind() == null) {
 			throw new ProblemException(ProblemType.VALIDATION_ERROR, "Falta el tipo del desafío.");
 		}
@@ -141,7 +141,7 @@ public class ChallengeService {
 	}
 
 	/**
-	 * Pide el contenido listo y una cohorte no archivada; congela la configuración en la versión 1 y le
+	 * Pide el contenido listo; congela la configuración en la versión 1 y le
 	 * pide al contenido que congele la suya, en la misma transacción.
 	 */
 	@Transactional
@@ -149,9 +149,6 @@ public class ChallengeService {
 		Challenge challenge = writable(user, challengeId);
 		if (challenge.status() != ChallengeStatus.DRAFT) {
 			throw new ProblemException(ProblemType.CONFLICT, "Solo se publica un desafío en borrador.");
-		}
-		if (guard.of(challenge.cohortId(), user).cohort().status() == CohortStatus.ARCHIVED) {
-			throw new ProblemException(ProblemType.CONFLICT, "La cohorte está archivada.");
 		}
 		ChallengeContent content = contents.forKind(challenge.kind()).orElseThrow(() -> notReady("NO_CONTENT_MODULE"));
 		content.notReadyReason(challenge.id()).ifPresent(reason -> {
@@ -182,11 +179,22 @@ public class ChallengeService {
 		return forStaff(challenge);
 	}
 
-	/** El desafío bloqueado, si quien pide puede escribirlo. */
+	/** El desafío bloqueado, si quien pide puede escribirlo y la cohorte no está archivada. */
 	private Challenge writable(AuthenticatedUser user, UUID challengeId) {
 		Challenge challenge = locks.lockChallenge(challengeId).orElseThrow(ChallengeService::notFound);
 		guard.require(challenge.cohortId(), user, ChallengesAccess::canWrite);
+		requireOpen(challenge.cohortId());
 		return challenge;
+	}
+
+	/**
+	 * 409 si la cohorte está archivada. La deja tomada para compartir hasta el final: un archivo en curso termina antes
+	 * de que esto responda, y uno que empieza después espera a que se confirme lo que se escribe.
+	 */
+	private void requireOpen(UUID cohortId) {
+		if (!memberships.confirmOpen(cohortId)) {
+			throw new ProblemException(ProblemType.CONFLICT, "La cohorte está archivada.");
+		}
 	}
 
 	private Challenge find(UUID challengeId) {
