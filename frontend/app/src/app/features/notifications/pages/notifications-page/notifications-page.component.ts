@@ -70,6 +70,7 @@ import { InvitationListComponent } from '../../ui/invitation-list/invitation-lis
 import { InvitationManagerComponent } from '../../ui/invitation-manager/invitation-manager.component';
 import { NotificationGuideDrawerComponent } from '../../ui/notification-guide-drawer/notification-guide-drawer.component';
 import { AnnouncePaginationDirective } from '../../../../core/a11y/pagination-announcer.directive';
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 
 /** Items per page, as agreed for this screen. */
 export const HISTORY_PAGE_SIZE = PAGE_SIZE.list;
@@ -198,8 +199,15 @@ export class NotificationsPageComponent implements LeaveConfirmable {
         icon: 'bell',
         ...(unread > 0 ? { count: unread } : {}),
       },
-      { id: 'channels', label: this.i18n.t('notifications.page.tabs.channels'), icon: 'sliders' },
     ];
+    // The monolith has no notification preferences.
+    if (!MONOLITH) {
+      items.push({
+        id: 'channels',
+        label: this.i18n.t('notifications.page.tabs.channels'),
+        icon: 'sliders',
+      });
+    }
     if (this.hasInvitations()) {
       const pending = this.isStudent() ? this.pendingInvitations().length : 0;
       items.push({

@@ -34,16 +34,18 @@
         </h2>
       </div>
       <div class="bell-header-tools">
-        <button
-          genericIconButton
-          type="button"
-          size="sm"
-          [attr.aria-label]="'notifications.page.tabs.channels' | t"
-          [attr.title]="'notifications.page.tabs.channels' | t"
-          (click)="openChannels()"
-        >
-          <generic-icon name="sliders" [size]="16" />
-        </button>
+        @if (!monolith) {
+          <button
+            genericIconButton
+            type="button"
+            size="sm"
+            [attr.aria-label]="'notifications.page.tabs.channels' | t"
+            [attr.title]="'notifications.page.tabs.channels' | t"
+            (click)="openChannels()"
+          >
+            <generic-icon name="sliders" [size]="16" />
+          </button>
+        }
         <button
           genericIconButton
           type="button"
