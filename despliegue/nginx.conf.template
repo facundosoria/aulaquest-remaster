@@ -1,0 +1,69 @@
+# La web: los archivos del front y, en /api, el backend. Mismo origen para los dos, así las cookies de sesión andan.
+# Las políticas de caché y los encabezados son los de frontend/app/nginx.conf.
+map $uri $cache_control {
+    default        "";
+    /index.html    "no-cache";
+    ~^/assets/i18n/ "no-cache";
+    ~*^/assets/.+\.(glb|gltf|bin|obj|mtl|png|jpe?g|webp|gif|svg|ico|mp3|ogg|opus|wav|webm|woff2?)$ "public, max-age=604800, stale-while-revalidate=2592000";
+    ~^/assets/     "no-cache";
+    /monaco-editor.css "no-cache";
+    "~^/[^/]+-[A-Za-z0-9_-]{8,9}\.(js|css)$" "public, max-age=31536000, immutable";
+}
+
+server {
+    listen 8080;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    server_tokens off;
+    absolute_redirect off;
+
+    include /etc/nginx/mime.types;
+    types {
+        model/gltf-binary glb;
+    }
+
+    add_header X-Frame-Options "SAMEORIGIN";
+    add_header X-Content-Type-Options "nosniff";
+    add_header Referrer-Policy "strict-origin-when-cross-origin";
+    add_header Permissions-Policy "geolocation=(), microphone=(self), camera=(self)";
+    add_header Cache-Control $cache_control;
+
+    gzip on;
+    gzip_types text/plain text/css application/json application/javascript text/xml application/xml text/javascript model/gltf-binary;
+    gzip_vary on;
+    gzip_min_length 1000;
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    location /api/ {
+        # El DNS de Docker, preguntado cada vez: al actualizar, el backend cambia de dirección.
+        resolver 127.0.0.11 valid=10s;
+        set $backend "${AULAQUEST_BACKEND}";
+        proxy_pass $backend;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        # El backend le cree a este encabezado solo desde la red interna (AULAQUEST_TRUSTED_PROXIES).
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        # El tope de cada ruta lo pone el backend (2 MiB, 5 MiB, 20 MiB); acá, el más grande y un margen.
+        client_max_body_size 21m;
+        # Sin juntar el cuerpo antes: el backend rechaza a quien no puede subir sin recibirlo.
+        proxy_request_buffering off;
+        # Una subida o bajada puede durar 10 minutos.
+        proxy_read_timeout 11m;
+        proxy_send_timeout 11m;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    location ~ \.map$ {
+        return 404;
+    }
+}
