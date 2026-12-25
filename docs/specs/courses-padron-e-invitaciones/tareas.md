@@ -268,6 +268,10 @@ docente; que el gestor nunca pueda volver a invitar.
 - **Listo cuando:** el recorrido pasa contra la app levantada + gate en verde.
 - **Evidencia:** `e2e/tests/padron-y-registro.spec.ts`.
 - **Tamaño estimado:** 200 líneas.
+- **Evidencia entregada (2026-12-24):** `padron-y-registro.spec.ts`, 2 recorridos contra la app levantada con
+  PostgreSQL y Mailpit (perfil `local`): subir, invitar, activar y confirmar; y registrarse con el código, activar y
+  confirmar. La corrida completa de Playwright dio 79 en verde y 2 salteadas, sin errores en el log de la app. Como es
+  `e2e`, no lleva rotura propia: cada regla tiene la suya en T4 a T6.
 
 ## T9 — Lugares del tope para el registro
 
