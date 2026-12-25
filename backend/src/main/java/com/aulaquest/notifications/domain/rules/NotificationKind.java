@@ -18,7 +18,8 @@ public enum NotificationKind {
 	COMMUNITY_VALIDATED(NotificationCategory.COMMUNITY, LinkTarget.POST),
 	COMMUNITY_HIDDEN(NotificationCategory.COMMUNITY, LinkTarget.POST),
 	COMMUNITY_REPORT(NotificationCategory.COMMUNITY, LinkTarget.REPORTS),
-	COMMUNITY_REPORT_RESOLVED(NotificationCategory.COMMUNITY, LinkTarget.POST);
+	COMMUNITY_REPORT_RESOLVED(NotificationCategory.COMMUNITY, LinkTarget.POST),
+	TERMS_PUBLISHED(NotificationCategory.ACCOUNT, LinkTarget.TERMS);
 
 	/** Lo que entra en la columna {@code kind}. */
 	public static final int MAX_NAME = 40;

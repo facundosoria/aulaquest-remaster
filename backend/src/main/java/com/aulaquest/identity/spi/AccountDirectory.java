@@ -16,6 +16,9 @@ public interface AccountDirectory {
 	/** Cuántos correos se pueden preguntar de una vez en {@link #activatedStudents}: la lista de una cohorte. */
 	int MAX_EMAILS = 350;
 
+	/** Cuántas cuentas trae como mucho {@link #activatedIds}. */
+	int MAX_IDS = 500;
+
 	/**
 	 * @return la cuenta, o vacío si no existe en la organización del hilo
 	 * @throws IllegalStateException si el hilo no tiene organización: nunca devuelve la de otra
@@ -38,4 +41,15 @@ public interface AccountDirectory {
 	 * @throws IllegalStateException si el hilo no tiene organización
 	 */
 	Set<String> activatedStudents(Collection<String> emails);
+
+	/**
+	 * Las cuentas de la organización del hilo que ya eligieron su clave y pueden entrar (activas o esperando curso), de
+	 * a tandas y en orden de id. Para recorrerlas todas se pide con el último id de la tanda anterior, hasta que venga
+	 * vacía.
+	 *
+	 * @param after el último id que ya se vio, o {@code null} para empezar
+	 * @throws IllegalArgumentException si {@code limit} no va de 1 a {@value #MAX_IDS}
+	 * @throws IllegalStateException si el hilo no tiene organización
+	 */
+	List<UUID> activatedIds(UUID after, int limit);
 }
