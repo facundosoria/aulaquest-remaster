@@ -1,3 +1,4 @@
+import { Observable } from 'rxjs';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -23,6 +24,8 @@ import {
   GenericSubtitle,
 } from '@2026-p4-fe/ui';
 
+import { MONOLITH } from '../../../../../../core/monolith/monolith-mode';
+import { problemText } from '../../../../../../core/monolith/problem-text';
 import { PAGE_SIZE, persistedPageSize } from '../../../../../../core/pagination';
 import { valueOr } from '../../../../../../core/http';
 import { I18nPort, TPipe } from '../../../../../../core/i18n';
@@ -104,6 +107,7 @@ export class AlertsPageComponent {
    * Whether the account may see the thresholds. Backoffice answers even their list only with
    * `backoffice.alerts.write`, so without it the thresholds tab is not offered and never read.
    */
+  protected readonly monolith = MONOLITH;
   readonly canManageThresholds = inject(PermissionsService).can('manageAlertThresholds');
 
   /** Names the courses of the thresholds and the alerts, which come with ids only. */
@@ -155,7 +159,12 @@ export class AlertsPageComponent {
         count: this.summary()?.manualAlerts,
       },
     ];
-    return this.canManageThresholds ? tabs : tabs.filter(tab => tab.id !== 'thresholds');
+    return tabs.filter(
+      tab =>
+        (tab.id !== 'thresholds' || this.canManageThresholds) &&
+        // The monolith has no manual alerts.
+        (tab.id !== 'manual' || !MONOLITH),
+    );
   });
 
   /** Filter by alert status (null = all). */
@@ -478,6 +487,8 @@ export class AlertsPageComponent {
           ),
         );
         this.thresholdsResource.reload();
+        // The monolith closes the alerts of a threshold that is deleted or turned off.
+        if (MONOLITH) this.summaryResource.reload();
       },
       error: (err: unknown) => {
         this.isMutating.set(false);
@@ -498,6 +509,24 @@ export class AlertsPageComponent {
   requestDeleteThreshold(threshold: AlertThreshold): void {
     this.thresholdToDelete.set(threshold);
     this.isDeleteModalOpen.set(true);
+  }
+
+  /** Monolith only: evaluates the thresholds now instead of waiting for the scheduled run. */
+  protected evaluate(): void {
+    this.act(this.alertsService.evaluate(), 'evaluated');
+  }
+
+  private act(change: Observable<unknown>, done: string): void {
+    this.feedbackError.set(null);
+    this.feedbackSuccess.set(null);
+    change.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.feedbackSuccess.set(this.i18n.t(`auth.monolith.alerts.${done}`));
+        this.alertsResource.reload();
+        this.summaryResource.reload();
+      },
+      error: (error: unknown) => this.feedbackError.set(problemText(error)),
+    });
   }
 
   requestDeleteAlert(alert: Alert): void {
@@ -644,6 +673,8 @@ export class AlertsPageComponent {
         this.cancelDeleteThreshold();
         this.feedbackSuccess.set(this.i18n.t('admin.alerts.feedback.thresholdDeleted'));
         this.thresholdsResource.reload();
+        // The monolith closes the alerts of a threshold that is deleted or turned off.
+        if (MONOLITH) this.summaryResource.reload();
       },
       error: (err: unknown) => {
         this.isMutating.set(false);

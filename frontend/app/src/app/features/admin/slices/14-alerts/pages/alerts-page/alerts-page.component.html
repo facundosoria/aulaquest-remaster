@@ -16,6 +16,10 @@
         <generic-button variant="primary" size="md" (click)="openCreateModal()">
           {{ 'admin.alerts.createThreshold' | t }}
         </generic-button>
+      } @else if (monolith && canManageThresholds) {
+        <generic-button variant="secondary" size="md" (click)="evaluate()">
+          {{ 'auth.monolith.alerts.evaluate' | t }}
+        </generic-button>
       } @else if (activeTab() === 'manual') {
         <generic-button variant="primary" size="md" (click)="openManualAlert()">
           {{ 'admin.alerts.manual.create' | t }}

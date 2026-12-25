@@ -13,6 +13,7 @@ import { PROGRESS_ROUTES } from './progress.adapter';
 import { CHALLENGE_ECONOMY_ROUTES } from './challenge-economy.adapter';
 import { SECTION_ROUTES } from './sections.adapter';
 import { GRADE_BREAKDOWN_ROUTES } from './grade-breakdown.adapter';
+import { ALERT_ROUTES } from './alerts.adapter';
 
 /** Every connected feature. A new adapter is one file and one line here. */
 export const ADAPTER_ROUTES: readonly AdapterRoute[] = [
@@ -30,4 +31,5 @@ export const ADAPTER_ROUTES: readonly AdapterRoute[] = [
   ...CHALLENGE_ECONOMY_ROUTES,
   ...SECTION_ROUTES,
   ...GRADE_BREAKDOWN_ROUTES,
+  ...ALERT_ROUTES,
 ];

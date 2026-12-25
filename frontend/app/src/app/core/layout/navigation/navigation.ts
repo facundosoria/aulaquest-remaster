@@ -4,6 +4,7 @@ import { NavigationEnd, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
 
 import { Role } from '../../models/auth.model';
+import { MONOLITH } from '../../monolith/monolith-mode';
 import { stripOrganizationRoutePrefix } from '../../organization/organization-route.util';
 import type { Capability } from '../../services/permissions.service';
 import { GROUPS, HOME_SECTION, SECTIONS } from './backoffice-catalog';
@@ -167,6 +168,16 @@ const wallet: NavItem = {
   labelKey: 'navbar.items.resources',
   icon: 'wallet',
   excludes: [backpack.path],
+};
+
+/**
+ * Monolith only: the alerts of the teacher's cohorts. The admin reaches them through the Monitoreo
+ * group; the teacher has no Backoffice.
+ */
+const teacherAlerts: NavItem = {
+  path: '/admin/alerts',
+  labelKey: 'admin.backoffice.sections.alerts',
+  icon: 'eye',
 };
 
 /** Chat: lives in the top bar, not in the rail, for the roles that have it. */
@@ -346,7 +357,13 @@ export function navigationForRole(
   }
   // A PROFESSOR reads the teacher panel from the course tab, so it gets no rail item of its own.
   const granted = hasBackoffice || hasOrganizationGit ? backofficeGroupItems(can) : [];
-  const base = NAVIGATION_BY_ROLE[role];
+  const base =
+    MONOLITH && role === 'PROFESSOR'
+      ? {
+          ...NAVIGATION_BY_ROLE[role],
+          primary: [...NAVIGATION_BY_ROLE[role].primary, teacherAlerts],
+        }
+      : NAVIGATION_BY_ROLE[role];
   return granted.length > 0 ? { ...base, secondary: [...base.secondary, ...granted] } : base;
 }
 
