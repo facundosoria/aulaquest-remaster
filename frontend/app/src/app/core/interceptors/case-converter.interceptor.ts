@@ -7,6 +7,7 @@ import {
 } from '@angular/common/http';
 import { catchError, map, throwError } from 'rxjs';
 import { camelToSnake, snakeToCamel, transformKeys } from '../utils/case-converter.util';
+import { MONOLITH } from '../monolith/monolith-mode';
 
 /**
  * Dynamic map keys defined by the backend that must keep their literal identifier:
@@ -15,8 +16,6 @@ import { camelToSnake, snakeToCamel, transformKeys } from '../utils/case-convert
  * import maps keyed by the document's own refs (`section_ids`, `material_ids`), where `a_b` and
  * `aB` are different refs.
  */
-import { MONOLITH } from '../monolith/monolith-mode';
-
 const preserveCohortParameterKeys = {
   preserveChildKeysFor: [
     'parameters',

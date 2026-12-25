@@ -18,6 +18,7 @@ import {
 
 import { RegionalFormatService } from '../../../../core/format';
 import { I18nPort, TPipe } from '../../../../core/i18n';
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 import { VisionService } from '../../../../core/a11y/vision.service';
 import { colorBlindSafe } from '../../../../core/a11y/vision-color';
 import { HelpHintComponent } from '../../../../core/ui/help-hint/help-hint.component';
@@ -117,6 +118,10 @@ export class CohortProfessorHeaderComponent {
   readonly openParameters = output<void>();
   /** Asks the host to navigate to the question bank of the course (HU111). */
   readonly openQuestionBank = output<void>();
+  /** The monolith lists the challenges of a cohort on their own screen. */
+  readonly monolith = MONOLITH;
+  readonly openChallenges = output<void>();
+  readonly openMap = output<void>();
   /** Asks the host to open the course in Adventure Mode (the 3D roadmap). */
   readonly openRoadmap = output<void>();
 
@@ -213,8 +218,11 @@ export class CohortProfessorHeaderComponent {
     }
     if (!this.isStudent()) {
       items.push({ id: 'settings', label: this.i18n.t('courses.nav.settings') });
-      items.push({ id: 'groups', label: this.i18n.t('courses.nav.groups') });
-      items.push({ id: 'parameters', label: this.i18n.t('courses.nav.parameters') });
+      // The monolith has no groups nor parameters of a course.
+      if (!this.monolith) {
+        items.push({ id: 'groups', label: this.i18n.t('courses.nav.groups') });
+        items.push({ id: 'parameters', label: this.i18n.t('courses.nav.parameters') });
+      }
       // The question bank is not here: it is a daily tool, so it has its own header button.
     }
     return items;
