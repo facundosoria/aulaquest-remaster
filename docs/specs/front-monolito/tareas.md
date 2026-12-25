@@ -388,3 +388,17 @@ salen de lo que se conectó después: su tamaño se mide al cortar cada rama.
 - **Qué hacer:** Mostrar los intentos sin riesgo y confirmar antes de arriesgar una vida.
 - **Listo cuando:** criterio 6 de la spec: sin intentos gratis el alumno ve el aviso antes de empezar y puede volver atrás; `git gate` en verde.
 - **Evidencia:** pendiente.
+
+## T38 — Arreglo: una lectura ya contestada deja de compartirse
+
+- **Depende de:** ninguna
+- **Puede tocar:** core/interceptors/in-flight-get-dedupe.interceptor.ts; core/interceptors/in-flight-get-dedupe-reentry.interceptor.spec.ts
+- **No puede tocar:** lo común de arriba. No lleva nada del modo monolito.
+- **Riesgo:** alto, cambia cómo salen las lecturas también en el modo viejo
+- **Qué hacer:** Es un arreglo de un fallo, no parte de la conexión: quien volvía a pedir una
+  lectura apenas contestada recibía la respuesta anterior (un resultado reabierto quedaba en
+  "Confirmando"). Dejar de compartirla en cuanto llega la respuesta. Puede entrar antes de T1.
+- **Listo cuando:** el test que vuelve a pedir desde la respuesta falla sin el arreglo y pasa con
+  él; los tests que ya tenía el interceptor siguen en verde; `git gate` en verde.
+- **Evidencia:** pendiente.
+
