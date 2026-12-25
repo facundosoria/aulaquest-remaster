@@ -1,10 +1,11 @@
 import { HttpResourceRef } from '@angular/common/http';
 import { Injectable, ResourceRef, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
-import { Observable, of, switchMap, throwError } from 'rxjs';
+import { Observable, catchError, map, of, switchMap, throwError } from 'rxjs';
 
 import { HttpGenericService } from '../../../core/http';
 import { skipErrorToast } from '../../../core/interceptors/auth.interceptor';
+import { panelUrl, type Panel } from '../../../core/monolith/adapters/reporting.adapter';
 import { readAllPages } from '../../accounting/data-access/read-all-pages';
 
 import {
@@ -49,6 +50,26 @@ export class IncompleteParticipantsReadError extends Error {
 @Injectable({ providedIn: 'root' })
 export class CohortParticipantsService {
   private readonly httpService = inject(HttpGenericService);
+
+  /**
+   * Monolith: when each student was last active, by account. The panel of the cohort answers all of
+   * them at once; without it (not allowed, or down) nobody has a date.
+   */
+  getLastActivity(cohortId: string): Observable<ReadonlyMap<string, string>> {
+    return this.httpService
+      .get<Panel>(panelUrl(encodeURIComponent(cohortId)), { context: skipErrorToast() })
+      .pipe(
+        map(
+          panel =>
+            new Map(
+              panel.students.flatMap(s =>
+                s.lastActivityAt ? [[s.accountId, s.lastActivityAt] as const] : [],
+              ),
+            ),
+        ),
+        catchError(() => of(new Map<string, string>())),
+      );
+  }
 
   /**
    * Declarative query resource to fetch the unified participants of a cohort.
