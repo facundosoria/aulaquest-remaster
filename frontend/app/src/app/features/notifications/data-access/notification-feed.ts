@@ -62,6 +62,11 @@ export class NotificationFeed {
   /** Size of the last page asked for, to fill the list again after items leave it. */
   private lastSize = 0;
 
+  /** Size of the last page asked for. */
+  get pageSize(): number {
+    return this.lastSize;
+  }
+
   readonly items = this.itemsState.asReadonly();
   readonly hasMore = this.hasMoreState.asReadonly();
   readonly currentPage = this.currentPageState.asReadonly();
