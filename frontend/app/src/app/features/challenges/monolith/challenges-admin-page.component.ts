@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
 import {
@@ -10,19 +18,20 @@ import {
   GenericSelect,
 } from '@2026-p4-fe/ui';
 
+import { I18nPort, TPipe } from '../../../core/i18n';
 import { CourseTabHeaderComponent } from '../../../shared/ui/course-tab-header/course-tab-header.component';
 import { Challenge, MonolithChallengesApi, Question, problemText } from './monolith-challenges.api';
 
 const STATUS: Record<Challenge['status'], string> = {
-  DRAFT: 'Borrador',
-  PUBLISHED: 'Publicado',
-  ARCHIVED: 'Archivado',
+  DRAFT: 'challenges.monolith.status.draft',
+  PUBLISHED: 'challenges.monolith.status.published',
+  ARCHIVED: 'challenges.monolith.status.archived',
 };
 
 const DIFFICULTIES = [
-  { value: 'BASIC', label: 'Baja' },
-  { value: 'MEDIUM', label: 'Media' },
-  { value: 'ADVANCED', label: 'Alta' },
+  { value: 'BASIC', label: 'challenges.monolith.difficulty.basic' },
+  { value: 'MEDIUM', label: 'challenges.monolith.difficulty.medium' },
+  { value: 'ADVANCED', label: 'challenges.monolith.difficulty.advanced' },
 ];
 
 /** Splits 100 points among the questions, in cents, so that they add up exactly. */
@@ -46,20 +55,21 @@ function shareOut(questionIds: string[]): Record<string, string> {
     GenericCheckbox,
     GenericInput,
     GenericSelect,
+    TPipe,
   ],
   template: `
     <app-course-tab-header
-      heading="Desafíos"
-      description="Creá un desafío teórico, elegí sus preguntas del banco y publicalo."
+      [heading]="'challenges.monolith.admin.title' | t"
+      [description]="'challenges.monolith.admin.description' | t"
     />
-    <nav class="links" aria-label="Autoría">
+    <nav class="links" [aria-label]="'challenges.monolith.authoring' | t">
       <a
         genericButton
         variant="ghost"
         size="sm"
         [routerLink]="['/courses', cohortId(), 'question-bank']"
       >
-        Banco de preguntas
+        {{ 'challenges.monolith.questionBank' | t }}
       </a>
       <a
         genericButton
@@ -67,12 +77,12 @@ function shareOut(questionIds: string[]): Record<string, string> {
         size="sm"
         [routerLink]="['/roadmap/teacher/course', cohortId(), 'map']"
       >
-        Camino del curso
+        {{ 'challenges.monolith.path.title' | t }}
       </a>
     </nav>
 
     @if (error()) {
-      <generic-callout tone="danger" [live]="true" title="No se pudo">
+      <generic-callout tone="danger" [live]="true" [title]="'challenges.monolith.failed' | t">
         <p>{{ error() }}</p>
       </generic-callout>
     }
@@ -81,28 +91,47 @@ function shareOut(questionIds: string[]): Record<string, string> {
     }
 
     <section class="card">
-      <h2>Nuevo desafío teórico</h2>
+      <h2>{{ 'challenges.monolith.admin.new' | t }}</h2>
       <div class="fields">
-        <generic-input label="Título" [maxlength]="200" [(value)]="title" />
-        <generic-select label="Dificultad" [options]="difficulties" [(value)]="difficulty" />
-        <generic-input label="Aprueba con (%)" type="number" [(value)]="threshold" />
         <generic-input
-          label="Reintentos sin poner una vida (vacío: 0)"
+          [label]="'challenges.monolith.admin.name' | t"
+          [maxlength]="200"
+          [(value)]="title"
+        />
+        <generic-select
+          [label]="'challenges.monolith.admin.level' | t"
+          [options]="difficulties()"
+          [(value)]="difficulty"
+        />
+        <generic-input
+          [label]="'challenges.monolith.admin.threshold' | t"
+          type="number"
+          [(value)]="threshold"
+        />
+        <generic-input
+          [label]="'challenges.monolith.admin.retries' | t"
           type="number"
           [(value)]="retries"
         />
-        <generic-input label="Monedas" type="number" [(value)]="coins" />
+        <generic-input
+          [label]="'challenges.monolith.admin.coins' | t"
+          type="number"
+          [(value)]="coins"
+        />
         <generic-input label="XP" type="number" [(value)]="xp" />
         <generic-input
-          label="Tiempo límite en minutos (opcional)"
+          [label]="'challenges.monolith.admin.minutes' | t"
           type="number"
           [(value)]="minutes"
         />
       </div>
-      <generic-checkbox label="Obligatorio para aprobar la materia" [(checked)]="mandatory" />
+      <generic-checkbox
+        [label]="'challenges.monolith.admin.mandatory' | t"
+        [(checked)]="mandatory"
+      />
       <div class="actions">
         <generic-button variant="primary" [disabled]="busy()" (click)="create()">
-          Crear desafío
+          {{ 'challenges.monolith.admin.create' | t }}
         </generic-button>
       </div>
     </section>
@@ -114,13 +143,17 @@ function shareOut(questionIds: string[]): Record<string, string> {
             <div>
               <h3>{{ challenge.title }}</h3>
               <p class="quiet">
-                {{ statusOf(challenge) }} · aprueba con {{ challenge.approvalThreshold }}%
+                {{ statusOf(challenge) | t }} ·
+                {{
+                  'challenges.monolith.admin.passesWith'
+                    | t: { threshold: challenge.approvalThreshold }
+                }}
               </p>
             </div>
             @if (challenge.status === 'DRAFT') {
               <div class="actions">
                 <generic-button variant="secondary" size="sm" (click)="open(challenge)">
-                  Elegir preguntas
+                  {{ 'challenges.monolith.admin.choose' | t }}
                 </generic-button>
                 <generic-button
                   variant="primary"
@@ -128,7 +161,7 @@ function shareOut(questionIds: string[]): Record<string, string> {
                   [disabled]="busy()"
                   (click)="publish(challenge)"
                 >
-                  Publicar
+                  {{ 'challenges.monolith.admin.publish' | t }}
                 </generic-button>
               </div>
             } @else {
@@ -139,13 +172,13 @@ function shareOut(questionIds: string[]): Record<string, string> {
                 [routerLink]="['/courses', cohortId(), 'grades', 'corrections']"
                 [queryParams]="{ content: challenge.id }"
               >
-                Corregir
+                {{ 'challenges.monolith.admin.grade' | t }}
               </a>
             }
           </div>
           @if (composing() === challenge.id) {
             @if (questions().length === 0) {
-              <p>El banco está vacío: cargá preguntas primero.</p>
+              <p>{{ 'challenges.monolith.admin.emptyBank' | t }}</p>
             }
             <ul>
               @for (question of questions(); track question.id) {
@@ -157,7 +190,7 @@ function shareOut(questionIds: string[]): Record<string, string> {
                   />
                   @if (points()[question.id] !== undefined) {
                     <generic-input
-                      label="Puntos"
+                      [label]="'challenges.monolith.admin.points' | t"
                       type="number"
                       [value]="points()[question.id]"
                       (valueChange)="setPoints(question.id, $event)"
@@ -166,7 +199,7 @@ function shareOut(questionIds: string[]): Record<string, string> {
                 </li>
               }
             </ul>
-            <p class="quiet">Total: {{ total() }} puntos</p>
+            <p class="quiet">{{ 'challenges.monolith.admin.total' | t: { total: total() } }}</p>
             @if (totalProblem(); as problem) {
               <generic-callout tone="warning" [live]="true" [title]="problem" />
             }
@@ -177,16 +210,16 @@ function shareOut(questionIds: string[]): Record<string, string> {
                 [disabled]="busy() || totalProblem() !== ''"
                 (click)="save(challenge)"
               >
-                Guardar preguntas
+                {{ 'challenges.monolith.admin.save' | t }}
               </generic-button>
               <generic-button variant="quiet" size="sm" (click)="composing.set(null)">
-                Cerrar
+                {{ 'challenges.monolith.admin.close' | t }}
               </generic-button>
             </div>
           }
         </li>
       } @empty {
-        <li class="quiet">Todavía no hay desafíos en este curso.</li>
+        <li class="quiet">{{ 'challenges.monolith.admin.empty' | t }}</li>
       }
     </ul>
   `,
@@ -195,6 +228,7 @@ function shareOut(questionIds: string[]): Record<string, string> {
 })
 export class ChallengesAdminPageComponent implements OnInit {
   private readonly api = inject(MonolithChallengesApi);
+  private readonly i18n = inject(I18nPort);
 
   readonly cohortId = input.required<string>();
 
@@ -215,7 +249,9 @@ export class ChallengesAdminPageComponent implements OnInit {
   readonly minutes = signal('');
   readonly mandatory = signal(true);
 
-  readonly difficulties = DIFFICULTIES;
+  readonly difficulties = computed(() =>
+    DIFFICULTIES.map(d => ({ value: d.value, label: this.i18n.t(d.label) })),
+  );
 
   ngOnInit(): void {
     this.load();
@@ -233,11 +269,11 @@ export class ChallengesAdminPageComponent implements OnInit {
   /** Why the selection cannot be saved, in words; empty when it adds up. */
   totalProblem(): string {
     const count = Object.keys(this.points()).length;
-    if (count === 0) return 'Elegí al menos una pregunta.';
+    if (count === 0) return this.i18n.t('challenges.monolith.admin.chooseOne');
     // The same leeway as the monolith: 0.005 per question, up to 0.05.
     const leeway = Math.min(count * 0.005, 0.05);
     return Math.abs(this.total() - 100) > leeway + 1e-9
-      ? `Los puntos tienen que sumar 100; ahora suman ${this.total()}.`
+      ? this.i18n.t('challenges.monolith.admin.mustAddUp', { total: this.total() })
       : '';
   }
 
@@ -255,7 +291,7 @@ export class ChallengesAdminPageComponent implements OnInit {
         xp: number(this.xp()),
         timeLimitMinutes: number(this.minutes()),
       }),
-      'Desafío creado. Ahora elegí sus preguntas.',
+      'challenges.monolith.admin.created',
       created => {
         this.title.set('');
         this.load();
@@ -271,7 +307,7 @@ export class ChallengesAdminPageComponent implements OnInit {
     this.points.set({});
     this.api.questions(this.cohortId()).subscribe({
       next: found => this.questions.set(found),
-      error: (e: unknown) => this.error.set(problemText(e)),
+      error: (e: unknown) => this.error.set(problemText(e, this.i18n)),
     });
     if (fresh) return;
     this.api.composition(challenge.id).subscribe({
@@ -302,13 +338,13 @@ export class ChallengesAdminPageComponent implements OnInit {
       questionId,
       points: Number(value),
     }));
-    this.run(this.api.compose(challenge.id, entries), 'Preguntas guardadas.', () =>
+    this.run(this.api.compose(challenge.id, entries), 'challenges.monolith.admin.saved', () =>
       this.composing.set(null),
     );
   }
 
   publish(challenge: Challenge): void {
-    this.run(this.api.publish(challenge.id), 'Desafío publicado.', () => {
+    this.run(this.api.publish(challenge.id), 'challenges.monolith.admin.published', () => {
       this.composing.set(null);
       this.load();
     });
@@ -317,7 +353,7 @@ export class ChallengesAdminPageComponent implements OnInit {
   private load(): void {
     this.api.challenges(this.cohortId()).subscribe({
       next: found => this.challenges.set(found),
-      error: (e: unknown) => this.error.set(problemText(e)),
+      error: (e: unknown) => this.error.set(problemText(e, this.i18n)),
     });
   }
 
@@ -328,12 +364,12 @@ export class ChallengesAdminPageComponent implements OnInit {
     call.subscribe({
       next: value => {
         this.busy.set(false);
-        this.notice.set(done);
+        this.notice.set(this.i18n.t(done));
         then(value);
       },
       error: (e: unknown) => {
         this.busy.set(false);
-        this.error.set(problemText(e));
+        this.error.set(problemText(e, this.i18n));
       },
     });
   }

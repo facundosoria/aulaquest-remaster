@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, inject, input, signal } fro
 import { RouterLink } from '@angular/router';
 import { GenericButtonStyle, GenericCallout } from '@2026-p4-fe/ui';
 
+import { I18nPort, TPipe } from '../../../core/i18n';
 import { CourseTabHeaderComponent } from '../../../shared/ui/course-tab-header/course-tab-header.component';
 import {
   MonolithChallengesApi,
@@ -11,37 +12,41 @@ import {
 } from './monolith-challenges.api';
 
 const STATES: Record<string, string> = {
-  PASSED: 'Aprobado',
-  AVAILABLE: 'Disponible',
-  LOCKED: 'Bloqueado',
-  CLOSED: 'Cerrado',
-  NOT_YET_OPEN: 'Todavía no abre',
-  UNAVAILABLE: 'No disponible',
+  PASSED: 'challenges.monolith.state.passed',
+  AVAILABLE: 'challenges.monolith.state.available',
+  LOCKED: 'challenges.monolith.state.locked',
+  CLOSED: 'challenges.monolith.state.closed',
+  NOT_YET_OPEN: 'challenges.monolith.state.notYetOpen',
+  UNAVAILABLE: 'challenges.monolith.state.unavailable',
 };
 
 /** The student's path as a list: the 3D worlds need biomes and a graph the monolith does not have. */
 @Component({
   selector: 'app-monolith-student-path-page',
-  imports: [RouterLink, CourseTabHeaderComponent, GenericButtonStyle, GenericCallout],
+  imports: [RouterLink, CourseTabHeaderComponent, GenericButtonStyle, GenericCallout, TPipe],
   template: `
     <app-course-tab-header
-      heading="Camino del curso"
-      description="Tu recorrido y lo que ya podés rendir."
+      [heading]="'challenges.monolith.path.title' | t"
+      [description]="'challenges.monolith.student.description' | t"
     />
-    <nav class="links" aria-label="Curso">
+    <nav class="links" [aria-label]="'challenges.monolith.student.course' | t">
       <a genericButton variant="ghost" size="sm" [routerLink]="['/courses', id(), 'general']">
-        Volver al curso
+        {{ 'challenges.monolith.backToCourse' | t }}
       </a>
     </nav>
 
     @if (error()) {
-      <generic-callout tone="danger" [live]="true" title="No se pudo">
+      <generic-callout tone="danger" [live]="true" [title]="'challenges.monolith.failed' | t">
         <p>{{ error() }}</p>
       </generic-callout>
     }
 
     @if (path(); as path) {
-      <p>Nivel {{ path.level.level }} · {{ path.xp.total }} XP</p>
+      <p>
+        {{
+          'challenges.monolith.student.level' | t: { level: path.level.level, xp: path.xp.total }
+        }}
+      </p>
       @for (section of path.sections; track section.id) {
         <section class="card">
           <h2>{{ section.name }}</h2>
@@ -50,7 +55,7 @@ const STATES: Record<string, string> = {
               <li class="row">
                 <span>{{ node.title }}</span>
                 <span class="actions">
-                  <span class="quiet">{{ stateOf(node) }}</span>
+                  <span class="quiet">{{ stateOf(node) | t }}</span>
                   @if (node.resourceUrl) {
                     <a
                       genericButton
@@ -60,7 +65,7 @@ const STATES: Record<string, string> = {
                       rel="noopener noreferrer"
                       [href]="node.resourceUrl"
                     >
-                      Abrir enlace
+                      {{ 'challenges.monolith.student.openLink' | t }}
                     </a>
                   }
                   @if (
@@ -77,7 +82,7 @@ const STATES: Record<string, string> = {
                         sectionId: section.id,
                       }"
                     >
-                      Ver desafío
+                      {{ 'challenges.monolith.student.seeChallenge' | t }}
                     </a>
                   }
                 </span>
@@ -89,7 +94,7 @@ const STATES: Record<string, string> = {
           </ul>
         </section>
       } @empty {
-        <p class="quiet">El camino todavía no tiene secciones.</p>
+        <p class="quiet">{{ 'challenges.monolith.path.noSections' | t }}</p>
       }
     }
   `,
@@ -98,6 +103,7 @@ const STATES: Record<string, string> = {
 })
 export class StudentPathPageComponent implements OnInit {
   private readonly api = inject(MonolithChallengesApi);
+  private readonly i18n = inject(I18nPort);
 
   /** The cohort, as `play/:id` names it. */
   readonly id = input.required<string>();
@@ -108,13 +114,14 @@ export class StudentPathPageComponent implements OnInit {
   ngOnInit(): void {
     this.api.myPath(this.id()).subscribe({
       next: path => this.path.set(path),
-      error: (e: unknown) => this.error.set(problemText(e)),
+      error: (e: unknown) => this.error.set(problemText(e, this.i18n)),
     });
   }
 
   stateOf(node: PathNode): string {
     // The monolith keeps no record of what was read: a reading is open, never completed.
-    if (node.type === 'CONTENT' && node.state === 'AVAILABLE') return 'Para leer';
+    if (node.type === 'CONTENT' && node.state === 'AVAILABLE')
+      return 'challenges.monolith.state.toRead';
     return STATES[node.state ?? ''] ?? '';
   }
 }

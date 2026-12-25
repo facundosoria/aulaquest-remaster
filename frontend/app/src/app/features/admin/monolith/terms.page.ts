@@ -75,7 +75,7 @@ export class MonolithAdminTermsPage {
       next: draft => this.keep(draft),
       // No draft yet is not an error: the form starts empty.
       error: (error: unknown) => {
-        if (!isNotFound(error)) this.errorText.set(problemText(error));
+        if (!isNotFound(error)) this.errorText.set(problemText(error, this.i18n));
       },
     });
   }
@@ -174,7 +174,7 @@ export class MonolithAdminTermsPage {
 
   private fail(error: unknown): void {
     this.busy.set(false);
-    this.errorText.set(problemText(error));
+    this.errorText.set(problemText(error, this.i18n));
   }
 
   private keep(draft: Draft): void {
@@ -186,7 +186,7 @@ export class MonolithAdminTermsPage {
   private loadVersions(): void {
     this.http.get<Page<Version>>(`${TERMS}/versions`, { context: skipErrorToast() }).subscribe({
       next: page => this.versions.set(page.items),
-      error: (error: unknown) => this.errorText.set(problemText(error)),
+      error: (error: unknown) => this.errorText.set(problemText(error, this.i18n)),
     });
   }
 }

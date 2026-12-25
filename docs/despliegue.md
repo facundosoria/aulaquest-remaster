@@ -199,9 +199,6 @@ No incluye el **worker de corrección** (`grader/`): todavía no se habilita en 
 `dc build` arma la web con `despliegue/front.Dockerfile`: compila primero la librería `frontend/ui-kit` y después la
 aplicación con la configuración `monolith-produccion` (la de producción, en modo monolito).
 
-**No despliegues la web hasta que entre `front-textos` (T40).** Sin esa rama, las pantallas del modo monolito muestran
-claves de traducción crudas (por ejemplo, `auth.monolith.accounts.title`) en lugar de los textos.
-
 **Qué sirve esa imagen:** las pantallas conectadas al monolito (el detalle, en `docs/specs/front-monolito/tareas.md`):
 entrar, activar la cuenta, registrarse e inscribirse con código, términos, administración de cuentas, parámetros y
 ajustes, cursos y sus secciones, banco de preguntas, desafíos, camino, billetera y tienda, notas y progreso,

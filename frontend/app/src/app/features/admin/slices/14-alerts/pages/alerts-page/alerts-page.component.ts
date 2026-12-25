@@ -525,7 +525,7 @@ export class AlertsPageComponent {
         this.alertsResource.reload();
         this.summaryResource.reload();
       },
-      error: (error: unknown) => this.feedbackError.set(problemText(error)),
+      error: (error: unknown) => this.feedbackError.set(problemText(error, this.i18n)),
     });
   }
 

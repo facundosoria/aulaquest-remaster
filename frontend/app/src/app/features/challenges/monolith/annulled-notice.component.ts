@@ -3,6 +3,7 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { GenericCallout } from '@2026-p4-fe/ui';
 import { forkJoin, map } from 'rxjs';
 
+import { TPipe } from '../../../core/i18n';
 import { MonolithChallengesApi } from './monolith-challenges.api';
 
 /**
@@ -11,13 +12,13 @@ import { MonolithChallengesApi } from './monolith-challenges.api';
  */
 @Component({
   selector: 'app-monolith-annulled-notice',
-  imports: [GenericCallout],
+  imports: [GenericCallout, TPipe],
   template: `
     @if (annulment.hasValue() && annulment.value().annulled) {
-      <generic-callout tone="danger" title="Intento anulado">
-        <p>No cuenta para la nota ni da XP.</p>
+      <generic-callout tone="danger" [title]="'challenges.monolith.annulled.title' | t">
+        <p>{{ 'challenges.monolith.annulled.lead' | t }}</p>
         @if (annulment.value().reason; as reason) {
-          <p>Motivo: {{ reason }}</p>
+          <p>{{ 'challenges.monolith.annulled.reason' | t: { reason } }}</p>
         }
       </generic-callout>
     }

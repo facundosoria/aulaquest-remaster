@@ -36,3 +36,23 @@ describe('csvRowErrorKey', () => {
     );
   });
 });
+
+describe('csvRowErrorKey con los códigos del monolito', () => {
+  it('cada código de fila tiene su texto', () => {
+    const cases: [string, string][] = [
+      ['COLUMN_COUNT', 'headerColumnCount'],
+      ['FORMULA', 'formula'],
+      ['INVALID_CHARACTER', 'invalidCharacter'],
+      ['REQUIRED', 'required'],
+      ['TOO_LONG', 'tooLong'],
+      ['DUPLICATE', 'duplicated'],
+      ['ALREADY_IN_ROSTER', 'alreadyInRoster'],
+      ['invalid_email', 'emailInvalid'],
+      ['domain_not_allowed', 'domainNotAllowed'],
+      ['invalid_name', 'nameInvalid'],
+    ];
+    for (const [message, key] of cases) {
+      expect(csvRowErrorKey({ field: 'email', message })).toBe(`courses.csvSummary.rowErrors.${key}`);
+    }
+  });
+});

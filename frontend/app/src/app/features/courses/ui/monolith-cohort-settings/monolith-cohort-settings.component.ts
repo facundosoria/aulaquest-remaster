@@ -133,7 +133,7 @@ export class MonolithCohortSettingsComponent {
           this.facade.reload();
           this.changed.emit();
         },
-        error: (error: unknown) => this.error.set(problemText(error)),
+        error: (error: unknown) => this.error.set(problemText(error, this.i18n)),
       });
   }
 }
