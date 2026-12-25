@@ -35,6 +35,10 @@ interface Enrolled {
   id: string;
   accountId: string;
   studentNumber: string | null;
+  /** Only the list of a cohort carries who it is. */
+  firstNames?: string | null;
+  lastNames?: string | null;
+  email?: string | null;
   status: 'PENDING' | 'VALIDATED' | 'REJECTED';
   enrolledAt: string;
   active: boolean;
@@ -139,19 +143,18 @@ function student(
   account: Account | undefined,
   entry: Entry | undefined,
 ): Participant {
-  const first = account?.firstNames ?? entry?.firstNames ?? undefined;
-  const last = account?.lastNames ?? entry?.lastNames ?? undefined;
+  const first = enrollment.firstNames ?? account?.firstNames ?? entry?.firstNames ?? undefined;
+  const last = enrollment.lastNames ?? account?.lastNames ?? entry?.lastNames ?? undefined;
   return {
     // The enrollment is what the monolith withdraws and reactivates.
     id: enrollment.id,
     userId: enrollment.accountId,
     firstName: first,
     lastName: last,
-    // Only an admin or a manager reads the accounts: a professor knows who is on the list.
     fullName:
       fullName(first, last) ||
       (enrollment.studentNumber ? `Legajo ${enrollment.studentNumber}` : undefined),
-    email: [account?.email, entry?.email].find(Boolean) ?? '',
+    email: [enrollment.email, account?.email, entry?.email].find(Boolean) ?? '',
     role: 'STUDENT',
     status: !enrollment.active
       ? 'WITHDRAWN'
