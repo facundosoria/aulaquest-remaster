@@ -88,6 +88,33 @@
               "sourceMap": false,
               "optimization": true
             },
+            "monolith-produccion": {
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "2MB",
+                  "maximumError": "3MB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "8kB",
+                  "maximumError": "12kB"
+                }
+              ],
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.monolith-produccion.ts"
+                },
+                {
+                  "replace": "src/app/core/monolith/monolith-mode.ts",
+                  "with": "src/app/core/monolith/monolith-mode.on.ts"
+                }
+              ],
+              "outputHashing": "all",
+              "sourceMap": false,
+              "optimization": true
+            },
             "development": {
               "optimization": false,
               "extractLicenses": false,
