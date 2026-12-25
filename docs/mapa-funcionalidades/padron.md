@@ -14,7 +14,8 @@ El docente carga a quiénes espera en la cohorte desde el archivo de su planilla
 
 Quien está en la lista queda validado al inscribirse ([`inscripcion.md`](inscripcion.md)) y su fila pasa a `ENROLLED`.
 - Registro propio, sin sesión: la persona manda la organización, el código de la cohorte y su correo. Si está en la
-  lista, su fila se encola y la manda la misma tarea, con el mismo tope.
+  lista, su fila se encola y la manda la misma tarea, con el mismo tope. De los 20 por minuto, 5 son primero del
+  registro y 15 del personal; cada uno usa los del otro solo si el otro no tiene nada en cola.
 
 ## Cómo se llega
 
@@ -39,7 +40,7 @@ curl -b docente.jar -H 'Content-Type: text/csv' --data-binary @lista.csv \
 curl -b docente.jar http://localhost:8080/api/v1/courses/cohorts/<cohorte>/roster
 ```
 
-Tests: `PadronIT`, `PadronDeAUnoIT`, `InvitarPadronIT`, `RegistroPropioIT` y `RosterCsvTest` (`./mvnw verify -Dmodulo=courses`).
+Tests: `PadronIT`, `PadronDeAUnoIT`, `InvitarPadronIT`, `RegistroPropioIT`, `TopeDelRegistroIT` y `RosterCsvTest` (`./mvnw verify -Dmodulo=courses`).
 
 ## Qué prueba que funciona
 
