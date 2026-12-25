@@ -38,6 +38,8 @@ reporta, oculta y resuelve. No hay tiempo real: el cliente pregunta cada tanto (
 
 ## Cómo se llega
 
+Pantalla (modo monolito): El chat del front (panel de la barra superior) consulta por sondeo.
+
 Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)). Los permisos de la sesión son `chat.rooms.use`
 (todos los roles), `chat.moderation.write` (administrador, gestor y docente) y `chat.moderation.all` (administrador);
 además, `chat` le pregunta a `courses` en cada pedido quién es la cuenta en la cohorte, así que dejar de cursar o ser
