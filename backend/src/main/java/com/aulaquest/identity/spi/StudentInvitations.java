@@ -49,6 +49,12 @@ public interface StudentInvitations {
 	 */
 	Result invite(String email, String firstNames, String lastNames);
 
+	/** Lo mismo que {@link #invite}, diciendo además si salió un correo: con el cupo de reenvíos agotado no sale. */
+	Delivery deliver(String email, String firstNames, String lastNames);
+
+	record Delivery(Result result, boolean mailed) {
+	}
+
 	/**
 	 * @param field {@code email}, {@code first_names} o {@code last_names}
 	 * @param code {@code invalid_email}, {@code domain_not_allowed} o {@code invalid_name}

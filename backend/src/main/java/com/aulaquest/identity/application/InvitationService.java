@@ -146,16 +146,22 @@ public class InvitationService implements StudentInvitations {
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
 	public Result invite(String email, String firstNames, String lastNames) {
+		return deliver(email, firstNames, lastNames).result();
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Delivery deliver(String email, String firstNames, String lastNames) {
 		UUID organizationId = TenantScope.current()
 				.orElseThrow(() -> new IllegalStateException("No hay una organización en el hilo."));
 		// Con la organización tomada, las invitaciones de este camino van de a una: la segunda ya ve la cuenta que
 		// creó la primera, en vez de chocar con el índice único y arruinar la transacción de quien llama.
 		Organization organization = locks.lockOrganization(organizationId).orElseThrow();
 		if (!organization.isActive()) {
-			return Result.BLOCKED;
+			return new Delivery(Result.BLOCKED, false);
 		}
 		if (!problemsWith(email, firstNames, lastNames).isEmpty()) {
-			return Result.INVALID;
+			return new Delivery(Result.INVALID, false);
 		}
 		String normalizedEmail = Account.normalizeEmail(email);
 		// Si la dieron de baja mientras se esperaba la fila, ya no es la cuenta viva de ese correo.
@@ -166,29 +172,30 @@ public class InvitationService implements StudentInvitations {
 			return inviteExisting(organization, live.get());
 		}
 		if (lastDeactivationOf(normalizedEmail).isPresent()) {
-			return Result.BLOCKED;
+			return new Delivery(Result.BLOCKED, false);
 		}
 		Instant now = clock.instant();
 		invitePending(organization, pendingAccount(normalizedEmail, firstNames, lastNames, Role.STUDENT, now), now);
-		return Result.INVITED;
+		return new Delivery(Result.INVITED, true);
 	}
 
 	/** Con la cuenta tomada. */
-	private Result inviteExisting(Organization organization, Account account) {
+	private Delivery inviteExisting(Organization organization, Account account) {
 		if (account.status() == AccountStatus.SUSPENDED) {
-			return Result.BLOCKED;
+			return new Delivery(Result.BLOCKED, false);
 		}
 		if (account.role() != Role.STUDENT) {
-			return Result.NOT_A_STUDENT;
+			return new Delivery(Result.NOT_A_STUDENT, false);
 		}
 		if (account.status() != AccountStatus.PENDING_EMAIL) {
-			return Result.ALREADY_ACTIVE;
+			return new Delivery(Result.ALREADY_ACTIVE, false);
 		}
 		// El mismo cupo que el reenvío a mano. Agotado no se manda nada y el último enlace sigue sirviendo.
-		if (!attempts.exceeded(organization.id(), AttemptLimit.INVITATION_RESEND, account.id().toString())) {
-			replaceLink(organization, account);
+		if (attempts.exceeded(organization.id(), AttemptLimit.INVITATION_RESEND, account.id().toString())) {
+			return new Delivery(Result.INVITED, false);
 		}
-		return Result.INVITED;
+		replaceLink(organization, account);
+		return new Delivery(Result.INVITED, true);
 	}
 
 	/**
