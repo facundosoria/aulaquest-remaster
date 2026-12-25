@@ -4,5 +4,7 @@ package com.aulaquest.notifications.domain.rules;
 public enum NotificationCategory {
 	CHALLENGES,
 	COINS,
-	COMMUNITY
+	COMMUNITY,
+	/** Lo de la propia cuenta. */
+	ACCOUNT
 }
