@@ -98,13 +98,22 @@ class DiskFileStoreTest {
 	@Test
 	void con_menos_del_10_por_ciento_libre_no_se_sube_y_bajar_sigue() throws IOException {
 		StoredFile stored = store().store(stream("abc"), 10, ANY);
-		DiskFileStore full = new DiskFileStore(dir.toString(), root -> new DiskFileStore.Space(10 * GB + 99, 100 * GB));
+		DiskFileStore full = new DiskFileStore(dir.toString(), root -> new DiskFileStore.Space(4 * GB + 99, 40 * GB));
 
 		is(() -> full.store(stream("x"), 100, ANY), FileProblem.FILES_UNAVAILABLE);
 		try (InputStream in = full.open(stored.id())) {
 			assertThat(in.read()).isEqualTo('a');
 		}
-		var justo = new DiskFileStore(dir.toString(), root -> new DiskFileStore.Space(10 * GB + 100, 100 * GB));
+		var justo = new DiskFileStore(dir.toString(), root -> new DiskFileStore.Space(4 * GB + 100, 40 * GB));
+		assertThat(justo.store(stream("x"), 100, ANY).size()).isOne();
+	}
+
+	@Test
+	void en_un_disco_grande_alcanza_con_5_gb_libres() {
+		var full = new DiskFileStore(dir.toString(), root -> new DiskFileStore.Space(5 * GB + 99, 1000 * GB));
+		is(() -> full.store(stream("x"), 100, ANY), FileProblem.FILES_UNAVAILABLE);
+
+		var justo = new DiskFileStore(dir.toString(), root -> new DiskFileStore.Space(5 * GB + 100, 1000 * GB));
 		assertThat(justo.store(stream("x"), 100, ANY).size()).isOne();
 	}
 
