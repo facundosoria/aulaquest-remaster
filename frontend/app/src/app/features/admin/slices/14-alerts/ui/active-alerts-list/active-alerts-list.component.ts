@@ -35,6 +35,7 @@ import {
   ViewMode,
 } from '@2026-p4-fe/ui';
 
+import { MONOLITH } from '../../../../../../core/monolith/monolith-mode';
 import { RegionalFormatService } from '../../../../../../core/format';
 import { I18nPort, TPipe } from '../../../../../../core/i18n';
 import { CoursePickerComponent } from '../../../../ui/course-picker/course-picker.component';
@@ -181,9 +182,13 @@ export class ActiveAlertsListComponent {
     this.mode() === 'cards' ? [...CARDS_PAGE_SIZE_OPTIONS] : [...DEFAULT_PAGE_SIZE_OPTIONS],
   );
 
+  protected readonly monolith = MONOLITH;
+
   /** Platform filtering stays available even when the current page has no global row. */
   readonly platformOption = computed(() => {
     this.i18n.lang();
+    // Every alert of the monolith belongs to a cohort.
+    if (MONOLITH) return [];
     return [{ value: PLATFORM_ONLY, label: this.i18n.t('admin.courseCatalog.platformOnly') }];
   });
 
@@ -295,7 +300,7 @@ export class ActiveAlertsListComponent {
   readonly columns = computed<GenericTableColumn[]>(() => {
     this.i18n.lang();
     const header = (column: string): string => this.i18n.t(`${LIST_KEYS}.columns.${column}`);
-    return [
+    const columns: GenericTableColumn[] = [
       // Only the columns the backend orders (ALERT_SORT_FIELDS) sort, so a header always orders the
       // whole history. The course is a name read from another service: sorting it would order only
       // the page on screen (AD-03). Nor is the indicator: it shows a translated name while the
@@ -307,6 +312,11 @@ export class ActiveAlertsListComponent {
       { key: 'triggeredAt', header: header('triggeredAt'), sortable: true },
       { key: 'notification', header: header('notification'), sortable: true },
     ];
+    if (!MONOLITH) return columns;
+    // The monolith orders by date only and notifies nobody.
+    return columns
+      .filter(column => column.key !== 'notification')
+      .map(column => ({ ...column, sortable: false }));
   });
 
   /**
@@ -315,6 +325,8 @@ export class ActiveAlertsListComponent {
    */
   readonly rowActions = computed<GenericTableAction[]>(() => {
     this.i18n.lang();
+    // The monolith closes alerts, it does not delete them.
+    if (MONOLITH) return [];
     return [{ id: 'delete', label: this.i18n.t('common.actions.delete'), danger: true }];
   });
 

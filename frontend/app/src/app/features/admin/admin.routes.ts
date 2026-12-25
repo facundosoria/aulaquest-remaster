@@ -3,6 +3,8 @@ import { Routes } from '@angular/router';
 
 import { I18nPort } from '../../core/i18n';
 import { permissionGuard } from '../../core/guards/permission.guard';
+import { monolithAlertsGuard } from '../../core/monolith/alerts.guard';
+import { MONOLITH } from '../../core/monolith/monolith-mode';
 import { unsavedChangesGuard } from '../../core/guards/unsaved-changes.guard';
 
 import {
@@ -391,7 +393,7 @@ export const ADMIN_ROUTES: Routes = [
       // 14-alerts (HU14 / 14-T3): alert thresholds and active alerts monitoring (ADMIN-only)
       {
         path: 'alerts',
-        canMatch: [permissionGuard('manageAlertThresholds')],
+        canMatch: [MONOLITH ? monolithAlertsGuard : permissionGuard('manageAlertThresholds')],
         loadComponent: () =>
           import('./slices/14-alerts/pages/alerts-page/alerts-page.component').then(
             m => m.AlertsPageComponent,
