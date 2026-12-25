@@ -22,6 +22,8 @@ rechaza o retira la inscripción (y puede deshacer el retiro) y, al final, carga
 
 ## Cómo se llega
 
+Pantalla (modo monolito): Las inscripciones y los nombres de los alumnos se ven en participantes del curso.
+
 Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
 
 | Acción | Permiso | Quién |

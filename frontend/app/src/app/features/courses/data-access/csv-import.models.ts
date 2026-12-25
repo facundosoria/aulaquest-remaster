@@ -1,3 +1,5 @@
+import { MONOLITH } from '../../../core/monolith/monolith-mode';
+
 /**
  * Standard metrics DTO returned by the CSV roster upload channel, using the
  * institutional metric names: the load reports how many rows it read, how
@@ -101,7 +103,10 @@ export interface AddRosterEntryRequest {
 }
 
 /** Header of the one-column template the app offers; the backend also reads a header-only file. */
-export const CSV_TEMPLATE_HEADER = 'institutional_email';
+/** The monolith asks for the names; `student_number` may stay empty. */
+export const CSV_TEMPLATE_HEADER = MONOLITH
+  ? 'email,first_names,last_names,student_number'
+  : 'institutional_email';
 
 /**
  * Builds the roster template offered for download: a single header row.

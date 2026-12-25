@@ -62,6 +62,9 @@ export class RosterUploadFacade {
    * roster, or `null` when the attempt failed: the failure is already shown by
    * the modal through {@link manualError} and the person never asked for a toast.
    */
+  /** Monolith: names that go with the next manual enrollment. */
+  names: { firstName: string; lastName: string } | undefined;
+
   enrollManually(cohortId: string, email: string): Observable<RosterUploadOutcome | null> {
     if (this.isManualSubmitting()) return of(null);
 
@@ -71,31 +74,33 @@ export class RosterUploadFacade {
     this.manualSuccess.set('');
     this.manualResult.set(null);
 
-    return this.uploadService.enrollManually(cohortId, { institutionalEmail: email }).pipe(
-      tap(result => {
-        if (requestId !== this.manualRequestId) return;
-        this.manualResult.set(result);
-        this.manualSuccess.set(
-          (result.duplicateCount ?? 0) > 0
-            ? this.i18n.t('courses.rosterUpload.duplicate', { email })
-            : this.i18n.t('courses.rosterUpload.added', { email }),
-        );
-      }),
-      map((result): RosterUploadOutcome | null => {
-        if (requestId !== this.manualRequestId) return null;
-        return { channel: 'MANUAL', email, result };
-      }),
-      catchError(error => {
-        if (requestId !== this.manualRequestId) return of(null);
-        this.manualError.set(this.messageFor(error, 'courses.rosterErrors.addStudent'));
-        return of(null);
-      }),
-      finalize(() => {
-        if (requestId === this.manualRequestId) {
-          this.isManualSubmitting.set(false);
-        }
-      }),
-    );
+    return this.uploadService
+      .enrollManually(cohortId, { institutionalEmail: email, ...this.names })
+      .pipe(
+        tap(result => {
+          if (requestId !== this.manualRequestId) return;
+          this.manualResult.set(result);
+          this.manualSuccess.set(
+            (result.duplicateCount ?? 0) > 0
+              ? this.i18n.t('courses.rosterUpload.duplicate', { email })
+              : this.i18n.t('courses.rosterUpload.added', { email }),
+          );
+        }),
+        map((result): RosterUploadOutcome | null => {
+          if (requestId !== this.manualRequestId) return null;
+          return { channel: 'MANUAL', email, result };
+        }),
+        catchError(error => {
+          if (requestId !== this.manualRequestId) return of(null);
+          this.manualError.set(this.messageFor(error, 'courses.rosterErrors.addStudent'));
+          return of(null);
+        }),
+        finalize(() => {
+          if (requestId === this.manualRequestId) {
+            this.isManualSubmitting.set(false);
+          }
+        }),
+      );
   }
 
   /**

@@ -14,7 +14,9 @@ import { CHALLENGE_ECONOMY_ROUTES } from './challenge-economy.adapter';
 import { SECTION_ROUTES } from './sections.adapter';
 import { GRADE_BREAKDOWN_ROUTES } from './grade-breakdown.adapter';
 import { ALERT_ROUTES } from './alerts.adapter';
+import { STUDENT_NAME_ROUTES } from './student-names.adapter';
 import { ROSTER_ROUTES } from './roster.adapter';
+import { ENROLLMENT_ROUTES } from './enrollments.adapter';
 
 /** Every connected feature. A new adapter is one file and one line here. */
 export const ADAPTER_ROUTES: readonly AdapterRoute[] = [
@@ -33,5 +35,7 @@ export const ADAPTER_ROUTES: readonly AdapterRoute[] = [
   ...SECTION_ROUTES,
   ...GRADE_BREAKDOWN_ROUTES,
   ...ALERT_ROUTES,
+  ...STUDENT_NAME_ROUTES,
   ...ROSTER_ROUTES,
+  ...ENROLLMENT_ROUTES,
 ];

@@ -96,12 +96,15 @@
           {{ 'cohort.invitations.sendToNotInvited' | t }}
         </generic-button>
       }
-      <generic-dropdown
-        [label]="'cohort.invitations.moreActions' | t"
-        align="right"
-        [items]="headerMenuItems()"
-        (itemSelect)="onHeaderAction($event)"
-      />
+      <!-- The monolith knows of no bounces: there is no report to export. -->
+      @if (!monolith) {
+        <generic-dropdown
+          [label]="'cohort.invitations.moreActions' | t"
+          align="right"
+          [items]="headerMenuItems()"
+          (itemSelect)="onHeaderAction($event)"
+        />
+      }
     </div>
   </div>
 

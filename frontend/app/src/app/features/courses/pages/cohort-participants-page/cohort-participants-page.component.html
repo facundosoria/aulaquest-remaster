@@ -209,6 +209,8 @@
           (toggleGroup)="requestParticipantGroupChange($event)"
           (viewProgress)="openProgress($event)"
           (deactivate)="openStatusModal($event)"
+          (approve)="decision.set({ participant: $event, mode: 'approve' })"
+          (reject)="decision.set({ participant: $event, mode: 'reject' })"
           (reactivate)="openReactivateModal($event)"
         />
       }
@@ -386,6 +388,7 @@
       [csvError]="upload.csvError()"
       [csvSuccess]="upload.csvSuccess()"
       [csvSummary]="upload.csvSummary()"
+      (namesSubmitted)="upload.names = $event"
       (manualSubmitted)="submitManual($event)"
       (csvSubmitted)="submitCsv($event)"
       (summaryDismissed)="upload.clearCsvSummary()"
@@ -404,3 +407,13 @@
     />
   }
 </div>
+
+@if (decision(); as pending) {
+  <app-enrollment-decision-modal
+    [mode]="pending.mode"
+    [submitting]="deciding()"
+    [requestError]="decisionError()"
+    (confirmed)="decide($event)"
+    (cancelled)="decision.set(null); decisionError.set('')"
+  />
+}
