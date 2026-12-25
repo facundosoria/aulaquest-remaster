@@ -1,6 +1,6 @@
 # Courses-padrón-e-invitaciones: cargar la lista del curso y registrarse con el código
 
-**Estado: el dueño decidió las preguntas 2, 4 y 5 el 2026-12-24.** Siguen abiertas la 1 y la 3 (antes de T4). La 6,
+**Estado: el dueño decidió las preguntas 2, 4 y 5 el 2026-12-24.** La 1 y la 3 las decidió el mismo día, antes de T4. La 6,
 decidido por el agente el 2026-12-24 con la opción recomendada, a confirmar por el dueño. Función n.º 2 de las que faltan. Sigue a
 `docs/specs/courses/` y a `docs/specs/identity-altas/`, que la dejaron pendiente.
 
@@ -190,12 +190,13 @@ cuenta nueva. *Decidido por el dueño, 2026-12-24 (pregunta 4):* no vuelve por n
 
 ## Preguntas al dueño
 
-1. **¿Se invita al subir el archivo o con un botón?** *Abierta; frena T4.* Recomiendo un botón: deja revisar la lista antes de que
-   salgan cien correos. El viejo invitaba al subir.
+1. **¿Se invita al subir el archivo o con un botón?** *Decidido, 2026-12-24: con un botón, no salen solas.* Deja revisar la
+   lista antes de que salgan cien correos. El viejo invitaba al subir.
 2. **¿El docente puede armar la lista con nombre y apellido?** *Decidido, 2026-12-24: sí.* Así la persona no los
    escribe. Si la cátedra solo tiene correos, hay que pedir el nombre al activar, y suma una tarea.
-3. **¿Cuántos correos deja mandar el proveedor por hora y por día?** *Abierta; frena T4.* Recomiendo empezar con 20 por minuto; con
-   un tope diario más bajo que una cohorte hay que bajarlo o cambiar de proveedor.
+3. **¿Cuántos correos deja mandar el proveedor por hora y por día?** *Decidido, 2026-12-24: el tope es de 20 por minuto en
+   total para toda la instalación.* No hay tope por hora ni por día; si el proveedor tiene uno diario más bajo que una
+   cohorte, hay que revisarlo.
 4. **Si un administrador dio de baja o suspendió a alguien y un docente lo pone en su lista, ¿vuelve a entrar?**
    *Decidido, 2026-12-24: no; lo decide el administrador.*
 5. **¿El alumno de la lista queda inscripto solo al registrarse, como en el viejo, o confirma?** *Decidido,
