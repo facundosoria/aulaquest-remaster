@@ -22,6 +22,8 @@ Cada sección lleva enlaces y archivos (`docs/specs/courses-contenidos`). Los ar
 
 ## Cómo se llega
 
+En modo monolito, si el acceso venció justo al pedir el archivo de la vista previa, el front renueva la sesión y lo pide una vez más (`features/courses/data-access/content-preview.ts`).
+
 Pantalla: el front en modo monolito muestra y edita las secciones, enlaces y archivos en `/courses/<id>/general`.
 
 Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
