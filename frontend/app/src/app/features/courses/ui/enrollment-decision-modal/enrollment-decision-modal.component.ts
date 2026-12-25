@@ -46,6 +46,10 @@ export type EnrollmentDecisionMode = 'approve' | 'reject' | 'withdraw';
       (closed)="cancelled.emit()"
     >
       <form class="form" (submit)="submit($event)" novalidate>
+        @if (monolith && whoLine()) {
+          <p class="who">{{ whoLine() }}</p>
+        }
+
         @if (requestError()) {
           <generic-callout tone="danger" [title]="'courses.decisionModal.errorTitle' | t">
             <p>{{ requestError() }}</p>
@@ -96,6 +100,11 @@ export type EnrollmentDecisionMode = 'approve' | 'reject' | 'withdraw';
       margin: 0;
     }
 
+    .who {
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+
     .actions {
       display: flex;
       justify-content: flex-end;
@@ -114,6 +123,8 @@ export type EnrollmentDecisionMode = 'approve' | 'reject' | 'withdraw';
 export class EnrollmentDecisionModalComponent {
   /** Whether this modal approves by exception or rejects the request. */
   readonly mode = input.required<EnrollmentDecisionMode>();
+  /** Whose request this is: the reason is written knowing it. */
+  readonly who = input<{ fullName?: string; email?: string }>({});
   readonly submitting = input(false);
   readonly requestError = input('');
   readonly confirmed = output<string>();
@@ -122,10 +133,17 @@ export class EnrollmentDecisionModalComponent {
   private readonly i18n = inject(I18nPort);
 
   protected readonly monolith = MONOLITH;
-  /** The monolith keeps a rejection for good, and the confirmation says so. */
-  readonly subtitleKey = computed(
-    () =>
-      `courses.decisionModal.subtitles.${this.monolith && this.mode() === 'reject' ? 'rejectFinal' : this.mode()}`,
+  /** The monolith keeps a rejection for good, and the confirmation says so once it has the text. */
+  readonly subtitleKey = computed(() => {
+    this.i18n.lang();
+    const final = 'courses.decisionModal.subtitles.rejectFinal';
+    return this.monolith && this.mode() === 'reject' && this.i18n.has(final)
+      ? final
+      : `courses.decisionModal.subtitles.${this.mode()}`;
+  });
+
+  readonly whoLine = computed(() =>
+    [this.who().fullName, this.who().email].filter(Boolean).join(' · '),
   );
 
   readonly reason = signal('');
