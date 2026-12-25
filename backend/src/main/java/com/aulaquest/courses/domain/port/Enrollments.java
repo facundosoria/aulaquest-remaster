@@ -62,6 +62,10 @@ public interface Enrollments {
 
 	List<Enrollment> findByCohortIdAndActiveTrueAndStatus(UUID cohortId, EnrollmentStatus status);
 
+	/** De esas cuentas, las inscripciones sin retirar con ese estado en la cohorte. Para {@code FinalStatuses}. */
+	List<Enrollment> findByCohortIdAndAccountIdInAndActiveTrueAndStatus(UUID cohortId, Collection<UUID> accountIds,
+			EnrollmentStatus status);
+
 	/** La de una cuenta. Para {@code CohortRoster.validatedStudent}. */
 	Optional<Enrollment> findByCohortIdAndAccountIdAndActiveTrueAndStatus(UUID cohortId, UUID accountId,
 			EnrollmentStatus status);
