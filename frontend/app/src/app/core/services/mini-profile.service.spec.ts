@@ -11,6 +11,7 @@ import {
   MiniProfileService,
   sameIds,
 } from './mini-profile.service';
+import { resetSessionState } from '../auth/session-reset';
 
 const CARD: MiniProfile = { id: 'u-1', firstNames: 'Ana', lastNames: 'Torres' };
 
@@ -83,6 +84,17 @@ describe('MiniProfileService', () => {
 
     expect(http.calls).toHaveLength(2);
     expect(card).toEqual(CARD);
+  });
+
+  it('forgets the cards and names of the previous account', () => {
+    service.get('u-1').subscribe();
+    service.get('u-1').subscribe();
+    expect(http.calls).toHaveLength(1);
+
+    resetSessionState();
+    service.get('u-1').subscribe();
+
+    expect(http.calls).toHaveLength(2);
   });
 });
 

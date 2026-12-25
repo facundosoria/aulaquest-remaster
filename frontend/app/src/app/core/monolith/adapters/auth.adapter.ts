@@ -28,14 +28,30 @@ const AUTH = '/api/users/public/auth';
 /** The shape the monolith requires of a slug (`Organization.SLUG`). */
 const SLUG = /^[a-z0-9][a-z0-9-]{2,39}$/;
 
-const expiresIn = (accessExpiresAt: string): number =>
-  Math.max(0, Math.round((Date.parse(accessExpiresAt) - Date.now()) / 1000));
+/** Without a `Date`: half the access life of the monolith (10 minutes). */
+const UNKNOWN_EXPIRY_SECONDS = 300;
+/** The front renews 60 s before the end: a shorter answer would make it renew without pause. */
+const LEAST_EXPIRY_SECONDS = 90;
 
-const sessionOf = (session: Session) => ({
-  expiresIn: expiresIn(session.accessExpiresAt),
-  organizationId: session.organization.id,
-  organizationSlug: session.organization.slug,
-});
+/**
+ * Seconds left of the access, measured with the server's clock (the `Date` header): the clock of the
+ * computer may be hours off. The timer then counts that duration.
+ */
+function expiresIn(accessExpiresAt: string, response: HttpResponse<unknown>): number {
+  const left = Math.round(
+    (Date.parse(accessExpiresAt) - Date.parse(response.headers.get('Date') ?? '')) / 1000,
+  );
+  return Number.isFinite(left) ? Math.max(LEAST_EXPIRY_SECONDS, left) : UNKNOWN_EXPIRY_SECONDS;
+}
+
+const sessionOf = (response: HttpResponse<unknown>) => {
+  const session = response.body as Session;
+  return {
+    expiresIn: expiresIn(session.accessExpiresAt, response),
+    organizationId: session.organization.id,
+    organizationSlug: session.organization.slug,
+  };
+};
 
 function meOf({ account, organization, terms }: Session): MeResponse {
   return {
@@ -79,7 +95,7 @@ function asWrongPassword(error: unknown): Observable<never> {
 
 /** 200 is a session; 202 asks for the code that was mailed. */
 function signIn(response: HttpResponse<unknown>): unknown {
-  if (response.status !== 202) return sessionOf(response.body as Session);
+  if (response.status !== 202) return sessionOf(response);
   const challenge = response.body as { challengeId: string; maskedEmail: string };
   return {
     challengeId: challenge.challengeId,
@@ -110,9 +126,8 @@ export const AUTH_ROUTES: readonly AdapterRoute[] = [
     path: `${AUTH}/2fa/verify`,
     handle: ({ body }, monolith) =>
       monolith
-        .post<Session>('/api/v1/auth/2fa/verify', {
-          challengeId: body['challengeId'],
-          code: body['code'],
+        .send('POST', '/api/v1/auth/2fa/verify', {
+          body: { challengeId: body['challengeId'], code: body['code'] },
         })
         .pipe(map(sessionOf)),
   },
@@ -120,9 +135,11 @@ export const AUTH_ROUTES: readonly AdapterRoute[] = [
     method: 'POST',
     path: `${AUTH}/refresh`,
     handle: (_request, monolith) =>
-      monolith
-        .post<{ accessExpiresAt: string }>('/api/v1/auth/refresh')
-        .pipe(map(({ accessExpiresAt }) => ({ expiresIn: expiresIn(accessExpiresAt) }))),
+      monolith.send<{ accessExpiresAt: string }>('POST', '/api/v1/auth/refresh').pipe(
+        map(response => ({
+          expiresIn: expiresIn(response.body!.accessExpiresAt, response),
+        })),
+      ),
   },
   {
     method: 'POST',

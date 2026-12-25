@@ -14,7 +14,8 @@ const CODES: Readonly<Record<string, readonly string[]>> = {
   'courses.cohorts.read-all': ['course.cohort-scope.read'],
   'courses.cohorts.create': ['course.cohort-creation.write'],
   'courses.cohorts.write': ['course.cohort.write', 'course.cohort.configure'],
-  'courses.cohorts.manage-all': ['course.cohort-management.write'],
+  'courses.cohorts.manage-all': ['course.cohort-management.write', 'course.cohort-lifecycle.write'],
+  'courses.cohorts.archive-all': ['course.cohort-archive.write'],
   'courses.cohorts.write-all': ['course.cohort-content.write'],
   'courses.contents.read': ['course.content.read'],
   'courses.contents.write': [

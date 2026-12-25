@@ -107,6 +107,16 @@ export class NotificationFeed {
       });
   }
 
+  /** Empties the feed for the next account; a page still on its way is ignored. */
+  reset(): void {
+    this.latestRequest++;
+    this.lastSize = 0;
+    this.restore({ items: [], hasMore: false, currentPage: 0, total: 0 });
+    this.isLoadingState.set(false);
+    this.loadErrorState.set(null);
+    this.filtersState.set(EMPTY_NOTIFICATION_FILTERS);
+  }
+
   /** Replaces the filters and reloads from the first page. */
   setFilters(filters: NotificationFilters, size: number): void {
     this.filtersState.set(filters);

@@ -6,10 +6,54 @@ import {
 } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { adapterInterceptor } from '../monolith.interceptor';
 import { AUTH_ROUTES } from './auth.adapter';
+
+describe('auth adapter: how long the access lasts', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(withInterceptors([adapterInterceptor(AUTH_ROUTES)])),
+        provideHttpClientTesting(),
+      ],
+    });
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  function renew(headers: Record<string, string>, accessExpiresAt: string): unknown {
+    let answer: unknown;
+    TestBed.inject(HttpClient)
+      .post('/api/users/public/auth/refresh', {})
+      .subscribe(body => (answer = body));
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/v1/auth/refresh')
+      .flush({ accessExpiresAt }, { headers });
+    return answer;
+  }
+
+  const server = { Date: 'Fri, 25 Dec 2026 10:00:00 GMT' };
+
+  it.each(['2026-12-25T07:00:00Z', '2026-12-25T13:00:00Z'])(
+    'comes from the server clock, not from a computer that says %s',
+    computer => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(computer));
+
+      expect(renew(server, '2026-12-25T10:10:00Z')).toEqual({ expiresIn: 600 });
+    },
+  );
+
+  it('is never so short that the front renews without pause', () => {
+    expect(renew(server, '2026-12-25T10:00:05Z')).toEqual({ expiresIn: 90 });
+  });
+
+  it('is a prudent value when the answer brings no date', () => {
+    expect(renew({}, '2026-12-25T10:10:00Z')).toEqual({ expiresIn: 300 });
+  });
+});
 
 describe('auth adapter: signing in', () => {
   let http: HttpClient;

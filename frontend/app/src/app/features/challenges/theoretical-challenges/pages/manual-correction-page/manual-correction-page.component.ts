@@ -1680,17 +1680,25 @@ export class ManualCorrectionPageComponent {
   protected readonly pending = this.service.pending;
 
   /** The pending answers to render, oldest first as the service orders them. */
-  protected readonly items = computed(() => this.pending.value() ?? []);
+  protected readonly items = computed(() =>
+    // A failed read makes `value()` throw, which would freeze the screen and the way to the login.
+    this.pending.error() ? [] : (this.pending.value() ?? []),
+  );
+
+  /** How many answers wait in each content; none while that read is failed. */
+  private readonly counts = computed(() =>
+    this.service.pendingByContent.error() ? [] : (this.service.pendingByContent.value() ?? []),
+  );
 
   /** How many answers wait in all the professor's contents. */
   protected readonly total = computed(() =>
-    (this.service.pendingByContent.value() ?? []).reduce((sum, count) => sum + count.pending, 0),
+    this.counts().reduce((sum, count) => sum + count.pending, 0),
   );
 
   /** The badge text, with how many contents the answers are spread across. */
   protected readonly totalLabel = computed(() => {
     this.i18n.lang();
-    const contents = (this.service.pendingByContent.value() ?? []).length;
+    const contents = this.counts().length;
     const answers =
       this.total() === 1
         ? this.i18n.t('manualCorrection.answersOne')
@@ -1743,7 +1751,7 @@ export class ManualCorrectionPageComponent {
       }));
     return groupQueue(
       this.items(),
-      this.service.pendingByContent.value() ?? [],
+      this.counts(),
       [...fromService, ...this.graded()],
       this.order(),
     );

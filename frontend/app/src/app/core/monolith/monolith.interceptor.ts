@@ -13,6 +13,8 @@ import type { AdapterRoute, CallOptions, Monolith } from './adapter';
 import { ADAPTER_ROUTES } from './adapters';
 import { MONOLITH } from './monolith-mode';
 import { toFrontProblem } from './problem';
+import { sessionRenewalInterceptor } from './session-renewal.interceptor';
+import { signingOutInterceptor } from './signing-out.interceptor';
 
 interface Match {
   route: AdapterRoute;
@@ -109,5 +111,7 @@ export function adapterInterceptor(routes: readonly AdapterRoute[]): HttpInterce
 }
 
 export const monolithInterceptors: HttpInterceptorFn[] = MONOLITH
-  ? [adapterInterceptor(ADAPTER_ROUTES)]
+  ? // The renewal goes last: it repeats the one request of the monolith that answered 401, not a
+    // whole adapter that may already have written something.
+    [signingOutInterceptor, adapterInterceptor(ADAPTER_ROUTES), sessionRenewalInterceptor]
   : [];

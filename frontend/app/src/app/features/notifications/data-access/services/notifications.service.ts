@@ -7,6 +7,7 @@ import {
   HttpGenericService,
   type RequestOptions,
 } from '../../../../core/http/http-generic.service';
+import { onSessionReset } from '../../../../core/auth/session-reset';
 import { I18nPort } from '../../../../core/i18n';
 import { skipErrorToast } from '../../../../core/interceptors/auth.interceptor';
 import { ApiError, type ErrorTypeSlug } from '../../../../core/models/problem-details.model';
@@ -105,6 +106,8 @@ export class NotificationsService {
   private readonly termsNoticesState = signal(0);
   private readonly requestDeclinedNoticesState = signal(0);
   private readonly isPanelOpenState = signal(false);
+  /** Grows with each account: an answer asked by the previous one is dropped. */
+  private account = 0;
   private readonly categoriesState = signal<NotificationCategorySummary[]>([]);
   private readonly categoriesLoadedState = signal(false);
   private readonly feeds = new Set<NotificationFeed>();
@@ -140,6 +143,7 @@ export class NotificationsService {
   });
 
   constructor() {
+    onSessionReset(() => this.reset());
     this.channel?.addEventListener('message', (event: MessageEvent<unknown>) => {
       if (this.isBroadcastMessage(event.data)) {
         this.applyBroadcast(event.data);
@@ -147,12 +151,27 @@ export class NotificationsService {
     });
   }
 
+  private reset(): void {
+    this.account++;
+    this.unreadCountState.set(0);
+    this.categoriesState.set([]);
+    this.categoriesLoadedState.set(false);
+    this.isPanelOpenState.set(false);
+    this.unreadCountWarned = false;
+    this.categoriesWarned = false;
+    this.markReadWarned = false;
+    this.markAllReadWarned = false;
+    for (const feed of this.feeds) feed.reset();
+  }
+
   /** Loads `GET /api/notifications/unread-count` into {@link unreadCount}. */
   fetchUnreadCount(): void {
+    const account = this.account;
     this.http
       .get<UnreadCountResponse>(`${NOTIFICATIONS_API}/unread-count`, this.quietOptions)
       .subscribe({
         next: response => {
+          if (account !== this.account) return;
           this.unreadCountWarned = false;
           this.unreadCountState.set(response.count);
         },
@@ -206,10 +225,12 @@ export class NotificationsService {
 
   /** Loads `GET /api/notifications/categories` for the category filter. */
   fetchCategories(): void {
+    const account = this.account;
     this.http
       .get<NotificationCategoriesResponse>(`${NOTIFICATIONS_API}/categories`, this.quietOptions)
       .subscribe({
         next: response => {
+          if (account !== this.account) return;
           this.categoriesState.set(
             [...(response.categories ?? [])].sort((a, b) => a.sortOrder - b.sortOrder),
           );
@@ -226,6 +247,7 @@ export class NotificationsService {
 
   /** Marks one notification read in every feed, updates the counters, then tells other tabs. */
   markAsRead(id: string, options: { silent?: boolean } = {}): void {
+    const account = this.account;
     const snapshots = this.snapshotFeeds();
     const snapshotCount = this.unreadCountState();
     const snapshotCategories = this.categoriesState();
@@ -236,11 +258,14 @@ export class NotificationsService {
 
     this.http.patch<unknown>(`${NOTIFICATIONS_API}/${id}/read`, {}, this.quietOptions).subscribe({
       next: () => {
+        if (account !== this.account) return;
         this.markReadWarned = false;
         this.publish({ type: 'NOTIFICATION_READ', notificationId: id });
         this.refillFeeds();
       },
       error: (error: unknown) => {
+        // What would be put back belongs to the previous account.
+        if (account !== this.account) return;
         this.restoreFeeds(snapshots);
         this.unreadCountState.set(snapshotCount);
         this.categoriesState.set(snapshotCategories);
@@ -255,6 +280,7 @@ export class NotificationsService {
 
   /** Marks every notification read in every feed, then tells other tabs. */
   markAllAsRead(): void {
+    const account = this.account;
     const snapshots = this.snapshotFeeds();
     const snapshotCount = this.unreadCountState();
     const snapshotCategories = this.categoriesState();
@@ -263,10 +289,12 @@ export class NotificationsService {
 
     this.http.post<unknown>(`${NOTIFICATIONS_API}/read-all`, {}, this.quietOptions).subscribe({
       next: () => {
+        if (account !== this.account) return;
         this.markAllReadWarned = false;
         this.publish({ type: 'ALL_NOTIFICATIONS_READ' });
       },
       error: (error: unknown) => {
+        if (account !== this.account) return;
         this.restoreFeeds(snapshots);
         this.unreadCountState.set(snapshotCount);
         this.categoriesState.set(snapshotCategories);
