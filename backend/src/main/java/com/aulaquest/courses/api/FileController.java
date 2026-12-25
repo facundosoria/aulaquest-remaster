@@ -5,21 +5,30 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
+import com.aulaquest.courses.application.ContentView;
 import com.aulaquest.courses.application.FileDownloadService;
+import com.aulaquest.courses.application.FileUploadService;
+import com.aulaquest.courses.application.StorageView;
 import com.aulaquest.courses.domain.CoursesPermissions;
 import com.aulaquest.platform.spi.files.FileStore;
 import com.aulaquest.platform.spi.files.FileTransfers;
 import com.aulaquest.platform.spi.security.AuthenticatedUser;
 import com.aulaquest.platform.spi.security.CurrentUser;
 import com.aulaquest.platform.spi.security.RequirePermission;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Los archivos del material. Se bajan siempre como descarga y con sesión: no hay enlaces que anden sin entrar. */
@@ -30,13 +39,32 @@ public class FileController {
 	private static final Logger log = LoggerFactory.getLogger(FileController.class);
 
 	private final FileDownloadService downloads;
+	private final FileUploadService uploads;
 	private final FileStore files;
 	private final FileTransfers transfers;
 
-	public FileController(FileDownloadService downloads, FileStore files, FileTransfers transfers) {
+	public FileController(FileDownloadService downloads, FileUploadService uploads, FileStore files,
+			FileTransfers transfers) {
+		this.uploads = uploads;
 		this.downloads = downloads;
 		this.files = files;
 		this.transfers = transfers;
+	}
+
+	/** El cuerpo son los bytes del archivo, sin formulario: el tope de 20 MB está en {@code BodyLimitFilter}. */
+	@RequirePermission(CoursesPermissions.CONTENTS_WRITE)
+	@PostMapping(path = "/sections/{id}/files", consumes = MediaType.APPLICATION_OCTET_STREAM_VALUE)
+	@ResponseStatus(HttpStatus.CREATED)
+	public ContentView upload(@PathVariable UUID id, @RequestParam String name, @RequestParam String title,
+			HttpServletRequest request) throws IOException {
+		return uploads.upload(CurrentUser.require(), id, name, title, request.getInputStream(),
+				request.getContentLengthLong());
+	}
+
+	@RequirePermission(CoursesPermissions.CONTENTS_WRITE)
+	@GetMapping("/cohorts/{cohortId}/storage")
+	public StorageView storage(@PathVariable UUID cohortId) {
+		return downloads.storage(CurrentUser.require(), cohortId);
 	}
 
 	@RequirePermission(CoursesPermissions.CONTENTS_READ)

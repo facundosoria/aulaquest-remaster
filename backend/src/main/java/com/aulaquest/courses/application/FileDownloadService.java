@@ -15,7 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Quién puede bajar un archivo. La transacción termina acá, antes del primer byte: no queda una conexión tomada
+ * Quién puede bajar un archivo y cuánto ocupan. La transacción termina acá, antes del primer byte: no queda una conexión tomada
  * mientras alguien baja lento.
  */
 @Service
@@ -44,6 +44,12 @@ public class FileDownloadService {
 			throw noSuchFile();
 		}
 		return new Download(content.fileId(), content.fileName(), content.mediaType(), content.sizeBytes());
+	}
+
+	@Transactional(readOnly = true)
+	public StorageView storage(AuthenticatedUser user, UUID cohortId) {
+		guard.require(cohortId, user, CohortAccess::canWriteContents);
+		return new StorageView(contents.sumSizeBytes(cohortId), CourseContent.MAX_COHORT_BYTES);
 	}
 
 	private static ProblemException noSuchFile() {

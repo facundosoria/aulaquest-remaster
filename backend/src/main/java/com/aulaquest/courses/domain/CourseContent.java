@@ -29,6 +29,9 @@ public class CourseContent {
 
 	/** Por sección. */
 	public static final int MAX_PER_SECTION = 100;
+	/** Cada archivo, y todos los de una cohorte juntos. */
+	public static final long MAX_FILE_BYTES = 20L * 1024 * 1024;
+	public static final long MAX_COHORT_BYTES = 500L * 1024 * 1024;
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.UUID)
