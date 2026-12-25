@@ -1,0 +1,94 @@
+# Producción, ejemplo. No es el compose de desarrollo (backend/compose.yaml). Cómo se usa: docs/despliegue.md.
+# Las variables salen de un archivo que vive FUERA del repositorio (modelo: despliegue/.env.example):
+#   docker compose --env-file <ruta>/aulaquest.env -f despliegue/compose.yaml up -d
+
+name: aulaquest-prod
+
+x-comun: &comun
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+
+services:
+  postgres:
+    <<: *comun
+    image: pgvector/pgvector:0.8.7-pg18-trixie
+    environment:
+      POSTGRES_DB: ${AULAQUEST_DB_NAME:-aulaquest}
+      POSTGRES_USER: ${AULAQUEST_DB_USER:?falta AULAQUEST_DB_USER}
+      POSTGRES_PASSWORD: ${AULAQUEST_DB_PASSWORD:?falta AULAQUEST_DB_PASSWORD}
+      TZ: UTC
+    command: ["postgres", "-c", "timezone=UTC"]
+    volumes:
+      - base:/var/lib/postgresql
+    mem_limit: ${AULAQUEST_MEMORIA_BASE:-1g}
+    healthcheck:
+      # Por la red y no por el socket: durante la primera inicialización hay un servidor provisorio.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  backend:
+    <<: *comun
+    image: aulaquest-backend:${AULAQUEST_VERSION:?falta AULAQUEST_VERSION}
+    build:
+      context: ../backend
+      dockerfile: ../despliegue/backend.Dockerfile
+    # Todo lo del archivo llega a la aplicación; lo que no está, toma el valor de fábrica.
+    env_file:
+      - ${AULAQUEST_ENV_FILE:?falta AULAQUEST_ENV_FILE}
+    environment:
+      AULAQUEST_DB_URL: jdbc:postgresql://postgres:5432/${AULAQUEST_DB_NAME:-aulaquest}
+      AULAQUEST_FILES_DIR: /datos/archivos
+      AULAQUEST_PORT: "8080"
+      # La web le llega desde la red interna; con un proxy con HTTPS en otra máquina, se suma su dirección.
+      AULAQUEST_TRUSTED_PROXIES: ${AULAQUEST_SUBRED:?falta AULAQUEST_SUBRED}${AULAQUEST_PROXY_EXTERNO:+,}${AULAQUEST_PROXY_EXTERNO:-}
+    volumes:
+      - archivos:/datos
+    depends_on:
+      postgres: { condition: service_healthy }
+    mem_limit: ${AULAQUEST_MEMORIA_BACKEND:-1g}
+    stop_grace_period: 40s
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/actuator/health/readiness"]
+      interval: 15s
+      timeout: 5s
+      start_period: 120s
+      retries: 5
+
+  web:
+    <<: *comun
+    image: aulaquest-web:${AULAQUEST_VERSION}
+    build:
+      context: ../frontend
+      dockerfile: ../despliegue/front.Dockerfile
+      additional_contexts:
+        despliegue: .
+    # Lo único publicado. De fábrica, solo para la propia máquina: adelante va quien ponga el HTTPS.
+    ports:
+      - "${AULAQUEST_WEB_ESCUCHA:-127.0.0.1}:${AULAQUEST_WEB_PUERTO:-8080}:8080"
+    depends_on:
+      backend: { condition: service_healthy }
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${AULAQUEST_SUBRED}
+
+# Se crean a mano, una vez: así "docker compose down -v" no los puede borrar.
+volumes:
+  base:
+    external: true
+    name: ${AULAQUEST_VOLUMEN_BASE:-aulaquest-prod-base}
+  archivos:
+    external: true
+    name: ${AULAQUEST_VOLUMEN_ARCHIVOS:-aulaquest-prod-archivos}
