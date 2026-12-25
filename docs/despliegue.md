@@ -201,7 +201,8 @@ aplicación con la configuración `monolith-produccion` (la de producción, en m
 
 **Qué sirve esa imagen depende de qué pantallas haya en `develop`** (el plan, en `docs/specs/front-monolito/tareas.md`):
 
-- En `develop`: la base del modo monolito, mis cursos y abrir uno, y crear y activar un curso.
+- En `develop` (al 2026-12-25): la base del modo monolito; mis cursos y abrir uno; crear y activar un curso; sus secciones,
+  enlaces y archivos; y el banco de preguntas.
 - Falta el resto, empezando por **entrar** y **activar la cuenta**. El enlace del primer administrador abre una pantalla
   que todavía no está: con la web de `develop` no se puede usar la aplicación.
 
