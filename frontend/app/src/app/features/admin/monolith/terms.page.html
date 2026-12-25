@@ -1,0 +1,76 @@
+<div class="screen">
+  <generic-title [level]="1">{{ 'auth.monolith.publish.title' | t }}</generic-title>
+
+  @if (notice(); as text) {
+  <generic-callout tone="success">{{ text }}</generic-callout>
+  } @if (errorText(); as text) {
+  <generic-callout tone="danger" role="alert">{{ text }}</generic-callout>
+  }
+
+  <generic-card>
+    <div class="screen">
+      <generic-textarea
+        [label]="'auth.monolith.publish.content' | t"
+        [rows]="10"
+        [value]="content()"
+        (valueChange)="content.set($event)"
+      />
+      <generic-input
+        [label]="'auth.monolith.publish.summary' | t"
+        [value]="summary()"
+        (valueChange)="summary.set($event)"
+      />
+      <generic-input
+        type="number"
+        [label]="'auth.monolith.publish.graceDays' | t"
+        [value]="graceDays()"
+        (valueChange)="graceDays.set($event)"
+      />
+      <generic-checkbox
+        [label]="'auth.monolith.publish.accept' | t"
+        [checked]="accept()"
+        (checkedChange)="accept.set($event)"
+      />
+      <div class="actions">
+        <generic-button
+          variant="secondary"
+          [disabled]="busy() || !content().trim()"
+          (click)="save()"
+        >
+          {{ 'auth.monolith.publish.save' | t }}
+        </generic-button>
+        <generic-button
+          variant="primary"
+          [disabled]="busy() || !content().trim() || !accept()"
+          (click)="publish()"
+        >
+          {{ 'auth.monolith.publish.publish' | t }}
+        </generic-button>
+        @if (hasDraft) {
+        <generic-button variant="ghost" [disabled]="busy()" (click)="discard()">
+          {{ 'auth.monolith.publish.discard' | t }}
+        </generic-button>
+        }
+      </div>
+    </div>
+  </generic-card>
+
+  <div class="rows">
+    @for (version of versions(); track version.version) {
+    <div class="row">
+      <strong>{{ 'auth.monolith.publish.version' | t: { version: version.version } }}</strong>
+      <span>{{ version.publishedAt | date: 'dd/MM/yyyy' }}</span>
+      <span>
+        {{ 'auth.monolith.publish.requiredFrom' | t }} {{ version.requiredFrom | date: 'dd/MM/yyyy'
+        }}
+      </span>
+      <span>
+        {{ 'auth.monolith.publish.counts' | t: { accepted: version.accepted, missing:
+        version.missing } }}
+      </span>
+    </div>
+    } @empty {
+    <p>{{ 'auth.monolith.publish.empty' | t }}</p>
+    }
+  </div>
+</div>

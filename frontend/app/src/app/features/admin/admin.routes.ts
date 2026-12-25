@@ -480,7 +480,15 @@ export const ADMIN_ROUTES: Routes = [
       // Deleting a user happens in a modal on the list now
       { path: 'users/:id/delete', redirectTo: 'users', pathMatch: 'full' },
       // The terms are platform-wide now: an old link or bookmark lands on the platform screen
-      { path: 'legal/terms', redirectTo: '/platform/legal/terms', pathMatch: 'full' },
+      // The monolith has no platform: each organization publishes its own terms here.
+      MONOLITH
+        ? {
+            path: 'legal/terms',
+            canMatch: [permissionGuard('createUsers')],
+            loadComponent: () =>
+              import('./monolith/terms.page').then(m => m.MonolithAdminTermsPage),
+          }
+        : { path: 'legal/terms', redirectTo: '/platform/legal/terms', pathMatch: 'full' },
       // Wildcard catch-all for unknown backoffice sub-routes
       { path: '**', redirectTo: '', pathMatch: 'full' },
     ],
