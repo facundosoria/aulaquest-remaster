@@ -59,7 +59,7 @@ test('el docente arma y ordena la materia; el alumno ve lo visible, en ese orden
   await rechaza(c.docente.put(seccion, { data: { title: 'Pisada', visible: true, version: 1 } }), 409, 'conflict');
 });
 
-// Pide la app levantada con `AULAQUEST_FILES_DIR`; sin la carpeta se saltea.
+// Pide la app levantada con `AULAQUEST_FILES_DIR`. Se saltea solo si no se configuró ninguna carpeta.
 test('el docente sube un archivo y quien cursa lo baja igual, como descarga', async () => {
   const c = await clientes('docente', 'alumno', 'alumno2', 'ajeno_docente');
   const { cohorte } = await armarCurso(c.docente, c.alumno);
@@ -73,7 +73,13 @@ test('el docente sube un archivo y quien cursa lo baja igual, como descarga', as
       data,
     });
   const respuesta = await subir(c.docente, nombre, bytes);
-  test.skip(respuesta.status() === 503, 'la app levantada no tiene carpeta de archivos (AULAQUEST_FILES_DIR)');
+  // Otro 503 (disco lleno, o la carpeta configurada que no está) es una falla, con el motivo del servidor.
+  const motivo: string = respuesta.ok() ? '' : (await respuesta.json()).detail;
+  test.skip(
+    !process.env.AULAQUEST_FILES_DIR && motivo === 'Los archivos no están disponibles en este servidor.',
+    'sin AULAQUEST_FILES_DIR: la app levantada no tiene carpeta de archivos',
+  );
+  expect(respuesta.status(), `la subida falló: ${motivo}`).toBe(201);
   const subido = await ok(respuesta, 201);
   const archivo = `${BASE}/contents/${subido.id}/file`;
 

@@ -250,3 +250,6 @@ archivos de prueba se arman en el test: no se sube material de nadie.
   | Recorrido de subir y bajar | comprobado, sin la reserva de disco | `material-del-curso.spec.ts`, 13 de 13. `D:` tenía menos del 10 % libre y la app rechazaba subir: se corrió con la reserva en cero, sin commitear |
   | El mismo recorrido y la subida de la restauración con la reserva puesta | no pude comprobar | |
   | El disparo de las 3:30 | no pude comprobar | La tarea se prueba llamándola |
+
+  Tras la revisión: el README dice con qué usuario copiar en Linux y qué código de `robocopy` es falla (tomado de la
+  revisión, que lo corrió; no lo repetí en Linux), y el recorrido se saltea solo sin `AULAQUEST_FILES_DIR`.
