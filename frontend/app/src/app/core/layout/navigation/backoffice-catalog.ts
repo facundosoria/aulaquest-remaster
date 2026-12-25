@@ -1,3 +1,4 @@
+import { MONOLITH } from '../../monolith/monolith-mode';
 import type { Capability } from '../../services/permissions.service';
 import type { NavIconName } from './navigation';
 
@@ -83,6 +84,17 @@ export const GROUPS: readonly BackofficeGroup[] = [
         // the sections each one may not change.
         capability: 'openSystemSettings',
       },
+      // The monolith publishes the terms of each organization from its own Backoffice.
+      ...(MONOLITH
+        ? [
+            {
+              id: 'terms',
+              labelKey: 'auth.monolith.publish.menu',
+              route: '/admin/legal/terms',
+              capability: 'createUsers' as const,
+            },
+          ]
+        : []),
     ],
   },
   {
