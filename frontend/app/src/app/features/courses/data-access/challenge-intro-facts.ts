@@ -58,7 +58,13 @@ export function introFacts(
   const facts: IntroFact[] = [];
   // A challenge that puts no life at stake (`LLM`) has no "attempts without losing a life": the
   // number would only confuse next to "Este desafío no usa vidas".
-  if (rules.isExam || rules.livesPolicy !== 'LLM') {
+  if (typeof intro.freeAttemptsLeft === 'number') {
+    facts.push({
+      key: 'attempts',
+      label: t('facts.freeLeft'),
+      value: String(intro.freeAttemptsLeft),
+    });
+  } else if (rules.isExam || rules.livesPolicy !== 'LLM') {
     facts.push({
       key: 'attempts',
       label: t(
