@@ -7,6 +7,7 @@ import com.aulaquest.courses.api.dto.EnrollRequest;
 import com.aulaquest.courses.api.dto.EnrollmentResponse;
 import com.aulaquest.courses.api.dto.FinalStatusesRequest;
 import com.aulaquest.courses.api.dto.FinalStatusesResponse;
+import com.aulaquest.courses.api.dto.ListedEnrollmentResponse;
 import com.aulaquest.courses.api.dto.ReasonRequest;
 import com.aulaquest.courses.application.AvailableCohort;
 import com.aulaquest.courses.application.EnrollmentService;
@@ -59,12 +60,12 @@ public class EnrollmentController {
 
 	@RequirePermission(CoursesPermissions.ENROLLMENTS_READ)
 	@GetMapping("/cohorts/{id}/enrollments")
-	public PageResponse<EnrollmentResponse> list(@PathVariable UUID id,
+	public PageResponse<ListedEnrollmentResponse> list(@PathVariable UUID id,
 			@RequestParam(required = false) EnrollmentStatus status,
 			@RequestParam(defaultValue = "false") boolean withdrawn, @RequestParam(defaultValue = "0") int page,
 			@RequestParam(defaultValue = "20") int size) {
 		return PageResponse.of(enrollments.list(CurrentUser.require(), id, status, withdrawn, page, size),
-				EnrollmentResponse::of);
+				ListedEnrollmentResponse::of);
 	}
 
 	/** La condición final de un lote de alumnos validados de la cohorte: todo el lote o nada. */
