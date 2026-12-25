@@ -55,15 +55,17 @@
   } @else {
     <div class="srow-body">{{ 'profile.googleAccount.emptyTitle' | t }}</div>
     <div class="srow-actions">
-      <app-google-button
-        [label]="'profile.googleAccount.link' | t"
-        gisText="signin_with"
-        variant="primary"
-        [block]="true"
-        [busy]="busy()"
-        (credential)="credential.emit($event)"
-        (unavailable)="unavailable.emit()"
-      />
+      @if (offered) {
+        <app-google-button
+          [label]="'profile.googleAccount.link' | t"
+          gisText="signin_with"
+          variant="primary"
+          [block]="true"
+          [busy]="busy()"
+          (credential)="credential.emit($event)"
+          (unavailable)="unavailable.emit()"
+        />
+      }
     </div>
   }
 </div>

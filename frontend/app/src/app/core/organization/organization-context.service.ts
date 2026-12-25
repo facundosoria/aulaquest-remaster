@@ -10,6 +10,8 @@ import { API } from '../config/api.config';
 import { SKIP_ERROR_TOAST } from '../interceptors/auth-context.tokens';
 import { PublicOrganization } from './organization.models';
 import { OrganizationBrandAccentClaims } from './organization-brand-accent';
+import { TokenStoreService } from '../services/token-store.service';
+import { MONOLITH } from '../monolith/monolith-mode';
 
 interface OrganizationResourceState {
   slug: string | null;
@@ -49,7 +51,16 @@ export class OrganizationContextService {
       error: this.organizationResource.error(),
     };
   });
-  readonly organization = this.currentOrganization.asReadonly();
+  private readonly session = inject(TokenStoreService);
+  /** The public answer, with the name the session brought when it did not come before the sign-in. */
+  readonly organization = computed(() => {
+    const organization = this.currentOrganization();
+    if (!MONOLITH) return organization;
+    const claims = this.session.claims();
+    return organization && claims?.organizationName && claims.organizationSlug === organization.slug
+      ? { ...organization, name: claims.organizationName }
+      : organization;
+  });
   readonly slug = computed(() => this.currentOrganization()?.slug ?? null);
   readonly revision = this.revisionState.asReadonly();
 
