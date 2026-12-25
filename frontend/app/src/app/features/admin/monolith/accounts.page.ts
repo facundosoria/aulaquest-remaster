@@ -190,7 +190,7 @@ export class MonolithAccountsPage {
       },
       error: (error: unknown) => {
         this.busy.set(false);
-        this.errorText.set(problemText(error));
+        this.errorText.set(problemText(error, this.i18n));
         this.load();
       },
     });
@@ -202,7 +202,7 @@ export class MonolithAccountsPage {
         this.accounts.set(page.items);
         this.total.set(page.totalItems);
       },
-      error: (error: unknown) => this.errorText.set(problemText(error)),
+      error: (error: unknown) => this.errorText.set(problemText(error, this.i18n)),
     });
   }
 }

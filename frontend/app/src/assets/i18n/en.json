@@ -6275,6 +6275,129 @@
     "noAccessToScreen": "You do not have access to that screen."
   },
   "auth": {
+    "monolith": {
+      "activate": {
+        "hint": "At least 12 characters.",
+        "password": "Choose your password",
+        "accept": "I have read and accept the terms (version {{ version }})",
+        "done": "Your account is active. You can sign in now."
+      },
+      "register": {
+        "title": "Register with a code",
+        "lead": "If your address is on the course list, we mail you the link to activate your account.",
+        "code": "Course code",
+        "submit": "Send me the link",
+        "sent": "If {{ email }} is on that course list, an email with the link is on its way.",
+        "link": "Invited to a course? Register with its code"
+      },
+      "enrollment": {
+        "title": "Enroll in a course",
+        "lead": "Confirm a course that already lists you, or ask to join with its code.",
+        "leadWaiting": "You need a course to use the platform. Confirm one that already lists you, or ask to join with its code and wait for the teacher.",
+        "confirm": "Confirm enrollment",
+        "studentNumber": "Student number (if not on the list)",
+        "request": "Request enrollment",
+        "requested": "Request sent: the teacher has to approve it.",
+        "validated": "You are enrolled.",
+        "pending": "Enrollments waiting for approval: {{ count }}.",
+        "stillWaiting": "You have not been approved yet.",
+        "back": "Back to home"
+      },
+      "terms": {
+        "account": "Accept the new terms",
+        "later": "Not now",
+        "unavailable": "We could not load the text of the terms: it cannot be accepted without reading it."
+      },
+      "roles": {
+        "STUDENT": "Student",
+        "PROFESSOR": "Teacher",
+        "GESTOR": "Manager",
+        "ADMIN": "Administrator"
+      },
+      "status": {
+        "PENDING_EMAIL": "Invitation pending",
+        "PENDING_COURSE": "No course",
+        "ACTIVE": "Active",
+        "SUSPENDED": "Suspended",
+        "DEACTIVATED": "Deactivated"
+      },
+      "accounts": {
+        "title": "Accounts",
+        "firstNames": "First names",
+        "lastNames": "Last names",
+        "role": "Role",
+        "invite": "Invite",
+        "resend": "Resend invitation",
+        "cancelInvitation": "Cancel invitation",
+        "suspend": "Suspend",
+        "reactivate": "Reactivate",
+        "deactivate": "Deactivate",
+        "suspendLead": "{{ email }} loses access until you reactivate it.",
+        "deactivateLead": "Deactivating {{ email }} cannot be undone. Confirm with your password and by typing its address.",
+        "yourPassword": "Your password",
+        "typeEmail": "Email of the account",
+        "previous": "Previous",
+        "next": "Next",
+        "page": "Page {{ page }} of {{ pages }}",
+        "done": {
+          "invited": "Invitation sent.",
+          "resent": "Invitation resent: the previous link no longer works.",
+          "cancelled": "Invitation cancelled.",
+          "roleChanged": "Role changed.",
+          "suspended": "Account suspended.",
+          "reactivated": "Account reactivated.",
+          "deactivated": "Account deactivated."
+        }
+      },
+      "publish": {
+        "title": "Terms and conditions",
+        "content": "Text",
+        "summary": "Summary of changes",
+        "graceDays": "Days of grace for existing accounts",
+        "accept": "I read the text, I accept it and I know what is published cannot be edited",
+        "save": "Save draft",
+        "publish": "Publish",
+        "discard": "Discard draft",
+        "version": "Version {{ version }}",
+        "requiredFrom": "Mandatory from",
+        "counts": "Accepted {{ accepted }}, missing {{ missing }}",
+        "empty": "No text has been published yet.",
+        "menu": "Terms",
+        "done": {
+          "saved": "Draft saved.",
+          "published": "Version published.",
+          "discarded": "Draft discarded."
+        }
+      },
+      "parameters": {
+        "title": "Parameters",
+        "value": "Value",
+        "reason": "Reason for the change",
+        "restore": "Back to the factory value",
+        "open": "View and change",
+        "badValue": "The value is not well written for this parameter.",
+        "kind": {
+          "SYSTEM": "System",
+          "COURSE": "Course"
+        },
+        "done": {
+          "saved": "Parameter saved.",
+          "restored": "Back to the factory value."
+        }
+      },
+      "settings": {
+        "title": "Settings",
+        "saved": "{{ name }}: saved.",
+        "remove": "Remove",
+        "min_days": "Minimum days",
+        "default_days": "Default days",
+        "max_days": "Maximum days"
+      },
+      "alerts": {
+        "evaluate": "Evaluate now",
+        "evaluated": "Thresholds evaluated."
+      }
+    },
     "activate": {
       "title": "Activate account",
       "success": "Your account was activated. You can sign in now.",
@@ -12561,7 +12684,6 @@
         "sum": "Sum: {{ sum }} / 100",
         "sumMissing": "Sum: {{ sum }} / 100 · {{ amount }} missing",
         "sumExcess": "Sum: {{ sum }} / 100 · {{ amount }} over",
-
         "splitEvenly": "Split evenly",
         "columnName": "Criterion",
         "columnWeight": "Weight",
@@ -12587,7 +12709,6 @@
         "sum": "Takes off up to {{ sum }} % of the question",
         "sumMissing": "Takes off up to {{ sum }} % of the question",
         "sumExcess": "They take off {{ sum }} % of the question: {{ amount }} too many",
-
         "splitEvenly": "Split evenly",
         "columnName": "Penalty",
         "columnWeight": "Takes off",
@@ -36023,7 +36144,8 @@
       "outOfRange": "Pick a date inside the allowed range."
     },
     "close": "Close",
-    "unknownValue": "Unspecified"
+    "unknownValue": "Unspecified",
+    "monolithFailed": "We couldn't complete the operation. Try again in a few seconds."
   },
   "groupProgress": {
     "title": "Progress by group",

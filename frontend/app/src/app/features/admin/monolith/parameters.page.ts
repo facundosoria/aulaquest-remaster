@@ -117,7 +117,7 @@ export class MonolithParametersPage {
       },
       error: (error: unknown) => {
         this.busy.set(false);
-        this.errorText.set(problemText(error));
+        this.errorText.set(problemText(error, this.i18n));
       },
     };
   }
@@ -125,7 +125,7 @@ export class MonolithParametersPage {
   private load(): void {
     this.api.parameters().subscribe({
       next: parameters => this.parameters.set(parameters),
-      error: (error: unknown) => this.errorText.set(problemText(error)),
+      error: (error: unknown) => this.errorText.set(problemText(error, this.i18n)),
     });
   }
 }

@@ -13,6 +13,7 @@ import { authScopedPath } from '../../../core/auth/auth-navigation.util';
 import { TPipe } from '../../../core/i18n';
 import { ApiError } from '../../../core/models/problem-details.model';
 import { problemText } from '../../../core/monolith/problem-text';
+import { I18nPort } from '../../../core/i18n';
 import { organizationSlugFromUrl } from '../../../core/organization/organization-slug.util';
 import { AuthShell } from '../ui/auth-shell/auth-shell';
 import { CurrentTerms, MonolithAccountsApi } from './accounts.api';
@@ -39,6 +40,7 @@ import { CurrentTerms, MonolithAccountsApi } from './accounts.api';
   styleUrl: './account-screens.css',
 })
 export class MonolithActivatePage {
+  private readonly i18n = inject(I18nPort);
   private readonly api = inject(MonolithAccountsApi);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
@@ -95,7 +97,7 @@ export class MonolithActivatePage {
         },
         error: (error: unknown) => {
           this.busy.set(false);
-          this.errorText.set(problemText(error));
+          this.errorText.set(problemText(error, this.i18n));
           // A newer text was published meanwhile: it is read again and must be accepted again.
           if (error instanceof ApiError && error.problem.type.endsWith('/terms-outdated')) {
             this.accepted.set(false);
@@ -108,7 +110,7 @@ export class MonolithActivatePage {
   protected loadTerms(): void {
     this.api.currentTerms(this.organization).subscribe({
       next: terms => this.terms.set(terms),
-      error: (error: unknown) => this.errorText.set(problemText(error)),
+      error: (error: unknown) => this.errorText.set(problemText(error, this.i18n)),
     });
   }
 }

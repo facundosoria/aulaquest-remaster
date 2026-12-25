@@ -6275,6 +6275,129 @@
     "noAccessToScreen": "Você não tem acesso a essa tela."
   },
   "auth": {
+    "monolith": {
+      "activate": {
+        "hint": "Pelo menos 12 caracteres.",
+        "password": "Escolha sua senha",
+        "accept": "Li e aceito os termos (versão {{ version }})",
+        "done": "Sua conta foi ativada. Você já pode entrar."
+      },
+      "register": {
+        "title": "Registrar-me com um código",
+        "lead": "Se o seu e-mail está na lista do curso, enviamos o link para ativar sua conta.",
+        "code": "Código do curso",
+        "submit": "Pedir o link",
+        "sent": "Se {{ email }} está na lista desse curso, você receberá um e-mail com o link.",
+        "link": "Foi convidado para um curso? Registre-se com o código"
+      },
+      "enrollment": {
+        "title": "Inscrever-me em um curso",
+        "lead": "Confirme um curso que já tem você na lista, ou peça para entrar com o código.",
+        "leadWaiting": "Para usar a plataforma você precisa de um curso. Confirme um que já tem você na lista, ou peça para entrar com o código e aguarde a aprovação do professor.",
+        "confirm": "Confirmar inscrição",
+        "studentNumber": "Matrícula (se não estiver na lista)",
+        "request": "Pedir inscrição",
+        "requested": "Pedido enviado: falta o professor aprovar.",
+        "validated": "Você está inscrito.",
+        "pending": "Inscrições aguardando aprovação: {{ count }}.",
+        "stillWaiting": "Você ainda não foi aprovado.",
+        "back": "Voltar ao início"
+      },
+      "terms": {
+        "account": "Aceitar os novos termos",
+        "later": "Agora não",
+        "unavailable": "Não foi possível carregar o texto dos termos: sem lê-lo não é possível aceitar."
+      },
+      "roles": {
+        "STUDENT": "Aluno",
+        "PROFESSOR": "Professor",
+        "GESTOR": "Gestor",
+        "ADMIN": "Administrador"
+      },
+      "status": {
+        "PENDING_EMAIL": "Convite pendente",
+        "PENDING_COURSE": "Sem curso",
+        "ACTIVE": "Ativa",
+        "SUSPENDED": "Suspensa",
+        "DEACTIVATED": "Desativada"
+      },
+      "accounts": {
+        "title": "Contas",
+        "firstNames": "Nomes",
+        "lastNames": "Sobrenomes",
+        "role": "Papel",
+        "invite": "Convidar",
+        "resend": "Reenviar convite",
+        "cancelInvitation": "Cancelar convite",
+        "suspend": "Suspender",
+        "reactivate": "Reativar",
+        "deactivate": "Desativar",
+        "suspendLead": "{{ email }} perde o acesso até você reativá-la.",
+        "deactivateLead": "A desativação de {{ email }} não pode ser desfeita. Confirme com sua senha e digitando o e-mail.",
+        "yourPassword": "Sua senha",
+        "typeEmail": "E-mail da conta",
+        "previous": "Anterior",
+        "next": "Próxima",
+        "page": "Página {{ page }} de {{ pages }}",
+        "done": {
+          "invited": "Convite enviado.",
+          "resent": "Convite reenviado: o link anterior deixou de funcionar.",
+          "cancelled": "Convite cancelado.",
+          "roleChanged": "Papel alterado.",
+          "suspended": "Conta suspensa.",
+          "reactivated": "Conta reativada.",
+          "deactivated": "Conta desativada."
+        }
+      },
+      "publish": {
+        "title": "Termos e condições",
+        "content": "Texto",
+        "summary": "Resumo das mudanças",
+        "graceDays": "Dias de prazo para quem já tem conta",
+        "accept": "Li o texto, aceito e sei que o publicado não se edita",
+        "save": "Salvar rascunho",
+        "publish": "Publicar",
+        "discard": "Descartar rascunho",
+        "version": "Versão {{ version }}",
+        "requiredFrom": "Obrigatória a partir de",
+        "counts": "Aceitaram {{ accepted }}, faltam {{ missing }}",
+        "empty": "Nenhum texto foi publicado ainda.",
+        "menu": "Termos",
+        "done": {
+          "saved": "Rascunho salvo.",
+          "published": "Versão publicada.",
+          "discarded": "Rascunho descartado."
+        }
+      },
+      "parameters": {
+        "title": "Parâmetros",
+        "value": "Valor",
+        "reason": "Motivo da mudança",
+        "restore": "Voltar ao valor de fábrica",
+        "open": "Ver e alterar",
+        "badValue": "O valor não está bem escrito para este parâmetro.",
+        "kind": {
+          "SYSTEM": "Do sistema",
+          "COURSE": "De curso"
+        },
+        "done": {
+          "saved": "Parâmetro salvo.",
+          "restored": "Voltou ao valor de fábrica."
+        }
+      },
+      "settings": {
+        "title": "Ajustes",
+        "saved": "{{ name }}: salvo.",
+        "remove": "Remover",
+        "min_days": "Dias mínimos",
+        "default_days": "Dias padrão",
+        "max_days": "Dias máximos"
+      },
+      "alerts": {
+        "evaluate": "Avaliar agora",
+        "evaluated": "Limites avaliados."
+      }
+    },
     "activate": {
       "title": "Ativar conta",
       "success": "Sua conta foi ativada. Agora você pode fazer login.",
@@ -12561,7 +12684,6 @@
         "sum": "Soma: {{ sum }} / 100",
         "sumMissing": "Soma: {{ sum }} / 100 · faltam {{ amount }}",
         "sumExcess": "Soma: {{ sum }} / 100 · sobram {{ amount }}",
-
         "splitEvenly": "Dividir em partes iguais",
         "columnName": "Critério",
         "columnWeight": "Peso",
@@ -12587,7 +12709,6 @@
         "sum": "Desconta até {{ sum }} % da questão",
         "sumMissing": "Desconta até {{ sum }} % da questão",
         "sumExcess": "Descontam {{ sum }} % da questão: sobram {{ amount }}",
-
         "splitEvenly": "Dividir em partes iguais",
         "columnName": "Penalidade",
         "columnWeight": "Desconta",
@@ -36141,7 +36262,8 @@
       "outOfRange": "Escolha uma data dentro do intervalo permitido."
     },
     "close": "Fechar",
-    "unknownValue": "Não especificado"
+    "unknownValue": "Não especificado",
+    "monolithFailed": "Não conseguimos concluir a operação. Tente novamente em alguns segundos."
   },
   "groupProgress": {
     "title": "Progresso por comissão",

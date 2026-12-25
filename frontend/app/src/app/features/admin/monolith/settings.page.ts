@@ -61,7 +61,7 @@ export class MonolithSettingsPage {
   constructor() {
     this.api.settings().subscribe({
       next: settings => this.settings.set(settings),
-      error: (error: unknown) => this.errorText.set(problemText(error)),
+      error: (error: unknown) => this.errorText.set(problemText(error, this.i18n)),
     });
   }
 
@@ -125,7 +125,7 @@ export class MonolithSettingsPage {
       },
       error: (error: unknown) => {
         this.busy.set(false);
-        this.errorText.set(problemText(error));
+        this.errorText.set(problemText(error, this.i18n));
       },
     });
   }

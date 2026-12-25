@@ -6275,6 +6275,129 @@
     "noAccessToScreen": "No tenés acceso a esa pantalla."
   },
   "auth": {
+    "monolith": {
+      "activate": {
+        "hint": "Al menos 12 caracteres.",
+        "password": "Elegí tu clave",
+        "accept": "Leí y acepto los términos (versión {{ version }})",
+        "done": "Tu cuenta quedó activada. Ya podés iniciar sesión."
+      },
+      "register": {
+        "title": "Registrarme con un código",
+        "lead": "Si tu correo está en la lista del curso, te mandamos el enlace para activar tu cuenta.",
+        "code": "Código del curso",
+        "submit": "Pedir el enlace",
+        "sent": "Si {{ email }} está en la lista de ese curso, te llega un correo con el enlace.",
+        "link": "¿Te invitaron a un curso? Registrate con su código"
+      },
+      "enrollment": {
+        "title": "Inscribirme a un curso",
+        "lead": "Confirmá un curso que ya te tiene en su lista, o pedí entrar con su código.",
+        "leadWaiting": "Para usar la plataforma necesitás un curso. Confirmá uno que ya te tiene en su lista, o pedí entrar con su código y esperá la aprobación del docente.",
+        "confirm": "Confirmar inscripción",
+        "studentNumber": "Legajo (si no está en la lista)",
+        "request": "Pedir inscripción",
+        "requested": "Pedido enviado: falta que el docente lo apruebe.",
+        "validated": "Quedaste inscripto.",
+        "pending": "Inscripciones esperando aprobación: {{ count }}.",
+        "stillWaiting": "Todavía no te aprobaron.",
+        "back": "Volver al inicio"
+      },
+      "terms": {
+        "account": "Aceptar los términos nuevos",
+        "later": "Ahora no",
+        "unavailable": "No pudimos cargar el texto de los términos: sin leerlo no se puede aceptar."
+      },
+      "roles": {
+        "STUDENT": "Alumno",
+        "PROFESSOR": "Docente",
+        "GESTOR": "Gestor",
+        "ADMIN": "Administrador"
+      },
+      "status": {
+        "PENDING_EMAIL": "Invitación pendiente",
+        "PENDING_COURSE": "Sin curso",
+        "ACTIVE": "Activa",
+        "SUSPENDED": "Suspendida",
+        "DEACTIVATED": "De baja"
+      },
+      "accounts": {
+        "title": "Cuentas",
+        "firstNames": "Nombres",
+        "lastNames": "Apellidos",
+        "role": "Rol",
+        "invite": "Invitar",
+        "resend": "Reenviar invitación",
+        "cancelInvitation": "Anular invitación",
+        "suspend": "Suspender",
+        "reactivate": "Reactivar",
+        "deactivate": "Dar de baja",
+        "suspendLead": "{{ email }} pierde el acceso hasta que la reactives.",
+        "deactivateLead": "La baja de {{ email }} no se deshace. Confirmá con tu clave y escribiendo su correo.",
+        "yourPassword": "Tu clave",
+        "typeEmail": "Correo de la cuenta",
+        "previous": "Anterior",
+        "next": "Siguiente",
+        "page": "Página {{ page }} de {{ pages }}",
+        "done": {
+          "invited": "Invitación enviada.",
+          "resent": "Invitación reenviada: el enlace anterior dejó de servir.",
+          "cancelled": "Invitación anulada.",
+          "roleChanged": "Rol cambiado.",
+          "suspended": "Cuenta suspendida.",
+          "reactivated": "Cuenta reactivada.",
+          "deactivated": "Cuenta dada de baja."
+        }
+      },
+      "publish": {
+        "title": "Términos y condiciones",
+        "content": "Texto",
+        "summary": "Resumen de los cambios",
+        "graceDays": "Días de plazo para quien ya tiene cuenta",
+        "accept": "Leí el texto, lo acepto y sé que lo publicado no se edita",
+        "save": "Guardar borrador",
+        "publish": "Publicar",
+        "discard": "Descartar borrador",
+        "version": "Versión {{ version }}",
+        "requiredFrom": "Obligatoria desde",
+        "counts": "Aceptaron {{ accepted }}, faltan {{ missing }}",
+        "empty": "Todavía no se publicó ningún texto.",
+        "menu": "Términos",
+        "done": {
+          "saved": "Borrador guardado.",
+          "published": "Versión publicada.",
+          "discarded": "Borrador descartado."
+        }
+      },
+      "parameters": {
+        "title": "Parámetros",
+        "value": "Valor",
+        "reason": "Motivo del cambio",
+        "restore": "Volver al valor de fábrica",
+        "open": "Ver y cambiar",
+        "badValue": "El valor no está bien escrito para este parámetro.",
+        "kind": {
+          "SYSTEM": "Del sistema",
+          "COURSE": "De curso"
+        },
+        "done": {
+          "saved": "Parámetro guardado.",
+          "restored": "Volvió al valor de fábrica."
+        }
+      },
+      "settings": {
+        "title": "Ajustes",
+        "saved": "{{ name }}: guardado.",
+        "remove": "Quitar",
+        "min_days": "Días mínimos",
+        "default_days": "Días por defecto",
+        "max_days": "Días máximos"
+      },
+      "alerts": {
+        "evaluate": "Evaluar ahora",
+        "evaluated": "Umbrales evaluados."
+      }
+    },
     "activate": {
       "title": "Activar cuenta",
       "success": "Tu cuenta fue activada. Ya podés iniciar sesión.",
@@ -12561,7 +12684,6 @@
         "sum": "Suma: {{ sum }} / 100",
         "sumMissing": "Suma: {{ sum }} / 100 · faltan {{ amount }}",
         "sumExcess": "Suma: {{ sum }} / 100 · sobran {{ amount }}",
-
         "splitEvenly": "Repartir en partes iguales",
         "columnName": "Criterio",
         "columnWeight": "Peso",
@@ -12587,7 +12709,6 @@
         "sum": "Descuenta hasta {{ sum }} % de la pregunta",
         "sumMissing": "Descuenta hasta {{ sum }} % de la pregunta",
         "sumExcess": "Descuentan {{ sum }} % de la pregunta: sobran {{ amount }}",
-
         "splitEvenly": "Repartir en partes iguales",
         "columnName": "Penalización",
         "columnWeight": "Descuenta",
@@ -36023,7 +36144,8 @@
       "outOfRange": "Elegí una fecha dentro del rango permitido."
     },
     "close": "Cerrar",
-    "unknownValue": "Sin especificar"
+    "unknownValue": "Sin especificar",
+    "monolithFailed": "No pudimos completar la operación. Intentá de nuevo en unos segundos."
   },
   "groupProgress": {
     "title": "Avance por comisión",

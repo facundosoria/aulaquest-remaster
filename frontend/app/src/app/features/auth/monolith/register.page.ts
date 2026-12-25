@@ -1,15 +1,11 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import {
-  GenericButton,
-  GenericButtonStyle,
-  GenericCallout,
-  GenericInput,
-} from '@2026-p4-fe/ui';
+import { GenericButton, GenericButtonStyle, GenericCallout, GenericInput } from '@2026-p4-fe/ui';
 
 import { authScopedPath } from '../../../core/auth/auth-navigation.util';
 import { TPipe } from '../../../core/i18n';
 import { problemText } from '../../../core/monolith/problem-text';
+import { I18nPort } from '../../../core/i18n';
 import { organizationSlugFromUrl } from '../../../core/organization/organization-slug.util';
 import { AuthShell } from '../ui/auth-shell/auth-shell';
 import { MonolithAccountsApi } from './accounts.api';
@@ -34,6 +30,7 @@ import { MonolithAccountsApi } from './accounts.api';
   styleUrl: './account-screens.css',
 })
 export class MonolithRegisterPage {
+  private readonly i18n = inject(I18nPort);
   private readonly api = inject(MonolithAccountsApi);
   private readonly router = inject(Router);
 
@@ -60,7 +57,7 @@ export class MonolithRegisterPage {
       },
       error: (error: unknown) => {
         this.busy.set(false);
-        this.errorText.set(problemText(error));
+        this.errorText.set(problemText(error, this.i18n));
       },
     });
   }
