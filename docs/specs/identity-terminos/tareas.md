@@ -172,7 +172,7 @@ administrando, y al aceptar el pedido siguiente anda.
 |---|---|---|
 | 19 | `cada_cuenta_activada_recibe_uno_...`, con 1.050 cuentas | Cortar en la primera tanda; avisar dos veces con el evento repetido; avisar a pendientes y suspendidas |
 
-El tipo nuevo cambia la lista cerrada que comprueba `NotificationKindTest`; el cambio de ese test va aparte.
+El tipo nuevo cambia la lista cerrada que comprueba `NotificationKindTest`: suma `TERMS_PUBLISHED` (dueño, 2026-12-25).
 
 Después de la revisión: `AvisoDeTerminosFallidoIT` prueba `PLAN.md` §11 n.º 847 (falla la segunda tanda: publicar da 201,
 quedan los avisos de la primera y la línea del oyente lleva la clase del error, sin mensaje ni traza). Rotura atrapada:
