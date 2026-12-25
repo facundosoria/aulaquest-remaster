@@ -404,18 +404,25 @@ export const ADMIN_ROUTES: Routes = [
         path: 'users',
         canMatch: [permissionGuard('readUsers')],
         loadComponent: () =>
-          import('./pages/users-list-page/users-list-page.component').then(
-            m => m.UsersListPageComponent,
-          ),
+          MONOLITH
+            ? import('./monolith/accounts.page').then(m => m.MonolithAccountsPage)
+            : import('./pages/users-list-page/users-list-page.component').then(
+                m => m.UsersListPageComponent,
+              ),
       },
-      {
-        path: 'users/new',
-        canMatch: [permissionGuard('createUsers')],
-        loadComponent: () =>
-          import('./pages/user-create-page/user-create-page.component').then(
-            m => m.UserCreatePageComponent,
-          ),
-      },
+      // The monolith invites from the list itself: the old creation screen calls routes it lacks.
+      ...(MONOLITH
+        ? [{ path: 'users/new', pathMatch: 'full' as const, redirectTo: 'users' }]
+        : [
+            {
+              path: 'users/new',
+              canMatch: [permissionGuard('createUsers')],
+              loadComponent: () =>
+                import('./pages/user-create-page/user-create-page.component').then(
+                  m => m.UserCreatePageComponent,
+                ),
+            },
+          ]),
       {
         path: 'users/:id/role',
         canMatch: [permissionGuard('manageUserRoles')],
