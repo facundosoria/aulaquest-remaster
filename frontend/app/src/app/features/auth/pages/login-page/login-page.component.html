@@ -58,6 +58,9 @@
     <a class="link" [routerLink]="forgotPasswordUrl" (click)="goToForgot($event)">
       {{ 'auth.login.forgot' | t }}
     </a>
+    @if (registerUrl) {
+      <a class="link" [routerLink]="registerUrl">{{ 'auth.monolith.register.link' | t }}</a>
+    }
   </div>
 
   <generic-button type="submit" variant="primary" [block]="true" [disabled]="loading()">
