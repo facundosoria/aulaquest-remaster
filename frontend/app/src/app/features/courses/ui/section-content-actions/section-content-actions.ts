@@ -1,5 +1,7 @@
 import { GenericMenuItem } from '@2026-p4-fe/ui';
 
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
+
 /**
  * Entries of the "+ Add content" menu of a section, shared by every section view.
  * Sections and subsections can hold child subsections up to a depth of 5 levels.
@@ -13,6 +15,10 @@ export function contentActionItems(
   translate: (key: string) => string,
   canAddChallenge = false,
 ): GenericMenuItem[] {
+  // The monolith keeps links and files in a section: no repositories, nodes nor subsections.
+  if (MONOLITH) {
+    return [{ id: 'add-resource', label: translate('courses.contentActions.resource') }];
+  }
   return [
     { id: 'add-resource', label: translate('courses.contentActions.resource') },
     { id: 'add-repository', label: translate('courses.contentActions.repository') },

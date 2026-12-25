@@ -8,6 +8,7 @@ import {
   inject,
   Injector,
   input,
+  signal,
   untracked,
   viewChild,
   ViewEncapsulation,
@@ -30,6 +31,12 @@ import { CohortGroupsService } from '../../data-access/cohort-groups.service';
 import { SECTIONS_PAGE_SIZE, type SectionResponse } from '../../data-access/section.models';
 import { SectionsService } from '../../data-access/sections.service';
 import { SectionEditorDrawerComponent } from '../cohort-general-page/section-editor-drawer.component';
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
+import {
+  SectionFormModalComponent,
+  type SectionFormValue,
+} from '../../ui/section-form-modal/section-form-modal.component';
+import { userErrorMessage } from '../../data-access/http-error.utils';
 
 /**
  * «Editar sección» / «Editar subsección» as a page, the same layout as the creation page: its
@@ -40,6 +47,7 @@ import { SectionEditorDrawerComponent } from '../cohort-general-page/section-edi
 @Component({
   selector: 'app-section-edit-page',
   imports: [
+    SectionFormModalComponent,
     FormSkeletonComponent,
     FormStepsSkeletonComponent,
     StickyActionsDirective,
@@ -72,6 +80,12 @@ export class SectionEditPageComponent {
   private readonly roadmaps = inject(CourseRoadmapsService);
   private readonly facade = inject(CohortContextFacade);
   private readonly store = inject(RoadmapStore);
+  /** The monolith has no roadmap behind the sections: nothing to wait for or sync. */
+  protected readonly monolith = MONOLITH;
+  /** The monolith's section is a title, a description and whether students see it. */
+  protected readonly plainForm = viewChild(SectionFormModalComponent);
+  readonly saving = signal(false);
+  readonly saveError = signal('');
 
   /** Route `:cohortId` and `:sectionId`. */
   readonly cohortId = input.required<string>();
@@ -141,7 +155,9 @@ export class SectionEditPageComponent {
   readonly loading = computed(
     () =>
       this.sectionResource.isLoading() ||
-      (this.store.roadmapStatus() !== 'ready' && this.store.roadmapStatus() !== 'error'),
+      (!this.monolith &&
+        this.store.roadmapStatus() !== 'ready' &&
+        this.store.roadmapStatus() !== 'error'),
   );
   readonly activeIndex = computed(() => {
     const editor = this.editor();
@@ -158,6 +174,7 @@ export class SectionEditPageComponent {
       const cohortId = this.cohortId();
       const roadmapId = this.roadmapId();
       untracked(() => {
+        if (this.monolith) return;
         if (roadmapId) this.store.open(cohortId, roadmapId);
         else this.store.ensureOpen(cohortId);
       });
@@ -173,6 +190,30 @@ export class SectionEditPageComponent {
     });
   }
 
+  savePlain(value: SectionFormValue): void {
+    if (this.saving()) return;
+    this.saving.set(true);
+    this.saveError.set('');
+    this.sectionsService
+      .updateSection(this.sectionId(), {
+        title: value.title,
+        description: value.description,
+        isVisible: value.isVisible,
+      })
+      .subscribe({
+        next: () => {
+          this.sectionsService.invalidateListingCache();
+          this.leave();
+        },
+        error: (error: unknown) => {
+          this.saving.set(false);
+          this.saveError.set(
+            userErrorMessage(error, this.i18n, this.i18n.t('courses.general.createError')),
+          );
+        },
+      });
+  }
+
   goToStep(id: string): void {
     const editor = this.editor();
     if (editor) editor.activeTab.set(id as 'general' | 'rules' | 'content');
@@ -186,6 +227,10 @@ export class SectionEditPageComponent {
 
   /** Saved: course section names are mirrored into the roadmap units, so sync them, then go back. */
   onSaved(): void {
+    if (this.monolith) {
+      this.leave();
+      return;
+    }
     this.store.syncSections({
       quiet: true,
       includeSecondary: true,
