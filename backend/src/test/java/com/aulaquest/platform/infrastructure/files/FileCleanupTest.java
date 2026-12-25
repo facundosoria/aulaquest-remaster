@@ -20,11 +20,16 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.aulaquest.platform.spi.files.DiskFile;
 import com.aulaquest.platform.spi.files.FileReferences;
 import com.aulaquest.platform.spi.tenant.TenantScope;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.LoggerFactory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -147,7 +152,7 @@ class FileCleanupTest {
 	@Test
 	void una_base_restaurada_de_hace_diez_dias_no_borra_lo_subido_despues() throws IOException {
 		write(100, 30).forEach(id -> module.use(ONE, id));
-		// Dos ya pasaron los 7 días y el resto todavía no: se cuentan todos, o se irían de a dos por noche.
+		// Uno ya pasó los 7 días y el resto todavía no: se cuentan todos, o se irían de a pocos por noche.
 		List<UUID> later = new ArrayList<>(write(1, 9));
 		later.addAll(write(19, 2));
 
@@ -210,6 +215,52 @@ class FileCleanupTest {
 
 		assertThat(outside.resolve(foreign.toString())).exists();
 		assertThat(store().files()).extracting(DiskFile::id).doesNotContain(foreign);
+	}
+
+	@Test
+	void al_borrar_un_desconocido_el_log_dice_cual() throws IOException {
+		UUID used = save(30);
+		module.use(ONE, used);
+		UUID deleted = save(30);
+		module.delete(ONE, deleted, NOW.minus(Duration.ofDays(8)));
+		UUID orphan = save(30);
+
+		List<ILoggingEvent> log = logged(() -> cleanup().run(NOW));
+
+		assertThat(log).filteredOn(event -> event.getLevel() == Level.WARN)
+				.extracting(ILoggingEvent::getFormattedMessage)
+				.anySatisfy(message -> assertThat(message).contains(orphan.toString())
+						.doesNotContain(used.toString(), deleted.toString()));
+	}
+
+	@Test
+	void cuando_frena_el_error_dice_cuantos_son_y_hasta_20_ids() throws IOException {
+		module.use(ONE, save(30));
+		List<UUID> orphans = write(25, 30);
+
+		List<ILoggingEvent> log = logged(() -> cleanup().run(NOW));
+
+		String error = log.stream().filter(event -> event.getLevel() == Level.ERROR)
+				.map(ILoggingEvent::getFormattedMessage)
+				.filter(message -> orphans.stream().anyMatch(id -> message.contains(id.toString())))
+				.findFirst().orElseThrow();
+		assertThat(error).contains("los 25 archivos");
+		assertThat(orphans).filteredOn(id -> error.contains(id.toString())).hasSize(20);
+	}
+
+	/** Lo que escribe la limpieza mientras corre. */
+	private static List<ILoggingEvent> logged(Runnable action) {
+		var logger = (Logger) LoggerFactory.getLogger(FileCleanup.class);
+		var appender = new ListAppender<ILoggingEvent>();
+		appender.start();
+		logger.addAppender(appender);
+		try {
+			action.run();
+		}
+		finally {
+			logger.detachAppender(appender);
+		}
+		return List.copyOf(appender.list);
 	}
 
 	/** Enlace simbólico; en Windows sin ese permiso, una unión, que se crea sin él. */
