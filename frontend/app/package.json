@@ -25,6 +25,7 @@
     "dev:calibration-mock": "ng serve --port 4200 --proxy-config proxy.conf.calibration-mock.cjs",
     "dev:market": "ng serve --port 4200 --proxy-config proxy.conf.market-mock.cjs",
     "mock:sql": "node --watch-path=mock-server mock-server/server.mjs --sql-attempts",
+    "dev:monolith": "ng serve --configuration monolith --port 4200",
     "dev:grading-plan": "ng serve --configuration grading-plan --port 4201",
     "dev:theory-mock": "ng serve --port 4200 --proxy-config proxy.conf.theory-mock.cjs",
     "dev:theory-attempt-result-mock": "ng serve --port 4200 --proxy-config proxy.conf.theory-attempt-result-mock.cjs",

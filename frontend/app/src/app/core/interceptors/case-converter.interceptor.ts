@@ -15,6 +15,8 @@ import { camelToSnake, snakeToCamel, transformKeys } from '../utils/case-convert
  * import maps keyed by the document's own refs (`section_ids`, `material_ids`), where `a_b` and
  * `aB` are different refs.
  */
+import { MONOLITH } from '../monolith/monolith-mode';
+
 const preserveCohortParameterKeys = {
   preserveChildKeysFor: [
     'parameters',
@@ -26,6 +28,9 @@ const preserveCohortParameterKeys = {
     'materialIds',
   ],
 } as const;
+
+/** The monolith speaks camelCase both ways. No route of the old services starts like this. */
+const isMonolithRoute = (url: string): boolean => MONOLITH && url.startsWith('/api/v1/');
 
 /**
  * Binary payloads (multipart/form-data, file blobs, raw byte buffers) must not
@@ -66,7 +71,7 @@ export function skipCaseConversion(): HttpContext {
  * Binary payloads (FormData uploads, Blob downloads, raw buffers) are left untouched.
  */
 export const caseConverterInterceptor: HttpInterceptorFn = (req, next) => {
-  if (req.context.get(SKIP_CASE_CONVERSION)) {
+  if (req.context.get(SKIP_CASE_CONVERSION) || isMonolithRoute(req.url)) {
     return next(req);
   }
 
