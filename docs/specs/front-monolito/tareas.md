@@ -9,8 +9,13 @@ Valen para todas:
 - **No puede tocar:** `backend/`, los tests que ya existían, archivos de otra tarea y, en los
   compartidos (`adapters/index.ts`, `adapters/permissions.ts`, archivos de rutas, `topbar`,
   `assets/i18n/`), líneas que no sean las suyas.
-- **Puede tocar además:** `docs/mapa-funcionalidades/` (la pantalla que conecta), sus claves en
-  `assets/i18n/{es,en,pt}.json` y su evidencia en este archivo.
+- **Puede tocar además:** `docs/mapa-funcionalidades/` (la pantalla que conecta) y su evidencia en este
+  archivo.
+- **Traducciones:** ninguna tarea toca `assets/i18n/`. Todas las claves nuevas van juntas, al final, en
+  T40 (`tarea/front-textos`). Hasta que entre, esos textos se ven como clave en el modo monolito, y el
+  cuerpo de cada pull request lo dice. Un test que dependa de una clave nueva va con T40. El motivo: el
+  paso "ip publicas" del gate marca un número que ya está en los archivos de traducciones de `develop`; lo
+  resuelve el dueño.
 - **Listo cuando**, además de lo propio: los comandos de "Cómo se verifica" del plan sin fallos
   nuevos en los dos modos y `git gate` en verde (que no mira el front).
 - **Evidencia:** un estado por criterio (`comprobado`, `no hecho`, `no pude comprobar` con el
@@ -43,7 +48,7 @@ cerró. T1 no lleva nada de sesión: el corte al salir y la renovación van en T
 
 ## T3 — Activar la cuenta y registrarse con código
 
-- **Tamaño medido:** 426 líneas de código, 0 de tests, 42 de traducciones
+- **Tamaño medido:** 426 líneas de código, 0 de tests, sus traducciones en T40
 - **Depende de:** T2
 - **Puede tocar:** core/monolith/problem-text.ts; features/auth/monolith/account-screens.css; features/auth/monolith/accounts.api.ts; features/auth/monolith/activate.page.html; features/auth/monolith/activate.page.ts; features/auth/monolith/register.page.html; features/auth/monolith/register.page.ts; features/auth/pages/login-page/login-page.component.html; features/auth/pages/login-page/login-page.component.ts; compartidos, solo sus líneas: `auth.routes.ts`
 - **No puede tocar:** lo común de arriba
@@ -54,7 +59,7 @@ cerró. T1 no lleva nada de sesión: el corte al salir y la renovación van en T
 
 ## T4 — Inscripción con código y menú de la cuenta
 
-- **Tamaño medido:** 226 líneas de código, 0 de tests, 39 de traducciones
+- **Tamaño medido:** 226 líneas de código, 0 de tests, sus traducciones en T40
 - **Depende de:** T3
 - **Puede tocar:** features/auth/monolith/enrollment.page.html; features/auth/monolith/enrollment.page.ts; compartidos, solo sus líneas: `auth.routes.ts`, `topbar`
 - **No puede tocar:** lo común de arriba
@@ -65,7 +70,7 @@ cerró. T1 no lleva nada de sesión: el corte al salir y la renovación van en T
 
 ## T5 — Aceptar los términos
 
-- **Tamaño medido:** 229 líneas de código, 174 de tests, 15 de traducciones
+- **Tamaño medido:** 229 líneas de código, 174 de tests, sus traducciones en T40
 - **Depende de:** T3
 - **Puede tocar:** core/monolith/adapters/terms.adapter.spec.ts; core/monolith/adapters/terms.adapter.ts; features/auth/monolith/terms-text.spec.ts; features/auth/monolith/terms-text.ts; features/auth/pages/accept-terms-page/accept-terms-page.component.html; features/auth/pages/accept-terms-page/accept-terms-page.component.ts; features/auth/pages/accept-terms-page/accept-terms-page.monolith.spec.ts; compartidos, solo sus líneas: `adapters/index.ts`
 - **No puede tocar:** lo común de arriba
@@ -87,7 +92,7 @@ cerró. T1 no lleva nada de sesión: el corte al salir y la renovación van en T
 
 ## T7 — Administración de cuentas: la pantalla
 
-- **Tamaño medido:** 366 líneas de código, 0 de tests, 123 de traducciones
+- **Tamaño medido:** 366 líneas de código, 0 de tests, sus traducciones en T40
 - **Depende de:** T6
 - **Puede tocar:** features/admin/monolith/accounts.page.html; features/admin/monolith/accounts.page.ts; compartidos, solo sus líneas: `admin.routes.ts`, `permissions.ts`
 - **No puede tocar:** lo común de arriba
@@ -98,7 +103,7 @@ cerró. T1 no lleva nada de sesión: el corte al salir y la renovación van en T
 
 ## T8 — Parámetros
 
-- **Tamaño medido:** 283 líneas de código, 0 de tests, 108 de traducciones
+- **Tamaño medido:** 283 líneas de código, 0 de tests, sus traducciones en T40
 - **Depende de:** T7
 - **Puede tocar:** features/admin/monolith/configuration.api.ts; features/admin/monolith/parameters.page.html; features/admin/monolith/parameters.page.ts; compartidos, solo sus líneas: `admin.routes.ts`
 - **No puede tocar:** lo común de arriba
@@ -109,7 +114,7 @@ cerró. T1 no lleva nada de sesión: el corte al salir y la renovación van en T
 
 ## T9 — Ajustes de la organización
 
-- **Tamaño medido:** 231 líneas de código, 29 de tests, 24 de traducciones
+- **Tamaño medido:** 231 líneas de código, 29 de tests, sus traducciones en T40
 - **Depende de:** T8
 - **Puede tocar:** core/monolith/adapters/settings.adapter.spec.ts; core/monolith/adapters/settings.adapter.ts; features/admin/monolith/settings.page.html; features/admin/monolith/settings.page.ts; compartidos, solo sus líneas: `admin.routes.ts`, `adapters/index.ts`
 - **No puede tocar:** lo común de arriba
@@ -142,7 +147,7 @@ cerró. T1 no lleva nada de sesión: el corte al salir y la renovación van en T
 
 ## T12 — Chat por sondeo
 
-- **Tamaño medido:** 473 líneas de código, 65 de tests, 27 de traducciones
+- **Tamaño medido:** 473 líneas de código, 65 de tests, sus traducciones en T40
 - **Depende de:** T11
 - **Puede tocar:** core/monolith/refusal.spec.ts; core/monolith/refusal.ts; features/chat/data-access/chat-stomp.service.ts; features/chat/monolith/chat-monolith.service.spec.ts; features/chat/monolith/chat-monolith.service.ts; features/chat/monolith/monolith-chat-panel.component.ts; compartidos, solo sus líneas: `topbar`
 - **No puede tocar:** lo común de arriba
@@ -153,7 +158,7 @@ cerró. T1 no lleva nada de sesión: el corte al salir y la renovación van en T
 
 ## T13 — Mis cursos y abrir uno
 
-- **Tamaño medido:** 324 líneas de código, 96 de tests, 6 de traducciones
+- **Tamaño medido:** 324 líneas de código, 96 de tests, sus traducciones en T40
 - **Depende de:** T2
 - **Puede tocar:** core/layout/navigation/backoffice-catalog.ts; core/layout/navigation/navigation.ts; core/monolith/adapters/courses.adapter.spec.ts; core/monolith/adapters/courses.adapter.ts; features/courses/pages/cohort-layout-page/cohort-layout-page.component.ts; features/courses/ui/cohort-professor-header/cohort-professor-header.component.html; features/courses/ui/cohort-professor-header/cohort-professor-header.component.ts; compartidos, solo sus líneas: `adapters/index.ts`, `permissions.ts`
 - **No puede tocar:** lo común de arriba
@@ -274,7 +279,7 @@ cerró. T1 no lleva nada de sesión: el corte al salir y la renovación van en T
 
 ## T24 — Ofertas del docente
 
-- **Tamaño medido:** 346 líneas de código, 35 de tests, 120 de traducciones
+- **Tamaño medido:** 346 líneas de código, 35 de tests, sus traducciones en T40
 - **Depende de:** T23
 - **Puede tocar:** features/marketplace/monolith/market-monolith.service.spec.ts; features/marketplace/monolith/market-monolith.service.ts; features/marketplace/monolith/monolith-market.css; features/marketplace/monolith/monolith-store-page.component.ts; features/marketplace/monolith/route-cohort.ts
 - **No puede tocar:** lo común de arriba
@@ -296,7 +301,7 @@ cerró. T1 no lleva nada de sesión: el corte al salir y la renovación van en T
 
 ## T26 — Planilla de notas
 
-- **Tamaño medido:** 192 líneas de código, 88 de tests, 84 de traducciones
+- **Tamaño medido:** 192 líneas de código, 88 de tests, sus traducciones en T40
 - **Depende de:** T13
 - **Puede tocar:** features/courses/monolith/monolith-grades-final-status.spec.ts; features/courses/monolith/monolith-grades-page.component.spec.ts; features/courses/monolith/monolith-grades-page.component.ts; compartidos, solo sus líneas: `courses.routes.ts`
 - **No puede tocar:** lo común de arriba
@@ -307,7 +312,7 @@ cerró. T1 no lleva nada de sesión: el corte al salir y la renovación van en T
 
 ## T27 — Progreso, panel docente e inicio
 
-- **Tamaño medido:** 399 líneas de código, 63 de tests, 105 de traducciones
+- **Tamaño medido:** 399 líneas de código, 63 de tests, sus traducciones en T40
 - **Depende de:** T13, T22
 - **Puede tocar:** core/monolith/adapters/progress.adapter.ts; core/monolith/adapters/reporting.adapter.spec.ts; core/monolith/adapters/reporting.adapter.ts; features/admin/slices/16-teacher-panel/pages/teacher-panel-page/teacher-panel-page.component.html; features/admin/slices/16-teacher-panel/pages/teacher-panel-page/teacher-panel-page.component.ts; features/dashboard/data-access/dashboard.service.ts; features/dashboard/data-access/home-widgets.ts; features/dashboard/data-access/professor-overview.service.ts; features/dashboard/data-access/student-home-size.spec.ts; features/dashboard/monolith/monolith-progress-page.component.ts; features/dashboard/pages/dashboard-page/dashboard-page.component.ts; compartidos, solo sus líneas: `courses.routes.ts`, `admin.routes.ts`, `adapters/index.ts`, `permissions.ts`
 - **No puede tocar:** lo común de arriba
@@ -446,4 +451,18 @@ cerró. T1 no lleva nada de sesión: el corte al salir y la renovación van en T
 - **Riesgo:** alto, login, sesiones y permisos
 - **Qué hacer:** Lo que corrige `tarea/front-sesion`, que todavía no cerró: esta tarea se completa con su commit final y su revisión.
 - **Listo cuando:** criterio 2 de la spec: los que fije la revisión de sesión, más: salir no deja pedidos con error y un acceso vencido se renueva una vez; `git gate` en verde.
+- **Evidencia:** pendiente.
+
+## T40 — Textos nuevos en los tres idiomas
+
+- **Tamaño medido:** unas 700 líneas de traducciones; se parte por zona (cuentas y administración; cursos y
+  lo demás)
+- **Depende de:** las tareas que usan cada clave; va al final
+- **Puede tocar:** assets/i18n/es.json; assets/i18n/en.json; assets/i18n/pt.json; los tests que dependan de
+  una clave nueva
+- **No puede tocar:** las claves y los textos que ya existían
+- **Riesgo:** bajo, solo textos
+- **Qué hacer:** Sumar las claves que usan las tareas anteriores.
+- **Listo cuando:** criterio 12 de la spec: `core/i18n/dictionaries.spec.ts` en verde y ninguna pantalla de
+  los criterios 2 a 10 muestra una clave; `git gate` en verde.
 - **Evidencia:** pendiente.
