@@ -13,6 +13,7 @@ import { PROGRESS_ROUTES } from './progress.adapter';
 import { CHALLENGE_ECONOMY_ROUTES } from './challenge-economy.adapter';
 import { SECTION_ROUTES } from './sections.adapter';
 import { GRADE_BREAKDOWN_ROUTES } from './grade-breakdown.adapter';
+import { COMMUNITY_ROUTES } from './community.adapter';
 import { ALERT_ROUTES } from './alerts.adapter';
 import { STUDENT_NAME_ROUTES } from './student-names.adapter';
 import { ROSTER_ROUTES } from './roster.adapter';
@@ -34,6 +35,7 @@ export const ADAPTER_ROUTES: readonly AdapterRoute[] = [
   ...CHALLENGE_ECONOMY_ROUTES,
   ...SECTION_ROUTES,
   ...GRADE_BREAKDOWN_ROUTES,
+  ...COMMUNITY_ROUTES,
   ...ALERT_ROUTES,
   ...STUDENT_NAME_ROUTES,
   ...ROSTER_ROUTES,

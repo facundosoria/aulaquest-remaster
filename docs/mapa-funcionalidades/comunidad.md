@@ -38,6 +38,8 @@ lectura.
 
 ## Cómo se llega
 
+Pantalla (modo monolito): Los foros y las publicaciones pasan por `core/monolith/adapters/community.adapter.ts`.
+
 Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)). Quién puede qué se decide con dos cosas:
 el permiso de la sesión y el papel en la cohorte, que `community` le pregunta a `courses` en cada pedido.
 
