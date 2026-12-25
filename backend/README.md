@@ -82,7 +82,10 @@ volumen propio: con menos de 10 % libre no se aceptan subidas. En una máquina d
 repositorio y fuera del disco del sistema (en PowerShell, `$env:AULAQUEST_FILES_DIR = 'D:\dev-cache\aulaquest-archivos'`).
 
 Todas las noches a las 3:30 la aplicación borra de la carpeta lo que se borró hace más de 7 días y lo que nadie usa.
-Ante una duda no borra nada y lo dice en el log (`No se limpian archivos: …`).
+Ante una duda no borra nada y lo dice en el log (`No se limpian archivos: …`). Si en la carpeta hay más archivos que la
+base no conoce que el 1 % de los que conoce (hasta 20, al menos 1), no borra ninguno de esos y deja
+`No se borran los … archivos que la base no conoce`: revisá que la carpeta y la base sean la misma instalación, y si lo
+son, sacalos a mano.
 
 #### Copia de seguridad
 
@@ -98,6 +101,11 @@ La copia de la carpeta es incremental y **no borra enseguida lo que ya no está*
 destino lo viejo con bastante más de 7 días de margen. Se conservan las fechas de los archivos, que es lo que hacen esos
 dos comandos.
 
+En Linux los archivos son del usuario de la aplicación y solo él los lee (`-rw-------`): corré `rsync` como ese usuario
+o como `root`. Con otro da `Permission denied`, termina con código 23 y crea las carpetas vacías. Mirá siempre el código
+de salida: con `rsync`, falla es cualquiera distinto de 0; con `robocopy`, **8 o más** (1 es que copió bien), y una tarea
+programada tiene que tratarlo así.
+
 #### Restaurar
 
 Con la aplicación apagada, en una base vacía y una carpeta vacía:
@@ -108,9 +116,10 @@ rsync -a <copia>/ <carpeta nueva>/                  # en Windows: robocopy <copi
 ```
 
 Arrancá con `AULAQUEST_FILES_DIR` apuntando a esa carpeta y bajá un archivo de una cohorte. Si el log dice que la
-carpeta está vacía, o que faltan archivos en uso, la copia de la carpeta no es la de esa base: no la des por buena.
+carpeta está vacía, o que faltan archivos en uso, la copia de la carpeta no es la de esa base: no la des por buena. Al
+arrancar solo se avisa la carpeta vacía; si faltan algunos, el aviso aparece recién con la limpieza de las 3:30.
 Los archivos de la carpeta que la base restaurada no conoce (subidos después del `pg_dump`) se borran a los 7 días de
-escritos; si los necesitás, sacalos antes.
+escritos solo si son pocos (el tope de arriba); si los necesitás, sacalos antes.
 
 El código por correo al entrar está prendido salvo `aulaquest.identity.second-factor.email-enabled=false` (así está en `local` y en los tests).
 

@@ -226,10 +226,21 @@ archivos de prueba se arman en el test: no se sube material de nadie.
   | Criterio | Estado | Test | Rotura que lo pone en rojo |
   |---|---|---|---|
   | Dar de baja una cohorte anota sus archivos y a los 7 días salen del disco | comprobado | `LimpiezaDeArchivosIT`, `dar_de_baja_una_cohorte_...` | no anotar; no sacar la fila |
+  | La baja no toca los enlaces (§11 n.º 834) | comprobado | `dar_de_baja_una_cohorte_no_toca_sus_enlaces` | sacar el control de tipo en `CohortService.delete` |
   | Lo que entra mientras se la da de baja también se anota | comprobado | `un_archivo_que_entra_mientras_...` | no tomar la cohorte |
   | Ante una falla que no es un rechazo, el archivo queda hasta la limpieza | comprobado | `si_la_base_falla_al_guardar_...` | borrar ante cualquier falla |
   | El permiso se mira antes de recibir el cuerpo | comprobado | `TransferenciasArchivosIT`, `a_quien_no_puede_subir_...` | no mirarlo antes |
   | Tiempo máximo al subir y al bajar, y la bajada cortada cierra la conexión | comprobado, con el reloj adelantado | `una_subida_que_pasa_...`, `una_bajada_que_pasa_...` | sin el tiempo en cada una; sin `Connection: close` |
+
+  Corrección tras la revisión (§11 n.º 875 y 876), en `FileCleanupTest`:
+
+  | Criterio | Estado | Test | Rotura que lo pone en rojo |
+  |---|---|---|---|
+  | Carpeta de otra instalación, base restaurada vieja y módulo sin `FileReferences`: no se borra lo desconocido | comprobado | `una_base_con_un_solo_archivo_...`, `una_base_restaurada_...`, `un_modulo_que_no_contesta_...` | sin el tope |
+  | El tope justo se borra y con uno más, ninguno | comprobado | `el_tope_justo_...`, `el_tope_de_desconocidos_...` | `>=` en vez de `>` |
+  | Lo anotado se sigue limpiando | comprobado | `un_modulo_que_no_contesta_...` | frenar toda la limpieza |
+  | Lo anotado que sigue en uso no se borra | comprobado | `lo_anotado_que_sigue_en_uso_...` | borrar lo anotado sin mirar el uso |
+  | No se siguen subcarpetas enlazadas | comprobado con una unión de Windows | `una_subcarpeta_que_es_un_enlace_...` | volver a `Files::isDirectory` |
 
 ## T8 — Copia, restauración y recorrido
 
@@ -249,3 +260,6 @@ archivos de prueba se arman en el test: no se sube material de nadie.
   | Restaurar la base sin la carpeta se nota | comprobado | El log avisó que la carpeta está vacía; con la carpeta copiada, ningún aviso |
   | Recorrido de subir y bajar | comprobado | `material-del-curso.spec.ts`, 13 de 13, con la reserva de disco puesta |
   | El disparo de las 3:30 | no pude comprobar | La tarea se prueba llamándola |
+
+  Tras la revisión: el README dice con qué usuario copiar en Linux y qué código de `robocopy` es falla (tomado de la
+  revisión, que lo corrió; no lo repetí en Linux), y el recorrido se saltea solo sin `AULAQUEST_FILES_DIR`.

@@ -136,6 +136,24 @@ class LimpiezaDeArchivosIT {
 		assertThat(usado.disco()).exists();
 	}
 
+	@Test
+	void dar_de_baja_una_cohorte_no_toca_sus_enlaces() {
+		Aula aula = aula();
+		subir(aula);
+		UUID enlace = Cursos.id(post(aula.docente(), "/sections/{id}/links",
+				Map.of("title", "Apunte", "url", "https://ejemplo.test/apunte"), aula.section()).expectStatus()
+				.isCreated());
+		UUID cohort = jdbc.queryForObject("SELECT cohort_id FROM courses_section WHERE id = ?", UUID.class,
+				aula.section());
+
+		aula.docente().delete().uri(Cursos.BASE + "/cohorts/{id}", cohort).exchange().expectStatus().isNoContent();
+
+		assertThat(jdbc.queryForList("SELECT id FROM courses_content WHERE cohort_id = ?", UUID.class, cohort))
+				.containsExactly(enlace);
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM courses_deleted_file WHERE cohort_id = ?", Integer.class,
+				cohort)).isEqualTo(1);
+	}
+
 	/** Lo que entra mientras se la da de baja también se anota: la baja espera la cohorte antes de mirar qué tiene. */
 	@Test
 	void un_archivo_que_entra_mientras_se_da_de_baja_la_cohorte_tambien_se_anota() throws Exception {
