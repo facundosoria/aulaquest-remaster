@@ -31,6 +31,7 @@ import com.aulaquest.challenges.spi.ChallengeResultStatus;
 import com.aulaquest.challenges.spi.event.AttemptCorrected;
 import com.aulaquest.challenges.spi.event.ChallengeResultChanged;
 import com.aulaquest.courses.spi.CohortMemberships;
+import com.aulaquest.courses.spi.FinalStatuses;
 import com.aulaquest.economy.spi.AdjustmentReceipt;
 import com.aulaquest.economy.spi.ChallengeStakes;
 import com.aulaquest.economy.spi.LifeOutcome;
@@ -67,12 +68,13 @@ public class GradeCorrector {
 	private final RowLocks locks;
 	private final ChallengesGuard guard;
 	private final CohortMemberships memberships;
+	private final FinalStatuses finalStatuses;
 	private final ChallengeStakes stakes;
 	private final ApplicationEventPublisher events;
 	private final Clock clock;
 
 	public GradeCorrector(Attempts attempts, ChallengeVersions versions, GradeRevisions revisions, RowLocks locks,
-			ChallengesGuard guard, CohortMemberships memberships, ChallengeStakes stakes, ApplicationEventPublisher events,
+			ChallengesGuard guard, CohortMemberships memberships, FinalStatuses finalStatuses, ChallengeStakes stakes, ApplicationEventPublisher events,
 			Clock clock) {
 		this.attempts = attempts;
 		this.versions = versions;
@@ -80,6 +82,7 @@ public class GradeCorrector {
 		this.locks = locks;
 		this.guard = guard;
 		this.memberships = memberships;
+		this.finalStatuses = finalStatuses;
 		this.stakes = stakes;
 		this.events = events;
 		this.clock = clock;
@@ -105,10 +108,11 @@ public class GradeCorrector {
 	 * @param xpMoved la diferencia de experiencia
 	 * @param livesMoved las vidas movidas por este pedido: -1, 0 o 1
 	 * @param otherPassedAttempt si otro intento normal tenía aprobado el desafío
+	 * @param finalStatusLoaded si el alumno ya tiene la condición cargada, que no cambia sola
 	 */
 	public record Correction(UUID attemptId, int revision, Grade before, Grade after, BigDecimal coinsMoved,
 			BigDecimal coinsNotRecovered, int xpMoved, int livesMoved, ChallengeResultStatus resultStatus,
-			boolean otherPassedAttempt) {
+			boolean otherPassedAttempt, boolean finalStatusLoaded) {
 	}
 
 	/**
@@ -172,7 +176,7 @@ public class GradeCorrector {
 			if (!done.get().sameRequest(attemptId, kind, command.expectedRevision(), score, reason)) {
 				throw conflict("Ese identificador ya se usó con otro contenido.");
 			}
-			return answer(challenge, done.get());
+			return answer(challenge, attempt, done.get());
 		}
 		requireChangeable(attempt, command.expectedRevision(), score);
 		if (!memberships.confirmStudying(attempt.cohortId(), attempt.studentId())) {
@@ -212,7 +216,7 @@ public class GradeCorrector {
 						attempt.studentId(), previous, result.status(), result.countedScore(), now));
 			}
 		}
-		return answer(challenge, revision);
+		return answer(challenge, attempt, revision);
 	}
 
 	private void requireChangeable(Attempt attempt, int expectedRevision, BigDecimal score) {
@@ -299,7 +303,7 @@ public class GradeCorrector {
 	}
 
 	/** La respuesta sale de la revisión guardada: repetir el pedido contesta lo mismo. */
-	private static Correction answer(Challenge challenge, GradeRevision revision) {
+	private Correction answer(Challenge challenge, Attempt attempt, GradeRevision revision) {
 		GradeRevision.Mark before = revision.before();
 		GradeRevision.Mark after = revision.after();
 		GradeRevision.Effect effect = revision.effect();
@@ -309,7 +313,8 @@ public class GradeCorrector {
 						GradeNotice.of(challenge.kind(), before.score(), true, revision.number() > 1)),
 				new Grade(after.score(), after.passed(), GradeNotice.of(challenge.kind(), after.score(), true, !annulment || revision.number() > 1)),
 				effect.coinsMoved(), effect.coinsNotRecovered(), after.xp() - before.xp(), effect.livesMoved(),
-				effect.resultStatus(), effect.otherPassedAttempt());
+				effect.resultStatus(), effect.otherPassedAttempt(),
+				finalStatuses.of(attempt.cohortId(), List.of(attempt.studentId())).containsKey(attempt.studentId()));
 	}
 
 	private static ProblemException conflict(String detail) {
