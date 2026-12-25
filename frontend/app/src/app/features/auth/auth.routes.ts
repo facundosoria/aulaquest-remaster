@@ -3,6 +3,7 @@ import { ResolveFn, Routes } from '@angular/router';
 
 import { authGuard, guestGuard, rootAuthNamespaceGuard } from '../../core/auth/auth.guard';
 import { I18nPort } from '../../core/i18n';
+import { MONOLITH } from '../../core/monolith/monolith-mode';
 import { organizationBrandResolver } from '../../core/organization/organization-context.guard';
 
 /** Tab title of an auth screen, read again when the language changes (`LocalizedTitleStrategy`). */
@@ -137,8 +138,30 @@ export const AUTH_ROUTES: Routes = [
     path: 'activate',
     title: authTitle('auth.activate.title'),
     loadComponent: () =>
-      import('./pages/activate-page/activate-page.component').then(m => m.ActivatePageComponent),
+      MONOLITH
+        ? import('./monolith/activate.page').then(m => m.MonolithActivatePage)
+        : import('./pages/activate-page/activate-page.component').then(
+            m => m.ActivatePageComponent,
+          ),
   },
+  // Only the monolith: registering with the code of a course.
+  ...(MONOLITH
+    ? [
+        {
+          path: 'register',
+          title: authTitle('auth.monolith.register.title'),
+          canActivate: [rootAuthNamespaceGuard, guestGuard],
+          loadComponent: () => import('./monolith/register.page').then(m => m.MonolithRegisterPage),
+        },
+        {
+          path: 'enroll',
+          title: authTitle('auth.monolith.enrollment.title'),
+          canActivate: [authGuard],
+          loadComponent: () =>
+            import('./monolith/enrollment.page').then(m => m.MonolithEnrollmentPage),
+        },
+      ]
+    : []),
   {
     path: 'reset',
     title: authTitle('auth.resetPassword.title'),
@@ -159,10 +182,13 @@ export const AUTH_ROUTES: Routes = [
   {
     path: 'account-pending',
     canActivate: [authGuard],
+    // In the monolith a pending account is a student without a course: it enrolls right there.
     loadComponent: () =>
-      import('./pages/account-pending-page/account-pending-page.component').then(
-        m => m.AccountPendingPageComponent,
-      ),
+      MONOLITH
+        ? import('./monolith/enrollment.page').then(m => m.MonolithEnrollmentPage)
+        : import('./pages/account-pending-page/account-pending-page.component').then(
+            m => m.AccountPendingPageComponent,
+          ),
   },
   {
     path: 'change-password',

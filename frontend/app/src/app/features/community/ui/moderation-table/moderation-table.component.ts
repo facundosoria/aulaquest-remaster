@@ -38,6 +38,7 @@ import {
   statusLabelKey,
   statusTone,
 } from '../../data-access/community.view';
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 
 /** Action the tray offers on a report. */
 export type ModerationRowAction = 'view' | 'hide' | 'dismiss' | 'restore';
@@ -182,20 +183,22 @@ const BADGE_TONES: ReadonlySet<string> = new Set<Tone>([
               </dd>
               <dt>{{ 'community.moderation.contentState.label' | t }}</dt>
               <dd class="detail-content-state">{{ text(row['contentState']) }}</dd>
-              <dt>{{ 'community.moderation.detail.targetAuthor' | t }}</dt>
-              <dd>
-                <span class="person">
-                  @if (row['hasTargetAuthor']) {
-                    <generic-avatar
-                      aria-hidden="true"
-                      size="sm"
-                      [name]="text(row['targetAuthor'])"
-                      [src]="avatar(row['targetAuthorAvatar'])"
-                    />
-                  }
-                  <span>{{ text(row['targetAuthor']) }}</span>
-                </span>
-              </dd>
+              @if (!monolith) {
+                <dt>{{ 'community.moderation.detail.targetAuthor' | t }}</dt>
+                <dd>
+                  <span class="person">
+                    @if (row['hasTargetAuthor']) {
+                      <generic-avatar
+                        aria-hidden="true"
+                        size="sm"
+                        [name]="text(row['targetAuthor'])"
+                        [src]="avatar(row['targetAuthorAvatar'])"
+                      />
+                    }
+                    <span>{{ text(row['targetAuthor']) }}</span>
+                  </span>
+                </dd>
+              }
               @if (row['hasReviewer']) {
                 <dt>{{ 'community.moderation.detail.reviewedBy' | t }}</dt>
                 <dd>{{ text(row['reviewer']) }}</dd>
@@ -221,6 +224,9 @@ const BADGE_TONES: ReadonlySet<string> = new Set<Tone>([
   styleUrl: './moderation-table.component.css',
 })
 export class ModerationTableComponent {
+  /** The monolith does not say who wrote the reported content. */
+  protected readonly monolith = MONOLITH;
+
   private readonly i18n = inject(I18nPort);
   // Dates follow the pattern, zone and locale the admin configures (SYS-02..04).
   private readonly format = inject(RegionalFormatService);

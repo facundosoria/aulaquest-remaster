@@ -1,5 +1,6 @@
 import type { AdapterRoute } from '../adapter';
 import { AUTH_ROUTES } from './auth.adapter';
+import { NOTIFICATION_ROUTES } from './notifications.adapter';
 import { THEORY_BANK_ROUTES } from './theory-bank.adapter';
 import { THEORY_ATTEMPT_ROUTES } from './theory-attempts.adapter';
 import { COURSE_ROUTES } from './courses.adapter';
@@ -22,6 +23,7 @@ import { ENROLLMENT_ROUTES } from './enrollments.adapter';
 /** Every connected feature. A new adapter is one file and one line here. */
 export const ADAPTER_ROUTES: readonly AdapterRoute[] = [
   ...AUTH_ROUTES,
+  ...NOTIFICATION_ROUTES,
   ...THEORY_BANK_ROUTES,
   ...THEORY_ATTEMPT_ROUTES,
   ...COURSE_ROUTES,
