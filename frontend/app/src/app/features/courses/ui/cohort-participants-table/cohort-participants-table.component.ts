@@ -268,7 +268,7 @@ export class CohortParticipantsTableComponent {
       this.i18n.t(key, params);
     if (typeof participantOrDate === 'object' && participantOrDate !== null) {
       return formatRelativeTime(
-        getParticipantLastConnection(participantOrDate),
+        getParticipantLastConnection(participantOrDate, this.monolith),
         translate,
         Date.now(),
         this.i18n.locale(),

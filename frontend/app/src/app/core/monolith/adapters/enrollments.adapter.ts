@@ -18,7 +18,15 @@ interface Enrollment {
   decisionReason: string | null;
   finalStatus: string | null;
   active: boolean;
+  /** Only the list of a cohort carries who it is. */
+  firstNames?: string | null;
+  lastNames?: string | null;
+  email?: string | null;
 }
+
+const named = (e: Enrollment): string | undefined =>
+  [`${e.firstNames ?? ''} ${e.lastNames ?? ''}`.trim(), e.email].find(Boolean) ??
+  (e.studentNumber ? `Legajo ${e.studentNumber}` : undefined);
 
 const oldEnrollment = (e: Enrollment, label?: string): Record<string, unknown> => ({
   id: e.id,
@@ -55,15 +63,11 @@ const list = (
   cohortId: string,
   status: string | null,
 ): Observable<Record<string, unknown>[]> =>
-  names(monolith, cohortId).pipe(
-    switchMap(known =>
-      every<Enrollment>(monolith, `${API}/cohorts/${cohortId}/enrollments`).pipe(
-        map(rows =>
-          rows
-            .filter(row => !status || row.status === status)
-            .map(row => oldEnrollment(row, known.get(row.id))),
-        ),
-      ),
+  every<Enrollment>(monolith, `${API}/cohorts/${cohortId}/enrollments`).pipe(
+    map(rows =>
+      rows
+        .filter(row => !status || row.status === status)
+        .map(row => oldEnrollment(row, named(row))),
     ),
   );
 

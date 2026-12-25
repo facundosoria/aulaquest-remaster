@@ -1,4 +1,5 @@
 import { finalize } from 'rxjs';
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -12,10 +13,10 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { toObservable, toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 
-import { Observable, catchError, forkJoin, map, of } from 'rxjs';
+import { Observable, catchError, forkJoin, map, of, switchMap } from 'rxjs';
 
 import {
   GenericBadge,
@@ -639,7 +640,27 @@ export class CohortParticipantsPageComponent {
   readonly totalPages = computed<number>(() => Math.max(1, this.lastTotals().pages));
 
   /** Participants displayed in the table: the page Courses answered. */
-  readonly paginatedParticipants = computed<CohortParticipant[]>(() => this.combinedParticipants());
+  protected readonly monolith = MONOLITH;
+
+  /** Monolith: last activity by account, one read per cohort. A student may not read the panel. */
+  private readonly lastActivity = toSignal(
+    toObservable(this.effectiveCohortId).pipe(
+      switchMap(cohortId =>
+        this.monolith && cohortId && !this.tokenStore.roles().includes('STUDENT')
+          ? this.participantsService.getLastActivity(cohortId)
+          : of(new Map<string, string>()),
+      ),
+    ),
+    { initialValue: new Map<string, string>() },
+  );
+
+  readonly paginatedParticipants = computed<CohortParticipant[]>(() => {
+    const activity = this.lastActivity();
+    return this.combinedParticipants().map(participant => {
+      const at = activity.get(participant.userId);
+      return at ? { ...participant, lastConnectionDatetime: at } : participant;
+    });
+  });
 
   readonly isLoading = computed<boolean>(() => this.participantsResource.isLoading());
 
