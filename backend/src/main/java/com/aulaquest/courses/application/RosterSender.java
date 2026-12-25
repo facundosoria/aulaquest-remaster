@@ -38,11 +38,16 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Manda las invitaciones encoladas de todas las organizaciones, las más viejas primero, sin pasar el tope de la
  * instalación ({@link InvitationSlot}). Cada fila va en su transacción: el lugar del tope, la cuenta, el correo y la
  * marca de la fila se confirman juntos o ninguno, así que un corte la deja en cola sin nada a medias.
+ *
+ * <p>Lo que pidió la propia persona (el registro con código) sale primero y tiene sus lugares
+ * ({@link InvitationSlot#FOR_REGISTRATION}). El registro usa los demás solo si no hay envíos del personal en cola, y el
+ * personal usa los del registro solo si no queda registro en cola. El reparto es por número de lugar, así que vale
+ * bajo el bloqueo de la fila, sin contar y con cualquier cantidad de instancias.
  */
 @Service
 public class RosterSender {
 
-	/** Cuántas filas se intentan por vuelta, salgan o no. */
+	/** Cuántas filas de cada origen (registro y personal) se intentan por vuelta, salgan o no. */
 	static final int BATCH = 20;
 	/** Con esta cantidad de filas que la base no dejó atender, la vuelta se corta. */
 	private static final int MAX_DEFERRED = 2;
@@ -53,7 +58,7 @@ public class RosterSender {
 		SENT, NOT_SENT, FULL, DEFERRED
 	}
 
-	private record Waiting(UUID organizationId, UUID entryId, Instant queuedAt) {
+	private record Waiting(UUID organizationId, UUID entryId, Instant queuedAt, boolean requested) {
 	}
 
 	private final InvitationSlots slots;
@@ -89,23 +94,45 @@ public class RosterSender {
 		if (transaction.execute(tx -> slots.countFree(freeSince())) == 0) {
 			return 0;
 		}
+		List<Waiting> requested = waiting(true);
+		List<Waiting> staff = waiting(false);
+		List<Waiting> all = new ArrayList<>(requested);
+		all.addAll(staff);
 		int sent = 0;
 		int deferred = 0;
-		for (Waiting waiting : waiting()) {
-			Outcome outcome = send(waiting);
-			if (outcome == Outcome.FULL || outcome == Outcome.DEFERRED && ++deferred == MAX_DEFERRED) {
-				break;
+		// Con la tanda completa puede haber más registro detrás.
+		boolean requestedLeft = requested.size() == BATCH;
+		boolean requestedFull = false;
+		for (Waiting waiting : all) {
+			if (waiting.requested() && requestedFull) {
+				continue;
+			}
+			Outcome outcome = send(waiting, waiting.requested() ? !staff.isEmpty() : requestedLeft);
+			if (outcome == Outcome.FULL) {
+				if (!waiting.requested()) {
+					break;
+				}
+				// Sin lugar para el registro: el personal sigue con los suyos.
+				requestedFull = true;
+				requestedLeft = true;
+			}
+			if (outcome == Outcome.DEFERRED) {
+				requestedLeft |= waiting.requested();
+				if (++deferred == MAX_DEFERRED) {
+					break;
+				}
 			}
 			sent += outcome == Outcome.SENT ? 1 : 0;
 		}
 		return sent;
 	}
 
-	private List<Waiting> waiting() {
+	/** Las más viejas de ese origen, de todas las organizaciones. */
+	private List<Waiting> waiting(boolean requested) {
 		List<Waiting> all = new ArrayList<>();
 		for (UUID organizationId : organizations.activeIds()) {
-			TenantScope.run(organizationId, () -> entries.findQueued(Limit.of(BATCH)).forEach(
-					entry -> all.add(new Waiting(organizationId, entry.id(), entry.queuedAt()))));
+			TenantScope.run(organizationId, () -> entries.findQueued(requested, Limit.of(BATCH)).forEach(
+					entry -> all.add(new Waiting(organizationId, entry.id(), entry.queuedAt(), requested))));
 		}
 		all.sort(Comparator.comparing(Waiting::queuedAt).thenComparing(Waiting::entryId));
 		return all.subList(0, Math.min(BATCH, all.size()));
@@ -116,12 +143,12 @@ public class RosterSender {
 	 * una vez en otra transacción. Si la base sigue sin poder, la fila pasa al final de la cola; cualquier otro error la
 	 * deja en "no se puede invitar": no vuelve sola a la cola ni frena a las de atrás.
 	 */
-	private Outcome send(Waiting waiting) {
+	private Outcome send(Waiting waiting, boolean otherWaits) {
 		return TenantScope.call(waiting.organizationId(), () -> {
 			RuntimeException failure = null;
 			for (int attempt = 0; attempt < 2; attempt++) {
 				try {
-					return transaction.execute(tx -> sendOne(waiting.entryId()));
+					return transaction.execute(tx -> sendOne(waiting, otherWaits));
 				} catch (RuntimeException e) {
 					failure = e;
 					if (!isWorthRetrying(e)) {
@@ -158,8 +185,9 @@ public class RosterSender {
 	}
 
 	/** El lugar primero, después la fila; la organización y la cuenta las toma {@code identity}. */
-	private Outcome sendOne(UUID entryId) {
-		List<InvitationSlot> slot = slots.lockFree(freeSince(), Limit.of(1));
+	private Outcome sendOne(Waiting waiting, boolean otherWaits) {
+		UUID entryId = waiting.entryId();
+		List<InvitationSlot> slot = lockSlot(waiting.requested(), otherWaits);
 		if (slot.isEmpty()) {
 			return Outcome.FULL;
 		}
@@ -207,6 +235,12 @@ public class RosterSender {
 		}
 		slot.getFirst().use(time.now());
 		return Outcome.SENT;
+	}
+
+	private List<InvitationSlot> lockSlot(boolean requested, boolean otherWaits) {
+		int reserved = InvitationSlot.FOR_REGISTRATION;
+		return requested ? slots.lockFreeUpTo(freeSince(), otherWaits ? reserved : Integer.MAX_VALUE, Limit.of(1))
+				: slots.lockFreeFrom(freeSince(), otherWaits ? reserved + 1 : 1, Limit.of(1));
 	}
 
 	private static Mail notice(String email, Cohort cohort) {

@@ -44,10 +44,10 @@ public interface RosterEntries {
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	List<RosterEntry> findForUpdateByCohortIdOrderById(UUID cohortId);
 
-	/** Las encoladas, la más vieja primero. */
+	/** Las encoladas de un origen (las que pidió la persona, o las del personal), la más vieja primero. */
 	@Query("select e from RosterEntry e where e.status = com.aulaquest.courses.domain.RosterStatus.QUEUED"
-			+ " order by e.queuedAt, e.id")
-	List<RosterEntry> findQueued(Limit limit);
+			+ " and e.selfRequested = :selfRequested order by e.queuedAt, e.id")
+	List<RosterEntry> findQueued(boolean selfRequested, Limit limit);
 
 	/** La fila, si sigue encolada y nadie la tiene tomada ({@code -2}: {@code SKIP LOCKED}). */
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
