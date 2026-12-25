@@ -128,6 +128,18 @@ archivos de prueba se arman en el test: no se sube material de nadie.
 - **Evidencia:** `DiskFileStoreTest`, `TransferenciasTest`; roturas: usar el nombre del usuario en la ruta, no borrar el
   temporal, no soltar el lugar al cortar una bajada.
 - **Tamaño estimado:** 420 líneas.
+- **Estado (2026-12-24):** hecha, en lo que es de `platform`.
+
+  | Qué | Estado | Test | Rotura que lo pone en rojo |
+  |---|---|---|---|
+  | 13: nada del nombre en la ruta | comprobado | `DiskFileStoreTest.guarda_con_su_propio_nombre_...` | `FileStore` no recibe ningún nombre; guardar fuera de `<2 letras>/<id>` |
+  | 15: cortado al subir no queda a medias | comprobado | `lo_que_se_rechaza_o_se_corta_...` | no borrar el temporal |
+  | 15: limpiar lo viejo de `tmp` | no hecho: es de T7 | | |
+  | 16: 10, 4, 2 por persona y 10 minutos | comprobado sin HTTP; por el endpoint es de T6 | `TransferenciasTest` | no soltar el lugar; sin tope por persona; sin tiempo máximo |
+  | Disco lleno o carpeta que desaparece al subir: 503 | comprobado, simulando la falla; con un disco lleno de verdad lo vio la revisión (daba 500) | `DiskFileStoreTest.una_falla_del_disco_...` | dejar salir la falla; crear la carpeta que falta |
+  | Dos subidas que estrenan la misma subcarpeta | comprobado | `DiskFileStoreTest.dos_subidas_que_estrenan_...` | no tolerar que ya exista |
+  | La carpeta se fuerza a disco después de mover | no pude comprobar: Windows no deja abrirla y un corte de luz no se prueba | | |
+  | 17: sin carpeta arranca | comprobado; el 503 al subir es de T10 | `ArchivosApagadosIT`, `sin_carpeta_o_...` | dar por disponible sin carpeta |
 
 ## T6 — Bajar
 
@@ -160,7 +172,8 @@ archivos de prueba se arman en el test: no se sube material de nadie.
 - **Puede tocar:** `platform` (la limpieza), `courses` (`FileReferences`), sus tests
 - **No puede tocar:** los endpoints
 - **Riesgo:** alto, borra archivos
-- **Qué hacer:** la tarea nocturna como en `plan.md`. **Mira todas las organizaciones** antes de borrar.
+- **Qué hacer:** la tarea nocturna como en `plan.md`. **Mira todas las organizaciones** antes de borrar. Y al arrancar,
+  si la carpeta está vacía y la base tiene archivos, avisar en el log: es un disco sin montar o perdido.
 - **Listo cuando:** criterios 14 y 15, y que con una carpeta vacía o un módulo que falla no borra nada, y un test con dos
   organizaciones que tienen archivos en uso y borrados + gate en verde.
 - **Evidencia:** `LimpiezaDeArchivosIT`, con un archivo subido 60 días antes; roturas: contar los 7 días desde la subida, mirar una sola

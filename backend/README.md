@@ -71,6 +71,16 @@ reiniciar y borrar su fila. El id no se vuelve a usar.
 DELETE FROM chat_key_use WHERE key_id = 'k1';
 ```
 
+### Archivos
+
+Los archivos subidos van a la carpeta de `AULAQUEST_FILES_DIR`, que **tiene que existir antes de arrancar**: la
+aplicación no la crea. Sin la variable, o si la carpeta no está, **los archivos están apagados** (503
+`files-unavailable`, con un aviso en el log) hasta que se corrija y se reinicie; el resto anda igual. Con un volumen
+montado, apuntá a una carpeta **de adentro** del volumen: así, sin montar, no existe. No la sirve ningún servidor web y **hay
+que copiarla todos los días fuera del servidor**: sin eso, si se rompe el disco se pierde el material. Conviene un
+volumen propio: con menos de 10 % libre no se aceptan subidas. En una máquina de desarrollo, una carpeta fuera del
+repositorio y fuera del disco del sistema (en PowerShell, `$env:AULAQUEST_FILES_DIR = 'D:\dev-cache\aulaquest-archivos'`).
+
 El código por correo al entrar está prendido salvo `aulaquest.identity.second-factor.email-enabled=false` (así está en `local` y en los tests).
 
 Si una organización publicó sus términos, activar una cuenta exige aceptarlos. `aulaquest.identity.terms.enforced=false` (o `AULAQUEST_IDENTITY_TERMS_ENFORCED=false`) lo apaga: lo publicado y lo aceptado queda. Al volver a prenderlo, quien no aceptó y ya tiene el plazo vencido queda frenado en el acto: conviene avisar antes.
