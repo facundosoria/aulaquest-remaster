@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Role } from '../models/auth.model';
 import { UserCapabilitiesService } from './user-capabilities.service';
 import { TokenStoreService } from './token-store.service';
+import { missingInMonolith } from '../monolith/hidden-capabilities';
 import { MONOLITH } from '../monolith/monolith-mode';
 
 /**
@@ -862,8 +863,7 @@ export class PermissionsService {
    * (fail closed). A composed capability is true when any of its delegates is.
    */
   can(capability: Capability): boolean {
-    // The monolith has no personal assistant key: hidden, so it is never asked for.
-    if (MONOLITH && capability === 'manageOwnAssistantKey') return false;
+    if (MONOLITH && missingInMonolith(capability, this.tokenStore.roles())) return false;
     if (capability === 'createCourseRubric') {
       return (
         this.can('authorCourseRubric') &&

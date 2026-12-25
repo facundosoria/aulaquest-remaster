@@ -5,6 +5,7 @@ import { TestBed } from '@angular/core/testing';
 
 import { adapterInterceptor } from '../monolith.interceptor';
 import { SECTION_ROUTES } from './sections.adapter';
+import { resetSessionState } from '../../auth/session-reset';
 
 const API = '/api/v1/courses';
 
@@ -95,5 +96,17 @@ describe('sections adapter', () => {
     expect(answer).toEqual(
       expect.objectContaining({ type: 'FILE', fileName: 'apunte.txt', status: 'READY' }),
     );
+  });
+
+  it('does not fill an edit with what the previous account read', () => {
+    http.get('/api/course/course-cohorts/c1/sections').subscribe();
+    backend.expectOne(`${API}/cohorts/c1/sections`).flush([section]);
+    resetSessionState();
+
+    http.patch('/api/course/course-contents/f1', { title: 'Otro' }).subscribe();
+
+    const sent = backend.expectOne(`${API}/contents/f1`);
+    expect(sent.request.body).toEqual({ title: 'Otro', description: '' });
+    sent.flush(file);
   });
 });
