@@ -50,6 +50,27 @@
     <generic-callout tone="info" [title]="'challengeNodeCreate.readOnlyTitle' | t">
       <p>{{ 'challengeNodeCreate.readOnly' | t }}</p>
     </generic-callout>
+  } @else if (monolith && section(); as current) {
+    <generic-card class="cn-card" padding="md">
+      <app-section-form-modal
+        mode="edit"
+        presentation="inline"
+        [section]="current"
+        [submitting]="saving()"
+        [requestError]="saveError()"
+        (submitted)="savePlain($event)"
+        (cancelled)="leave()"
+      />
+    </generic-card>
+
+    <footer class="cn-actions" appStickyActions>
+      <generic-button variant="ghost" [disabled]="saving()" (click)="leave()">
+        {{ 'courses.common.cancel' | t }}
+      </generic-button>
+      <generic-button variant="primary" [disabled]="saving()" (click)="plainForm()?.submit()">
+        {{ (saving() ? 'courses.common.saving' : 'courses.sectionForm.saveChanges') | t }}
+      </generic-button>
+    </footer>
   } @else if (section(); as current) {
     <generic-card class="cn-card" padding="md">
       <app-section-editor-drawer

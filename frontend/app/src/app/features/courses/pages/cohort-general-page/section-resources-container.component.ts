@@ -21,6 +21,7 @@ import {
   GenericCallout,
   GenericIcon,
   type GenericIconName,
+  GenericConfirmModal,
 } from '@2026-p4-fe/ui';
 
 import { PermissionsService } from '../../../../core/services/permissions.service';
@@ -102,6 +103,7 @@ import {
   PrerequisiteChipsComponent,
 } from '../../../roadmap/ui/prerequisite-chips/prerequisite-chips.component';
 import { PrerequisiteJumpService } from '../../../roadmap/ui/prerequisite-chips/prerequisite-jump.service';
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 
 /** Focus key of a listed content that has no node in the roadmap. */
 const looseContentKey = (contentId: string): string => `content:${contentId}`;
@@ -129,6 +131,7 @@ function roadmapKindOf(content: CourseContent): SectionResource['kind'] {
   standalone: true,
   imports: [
     GenericButton,
+    GenericConfirmModal,
     GenericStatusLabel,
     GenericCallout,
     GenericIcon,
@@ -146,6 +149,9 @@ function roadmapKindOf(content: CourseContent): SectionResource['kind'] {
 })
 export class SectionResourcesContainerComponent {
   private readonly contentService = inject(CourseContentService);
+  protected readonly monolith = MONOLITH;
+  /** Link or file waiting for the confirmation to be removed (monolith list). */
+  protected readonly pendingRemoval = signal<CourseContent | null>(null);
   private readonly sectionsService = inject(SectionsService, { optional: true });
   private readonly i18n = inject(I18nPort);
   private readonly regional = inject(RegionalFormatService);
@@ -584,7 +590,7 @@ export class SectionResourcesContainerComponent {
   readonly studentLoading = computed(() => {
     if (this.contentsLoading()) return true;
     const store = this.store;
-    if (!store) return false;
+    if (!store || this.monolith) return false;
     const status = store.roadmapStatus();
     if ((status === 'idle' || status === 'loading') && !store.sections().length) return true;
     return !store.progress() && store.progressLoading();
@@ -1036,7 +1042,8 @@ export class SectionResourcesContainerComponent {
    * the section is not a roadmap unit yet, so the card falls back to the resources page.
    */
   addContent(): boolean {
-    return this.nodes()?.addContent() ?? false;
+    // Without nodes, a resource is added on its own page.
+    return this.monolith ? false : (this.nodes()?.addContent() ?? false);
   }
 
   /** Whether the repository side sheet of a unit of its own roadmap is open. */

@@ -16,9 +16,9 @@
   }
   <app-section-resources-editor
     [creationOnly]="true"
-    [allowHtmlPage]="!!sectionId()"
+    [allowHtmlPage]="!monolith && !!sectionId()"
     [allowRepository]="false"
-    [allowInteractiveHtml]="canPublishInteractiveHtml() && !!sectionId()"
+    [allowInteractiveHtml]="!monolith && canPublishInteractiveHtml() && !!sectionId()"
     [uploading]="uploading()"
     [requestError]="''"
     (fileSelected)="publishFile($event)"

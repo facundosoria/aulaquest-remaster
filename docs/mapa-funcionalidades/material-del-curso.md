@@ -22,6 +22,8 @@ Cada sección lleva enlaces y archivos (`docs/specs/courses-contenidos`). Los ar
 
 ## Cómo se llega
 
+Pantalla: el front en modo monolito muestra y edita las secciones, enlaces y archivos en `/courses/<id>/general`.
+
 Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
 
 | Acción | Permiso | Quién |

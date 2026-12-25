@@ -2,6 +2,7 @@ import { InjectionToken } from '@angular/core';
 
 import { CourseContent, extensionOf } from './course-content.models';
 import { parseYouTubeUrl } from './youtube-url';
+import { MONOLITH } from '../../../core/monolith/monolith-mode';
 
 /**
  * How a course content is shown inside the page: `pdf` in the browser's PDF viewer, `image` as an
@@ -123,7 +124,11 @@ export async function loadContentPreview(
   if (kind === 'none') return { kind };
   if (kind === 'image') return { kind, url };
   if (kind === 'video') return { kind, embedUrl: url };
-  const response = await fetchFn(url, { method: 'GET', credentials: 'omit', signal });
+  const response = await fetchFn(url, {
+    method: 'GET', // A signed storage URL takes no cookies; the monolith reads the file with the session.
+    credentials: MONOLITH ? 'same-origin' : 'omit',
+    signal,
+  });
   if (!response.ok) throw new Error(`course content ${response.status}`);
   if (kind === 'pdf') {
     const bytes = await response.blob();

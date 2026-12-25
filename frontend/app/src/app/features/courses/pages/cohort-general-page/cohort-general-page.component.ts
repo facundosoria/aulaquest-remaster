@@ -125,6 +125,7 @@ import {
   COURSE_IMPORT_RECOVERY_REVIEW_PARAM,
   CourseImportRunComponent,
 } from '../../ui/course-import-run/course-import-run.component';
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 
 /** Translated message per status; the backend text is never shown, it can carry technical ids. */
 function requestErrorMessage(error: unknown, fallback: string, i18n: I18nPort): string {
@@ -235,9 +236,11 @@ const STUDENT_REVALIDATION_MS = 45_000;
                 <generic-button variant="primary" size="sm" (click)="openCreateSection()">
                   {{ 'courses.general.newSection' | t }}
                 </generic-button>
-                <generic-button variant="gold" size="sm" (click)="openRoadmapEditor()">
-                  {{ 'courses.general.roadmap' | t }}
-                </generic-button>
+                @if (!monolith) {
+                  <generic-button variant="gold" size="sm" (click)="openRoadmapEditor()">
+                    {{ 'courses.general.roadmap' | t }}
+                  </generic-button>
+                }
               }
               <generic-button
                 variant="ghost"
@@ -334,7 +337,7 @@ const STUDENT_REVALIDATION_MS = 45_000;
 
         <!-- Roadmap of the cohort: each section edits its nodes; this syncs the units once.
              Quiet: this page renders the missing roadmap and the failure itself (sheet row 42). -->
-        @if (canWrite() && cohortId(); as id) {
+        @if (!monolith && canWrite() && cohortId(); as id) {
           <app-roadmap-course-status [courseCohortId]="id" [roadmapId]="roadmapId()" />
         }
 
@@ -618,6 +621,7 @@ export class CohortGeneralPageComponent implements LeaveConfirmable {
   private readonly regionalFormat = inject(RegionalFormatService);
   private readonly toast = inject(ToastService);
   private readonly permissions = inject(PermissionsService);
+  protected readonly monolith = MONOLITH;
   private readonly courseRoadmaps = inject(CourseRoadmapsService);
   protected readonly roadmapStore = inject(RoadmapStore);
   private readonly recoveryStore = inject(RecoveryStore);
@@ -646,7 +650,8 @@ export class CohortGeneralPageComponent implements LeaveConfirmable {
   });
 
   private readonly roadmapCourseIdSignal = computed(() =>
-    this.facade.canWrite() || this.isStudent() ? (this.cohortId() ?? '') : '',
+    // The monolith has no roadmap behind the sections: they show as they are.
+    !this.monolith && (this.facade.canWrite() || this.isStudent()) ? (this.cohortId() ?? '') : '',
   );
   readonly roadmapsResource = this.courseRoadmaps.listResource(this.roadmapCourseIdSignal, {
     quiet: true,
@@ -911,7 +916,9 @@ export class CohortGeneralPageComponent implements LeaveConfirmable {
     if (this.sectionLoads.settled()) return false;
     const store = this.roadmapStore;
     const status = store.roadmapStatus();
-    if ((status === 'idle' || status === 'loading') && !store.sections().length) return true;
+    if (!this.monolith && (status === 'idle' || status === 'loading') && !store.sections().length) {
+      return true;
+    }
     if (this.isStudent() && !store.progress() && store.progressLoading()) return true;
     return this.sectionLoads.busy();
   });
@@ -1207,7 +1214,7 @@ export class CohortGeneralPageComponent implements LeaveConfirmable {
     // store would stay idle and the first loader (firstLoadWaiting) would never end.
     effect(() => {
       const cohortId = this.cohortId();
-      if (this.canWrite() || !cohortId || this.roadmapId()) return;
+      if (this.monolith || this.canWrite() || !cohortId || this.roadmapId()) return;
       untracked(() => {
         this.roadmapStore.ensureOpen(cohortId);
         // The store is shared with the world and the attempt, and `ensureOpen` keeps the progress
