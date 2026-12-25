@@ -14,6 +14,7 @@ import com.aulaquest.identity.domain.AttemptLimit;
 import com.aulaquest.identity.domain.Organization;
 import com.aulaquest.identity.domain.RefreshToken;
 import com.aulaquest.identity.domain.Session;
+import com.aulaquest.identity.domain.TermsRule;
 import com.aulaquest.identity.domain.port.AccessTokens;
 import com.aulaquest.identity.domain.port.Accounts;
 import com.aulaquest.identity.domain.port.Organizations;
@@ -21,10 +22,13 @@ import com.aulaquest.identity.domain.port.PasswordHasher;
 import com.aulaquest.identity.domain.port.RefreshTokens;
 import com.aulaquest.identity.domain.port.RowLocks;
 import com.aulaquest.identity.domain.port.Sessions;
+import com.aulaquest.identity.domain.port.TermsVersions;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
 import com.aulaquest.platform.spi.security.AuthenticatedUser;
 import com.aulaquest.platform.spi.tenant.TenantScope;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -39,6 +43,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class SessionService {
 
+	private static final Logger log = LoggerFactory.getLogger(SessionService.class);
 	private static final String CLOSED_BY_LOGOUT = "LOGOUT";
 	private static final String CLOSED_BY_REUSE = "REFRESH_REUSE";
 
@@ -54,6 +59,8 @@ public class SessionService {
 	private final SecondFactorService secondFactor;
 	private final SessionIssuer sessionIssuer;
 	private final IdentitySettings settings;
+	private final TermsVersions termsVersions;
+	private final TermsSettings termsSettings;
 	private final Clock clock;
 	private final TransactionTemplate write;
 	private final TransactionTemplate read;
@@ -64,7 +71,8 @@ public class SessionService {
 			RefreshTokens refreshTokens, RowLocks locks, CredentialLock credentials, AccessTokens accessTokens,
 			PasswordHasher passwordHasher,
 			AttemptGuard attempts, SecondFactorService secondFactor, SessionIssuer sessionIssuer,
-			IdentitySettings settings, Clock clock, PlatformTransactionManager transactions) {
+			IdentitySettings settings, TermsVersions termsVersions, TermsSettings termsSettings, Clock clock,
+			PlatformTransactionManager transactions) {
 		this.organizations = organizations;
 		this.accounts = accounts;
 		this.sessions = sessions;
@@ -77,6 +85,8 @@ public class SessionService {
 		this.secondFactor = secondFactor;
 		this.sessionIssuer = sessionIssuer;
 		this.settings = settings;
+		this.termsVersions = termsVersions;
+		this.termsSettings = termsSettings;
 		this.clock = clock;
 		this.write = new TransactionTemplate(transactions);
 		this.read = new TransactionTemplate(transactions);
@@ -205,18 +215,43 @@ public class SessionService {
 							.map(account -> new VerifiedAccess(
 									new AuthenticatedUser(account.id(), claims.organizationId(), claims.sessionId(),
 											account.role().name(), sessionIssuer.permissionsOf(account.role()),
-											account.mustChangePassword()),
+											account.mustChangePassword(), blockedByTerms(account.id(), now)),
 									claims.expiresAt()));
 				})));
 	}
 
 	/** Los datos de quien ya está dentro. */
 	public SessionView current(AuthenticatedUser user) {
-		return read.execute(tx -> {
+		SessionView view = read.execute(tx -> {
 			Organization organization = organizations.findById(user.organizationId()).orElseThrow(SessionService::closed);
 			Account account = accounts.findById(user.accountId()).orElseThrow(SessionService::closed);
 			return sessionIssuer.view(organization, account);
 		});
+		return new SessionView(view.account(), view.organization(), view.permissions(), termsToShow(user.accountId()));
+	}
+
+	/**
+	 * Lo que falta aceptar, para los datos propios. Si no se puede leer, van sin ese dato: la pantalla tiene que poder
+	 * arrancar, sobre todo con la exigencia apagada por una falla. En su propia transacción, para que el error no se
+	 * lleve puesto lo demás.
+	 */
+	private TermsRule.Pending termsToShow(UUID accountId) {
+		try {
+			return read.execute(tx -> pendingTerms(accountId, clock.instant()).orElse(null));
+		} catch (RuntimeException e) {
+			log.warn("No se pudo leer qué falta aceptar de los términos: {}", e.getClass().getName());
+			return null;
+		}
+	}
+
+	/** Con la exigencia apagada no se pregunta: nadie queda frenado. */
+	private boolean blockedByTerms(UUID accountId, Instant now) {
+		return termsSettings.enforced() && pendingTerms(accountId, now).filter(TermsRule.Pending::blocking).isPresent();
+	}
+
+	private Optional<TermsRule.Pending> pendingTerms(UUID accountId, Instant now) {
+		TermsVersions.Missing missing = termsVersions.missingFor(accountId);
+		return TermsRule.pending(missing.getLatest(), missing.getRequiredFrom(), termsSettings.enforced(), now);
 	}
 
 	private Optional<RefreshToken> find(String refreshToken) {
