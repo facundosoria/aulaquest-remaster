@@ -18,6 +18,7 @@ public final class ContentText {
 
 	public static final int MAX_TITLE = 200;
 	public static final int MAX_DESCRIPTION = 2_000;
+	public static final int MAX_FILE_NAME = 255;
 
 	/** Antes de normalizar no se mira nada más largo que esto por cada carácter permitido. */
 	private static final int RAW_FACTOR = 8;
@@ -37,6 +38,18 @@ public final class ContentText {
 		String clean = clean(raw, MAX_TITLE, false, "El título");
 		if (clean == null) {
 			throw invalid("El título es obligatorio.");
+		}
+		return clean;
+	}
+
+	/**
+	 * El nombre con el que se baja un archivo: obligatorio, de una sola línea y sin barras. En el disco no se usa. Las
+	 * comillas valen: el encabezado las codifica.
+	 */
+	public static String fileName(String raw) {
+		String clean = clean(raw, MAX_FILE_NAME, false, "El nombre del archivo");
+		if (clean == null || clean.indexOf('/') >= 0 || clean.indexOf('\\') >= 0) {
+			throw invalid("El nombre del archivo es obligatorio y no lleva barras.");
 		}
 		return clean;
 	}

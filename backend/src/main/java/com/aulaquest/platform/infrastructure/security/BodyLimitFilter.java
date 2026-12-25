@@ -41,10 +41,12 @@ class BodyLimitFilter extends OncePerRequestFilter {
 
 	/**
 	 * Las únicas rutas con un tope propio; las demás usan el configurado. Guardar archivos de un práctico lleva
-	 * hasta 4 MiB de contenido más lo que agrega JSON ({@code docs/specs/practical/plan.md}, "Contratos").
+	 * hasta 4 MiB de contenido más lo que agrega JSON ({@code docs/specs/practical/plan.md}, "Contratos"); un archivo del
+	 * material, hasta 20 MiB ({@code docs/specs/courses-contenidos/plan.md}).
 	 */
 	private static final List<Route> LARGER = List.of(
-			new Route(HttpMethod.PUT, "/api/v1/practical/attempts/{attemptId}/workspace", DataSize.ofMegabytes(5)));
+			new Route(HttpMethod.PUT, "/api/v1/practical/attempts/{attemptId}/workspace", DataSize.ofMegabytes(5)),
+			new Route(HttpMethod.POST, "/api/v1/courses/sections/{id}/files", DataSize.ofMegabytes(20)));
 
 	private final long maxBytes;
 	private final HandlerExceptionResolver errors;
