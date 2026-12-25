@@ -42,3 +42,6 @@ Tests: `ResultadosIT`, `AvisoOrientativoIT`, `ArchivoCohorteIT`, `AislamientoDes
 ## Cuidados
 
 - Un alumno sin intentos no tiene fila.
+- Un intento de recuperación no cuenta para el resultado: quien solo aprobó así sigue en curso y el camino no lo toma
+  como aprobado. Lo que ya estaba aprobado gracias a uno se conserva (`RecoveryPass`, `PLAN.md` §11 n.º 835). Test:
+  `RecuperacionNoCuentaIT`.

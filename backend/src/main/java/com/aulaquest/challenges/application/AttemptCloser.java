@@ -146,6 +146,7 @@ class AttemptCloser {
 			Instant now) {
 		ChallengeSettings settings = versions.findById(attempt.versionId()).orElseThrow().settings();
 		BigDecimal score = content.grade(attempt.id());
+		boolean keptPass = RecoveryPass.gave(attempts, result);
 		boolean passed = Verdict.passed(score, settings.approvalThreshold());
 		// Con el resultado bloqueado: si otro intento normal tiene aprobado el desafío ahora, este no paga ni cuesta la
 		// vida que puso en juego. Uno de recuperación no depende de los demás.
@@ -169,7 +170,7 @@ class AttemptCloser {
 		attempts.saveAndFlush(attempt);
 
 		ChallengeResultStatus previous = result.status();
-		settle(result, settings, passed, now);
+		settle(result, settings, keptPass, passed && !attempt.isRecovery(), now);
 		UUID organization = TenantScope.current().orElseThrow();
 		events.publishEvent(new AttemptGraded(organization, attempt.cohortId(), attempt.challengeId(), attempt.id(),
 				attempt.studentId(), attempt.number(), challenge.kind(), attempt.score(), passed, by, coins, award.xp(),
@@ -180,15 +181,15 @@ class AttemptCloser {
 		}
 	}
 
-	/** El resultado se recalcula con todos los intentos corregidos del alumno en el desafío. */
-	private void settle(Result result, ChallengeSettings settings, boolean passedNow, Instant now) {
-		List<CountedAttempt.Graded> graded = attempts
-				.findByChallengeIdAndStudentIdAndStatusAndAnnulledAtIsNull(result.challengeId(), result.studentId(),
-						AttemptStatus.GRADED)
+	/** El resultado se recalcula con los intentos corregidos del alumno en el desafío ({@link RecoveryPass}). */
+	private void settle(Result result, ChallengeSettings settings, boolean keptPass, boolean passedNow, Instant now) {
+		List<CountedAttempt.Graded> graded = RecoveryPass
+				.counting(attempts.findByChallengeIdAndStudentIdAndStatusAndAnnulledAtIsNull(result.challengeId(),
+						result.studentId(), AttemptStatus.GRADED), keptPass)
 				.stream()
 				.map(a -> new CountedAttempt.Graded(a.id(), a.number(), a.score(), Boolean.TRUE.equals(a.passed())))
 				.toList();
-		boolean passedAny = graded.stream().anyMatch(CountedAttempt.Graded::passed);
+		boolean passedAny = keptPass || graded.stream().anyMatch(CountedAttempt.Graded::passed);
 		ChallengeResultStatus status = ResultStatus.of(passedAny, graded.size(), settings.retries());
 		CountedAttempt.Graded counted = settings.countedAttempt().select(graded).orElse(null);
 		result.settle(status, counted == null ? null : counted.id(), counted == null ? null : counted.score(), passedNow,

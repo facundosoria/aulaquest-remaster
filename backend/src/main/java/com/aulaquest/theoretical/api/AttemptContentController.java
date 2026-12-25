@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.aulaquest.platform.spi.json.BrokenTextMessage;
+import com.aulaquest.platform.spi.security.AllowedForOpenAttempt;
 import com.aulaquest.platform.spi.security.Authenticated;
 import com.aulaquest.platform.spi.security.CurrentUser;
 import com.aulaquest.platform.spi.security.RequirePermission;
@@ -37,6 +38,7 @@ public class AttemptContentController {
 	}
 
 	@RequirePermission(TheoreticalPermissions.ATTEMPTS_SELF)
+	@AllowedForOpenAttempt("attemptId")
 	@GetMapping("/questions")
 	public ResponseEntity<List<AttemptQuestionResponse>> questions(@PathVariable UUID attemptId) {
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(attempts
@@ -44,6 +46,7 @@ public class AttemptContentController {
 	}
 
 	@RequirePermission(TheoreticalPermissions.ATTEMPTS_SELF)
+	@AllowedForOpenAttempt("attemptId")
 	@PutMapping("/answers/{position}")
 	@BrokenTextMessage("La respuesta tiene un carácter cortado (por ejemplo, medio emoji). Borralo o escribilo de nuevo y "
 			+ "guardá otra vez.")
