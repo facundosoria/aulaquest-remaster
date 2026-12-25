@@ -18,6 +18,8 @@ corrige.
 
 ## Cómo se llega
 
+Pantalla: el front en modo monolito usa estas rutas en la cola de corrección del docente.
+
 Solo backend. Corrigen el docente y el gestor de la cohorte (`theoretical.attempts.grade`); la lista la ven
 además el de solo lectura y el administrador. Sin papel, 403; otra organización, 404.
 

@@ -64,6 +64,7 @@ import { AttemptLifeOutcomeService } from '../../../data-access/attempt-life-out
 import { isDevAttempt } from '../../data-access/dev-attempts';
 import { formatInScale, gradeScaleOf } from '../../data-access/grade-scale';
 import { NodeFeedbackService, shownGradeOf } from '../../../data-access/node-feedback.service';
+import { MONOLITH } from '../../../../../core/monolith/monolith-mode';
 
 /** Icon of each outcome, shown next to its text so the state never depends on color alone. */
 export const REVIEW_OUTCOME_ICONS: Readonly<Record<ReviewOutcome, string>> = {
@@ -281,48 +282,51 @@ const STATUS_NOTICES: Readonly<Record<string, { title: string; text: string }>> 
               <p>{{ 'theoretical.attempt.review.attemptAnnulled' | t }}</p>
             </generic-callout>
           }
-          <section class="summary" aria-labelledby="review-summary">
-            <h2 id="review-summary" class="visually-hidden">
-              {{ 'theoretical.attempt.result.title' | t }}
-            </h2>
-            @if (current.grade !== null) {
-              <p class="grade">
-                {{
-                  'theoretical.attempt.review.grade'
-                    | t: { grade: current.grade, scale: current.scale }
-                }}
-              </p>
-            }
-            @if (current.manuallyAdjusted) {
-              <p>
-                <generic-badge tone="gold" appearance="soft" size="sm">
-                  {{ 'theoretical.attempt.review.manuallyAdjusted' | t }}
-                </generic-badge>
-              </p>
-            }
-            @if (current.correctionVisible) {
-              <p>
-                {{
-                  'theoretical.attempt.review.summary'
-                    | t: { correct: current.correctCount, total: current.questions.length }
-                }}
-              </p>
-              @if (!current.answersRevealed) {
-                <p class="muted">{{ 'theoretical.attempt.review.noKeyNote' | t }}</p>
+          <!-- The monolith keeps the score of an annulled attempt, but it counts for nothing. -->
+          @if (!(monolith && current.annulled)) {
+            <section class="summary" aria-labelledby="review-summary">
+              <h2 id="review-summary" class="visually-hidden">
+                {{ 'theoretical.attempt.result.title' | t }}
+              </h2>
+              @if (current.grade !== null) {
+                <p class="grade">
+                  {{
+                    'theoretical.attempt.review.grade'
+                      | t: { grade: current.grade, scale: current.scale }
+                  }}
+                </p>
               }
-            } @else if (current.submittedAnswersVisible) {
-              <p class="muted">{{ withheldNoticeKey(current) | t }}</p>
-            } @else {
-              <p class="muted">
-                {{
-                  (current.correctionRelease === 'NEVER'
-                    ? 'theoretical.attempt.review.correctionHidden'
-                    : 'theoretical.attempt.review.correctionUnavailable'
-                  ) | t
-                }}
-              </p>
-            }
-          </section>
+              @if (current.manuallyAdjusted) {
+                <p>
+                  <generic-badge tone="gold" appearance="soft" size="sm">
+                    {{ 'theoretical.attempt.review.manuallyAdjusted' | t }}
+                  </generic-badge>
+                </p>
+              }
+              @if (current.correctionVisible) {
+                <p>
+                  {{
+                    'theoretical.attempt.review.summary'
+                      | t: { correct: current.correctCount, total: current.questions.length }
+                  }}
+                </p>
+                @if (!current.answersRevealed) {
+                  <p class="muted">{{ 'theoretical.attempt.review.noKeyNote' | t }}</p>
+                }
+              } @else if (current.submittedAnswersVisible) {
+                <p class="muted">{{ withheldNoticeKey(current) | t }}</p>
+              } @else {
+                <p class="muted">
+                  {{
+                    (current.correctionRelease === 'NEVER'
+                      ? 'theoretical.attempt.review.correctionHidden'
+                      : 'theoretical.attempt.review.correctionUnavailable'
+                    ) | t
+                  }}
+                </p>
+              }
+            </section>
+          }
 
           @if (appealsFailed()) {
             <generic-callout tone="warning" [title]="'theoretical.appeal.loadFailed.title' | t">
@@ -488,6 +492,8 @@ const STATUS_NOTICES: Readonly<Record<string, { title: string; text: string }>> 
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AttemptReviewPageComponent {
+  protected readonly monolith = MONOLITH;
+
   readonly roadmapReturn = inject(RoadmapReturnContext);
   private readonly reviews = inject(AttemptReviewService);
   private readonly lifeOutcomeService = inject(AttemptLifeOutcomeService);
@@ -818,6 +824,7 @@ export class AttemptReviewPageComponent {
    */
   canAppeal(question: ReviewQuestion): boolean {
     return (
+      !MONOLITH &&
       this.review()?.status === 'GRADED' &&
       this.appealsClosedNotice() === null &&
       !this.appealsFailed() &&
@@ -901,9 +908,7 @@ export class AttemptReviewPageComponent {
   private hasAppealableQuestion(): boolean {
     const review = this.review();
     return (
-      review !== null &&
-      review.status === 'GRADED' &&
-      review.questions.some(question => this.isAppealable(question))
+      review?.status === 'GRADED' && review.questions.some(question => this.isAppealable(question))
     );
   }
 

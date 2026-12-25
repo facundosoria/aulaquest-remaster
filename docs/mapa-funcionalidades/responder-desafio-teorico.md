@@ -45,6 +45,8 @@ entrega; después ve la revisión (con la corrección si el desafío la libera).
 
 ## Cómo se llega
 
+Pantalla: el front en modo monolito rinde el desafío y muestra la revisión contra estas rutas.
+
 Solo backend. Preguntas y respuestas: el alumno dueño del intento (`theoretical.attempts.self`);
 otro alumno, 404. Revisión: el dueño, o el personal con papel en la cohorte
 (`theoretical.attempts.read`); sin papel, 403.
