@@ -639,7 +639,6 @@ export class CohortParticipantsPageComponent {
   /** Total page count. */
   readonly totalPages = computed<number>(() => Math.max(1, this.lastTotals().pages));
 
-  /** Participants displayed in the table: the page Courses answered. */
   protected readonly monolith = MONOLITH;
 
   /** Monolith: last activity by account, one read per cohort. A student may not read the panel. */
@@ -654,6 +653,7 @@ export class CohortParticipantsPageComponent {
     { initialValue: new Map<string, string>() },
   );
 
+  /** Participants displayed in the table: the page Courses answered. */
   readonly paginatedParticipants = computed<CohortParticipant[]>(() => {
     const activity = this.lastActivity();
     return this.combinedParticipants().map(participant => {
