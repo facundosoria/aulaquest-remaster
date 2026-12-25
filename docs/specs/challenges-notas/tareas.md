@@ -304,11 +304,37 @@ tocar.
 - **Evidencia:** `CondicionFinalEnPlanillaIT`, `e2e/tests/planilla-y-correccion.spec.ts`.
 - **Tamaño estimado:** 280 líneas.
 
+- **Estado (2026-12-24):** hecha. Evidencia en `CondicionFinalEnPlanillaIT` y, con la app levantada,
+  `e2e/tests/planilla-y-correccion.spec.ts`.
+
+| Qué | Test | Rotura que lo hace fallar | Estado |
+|---|---|---|---|
+| 22, el aviso | `corregir_y_anular_avisan_...` | avisar siempre; no avisar nunca | comprobado |
+| 22, la condición no cambia | `corregir_y_anular_avisan_...` | sin rotura: ningún código de `challenges` puede escribirla, `FinalStatuses` solo lee | comprobado |
+| 18 y n.º 797, el reintento | `el_reintento_da_la_misma_nota_...` | guardar el aviso como en la primera respuesta; repetir el movimiento | comprobado |
+| La columna | `la_planilla_y_la_fila_propia_...` | no leer la condición; no mandarla en la respuesta | comprobado |
+| Quién está en `FinalStatuses` | `solo_responde_por_los_que_cursan_...` | responder por otro estado de inscripción; un nombre que `courses` no tiene | comprobado |
+
+`FilaPropiaIT` suma `FinalStatuses` al constructor de `GradesheetService`.
+
 ## T11 — `results` sin la recuperación
 
-- **Depende de:** nada. Sin hacer.
+- **Depende de:** nada
 - **Puede tocar:** `challenges` (cómo se calcula `Result`), sus tests, mapa
 - **Riesgo:** alto, cambia un resultado que abre camino
 - **Qué hacer:** un intento de recuperación no cuenta para `Result`, como en la planilla y en el viejo
   (`ec/progress/service/ProgressRules.java:263-267`); hoy `AttemptCloser` los mira todos (`PLAN.md` §11 n.º 792).
 - **Listo cuando:** quien solo aprobó en recuperación no figura aprobado en `results` + gate en verde.
+
+- **Estado (2026-12-24):** hecha, con la opción conservadora de `PLAN.md` §11 n.º 835 (el dueño puede cambiarla).
+
+| Qué | Test (`RecuperacionNoCuentaIT`) | Rotura que lo hace fallar | Estado |
+|---|---|---|---|
+| Alumno nuevo: `results`, camino y reporting | `aprobar_solo_la_recuperacion_...` | contar la recuperación; fecharle un aprobado | comprobado |
+| Corregir la de un alumno nuevo | `corregir_la_recuperacion_de_un_alumno_nuevo_...` | contarla al corregir | comprobado |
+| El ya aprobado vuelve a rendir | `el_ya_aprobado_vuelve_a_rendir_...` | no conservar al cerrar | comprobado |
+| Se corrige y se anula | `..._lo_conserva_al_corregir_...`, `..._al_anular` | no conservar al corregir; fallar sin fecha de otro aprobado | comprobado |
+| Con un normal después | `con_un_normal_aprobado_despues_...` | reconocerlo solo por no tener un normal aprobado | comprobado |
+| Aprobado por una corrección vieja | `el_aprobado_por_una_correccion_vieja_...` | reconocerlo solo por la fecha | comprobado |
+| La fecha conservada no se mueve (revisión) | `la_fecha_conservada_no_se_mueve_...` | usar siempre la fecha del primer aprobado | comprobado |
+| Monedas, vidas y XP | los anteriores | no devolver la vida; tomar lo conservado como "ya aprobó" al pagar | comprobado |

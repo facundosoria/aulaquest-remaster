@@ -48,6 +48,9 @@ public enum ProblemType implements ProblemKind {
 	/** Se aceptó, o se mandó, una versión de los términos que no es la vigente. Lleva {@code currentVersion} si hay. */
 	TERMS_OUTDATED("terms-outdated", 409, "Los términos cambiaron"),
 
+	/** Venció el plazo para aceptar los términos: hay que aceptarlos antes de seguir. */
+	TERMS_NOT_ACCEPTED("terms-not-accepted", 403, "Falta aceptar los términos"),
+
 	// --- courses ---
 	/**
 	 * Inscribirse a una cohorte que no lo permite. Lleva {@code reason}: {@code NOT_ACTIVE} (borrador o

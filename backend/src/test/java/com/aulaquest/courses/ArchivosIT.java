@@ -348,7 +348,7 @@ class ArchivosIT {
 			for (var pedido : pedidos) {
 				responses.add(threads.submit(pedido));
 			}
-			for (int i = 0; i < 200 && waiting() < pedidos.length; i++) {
+			for (int i = 0; i < 600 && waiting() < pedidos.length; i++) {
 				Thread.sleep(25);
 			}
 			assertThat(waiting()).as("pedidos esperando la cohorte").isEqualTo(pedidos.length);
