@@ -3,6 +3,7 @@ import { AUTH_ROUTES } from './auth.adapter';
 import { NOTIFICATION_ROUTES } from './notifications.adapter';
 import { THEORY_BANK_ROUTES } from './theory-bank.adapter';
 import { THEORY_ATTEMPT_ROUTES } from './theory-attempts.adapter';
+import { SETTING_ROUTES } from './settings.adapter';
 import { TERMS_ROUTES } from './terms.adapter';
 import { COURSE_ROUTES } from './courses.adapter';
 import { ATTEMPT_OPENING_ROUTES } from './attempt-opening.adapter';
@@ -27,6 +28,7 @@ export const ADAPTER_ROUTES: readonly AdapterRoute[] = [
   ...NOTIFICATION_ROUTES,
   ...THEORY_BANK_ROUTES,
   ...THEORY_ATTEMPT_ROUTES,
+  ...SETTING_ROUTES,
   ...TERMS_ROUTES,
   ...COURSE_ROUTES,
   ...ATTEMPT_OPENING_ROUTES,

@@ -72,9 +72,11 @@ export const ADMIN_ROUTES: Routes = [
         canMatch: [permissionGuard('openSystemSettings')],
         canDeactivate: [unsavedChangesGuard],
         loadComponent: () =>
-          import('./slices/18-system-settings/pages/system-settings-page/system-settings-page.component').then(
-            m => m.SystemSettingsPageComponent,
-          ),
+          MONOLITH
+            ? import('./monolith/settings.page').then(m => m.MonolithSettingsPage)
+            : import('./slices/18-system-settings/pages/system-settings-page/system-settings-page.component').then(
+                m => m.SystemSettingsPageComponent,
+              ),
       },
       {
         path: 'dashboards',
