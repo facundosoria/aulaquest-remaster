@@ -7,7 +7,7 @@ vieja con una o varias del monolito y devuelve la forma que la pantalla ya esper
 traducción se oculta (tabla de la spec). Así el modo viejo no cambia y borrar el adaptador, cuando
 el front use el cliente generado (etapa 6), no toca las pantallas.
 
-El trabajo ya está hecho y probado en una rama de integración (`tarea/front-primer-tramo`). Las
+El código ya está escrito en una rama de integración (`tarea/front-primer-tramo`). Las
 tareas lo llevan a `develop` en pull requests de unas 400 líneas de código (tests y traducciones se
 cuentan aparte), en orden, cada uno compilando solo en los dos modos.
 
