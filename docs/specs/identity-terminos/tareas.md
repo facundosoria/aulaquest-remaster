@@ -135,6 +135,23 @@ Nada frena todavía: `termsPending` es falso para todos. Por eso no se probó po
   última versión, mostrar la fecha de la última en vez de la más cercana, frenar durante el plazo, ignorar la llave.
 - **Tamaño estimado:** 380 líneas.
 
+**Comprobada el 2026-12-24** (decisiones: `PLAN.md` §11 n.º 843 y 844; medición en §12). Cada rotura se hizo a propósito y el test falló.
+
+| Criterio | Test | Rotura |
+|---|---|---|
+| 9 | `FrenoDeTerminosIT.dentro_del_plazo_...` | Frenar durante el plazo |
+| 12 | `FrenoDeTerminosIT.publicar_otra_...` | Mirar solo la última versión; mostrar la fecha de la última |
+| 13 | `FrenoDeTerminosIT.con_la_clave_inicial_...` | — |
+| 14 y 15 | `NadieAfueraIT` | — |
+| 16 | `FrenoDeTerminosIT.con_la_exigencia_apagada_...`, `TermsRuleTest` | Ignorar la llave |
+| 20 | `TerminarIntentoFrenadoIT` | las de T4 |
+
+De la revisión: si la consulta de los términos falla, `me` contesta sin `terms`
+(`FrenoDeTerminosIT.si_la_consulta_...`; rotura: sacar la captura del error, y el test falló).
+
+Con la app levantada: dentro del plazo `me` lo dice y todo anda; vencido, 403 `terms-not-accepted`, quien publicó sigue
+administrando, y al aceptar el pedido siguiente anda.
+
 ## T6 — Avisar en la campana
 
 - **Depende de:** T2
