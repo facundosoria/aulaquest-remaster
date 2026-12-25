@@ -20,6 +20,7 @@ import com.aulaquest.challenges.spi.AttemptView;
 import com.aulaquest.challenges.spi.OpenAttempt;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
+import com.aulaquest.platform.spi.security.OpenAttempts;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,7 +29,7 @@ import static com.aulaquest.challenges.application.ChallengesSpiService.requireT
 
 /** Lo que {@code challenges} ofrece a otros módulos sobre los intentos: leerlos y bloquear uno abierto. */
 @Service
-public class AttemptsSpiService implements AttemptLocks, AttemptDirectory {
+public class AttemptsSpiService implements AttemptLocks, AttemptDirectory, OpenAttempts {
 
 	/** Cada id es un parámetro de la consulta, y PostgreSQL no admite más de 65.535 en una. */
 	private static final int IDS_PER_QUERY = 10_000;
@@ -61,6 +62,17 @@ public class AttemptsSpiService implements AttemptLocks, AttemptDirectory {
 			throw new ProblemException(ProblemType.ATTEMPT_CLOSED, "El intento ya está cerrado.");
 		}
 		return open(attempt);
+	}
+
+	/** Para el freno de los términos: vencido o en corrección ya no cuenta como abierto. No cierra nada. */
+	@Override
+	@Transactional(readOnly = true)
+	public boolean isOwnOpen(UUID accountId, UUID attemptId) {
+		requireTenant();
+		return attempts.findById(attemptId)
+				.filter(attempt -> attempt.studentId().equals(accountId))
+				.filter(attempt -> attempt.isOpen() && !attempt.isGradingPending() && !attempt.isExpiredAt(clock.instant()))
+				.isPresent();
 	}
 
 	@Override
