@@ -98,7 +98,7 @@ Es lo más grande que falta. Va en este orden, porque cada paso necesita el ante
 | Qué pasa | Dónde |
 |---|---|
 | La planilla no enlaza al intento anulado | `GradesheetService.java` |
-| Tests del front que ya fallaban antes de conectar el monolito | `courses.service`, `cohort-ai-credits-page`, `course-cohort-form-modal`, `problem-details.model`, `password-scorer` y varios de `roadmap` |
+| Tests del front que ya fallaban antes de conectar el monolito | `courses.service`, `cohort-ai-credits-page`, `course-cohort-form-modal`, `problem-details.model`, `password-scorer`, `post-editor-page` (62, por `BackLinkComponent`) y varios de `roadmap` |
 | La evidencia de cada tarea del front está en su pull request, no en la spec | tabla de `docs/specs/front-monolito/tareas.md` |
 
 ### 5. Más adelante
