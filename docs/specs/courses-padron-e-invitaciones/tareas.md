@@ -275,7 +275,7 @@ docente; que el gestor nunca pueda volver a invitar.
 
 ## T9 — Lugares del tope para el registro
 
-**Sin hacer.** Sale de la revisión de T6.
+Sale de la revisión de T6.
 
 - **Depende de:** T4, T6
 - **Puede tocar:** `courses`, su migración, sus tests, mapa
@@ -288,3 +288,11 @@ docente; que el gestor nunca pueda volver a invitar.
   registro no toman más de 5 lugares si hay envíos del docente esperando; el total sigue siendo 20 + gate en verde.
 - **Evidencia:** `InvitarPadronIT`; roturas: sin reserva, sin tope para el registro.
 - **Tamaño estimado:** 150 líneas.
+- **Estado (2026-12-25):** hecha, sin migración (§11 n.º 895).
+
+  | Criterio | Estado | Test (`TopeDelRegistroIT`) | Rotura que lo pone en rojo |
+  |---|---|---|---|
+  | Con una tanda grande en cola, el registro sale en el minuto siguiente | comprobado | `con_una_tanda_grande_del_docente_...` | sin reserva |
+  | No toma más de 5 lugares si hay envíos del docente esperando | comprobado | `muchos_pedidos_...`, `con_lugares_del_registro_tomados_...`, `dos_instancias_...` | sin tope para el registro |
+  | Lo que no usa uno queda para el otro, y el total sigue en 20 | comprobado | `lo_que_el_registro_no_usa_...` | lo que sobra no pasa al docente |
+  | El docente deja para el final los lugares del registro | comprobado | `el_docente_ocupa_...` | tomar desde el primer lugar |
