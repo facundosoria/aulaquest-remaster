@@ -20,7 +20,9 @@ El modo se elige al compilar: la configuración `monolith` de `angular.json` cam
 
 - **Modo viejo (por defecto).** Se compila, se sirve y se comporta como hoy. Ninguna tarea puede
   cambiar un pedido, una ruta o una pantalla de este modo. Lo compartido se toca detrás de la
-  constante `MONOLITH`.
+  constante `MONOLITH`. La única excepción es un arreglo de un fallo que también tiene el modo
+  viejo: una lectura ya contestada seguía compartiéndose con quien la volvía a pedir
+  (`in-flight-get-dedupe.interceptor.ts`). Va en su propio pull request, con su test (T38).
 - **Modo monolito.** Un interceptor contesta las rutas viejas con las del monolito (`/api/v1/...`),
   con un archivo por funcionalidad en `core/monolith/adapters/`. Las pantallas que el viejo no
   tiene (activar cuenta, inscribirse, parámetros, camino, tienda, planilla) se suman aparte.
