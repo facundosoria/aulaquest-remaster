@@ -6,7 +6,7 @@ import java.util.UUID;
 
 import com.aulaquest.identity.application.AccountService;
 import com.aulaquest.identity.domain.Role;
-import com.aulaquest.identity.spi.OrganizationSettings;
+import com.aulaquest.administration.spi.OrganizationSettings;
 import com.aulaquest.testsupport.Consultas;
 import com.aulaquest.testsupport.IntegrationTest;
 import com.aulaquest.testsupport.TestOrganization;
