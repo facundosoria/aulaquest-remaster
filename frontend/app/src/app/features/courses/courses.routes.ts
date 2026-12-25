@@ -800,6 +800,21 @@ export const COURSES_ROUTES: Routes = [
           ),
         data: { title: 'myAiCredits.title', description: 'myAiCredits.description' },
       },
+      // The monolith brings the whole gradesheet in one call.
+      ...(MONOLITH
+        ? [
+            {
+              path: 'grades',
+              title: titleOf('courses.monolith.grades'),
+              canActivate: [cohortProfessorGuard],
+              canDeactivate: [unsavedChangesGuard],
+              loadComponent: () =>
+                import('./monolith/monolith-grades-page.component').then(
+                  m => m.MonolithGradesPageComponent,
+                ),
+            },
+          ]
+        : []),
       {
         path: 'grades',
         title: titleOf('courses.routes.grades.title'),

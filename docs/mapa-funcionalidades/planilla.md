@@ -21,6 +21,8 @@ Alumnos por desafíos, con la nota final y el estado de cada cursada. Se calcula
 
 ## Cómo se llega
 
+Pantalla (modo monolito): La planilla del curso (`/courses/<id>/grades`) usa estas rutas.
+
 Solo backend. La de la cohorte: personal con papel (también solo lectura) o administrador
 (`challenges.results.read`); sin papel, 403; de otra organización, 404. La propia: alumno que cursa
 (`challenges.attempts.self`); retirado o pendiente, 403.
