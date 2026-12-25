@@ -19,6 +19,8 @@ Quien está en la lista queda validado al inscribirse ([`inscripcion.md`](inscri
 
 ## Cómo se llega
 
+Pantalla (modo monolito): Participantes del curso: la lista, el CSV y las invitaciones pasan por `core/monolith/adapters/roster.adapter.ts`.
+
 Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
 
 | Endpoint | Permiso | Quién |
