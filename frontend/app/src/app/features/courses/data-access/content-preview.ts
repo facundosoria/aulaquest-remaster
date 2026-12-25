@@ -1,7 +1,10 @@
-import { InjectionToken } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { inject, InjectionToken } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
 
 import { CourseContent, extensionOf } from './course-content.models';
 import { parseYouTubeUrl } from './youtube-url';
+import { skipErrorToast } from '../../../core/http';
 import { MONOLITH } from '../../../core/monolith/monolith-mode';
 
 /**
@@ -108,6 +111,22 @@ export function videoEmbedUrlOf(url: string | null | undefined): string | null {
 export type PreviewFetch = (url: string, init: RequestInit) => Promise<Response>;
 
 /**
+ * A `fetch` skips the interceptors, so an access that just expired is not renewed for it. On a 401,
+ * `renew` and ask once more; if it cannot renew, the read fails with what `renew` says.
+ */
+export function renewingFetch(
+  renew: () => Promise<unknown>,
+  fetchFn: PreviewFetch = (u, init) => fetch(u, init),
+): PreviewFetch {
+  return async (url, init) => {
+    const response = await fetchFn(url, init);
+    if (response.status !== 401) return response;
+    await renew();
+    return fetchFn(url, init);
+  };
+}
+
+/**
  * Reads a file for the viewer from its signed URL. The app's cookies never go to the storage: the
  * signature in the URL authorizes the read. A PDF is shown from a local copy typed
  * `application/pdf`, so the browser renders it even when the storage would answer the frame's own
@@ -186,8 +205,15 @@ export type ContentPreviewLoader = (
 export const CONTENT_PREVIEW_LOADER = new InjectionToken<ContentPreviewLoader>(
   'ContentPreviewLoader',
   {
-    factory: (): ContentPreviewLoader => (kind, url, signal) =>
-      loadContentPreview(kind, url, signal),
+    factory: (): ContentPreviewLoader => {
+      const http = inject(HttpClient);
+      // Asking who I am goes through the interceptors, which renew the session when it is needed.
+      const renew = () =>
+        firstValueFrom(http.get('/api/v1/auth/me', { context: skipErrorToast() }));
+      // Only the monolith reads the file with the session; a signed storage URL carries its own.
+      const read = MONOLITH ? renewingFetch(renew) : undefined;
+      return (kind, url, signal) => loadContentPreview(kind, url, signal, read);
+    },
   },
 );
 

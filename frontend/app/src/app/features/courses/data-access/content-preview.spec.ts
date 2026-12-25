@@ -8,6 +8,7 @@ import {
   PREVIEW_TABLE_MAX_ROWS,
   PREVIEW_TEXT_MAX_CHARS,
   type PreviewFetch,
+  renewingFetch,
   videoEmbedUrlOf,
 } from './content-preview';
 import { CourseContent } from './course-content.models';
@@ -249,5 +250,54 @@ describe('videoEmbedUrlOf', () => {
 
     expect(contentPreviewKindOf(video('https://youtu.be/dQw4w9WgXcQ'))).toBe('video');
     expect(contentPreviewKindOf(video('https://example.com/clase.mp4'))).toBe('none');
+  });
+});
+
+describe('a read that finds the access expired', () => {
+  const answers = (...statuses: number[]) => {
+    const fake = vi.fn<PreviewFetch>();
+    for (const status of statuses) {
+      fake.mockResolvedValueOnce(new Response(status === 200 ? 'hola' : '', { status }));
+    }
+    return fake;
+  };
+  const read = (renew: () => Promise<unknown>, fetchFn: PreviewFetch) =>
+    loadContentPreview(
+      'text',
+      '/file',
+      new AbortController().signal,
+      renewingFetch(renew, fetchFn),
+    );
+
+  it('renews and asks once more', async () => {
+    const renew = vi.fn(() => Promise.resolve());
+    const fetchFn = answers(401, 200);
+
+    await expect(read(renew, fetchFn)).resolves.toMatchObject({ kind: 'text', text: 'hola' });
+    expect(renew).toHaveBeenCalledOnce();
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not renew for any other answer', async () => {
+    const renew = vi.fn(() => Promise.resolve());
+
+    await expect(read(renew, answers(403))).rejects.toThrow('403');
+    expect(renew).not.toHaveBeenCalled();
+  });
+
+  it('asks only once more', async () => {
+    const fetchFn = answers(401, 401, 200);
+
+    await expect(read(() => Promise.resolve(), fetchFn)).rejects.toThrow('401');
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not ask again when the session cannot be renewed', async () => {
+    const fetchFn = answers(401, 200);
+
+    await expect(read(() => Promise.reject(new Error('refused')), fetchFn)).rejects.toThrow(
+      'refused',
+    );
+    expect(fetchFn).toHaveBeenCalledOnce();
   });
 });
