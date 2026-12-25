@@ -35,6 +35,57 @@ Quien resuelve una fila la borra en el mismo pull request. Quien encuentra otra,
 De las 11 dudas de `orden-de-implementacion.md` §5, las que siguen abiertas son las de B8, B9, B10, B11 y B12. Al usar el resto de ese archivo,
 comprobá contra el código: es anterior a buena parte de lo implementado.
 
+## Vencimientos y limpiezas
+
+En el sistema viejo muchos vencimientos eran de Redis, un mensaje de Kafka o la duración de una copia guardada en cada servicio. Acá **la fecha
+está en la fila y cada lectura la mira**; una tarea programada borra o cierra después. Si la tarea se atrasa, lo vencido igual no vale.
+
+Lo que ya está bien, para no rehacerlo:
+
+| Qué vence | Cuánto dura | Quién lo limpia |
+|---|---|---|
+| Sesión sin usar, código de ingreso, enlaces por correo, intentos fallidos | 7 días; 5 minutos; 15 minutos o 7 días; 24 horas | `IdentityHousekeepingJob`, 3:30 |
+| Correo que no pudo salir | 15 minutos | `MailRetryTask`; el que sale se borra en el acto |
+| Aviso leído de la campana | 90 días; el no leído no se borra | `NotificationRetentionJob`, 4:00 |
+| Archivo que ningún módulo usa | 7 días | `FileCleanup`, 3:30 (ver B2) |
+| Intento con límite de tiempo | Lo que diga el desafío | `AttemptExpiryJob`, cada minuto: lo entrega con lo guardado |
+| Trabajo que el corrector no devolvió | Su plazo | `LeaseExpiryJob`, cada minuto: vuelve a la cola |
+| Reserva de monedas de una compra (300 s en el viejo) | No existe más | Cobrar y entregar es una sola transacción (`PLAN.md` §11 n.º 86) |
+
+Lo que falta:
+
+| # | Qué pasa | Por qué importa | Cómo resolverlo | Tamaño |
+|---|---|---|---|---|
+| V1 | Los pedidos de conexión con GitHub vencen a los 15 minutos y no se borran nunca (`practical_git_install_flow`) | La tabla solo crece, aunque despacio | Una tarea que borre los vencidos hace más de un día. El callback puede estar usando uno recién vencido (`GitConnectionService.IN_FLIGHT`, 1 hora) | chico |
+| V2 | La salida de cada corrección queda para siempre: hasta 64 KB de `stdout`, 64 KB de `stderr` y 256 KB del plan por entrega (`grading_job`); tampoco se borran las entradas cerradas de `grading_queue_entry` | Es lo que más va a crecer cuando se usen los prácticos | Spec `grading-retencion`: vaciar el texto a los N días y dejar la nota. **Decide el dueño** cuántos días | medio |
+| V3 | Las conversaciones con el tutor (`ai_tutor_message`) y los contadores diarios (`ai_quota_counter`) no se borran | Son textos de alumnos: guardarlos sin plazo es un problema de privacidad | Spec `ai-retencion`. **Decide el dueño** el plazo. Conviene antes de prender la IA | medio |
+| V4 | El chat no borra nada y `PAR-16` y `PAR-17` (conservación) no tienen efecto | El administrador cree que fijó un plazo | Spec `chat-retencion` | medio |
+| V5 | `PAR-24` (vencimiento de sesión) no tiene efecto: la sesión dura 7 días sin usar, fijo por instalación (`IdentitySettings.refreshTtl`) | Lo mismo que V4 | Que `identity` lea el parámetro, o sacarlo. Zona de login: riesgo alto | chico |
+| V6 | Las tareas programadas suponen **una sola instancia** de la aplicación (`PLAN.md` §11 n.º 18 y 38) | Con dos, algunas correrían dos veces a la vez | Nada mientras haya una. Antes de sumar otra, revisar una por una | medio |
+
+## Lo que era Kafka
+
+**No vuelve.** De los 73 usos revisados, 12 eran eventos de verdad; el resto eran llamadas, copias de datos, vencimientos o mensajes que nadie leía. El
+detalle, tópico por tópico y con su reemplazo, está en [`auditoria-kafka.md`](auditoria-kafka.md). Es de antes de escribir varios módulos: si dice que
+algo no tiene spec, comprobalo.
+
+| Para | Hoy se usa |
+|---|---|
+| Pedirle algo a otro módulo o leer un dato suyo | Una llamada a su `spi`, en la misma transacción si hace falta |
+| Avisar algo que ya pasó | Un evento interno, después del commit (`<modulo>/spi/event`) |
+| Algo que tiene que pasar a cierta hora | Una fecha en la fila y una tarea programada |
+| Hablar con el corrector | Una cola en PostgreSQL (`grading_queue_entry`): el corrector pide trabajo por HTTP |
+
+Un evento interno **se pierde** si la aplicación se cae justo después del commit. Por eso, lo que no se puede perder no depende solo de un evento:
+
+| # | Qué falta | Por qué importa | Cómo resolverlo | Tamaño |
+|---|---|---|---|---|
+| K1 | Un aviso de la campana perdido no se recupera (`notifications/plan.md`) | Está aceptado: el dato de fondo (nota, monedas) no se pierde | Nada, salvo que un aviso pase a ser obligatorio: ese necesita una bandeja como la del correo | — |
+| K2 | Seis eventos se publican y nadie los escucha: `ChallengeArchived`, `CohortActivated`, `ProfessorAssigned`, `ProfessorUnassigned`, `LivesMoved` y `PurchaseConfirmed` | Parece que hacen algo y no hacen nada | Usarlos en el módulo que los necesite, o borrarlos | chico |
+| K3 | Avisos del viejo que no se trajeron: subastas y metas de la tienda, corrección manual por vencer, revisión de integridad, incidentes de moderación del chat (filas N1, H10b y T4 de la auditoría) | Quien los usaba no se entera | Escribirlos con la función a la que pertenecen, no antes | medio |
+
+Si algún día otro programa tiene que recibir lo que pasa en AulaQuest, primero va una bandeja de salida en PostgreSQL, como la del correo.
+
 ## Front
 
 | # | Qué pasa | Por qué importa | Cómo resolverlo | Tamaño |
