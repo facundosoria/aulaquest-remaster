@@ -31,6 +31,10 @@ import org.springframework.stereotype.Component;
  *
  * <p>Ante una duda no borra nada: si algo falla al preguntar, si no hay a quién preguntar, si falta en el disco algún
  * archivo en uso, o si la base no conoce ninguno de los que hay (la carpeta es otra, o la base).
+ *
+ * <p>Lo que ningún módulo conoce es casi nada en uso normal (una subida cortada entre el archivo y la fila). Si hay más
+ * que {@link #unknownLimit}, no se borra ninguno de esos: es una base vieja, otra carpeta o un módulo que no contesta por
+ * lo suyo. Lo anotado como borrado se sigue limpiando.
  */
 @Component
 public class FileCleanup {
@@ -38,6 +42,7 @@ public class FileCleanup {
 	/** Lo que dura en el disco lo que ya no se usa: una copia de la base de ayer tiene que encontrar sus archivos. */
 	static final Duration KEEP = Duration.ofDays(7);
 	static final String CRON = "0 30 3 * * *";
+	private static final int MAX_UNKNOWN = 20;
 
 	private static final Logger log = LoggerFactory.getLogger(FileCleanup.class);
 
@@ -85,15 +90,26 @@ public class FileCleanup {
 					missing);
 			return 0;
 		}
-		if (present.stream().noneMatch(id -> known.inUse.contains(id) || known.deleted.containsKey(id))) {
+		long recognized = present.stream().filter(known::knows).count();
+		if (recognized == 0) {
 			log.warn("No se limpian archivos: la base no conoce ninguno de los {} de la carpeta.", present.size());
 			return 0;
+		}
+		// Todos los desconocidos, también los recientes: contando solo los viejos, irían pasando el plazo de a pocos.
+		long unknown = present.size() - recognized;
+		boolean tooManyUnknown = unknown > unknownLimit(recognized);
+		if (tooManyUnknown) {
+			log.error("No se borran los {} archivos que la base no conoce: son demasiados. ¿La carpeta y la base son de "
+					+ "la misma instalación y del mismo día?", unknown);
 		}
 		Instant limit = now.minus(KEEP);
 		store.deleteUnfinished(limit);
 		int deleted = 0;
 		Set<UUID> gone = new HashSet<>();
 		for (DiskFile file : files) {
+			if (tooManyUnknown && !known.knows(file.id())) {
+				continue;
+			}
 			Instant since = known.deleted.getOrDefault(file.id(), file.written());
 			if (!known.inUse.contains(file.id()) && since.isBefore(limit) && delete(file.id())) {
 				deleted++;
@@ -108,6 +124,11 @@ public class FileCleanup {
 		});
 		forget(known, gone);
 		return deleted;
+	}
+
+	/** Cuántos desconocidos se pueden borrar: 20 y no más del 1 % de los que la base conoce, con un mínimo de 1. */
+	static long unknownLimit(long recognized) {
+		return Math.max(1, Math.min(MAX_UNKNOWN, recognized / 100));
 	}
 
 	/** Un disco sin montar o perdido se nota al arrancar y no recién cuando alguien quiere bajar algo. */
@@ -176,5 +197,9 @@ public class FileCleanup {
 
 	private record Known(Set<UUID> inUse, Map<UUID, Instant> deleted,
 			Map<UUID, Map<FileReferences, Set<UUID>>> notes) {
+
+		boolean knows(UUID id) {
+			return inUse.contains(id) || deleted.containsKey(id);
+		}
 	}
 }
