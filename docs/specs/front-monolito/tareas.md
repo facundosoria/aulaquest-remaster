@@ -70,7 +70,7 @@ general, que no coinciden. #145 es esta spec y #157, la imagen de la web.
 | T37 | #178 |
 | T38 | #146 |
 | T39 | #156 |
-| T40 | **todavía no entró**: rama `tarea/front-textos`, sin subir |
+| T40 | el de la rama `tarea/front-textos` |
 
 ## T1 — Modo monolito: configuración, interceptor y errores
 

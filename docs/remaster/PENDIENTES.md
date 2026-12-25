@@ -11,7 +11,7 @@ Al 2026-12-25. Para quien se suma o retoma el trabajo. Quien termina algo de ac�
 | Parte | Estado |
 |---|---|
 | Backend (`backend/`) | Andan cuentas, cursos, material, desafíos teóricos, camino, notas, economía, tienda, comunidad, avisos, chat y reportes |
-| Front (`frontend/app`, modo monolito) | Conectado a todo eso. Faltan los textos (abajo, n.º 1) |
+| Front (`frontend/app`, modo monolito) | Conectado a todo eso, con sus textos en español, inglés y portugués |
 | Desafíos prácticos | **No se pueden usar:** solo está escrita la conexión con GitHub |
 | IA | Está el tutor del intento práctico, sin probar con un proveedor real. Apagada si no se configura |
 | Producción | Preparada en `despliegue/` y [`despliegue.md`](../despliegue.md). Nunca se corrió en un servidor |
@@ -64,7 +64,6 @@ Las instrucciones de `frontend/app/README.md` son del sistema viejo.
 
 | Qué | Estado | Dónde mirar |
 |---|---|---|
-| Textos del front en los tres idiomas | Hechos y probados en la rama `tarea/front-textos`. Esperan que el gate deje de tomar "mil millones", escrito con puntos, por una IP (rama `tarea/gate-ip-miles`; la mergea el dueño). Sin ellos se ven claves como `auth.monolith.accounts.title` | `docs/specs/front-monolito`, T40 |
 | Elegir servidor, dirección, HTTPS, correo y copias | Decide el dueño | [`despliegue.md`](../despliegue.md), "Lo que tenés que decidir" |
 | Migraciones que entran fuera de orden | Decide el dueño: permitirlas o exigir orden. Hoy, en producción, la aplicación no arrancaría | `PLAN.md` §11 n.º 893 |
 | Primera instalación en un Linux real | Sin hacer. Probar correo, certificado, copia, restauración y vuelta atrás | [`despliegue.md`](../despliegue.md) |
