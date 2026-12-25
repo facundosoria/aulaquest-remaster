@@ -196,7 +196,8 @@ archivos de prueba se arman en el test: no se sube material de nadie.
 ## T7 — Borrar y limpiar
 
 - **Depende de:** T10
-- **Puede tocar:** `platform` (la limpieza), `courses` (`FileReferences`), sus tests
+- **Puede tocar:** `platform` (la limpieza), `courses` (`FileReferences`), sus tests; en `identity`, solo la clase que
+  implementa `AllOrganizations` y su consulta de solo lectura (§11 n.º 833)
 - **No puede tocar:** los endpoints
 - **Riesgo:** alto, borra archivos
 - **Qué hacer:** la tarea nocturna como en `plan.md`. **Mira todas las organizaciones** antes de borrar. Y al arrancar,
@@ -206,6 +207,29 @@ archivos de prueba se arman en el test: no se sube material de nadie.
 - **Evidencia:** `LimpiezaDeArchivosIT`, con un archivo subido 60 días antes; roturas: contar los 7 días desde la subida, mirar una sola
   organización, seguir si un módulo falla.
 - **Tamaño estimado:** 330 líneas.
+- **Estado (2026-12-24):** hecha.
+
+  | Criterio | Estado | Test | Rotura que lo pone en rojo |
+  |---|---|---|---|
+  | 14: los 7 días cuentan desde el borrado | comprobado | `LimpiezaDeArchivosIT`, `borra_lo_anotado_...` | contar desde la subida |
+  | 15: lo cortado se borra y la limpieza cortada termina | comprobado | `borra_lo_anotado_...`, `lo_que_dejo_una_limpieza_cortada_...` | no borrar los temporales; no sacar lo que ya no está |
+  | 15: mira todas las organizaciones | comprobado, con una suspendida | `LimpiezaDeArchivosIT` | solo las activas; una sola |
+  | Si un módulo falla o no hay organizaciones, nada | comprobado | `si_una_pregunta_falla_...` | seguir tras la falla |
+  | Carpeta vacía, ajena o incompleta, o base que no conoce nada: nada | comprobado | `si_falta_un_archivo_en_uso_...`, `si_la_base_no_conoce_...` | sin cada uno de los dos controles |
+  | Aviso al arrancar | comprobado el control; el texto en el log, no | `al_arrancar_nota_...` | no mirar la base |
+  | Cohorte dada de baja: sus archivos quedan | comprobado | `LimpiezaDeArchivosIT` | |
+
+  No hay organizaciones "dadas de baja": solo activas y suspendidas.
+
+  Corrección tras la revisión (§11 n.º 875 y 876), en `FileCleanupTest`:
+
+  | Criterio | Estado | Test | Rotura que lo pone en rojo |
+  |---|---|---|---|
+  | Carpeta de otra instalación, base restaurada vieja y módulo sin `FileReferences`: no se borra lo desconocido | comprobado | `una_base_con_un_solo_archivo_...`, `una_base_restaurada_...`, `un_modulo_que_no_contesta_...` | sin el tope |
+  | El tope justo se borra y con uno más, ninguno | comprobado | `el_tope_justo_...`, `el_tope_de_desconocidos_...` | `>=` en vez de `>` |
+  | Lo anotado se sigue limpiando | comprobado | `un_modulo_que_no_contesta_...` | frenar toda la limpieza |
+  | Lo anotado que sigue en uso no se borra | comprobado | `lo_anotado_que_sigue_en_uso_...` | borrar lo anotado sin mirar el uso |
+  | No se siguen subcarpetas enlazadas | comprobado con una unión de Windows | `una_subcarpeta_que_es_un_enlace_...` | volver a `Files::isDirectory` |
 
 ## T8 — Copia, restauración y recorrido
 

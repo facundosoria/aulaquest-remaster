@@ -34,5 +34,8 @@ public interface Contents {
 	@Query("select coalesce(sum(c.sizeBytes), 0) from CourseContent c where c.cohortId = :cohortId")
 	long sumSizeBytes(UUID cohortId);
 
+	@Query("select c.fileId from CourseContent c where c.fileId is not null")
+	List<UUID> findFileIds();
+
 	void deleteBySectionId(UUID sectionId);
 }
