@@ -3,7 +3,6 @@ package com.aulaquest.courses.domain;
 import java.time.Instant;
 import java.util.UUID;
 
-import com.aulaquest.courses.domain.rules.EnrollmentRules;
 import com.aulaquest.courses.domain.rules.RosterCsv;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -88,7 +87,7 @@ public class RosterEntry {
 
 	@Enumerated(EnumType.STRING)
 	@Column(name = "not_sent_reason")
-	private EnrollmentRules.Closed notSentReason;
+	private NotSentReason notSentReason;
 
 	/** Esa cuenta quedó inscripta por esta fila. */
 	public void use(UUID accountId) {
@@ -97,6 +96,7 @@ public class RosterEntry {
 		}
 		this.accountId = accountId;
 		this.status = RosterStatus.ENROLLED;
+		this.notSentReason = null;
 	}
 
 	/** Queda esperando su invitación; una usada o ya encolada no cambia. */
@@ -116,10 +116,11 @@ public class RosterEntry {
 		this.queuedAt = null;
 	}
 
-	/** No se la invita porque no se podría inscribir: el docente ve el motivo y decide cuándo volver a pedirlo. */
-	public void holdBack(EnrollmentRules.Closed reason) {
-		this.status = RosterStatus.NOT_INVITED;
-		this.queuedAt = null;
+	/**
+	 * Sale de la cola sin mandar nada y el docente ve por qué. Queda como estaba: una ya invitada lo sigue estando.
+	 */
+	public void holdBack(NotSentReason reason) {
+		unqueue();
 		this.notSentReason = reason;
 	}
 
@@ -128,7 +129,7 @@ public class RosterEntry {
 		this.queuedAt = now;
 	}
 
-	public EnrollmentRules.Closed notSentReason() {
+	public NotSentReason notSentReason() {
 		return notSentReason;
 	}
 

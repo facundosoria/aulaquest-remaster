@@ -56,7 +56,8 @@ Tests: `PadronIT`, `PadronDeAUnoIT`, `InvitarPadronIT` y `RosterCsvTest` (`./mvn
   `errors: [{field, code}]`. Borrar responde 204; una fila ya usada para inscribir es 409.
 - Invitar en una cohorte que no está activa es 409. Una fila queda `QUEUED`, después `INVITED` o `CANNOT_INVITE`; esta
   última no se reintenta sola: se vuelve a encolar nombrándola. Con la inscripción cerrada o llena no se manda: la
-  fila queda `NOT_INVITED` con `notSentReason` (`NOT_ACTIVE`, `CLOSED` o `FULL`). El aviso a quien ya activó sale
+  fila queda `NOT_INVITED` con `notSentReason` (`NOT_ACTIVE`, `CLOSED` o `FULL`; una ya invitada sigue `INVITED` y muestra el motivo). Con el tope de correos
+  de esa persona gastado, el motivo es `RECENTLY_SENT`, igual para cualquier cuenta. El aviso a quien ya activó sale
   como mucho 3 veces cada 15 minutos por persona. `ACTIVATED` no se guarda ni se filtra (400).
 - El correo sale por la bandeja de salida; en `local`, ver [`invitaciones.md`](invitaciones.md).
 

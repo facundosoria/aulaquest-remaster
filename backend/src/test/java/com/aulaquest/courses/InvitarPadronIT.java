@@ -296,6 +296,103 @@ class InvitarPadronIT {
 	}
 
 	@Test
+	void los_avisos_se_cuentan_por_organizacion() {
+		Aula first = aula();
+		Aula other = aula();
+		String email = correo("en-dos");
+		cuentaActiva(first, email);
+		cuentaActiva(other, email);
+		List<UUID> row = List.of(enLista(first, email));
+		for (int round = 0; round < 3; round++) {
+			encolar(first, row);
+			assertThat(sender.sendBatch()).isEqualTo(1);
+			pasaUnMinuto();
+		}
+
+		enLista(other, email);
+		encolar(other);
+
+		assertThat(sender.sendBatch()).isEqualTo(1);
+		assertThat(estado(other, email)).isEqualTo("INVITED");
+	}
+
+	@Test
+	void el_contador_de_avisos_no_se_limpia_antes_de_los_15_minutos() {
+		Aula aula = aula();
+		String email = correo("antes-de-hora");
+		cuentaActiva(aula, email);
+		List<UUID> row = List.of(enLista(aula, email));
+		for (int round = 0; round < 3; round++) {
+			encolar(aula, row);
+			assertThat(sender.sendBatch()).isEqualTo(1);
+			pasaUnMinuto();
+		}
+
+		jdbc.update("update courses_invitation_notice set window_started_at = window_started_at - interval '14 minutes'");
+		encolar(aula, row);
+
+		assertThat(sender.sendBatch()).isZero();
+		assertThat(mails.countTo(email)).isEqualTo(3);
+	}
+
+	@Test
+	void con_la_inscripcion_cerrada_la_ya_invitada_sigue_invitada_y_al_inscribirse_se_va_el_motivo() {
+		Aula aula = aula();
+		Cursos.Cuenta student = cursos.cuenta(aula.escuela(), Role.STUDENT, "Cerrada");
+		String email = correoDe(student);
+		List<UUID> row = List.of(enLista(aula, email));
+		encolar(aula);
+		sender.sendBatch();
+		jdbc.update("update courses_cohort set enrollment_deadline = current_date - 2 where id = ?", aula.cohort());
+
+		encolar(aula, row);
+		assertThat(sender.sendBatch()).isZero();
+
+		assertThat(estado(aula, email)).isEqualTo("INVITED");
+		assertThat(mostrado(aula, email)).containsEntry("status", "ACTIVATED").containsEntry("notSentReason", "CLOSED");
+		assertThat(encolar(aula)).isZero();
+		jdbc.update("update courses_cohort set enrollment_deadline = null where id = ?", aula.cohort());
+		inscribir(aula, student, "1");
+		assertThat(mostrado(aula, email)).containsEntry("status", "ENROLLED").containsEntry("notSentReason", null);
+	}
+
+	@Test
+	void con_el_tope_gastado_el_docente_ve_el_mismo_motivo_sea_como_sea_la_cuenta() {
+		Aula aula = aula();
+		String active = correo("tope-activa");
+		cuentaActiva(aula, active);
+		String pending = correo("tope-pendiente");
+		invitarAMano(aula.escuela(), pending);
+		UUID account = jdbc.queryForObject("select id from identity_account where organization_id = ? and email = ?",
+				UUID.class, aula.escuela().id(), pending);
+		for (int i = 0; i < 3; i++) {
+			aula.escuela().as(Role.ADMIN).post().uri("/api/v1/accounts/{id}/invitation", account).exchange()
+					.expectStatus().isNoContent();
+		}
+		List<UUID> row = List.of(enLista(aula, active));
+		for (int round = 0; round < 3; round++) {
+			encolar(aula, row);
+			sender.sendBatch();
+			pasaUnMinuto();
+		}
+		encolar(aula, row);
+		enLista(aula, pending);
+		encolar(aula);
+
+		assertThat(sender.sendBatch()).isZero();
+
+		assertThat(mostrado(aula, active)).containsEntry("notSentReason", "RECENTLY_SENT");
+		assertThat(mostrado(aula, pending)).containsEntry("status", "NOT_INVITED")
+				.containsEntry("notSentReason", "RECENTLY_SENT");
+	}
+
+	/** Una cuenta de alumno ya activada, con ese correo. */
+	private void cuentaActiva(Aula aula, String email) {
+		UUID account = cursos.cuenta(aula.escuela(), Role.STUDENT, "Activa").id();
+		jdbc.update("update identity_account set email = ? where id = ?", email, account);
+	}
+
+	@Test
 	void una_falla_pasajera_de_la_base_se_reintenta_y_no_descarta_la_fila() {
 		for (String state : List.of("40P01", "55P03", "40001")) {
 			Aula aula = aula();
