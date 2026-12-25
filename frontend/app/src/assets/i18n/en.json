@@ -22692,7 +22692,8 @@
         "REGULAR": "Regular",
         "NOT_REGULAR": "Not regular",
         "DROPPED_OUT": "Dropped out"
-      }
+      },
+      "studentNumberLabel": "Student ID {{ number }}"
     },
     "import": {
       "errors": {

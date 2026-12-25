@@ -22692,7 +22692,8 @@
         "REGULAR": "Regular",
         "NOT_REGULAR": "Libre",
         "DROPPED_OUT": "Abandonó"
-      }
+      },
+      "studentNumberLabel": "Legajo {{ number }}"
     },
     "import": {
       "errors": {

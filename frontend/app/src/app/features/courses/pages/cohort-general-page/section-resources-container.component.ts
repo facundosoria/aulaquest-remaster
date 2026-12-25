@@ -1187,6 +1187,23 @@ export class SectionResourcesContainerComponent {
   }
 
   /**
+   * Monolith: a file is read by the browser itself, which renews no session. Its address is asked
+   * for first, which does. The tab opens inside the click so that the browser does not block it;
+   * a link to another site, or a click that asks for something else, stays as it is.
+   */
+  openMonolithFile(event: MouseEvent, content: CourseContent): void {
+    if (content.externalUrl || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const popup = window.open('', '_blank');
+    if (!popup) return;
+    event.preventDefault();
+    popup.opener = null;
+    this.contentService.getDownloadUrl(content.id, true).subscribe({
+      next: download => popup.location.replace(download.url),
+      error: () => popup.close(),
+    });
+  }
+
+  /**
    * Opens a file, or a YouTube or Vimeo video, in the viewer page of the course, with the way back
    * to this page. The viewer shows it inside the page when the browser can, and offers the new tab
    * and the download. A GitHub repository opens in its own browser.

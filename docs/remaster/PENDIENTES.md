@@ -97,10 +97,7 @@ Es lo más grande que falta. Va en este orden, porque cada paso necesita el ante
 
 | Qué pasa | Dónde |
 |---|---|
-| El front hace tres pedidos a direcciones viejas que dan 404. No se vio que rompan nada | `/api/roadmap/courses/:id/challenges` (foro), `/api/llm/v1/help/features` (alumno), `/api/market/courses/catalog/summary` (docente) |
-| "Legajo" queda en español en inglés y portugués, cuando el alumno no tiene nombre | `enrollments.adapter.ts` y `roster.adapter.ts` |
 | La planilla no enlaza al intento anulado | `GradesheetService.java` |
-| Una imagen o descarga abierta con la sesión vencida no la renueva | `docs/specs/front-monolito/tareas.md`, T16 |
 | Tests del front que ya fallaban antes de conectar el monolito | `courses.service`, `cohort-ai-credits-page`, `course-cohort-form-modal`, `problem-details.model`, `password-scorer` y varios de `roadmap` |
 | La evidencia de cada tarea del front está en su pull request, no en la spec | tabla de `docs/specs/front-monolito/tareas.md` |
 

@@ -22692,7 +22692,8 @@
         "REGULAR": "Regular",
         "NOT_REGULAR": "Livre",
         "DROPPED_OUT": "Desistiu"
-      }
+      },
+      "studentNumberLabel": "Registro acadêmico {{ number }}"
     },
     "import": {
       "errors": {

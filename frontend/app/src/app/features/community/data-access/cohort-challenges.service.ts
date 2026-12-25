@@ -1,11 +1,12 @@
 import { HttpContext } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 
-import { Observable, map } from 'rxjs';
+import { Observable, map, of } from 'rxjs';
 
 import { HttpGenericService } from '../../../core/http/http-generic.service';
 import { SKIP_ERROR_TOAST } from '../../../core/interceptors/auth.interceptor';
 import { ApiResponse } from '../../../core/models/api-response.model';
+import { MONOLITH } from '../../../core/monolith/monolith-mode';
 import { CohortChallenge } from './community.models';
 
 /** Roadmap path, relative to `environment.apiUrl` (gateway prefix `/api/roadmap`). */
@@ -19,9 +20,12 @@ const INLINE_FAILURE = { context: new HttpContext().set(SKIP_ERROR_TOAST, true) 
 @Injectable({ providedIn: 'root' })
 export class CohortChallengesService {
   private readonly http = inject(HttpGenericService);
+  protected readonly monolith = MONOLITH;
 
   /** All published challenges of the cohort, ordered by title. */
   list(cohortId: string): Observable<CohortChallenge[]> {
+    // The monolith has no challenge resolutions: nothing to name nor to offer.
+    if (this.monolith) return of([]);
     return this.http
       .get<ApiResponse<CohortChallenge[]>>(challengesPath(cohortId), INLINE_FAILURE)
       .pipe(map(response => response.data));

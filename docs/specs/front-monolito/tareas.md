@@ -247,9 +247,9 @@ general, que no coinciden. #145 es esta spec y #157, la imagen de la web.
 - **Qué hacer:** Traducir el contenido del curso.
 - **Listo cuando:** criterio 5 de la spec: el docente suma sección, enlace y archivo; el alumno los ve y descarga; `git gate` en verde.
 - **Evidencia:** pendiente.
-- **Pendiente:** con el acceso vencido justo en ese momento, las imágenes y los botones "Abrir en pestaña nueva"
-  y "Descargar" fallan: son pedidos del navegador a la URL del archivo, que no pasan por la renovación. Es raro,
-  porque el temporizador renueva antes. El texto, el PDF y las tablas ya reintentan.
+- **Acceso vencido (resuelto después):** la dirección de un archivo se pide preguntando antes quién es, lo que renueva
+  la sesión; vale para las imágenes, "Abrir en pestaña nueva", "Descargar" y los enlaces de la sección. Queda sin
+  cubrir abrir en otra pestaña un enlace de la sección con el botón del medio o con Ctrl.
 
 ## T17 — Banco de preguntas
 

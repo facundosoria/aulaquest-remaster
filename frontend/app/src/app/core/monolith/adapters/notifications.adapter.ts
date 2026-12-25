@@ -6,7 +6,7 @@ import type { AdapterRoute } from '../adapter';
 export interface Notice {
   id: string;
   kind: string;
-  category: 'CHALLENGES' | 'COINS' | 'COMMUNITY';
+  category: 'CHALLENGES' | 'COINS' | 'COMMUNITY' | 'ACCOUNT';
   title: string;
   body: string;
   link: string | null;
@@ -15,12 +15,19 @@ export interface Notice {
 }
 
 /** The front groups coins under Mercado. */
-const CATEGORY = { CHALLENGES: 'CHALLENGES', COINS: 'MARKET', COMMUNITY: 'COMMUNITY' } as const;
+const CATEGORY = {
+  CHALLENGES: 'CHALLENGES',
+  COINS: 'MARKET',
+  COMMUNITY: 'COMMUNITY',
+  // Shown under the System filter.
+  ACCOUNT: 'ACCOUNT',
+} as const;
 
 /** The monolith points at routes the front names differently. */
 export function frontLink(link: string | null): string | null {
   if (!link) return null;
   return link
+    .replace(/^\/terms$/, '/accept-terms')
     .replace(/^\/accounting\/([^/?]+)$/, '/accounting?course=$1')
     .replace(/^(\/courses\/[^/]+\/challenges\/[^/?]+)$/, '$1/intro');
 }
