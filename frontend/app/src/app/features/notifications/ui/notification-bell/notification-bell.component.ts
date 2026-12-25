@@ -1,4 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -124,6 +125,7 @@ interface PeekState {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class NotificationBellComponent {
+  protected readonly monolith = MONOLITH;
   readonly service = inject(NotificationsService);
   private readonly i18n = inject(I18nPort);
   private readonly format = inject(RegionalFormatService);

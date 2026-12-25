@@ -18,6 +18,7 @@ import {
   type GenericRadioOption,
 } from '@2026-p4-fe/ui';
 
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 import { OverlayFocusDirective } from '../../../../core/a11y/overlay-focus.directive';
 import { I18nPort, TPipe } from '../../../../core/i18n';
 import { resetFormOnOpenChange } from '../modal-form-reset/modal-form-reset';
@@ -154,7 +155,11 @@ export class ReportModalComponent {
   }
 
   protected readonly reasonOptions = computed<GenericRadioOption[]>(() =>
-    REPORT_REASONS.map(value => ({ value, label: this.message(reasonLabelKey(value)) })),
+    // Duplicates do not exist in the monolith.
+    REPORT_REASONS.filter(value => !MONOLITH || value !== 'DUPLICATE').map(value => ({
+      value,
+      label: this.message(reasonLabelKey(value)),
+    })),
   );
 
   protected readonly subtitle = computed(() => {

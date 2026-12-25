@@ -161,6 +161,8 @@ import {
   shownGradeOf,
   type AttemptItemRecapItem,
 } from '../../../data-access/node-feedback.service';
+import { MONOLITH } from '../../../../../core/monolith/monolith-mode';
+import { AnnulledNoticeComponent } from '../../../monolith/annulled-notice.component';
 
 /** How long the page waits after the last change before autosaving (HU61). */
 export const AUTOSAVE_DELAY_MS = 1000;
@@ -315,6 +317,7 @@ const storeMode = (attemptId: string, mode: ChosenMode): void => {
 @Component({
   selector: 'app-attempt-page',
   imports: [
+    AnnulledNoticeComponent,
     OverlayFocusDirective,
     ArcadeWalkwayComponent,
     AttemptResultComponent,
@@ -468,6 +471,12 @@ const storeMode = (attemptId: string, mode: ChosenMode): void => {
            (the attempt, what it earned or cost, the items it consumed) and "Ver mis respuestas". -->
       <ng-template #attemptOutcome>
         @if (result(); as attempt) {
+          @if (monolith && !local()) {
+            <app-monolith-annulled-notice
+              [attemptId]="attempt.attemptId"
+              (annulledChange)="annulled.set($event)"
+            />
+          }
           @if (attempt.status !== 'GRADED' && confirmedReward(); as step) {
             <app-attempt-reward
               [step]="step"
@@ -502,23 +511,26 @@ const storeMode = (attemptId: string, mode: ChosenMode): void => {
               tabindex="0"
               [hidden]="outcomeTab() !== 'reward'"
             >
-              <app-attempt-summary
-                [result]="attempt"
-                [reward]="confirmedReward()"
-                [items]="attemptItems()"
-                [itemsLoading]="itemsLoading()"
-                [questionCount]="view()?.questions?.length ?? 0"
-                [answersVisible]="submittedAnswersVisible() !== false"
-                [knownAttemptNumber]="listedAttemptNumber()"
-                [progress]="challengeProgress()"
-                (viewAnswers)="selectOutcomeTab('review')"
-              >
-                @if (local()) {
-                  <generic-button variant="ghost" (click)="restart()">
-                    {{ restartLabel() | t }}
-                  </generic-button>
-                }
-              </app-attempt-summary>
+              <!-- An annulled attempt did not pass nor earn anything: the summary would say it did. -->
+              @if (!annulled()) {
+                <app-attempt-summary
+                  [result]="attempt"
+                  [reward]="confirmedReward()"
+                  [items]="attemptItems()"
+                  [itemsLoading]="itemsLoading()"
+                  [questionCount]="view()?.questions?.length ?? 0"
+                  [answersVisible]="submittedAnswersVisible() !== false"
+                  [knownAttemptNumber]="listedAttemptNumber()"
+                  [progress]="challengeProgress()"
+                  (viewAnswers)="selectOutcomeTab('review')"
+                >
+                  @if (local()) {
+                    <generic-button variant="ghost" (click)="restart()">
+                      {{ restartLabel() | t }}
+                    </generic-button>
+                  }
+                </app-attempt-summary>
+              }
             </section>
             @if (reviewOpened()) {
               <section
@@ -1619,6 +1631,9 @@ const storeMode = (attemptId: string, mode: ChosenMode): void => {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AttemptPageComponent {
+  protected readonly monolith = MONOLITH;
+  protected readonly annulled = signal(false);
+
   readonly navigationOrigin = inject(NavigationHistoryService).challengeOrigin;
 
   protected readonly reviewHelp = PRACTICAL_REVIEW_HELP_TOPICS.review;

@@ -31,6 +31,10 @@ export interface ChallengeIntro {
   coins: number | null;
   itemsAllowed: boolean | null;
   llmAllowed: boolean | null;
+  /** Monolith only: the free attempts the student has left; it never says the configured total. */
+  freeAttemptsLeft?: number | null;
+  /** Monolith only: an approved challenge puts no life at stake any more. */
+  alreadyPassed?: boolean;
 }
 
 /**

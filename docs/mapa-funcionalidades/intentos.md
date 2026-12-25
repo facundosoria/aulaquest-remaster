@@ -47,6 +47,10 @@ paga monedas y XP y pone o devuelve la vida en juego.
 
 ## Cómo se llega
 
+Pantalla (modo monolito): El alumno ve que su intento quedó anulado.
+
+Pantalla (modo monolito): El docente anula un intento desde el detalle de la entrega.
+
 Solo backend. Abrir, entregar y lo propio: alumno validado de la cohorte
 (`challenges.attempts.self`). Ver un intento ajeno: personal con papel en la cohorte
 (`challenges.results.read`); el resto, 404.

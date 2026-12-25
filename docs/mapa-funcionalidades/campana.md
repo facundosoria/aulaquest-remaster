@@ -41,6 +41,8 @@ una compra, el premio de un desafío, las vidas, ni los eventos de `courses` (`d
 
 ## Cómo se llega
 
+Pantalla (modo monolito): La campana y la pantalla de avisos consultan por sondeo.
+
 Solo backend, con sesión de cualquier rol (`@Authenticated`: no hay permisos nuevos). Cada cuenta ve solo lo suyo.
 
 Código: `backend/.../notifications` (`NotificationController`, `NotificationService`; `Inbox` es el único que

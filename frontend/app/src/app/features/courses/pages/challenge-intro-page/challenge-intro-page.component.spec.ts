@@ -1711,4 +1711,39 @@ describe('ChallengeIntroPageComponent', () => {
       expect(root().textContent).toContain('Abrí el desafío desde el mapa');
     });
   });
+
+  describe('an attempt with no free ones left', () => {
+    const enter = (lives: number, extra: Partial<ChallengeIntro> = {}) => {
+      intro.set({ ...INTRO, freeAttemptsLeft: 0, ...extra });
+      accounting.set({ courses: [{ courseId: 'course-1', lives, maxLives: 3, coins: 0 }] });
+      fixture = TestBed.createComponent(ChallengeIntroPageComponent);
+      fixture.componentRef.setInput('challengeId', 'challenge-1');
+      fixture.componentRef.setInput('nodeId', 'node-7');
+      fixture.componentRef.setInput('nodeType', 'theoretical-challenge');
+      fixture.detectChanges();
+    };
+    const ask = () => {
+      startButton().click();
+      askFor(open.mock.calls.at(-1)![0], []);
+    };
+    const warning = () => root().querySelector('[data-life-stake]')?.textContent?.trim();
+
+    it('does not start without free lives, and says why', () => {
+      enter(0);
+      expect(startButton().disabled).toBe(true);
+      expect(root().textContent).toContain('No te quedan vidas libres.');
+    });
+
+    it('warns of nothing once the challenge was passed', () => {
+      enter(3, { alreadyPassed: true });
+      ask();
+      expect(warning()).toBeUndefined();
+    });
+
+    it('warns of nothing while free attempts are left', () => {
+      enter(3, { freeAttemptsLeft: 1 });
+      ask();
+      expect(warning()).toBeUndefined();
+    });
+  });
 });

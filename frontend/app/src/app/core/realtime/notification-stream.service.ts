@@ -1,5 +1,7 @@
 import { Injectable, InjectionToken, inject, signal, type Signal } from '@angular/core';
 
+import { MONOLITH } from '../monolith/monolith-mode';
+
 /** Opens the notification SSE connection. Tests replace it. */
 export type NotificationEventSourceFactory = (url: string, withCredentials: boolean) => EventSource;
 
@@ -9,12 +11,17 @@ export const NOTIFICATION_EVENT_SOURCE_FACTORY = new InjectionToken<Notification
     providedIn: 'root',
     factory: (): NotificationEventSourceFactory => {
       return (url: string, withCredentials: boolean): EventSource =>
-        new EventSource(url, { withCredentials });
+        MONOLITH ? silentEventSource() : new EventSource(url, { withCredentials });
     },
   },
 );
 
 export const NOTIFICATION_STREAM_URL = '/api/notifications/stream';
+
+/** The monolith pushes nothing: no request, and its readers poll instead. */
+function silentEventSource(): EventSource {
+  return { addEventListener: () => undefined, close: () => undefined } as unknown as EventSource;
+}
 
 /** Pseudo event type of the unnamed SSE messages. */
 const MESSAGE_TYPE = 'message';

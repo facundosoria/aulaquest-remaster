@@ -88,6 +88,8 @@ import { isKeyAuthoredType } from '../../../challenges/practical-challenges/data
 import { ChallengeIntroService } from '../../data-access/challenge-intro.service';
 import { CohortContextFacade } from '../../data-access/cohort-context.facade';
 import { CohortGradesService } from '../../data-access/cohort-grades.service';
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
+import { freeLivesOf } from '../../data-access/student-courses.models';
 
 /** Read error statuses that a retry cannot fix: the challenge is not there for this student. */
 const UNAVAILABLE_STATUSES = new Set([403, 404]);
@@ -145,7 +147,8 @@ export class ChallengeIntroPageComponent {
     const hasLevelData = course !== undefined && !course.xpUnavailable;
     return balance
       ? {
-          lives: balance.lives,
+          // The monolith opens an attempt against the lives not already held by another one.
+          lives: MONOLITH ? freeLivesOf(balance) : balance.lives,
           maxLives: balance.maxLives,
           showLifeHearts: balance.maxLives <= MAX_VISIBLE_LIFE_HEARTS,
           level: hasLevelData ? course.level : undefined,
@@ -456,6 +459,7 @@ export class ChallengeIntroPageComponent {
   /** Whether the challenge is already approved: repeating it earns nothing and costs no life. */
   readonly alreadyPassed = computed(() => {
     const challenge = this.ownChallenge();
+    if (this.data()?.alreadyPassed) return true;
     return challenge?.verdict === 'PASSED' || challenge?.status === 'COMPLETED';
   });
 
@@ -481,6 +485,8 @@ export class ChallengeIntroPageComponent {
    * several nodes can warn early or late. It only feeds the warning; the gate and the Motor decide.
    */
   readonly attemptsLeft = computed<number | null>(() => {
+    const reported = this.data()?.freeAttemptsLeft;
+    if (typeof reported === 'number') return reported;
     if (!this.historyReady()) return null;
     return attemptsLeftOf(this.effectiveRetries(), this.attemptsUsed());
   });
@@ -524,6 +530,27 @@ export class ChallengeIntroPageComponent {
         this.effectiveAttemptKind(),
       ),
   );
+
+  /**
+   * The life the next attempt puts at stake, for the entry question; null when it stakes none.
+   * Only when the server reports how many free attempts are left: then none left is certain.
+   * `lives` is null when the balance could not be read.
+   */
+  readonly lifeStake = computed<{ lives: number | null } | null>(() => {
+    const data = this.data();
+    if (
+      data?.freeAttemptsLeft !== 0 ||
+      this.running() ||
+      this.awaitingCorrection() ||
+      this.alreadyPassed() ||
+      !nextAttemptRisksLife(0, this.livesPolicyKind(), this.effectiveAttemptKind())
+    ) {
+      return null;
+    }
+    const id = this.cohortId();
+    const balance = this.accounting.userAccounting.value()?.courses.find(c => c.courseId === id);
+    return { lives: balance ? freeLivesOf(balance) : null };
+  });
 
   /** Whether the node is an exam (boss): the attempt opens as an exam, without lives at stake. */
   readonly isExam = computed(() => this.nodeType() === 'boss');
@@ -639,8 +666,13 @@ export class ChallengeIntroPageComponent {
   /** Why the student cannot enter right now, in the gate's words; null when it allows the entry. */
   readonly gateRefusal = computed(() => {
     const eligibility = this.gate.hasValue() ? this.gate.value() : null;
-    if (!eligibility || eligibility.eligible) return null;
-    return this.attempts.gateRefusalText(eligibility.reason, this.cohortId());
+    if (eligibility && !eligibility.eligible) {
+      return this.attempts.gateRefusalText(eligibility.reason, this.cohortId());
+    }
+    // No free life for the one the attempt would hold: the server refuses, so it is said first.
+    return this.lifeStake()?.lives === 0
+      ? this.attempts.gateRefusalText('no_lives', this.cohortId())
+      : null;
   });
 
   readonly opening = this.attempts.opening;
@@ -742,6 +774,8 @@ export class ChallengeIntroPageComponent {
   constructor() {
     // A refusal left by an earlier visit would disable the start button of this one.
     this.attempts.clearNotAvailable();
+    // The warning names the lives of now, not the ones read before the last attempt.
+    if (MONOLITH) this.accounting.refresh();
   }
 
   /** Opens (or resumes) the attempt with the same command the roadmap node used to send. */

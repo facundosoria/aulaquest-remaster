@@ -12,6 +12,8 @@ import { I18nPort } from '../../../../core/i18n';
 import { skipErrorToast } from '../../../../core/interceptors/auth.interceptor';
 import { ApiError, type ErrorTypeSlug } from '../../../../core/models/problem-details.model';
 import { ToastService } from '../../../../core/services/toast.service';
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
+import { pollWhileVisible } from '../../../../core/monolith/polling';
 import {
   NotificationSoundEngineService,
   resolveSoundKindFromCategory,
@@ -38,6 +40,9 @@ export {
 } from '../../../../core/realtime/notification-stream.service';
 
 const NOTIFICATIONS_API = '/api/notifications';
+
+/** How often the bell asks the monolith, which pushes nothing. */
+const BELL_POLL_MS = 30_000;
 
 /** Notice types of the terms of service: `TERMS_VERSION_SCHEDULED`, `..._SCHEDULE_CANCELLED`, ... */
 const TERMS_NOTICE_PREFIX = 'TERMS_VERSION_';
@@ -97,6 +102,8 @@ export class NotificationsService {
   private markAllReadWarned = false;
   private readonly stream = inject(NotificationStreamService);
   private streamListening = false;
+  private streamReaders = 0;
+  private stopPolling: (() => void) | null = null;
   private readonly soundEngine = inject(NotificationSoundEngineService);
   private readonly mute = inject(NotificationMuteService);
   private readonly channel =
@@ -318,6 +325,8 @@ export class NotificationsService {
       }
       this.stream.on('message', consume);
     }
+    this.streamReaders += 1;
+    if (MONOLITH) this.stopPolling ??= pollWhileVisible(BELL_POLL_MS, () => this.poll());
     return this.stream.connect();
   }
 
@@ -326,7 +335,20 @@ export class NotificationsService {
    * The connection closes only after the last subscriber leaves.
    */
   disconnectStream(): void {
+    this.streamReaders = Math.max(0, this.streamReaders - 1);
+    if (this.streamReaders === 0) {
+      this.stopPolling?.();
+      this.stopPolling = null;
+    }
     this.stream.disconnect();
+  }
+
+  /** The count, and the open bell's list so a new notice shows without closing it. */
+  private poll(): void {
+    this.fetchUnreadCount();
+    if (this.isPanelOpenState() && !this.bellFeed.isLoading()) {
+      this.bellFeed.fetch(0, this.bellFeed.pageSize);
+    }
   }
 
   openPanel(): void {

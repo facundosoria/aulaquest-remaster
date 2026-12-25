@@ -19,6 +19,8 @@ Un alumno que se quedó sin vidas abre el desafío de un nodo de recuperación y
 
 ## Cómo se llega
 
+Pantalla (modo monolito): Antes de empezar se avisa la vida en juego y los intentos gratis.
+
 Solo backend, como alumno validado. El intento se abre y se entrega como cualquier otro
 ([`intentos.md`](intentos.md)).
 

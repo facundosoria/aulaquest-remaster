@@ -32,6 +32,7 @@ import {
   EMPTY_NOTIFICATION_FILTERS,
   type NotificationFilters,
 } from '../../data-access/notification-filters';
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 
 /** Wait after the last keystroke before searching, so each letter is not a request. */
 export const SEARCH_DEBOUNCE_MS = 300;
@@ -68,6 +69,8 @@ export const FILTER_TABS = NOTIFICATION_FILTER_TABS;
 })
 export class NotificationFiltersComponent {
   private readonly i18n = inject(I18nPort);
+  /** The monolith only filters by unread: no category tabs, search nor dates. */
+  protected readonly monolith = MONOLITH;
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
 
   /** Filters currently applied by the owner. */
