@@ -6,8 +6,8 @@ acá es para preparar; nada se hizo todavía en un servidor real.
 Son tres contenedores: la base (PostgreSQL), el backend y la web (nginx). Solo la web se publica; la web le pasa al
 backend lo que empieza con `/api`. Los archivos están en `despliegue/`.
 
-Las imágenes se construyen. **Con el front que hay hoy en `develop` todavía no se puede usar la aplicación desde el
-navegador:** las pantallas entran de a partes (ver "El front", al final).
+La web que arman trae el front en modo monolito: qué pantallas tiene y qué conviene probar antes está en "El front", al
+final.
 
 ## Qué necesita el servidor
 
@@ -199,12 +199,16 @@ No incluye el **worker de corrección** (`grader/`): todavía no se habilita en 
 `dc build` arma la web con `despliegue/front.Dockerfile`: compila primero la librería `frontend/ui-kit` y después la
 aplicación con la configuración `monolith-produccion` (la de producción, en modo monolito).
 
-**Qué sirve esa imagen depende de qué pantallas haya en `develop`** (el plan, en `docs/specs/front-monolito/tareas.md`):
+**No despliegues la web hasta que entre `front-textos` (T40).** Sin esa rama, las pantallas del modo monolito muestran
+claves de traducción crudas (por ejemplo, `auth.monolith.accounts.title`) en lugar de los textos.
 
-- En `develop` (al 2026-12-25): la base del modo monolito; mis cursos y abrir uno; crear y activar un curso; sus secciones,
-  enlaces y archivos; y el banco de preguntas.
-- Falta el resto, empezando por **entrar** y **activar la cuenta**. El enlace del primer administrador abre una pantalla
-  que todavía no está: con la web de `develop` no se puede usar la aplicación.
+**Qué sirve esa imagen:** las pantallas conectadas al monolito (el detalle, en `docs/specs/front-monolito/tareas.md`):
+entrar, activar la cuenta, registrarse e inscribirse con código, términos, administración de cuentas, parámetros y
+ajustes, cursos y sus secciones, banco de preguntas, desafíos, camino, billetera y tienda, notas y progreso,
+participantes, comunidad, avisos y chat. Lo que el monolito no tiene se oculta.
+
+Antes de abrirla a los usuarios, probá con correo real la activación de la cuenta (incluido el enlace del primer
+administrador): los recorridos del front se hicieron con cuentas de prueba ya activadas.
 
 Cosas a saber:
 
