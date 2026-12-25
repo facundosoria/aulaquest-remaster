@@ -108,6 +108,18 @@ da 400 igual con y sin número; con `AULAQUEST_IDENTITY_TERMS_ENFORCED=false` se
   pasar si nadie implementa `OpenAttempts` **o si lanza**, poner la anotación en un quinto endpoint.
 - **Tamaño estimado:** 380 líneas.
 
+**Comprobada el 2026-12-24** (decisiones: `PLAN.md` §11 n.º 819, 840 y 841). Cada rotura se hizo a propósito y el test falló.
+
+| Criterio | Test | Rotura |
+|---|---|---|
+| 10 | `EndpointsFrenadosIT.de_todo_lo_que_pide_sesion_...`, `EndpointAccessInterceptorTest` | Sacar cada una de las cuatro exenciones, de a una |
+| 13 (interceptor) | `EndpointAccessInterceptorTest.con_la_clave_inicial_...` | — |
+| 20 (interceptor) | `EndpointsFrenadosIT.los_cuatro_del_intento_...`, `EndpointAccessInterceptorTest.el_intento_...` | Que la marca alcance sin preguntar; aceptar ajeno, cerrado, en corrección o vencido; dejar pasar sin quien conteste o si lanza; la marca en un quinto endpoint |
+
+De la revisión: `EndpointsFrenadosIT` falla también con un endpoint declarado sin método HTTP (se probó agregando uno).
+
+Nada frena todavía: `termsPending` es falso para todos. Por eso no se probó por HTTP; lo hace T5.
+
 ## T5 — Prender el freno
 
 - **Depende de:** T4
@@ -122,6 +134,23 @@ da 400 igual con y sin número; con `AULAQUEST_IDENTITY_TERMS_ENFORCED=false` se
 - **Evidencia:** `TermsRuleTest`, `FrenoDeTerminosIT`, `TerminarIntentoFrenadoIT`, `NadieAfueraIT`; roturas: mirar solo la
   última versión, mostrar la fecha de la última en vez de la más cercana, frenar durante el plazo, ignorar la llave.
 - **Tamaño estimado:** 380 líneas.
+
+**Comprobada el 2026-12-24** (decisiones: `PLAN.md` §11 n.º 843 y 844; medición en §12). Cada rotura se hizo a propósito y el test falló.
+
+| Criterio | Test | Rotura |
+|---|---|---|
+| 9 | `FrenoDeTerminosIT.dentro_del_plazo_...` | Frenar durante el plazo |
+| 12 | `FrenoDeTerminosIT.publicar_otra_...` | Mirar solo la última versión; mostrar la fecha de la última |
+| 13 | `FrenoDeTerminosIT.con_la_clave_inicial_...` | — |
+| 14 y 15 | `NadieAfueraIT` | — |
+| 16 | `FrenoDeTerminosIT.con_la_exigencia_apagada_...`, `TermsRuleTest` | Ignorar la llave |
+| 20 | `TerminarIntentoFrenadoIT` | las de T4 |
+
+De la revisión: si la consulta de los términos falla, `me` contesta sin `terms`
+(`FrenoDeTerminosIT.si_la_consulta_...`; rotura: sacar la captura del error, y el test falló).
+
+Con la app levantada: dentro del plazo `me` lo dice y todo anda; vencido, 403 `terms-not-accepted`, quien publicó sigue
+administrando, y al aceptar el pedido siguiente anda.
 
 ## T6 — Avisar en la campana
 
@@ -148,3 +177,12 @@ da 400 igual con y sin número; con `AULAQUEST_IDENTITY_TERMS_ENFORCED=false` se
 - **Listo cuando:** pasa contra la app levantada, dos veces seguidas, con los demás recorridos en verde + gate en verde.
 - **Evidencia:** `e2e/tests/terminos.spec.ts`. El vencimiento del plazo queda en los tests con el reloj de prueba.
 - **Tamaño estimado:** 180 líneas.
+
+**Comprobada el 2026-12-24.** Contra la app levantada con una base y una casilla propias: `npx playwright test` dos veces
+seguidas, 80 en verde y 1 salteado (el del tutor) en cada una, sin líneas `ERROR` en el log.
+
+| Criterio | Test | Rotura |
+|---|---|---|
+| Publicar, activar aceptando, ver lo que falta y aceptarlo | `e2e/tests/terminos.spec.ts` | `GET /auth/me` sin `terms`: el recorrido falla |
+
+El vencimiento del plazo y el aviso en la campana (T6) no los toca este recorrido: quedan en los tests del backend.

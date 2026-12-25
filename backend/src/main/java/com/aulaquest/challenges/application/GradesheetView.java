@@ -8,6 +8,7 @@ import java.util.UUID;
 import com.aulaquest.challenges.domain.rules.CourseGrade;
 import com.aulaquest.challenges.domain.rules.GradeNotice;
 import com.aulaquest.challenges.spi.ChallengeStatus;
+import com.aulaquest.courses.spi.StudentFinalStatus;
 import org.springframework.data.domain.Page;
 
 /** La planilla de una cohorte: las columnas y una página de filas. */
@@ -16,8 +17,9 @@ public record GradesheetView(List<Column> challenges, Page<Row> students) {
 	public record Column(UUID id, String title, boolean mandatory, ChallengeStatus status) {
 	}
 
+	/** {@code finalStatus}: la condición que cargó el docente, o {@code null}. No sale de la nota final. */
 	public record Row(UUID accountId, String firstNames, String lastNames, String studentNumber, Instant enrolledAt,
-			BigDecimal finalScore, CourseGrade.Status finalGradeStatus, List<Cell> cells) {
+			BigDecimal finalScore, CourseGrade.Status finalGradeStatus, StudentFinalStatus finalStatus, List<Cell> cells) {
 	}
 
 	/**

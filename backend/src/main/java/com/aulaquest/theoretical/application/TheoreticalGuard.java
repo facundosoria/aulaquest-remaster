@@ -6,7 +6,6 @@ import java.util.function.Predicate;
 
 import com.aulaquest.courses.spi.CohortDirectory;
 import com.aulaquest.courses.spi.CohortMemberships;
-import com.aulaquest.courses.spi.CohortStatus;
 import com.aulaquest.courses.spi.CohortSummary;
 import com.aulaquest.courses.spi.StaffRole;
 import com.aulaquest.platform.spi.error.ProblemException;
@@ -39,10 +38,13 @@ class TheoreticalGuard {
 		return cohort;
 	}
 
-	/** Como {@link #require}, y además la cohorte no puede estar archivada: su banco y sus desafíos no se tocan. */
+	/**
+	 * Como {@link #require}, y además la cohorte no puede estar archivada: su banco y sus desafíos no se tocan. Corre en
+	 * la transacción de quien escribe y deja la cohorte tomada para compartir, así un archivo a la vez no se cruza.
+	 */
 	CohortSummary requireWritable(UUID cohortId, AuthenticatedUser user, Predicate<TheoreticalAccess> allowed) {
 		CohortSummary cohort = require(cohortId, user, allowed);
-		if (cohort.status() == CohortStatus.ARCHIVED) {
+		if (!memberships.confirmOpen(cohortId)) {
 			throw new ProblemException(ProblemType.CONFLICT, "La cohorte está archivada.");
 		}
 		return cohort;
