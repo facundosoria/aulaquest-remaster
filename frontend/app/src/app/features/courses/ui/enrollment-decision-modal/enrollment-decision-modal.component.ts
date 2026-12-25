@@ -133,11 +133,14 @@ export class EnrollmentDecisionModalComponent {
   private readonly i18n = inject(I18nPort);
 
   protected readonly monolith = MONOLITH;
-  /** The monolith keeps a rejection for good, and the confirmation says so. */
-  readonly subtitleKey = computed(
-    () =>
-      `courses.decisionModal.subtitles.${this.monolith && this.mode() === 'reject' ? 'rejectFinal' : this.mode()}`,
-  );
+  /** The monolith keeps a rejection for good, and the confirmation says so once it has the text. */
+  readonly subtitleKey = computed(() => {
+    this.i18n.lang();
+    const final = 'courses.decisionModal.subtitles.rejectFinal';
+    return this.monolith && this.mode() === 'reject' && this.i18n.has(final)
+      ? final
+      : `courses.decisionModal.subtitles.${this.mode()}`;
+  });
 
   readonly whoLine = computed(() =>
     [this.who().fullName, this.who().email].filter(Boolean).join(' · '),

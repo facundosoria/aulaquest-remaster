@@ -24,3 +24,16 @@ describe('enrollment decision modal in the monolith', () => {
     expect(textFor(false)).not.toContain('Ana Paz');
   });
 });
+
+describe('rejection subtitle without its own text', () => {
+  it('never shows a translation key', () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideSpanishI18n()] });
+    const fixture = TestBed.createComponent(EnrollmentDecisionModalComponent);
+    Object.assign(fixture.componentInstance, { monolith: true });
+    fixture.componentRef.setInput('mode', 'reject');
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('courses.');
+  });
+});
