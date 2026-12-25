@@ -1,6 +1,6 @@
 # Tareas: términos legales
 
-**Propuesta, sin aprobar.** Identificador para el gate: `identity-terminos/T<n>`. Cada tarea es un pull request de unas 400
+**Aprobada por el dueño (2026-12-24).** Identificador para el gate: `identity-terminos/T<n>`. Cada tarea es un pull request de unas 400
 líneas con sus tests.
 
 Orden: T1 → T2 → T3 → T4 → T5 → T7. T6 va después de T2 y puede ir en paralelo con T3 a T5. **T5 no se junta sin T4:** T4
@@ -23,6 +23,17 @@ ejemplo ni documento lleva un texto que parezca legal. La fecha de la migración
   su `id` (el caso de Ana y Bruno).
 - **Tamaño estimado:** 420 líneas.
 
+**Comprobada el 2026-12-24** (decisiones: `PLAN.md` §11 n.º 810 a 812). Cada rotura se hizo a propósito y el test falló.
+
+| Criterio | Test | Rotura |
+|---|---|---|
+| 2 | `PublicarTerminosIT` (`el_administrador_guarda_...`, `solo_el_administrador_...`) | Publicar sin guardar la aceptación |
+| 3 | `PublicarTerminosIT.lo_que_no_cumple_...`, `TermsTextTest` | — |
+| 4 | `PublicarTerminosIT.con_un_borrador_que_ya_no_es_...`, `PublicarTerminosConcurrenteIT` | No mirar la revisión; no mirar el `id`; no bloquear la organización |
+
+De la revisión (§11 n.º 842): `TermsTextTest` rechaza lo que no se ve y lo que invierte la lectura; roturas: volver a
+`isBlank()` solo y aceptar `U+202E`, y el test falló.
+
 ## T2 — Leer y aceptar
 
 - **Depende de:** T1
@@ -35,6 +46,21 @@ ejemplo ni documento lleva un texto que parezca legal. La fecha de la migración
 - **Evidencia:** `TerminosIT`, `AceptarTerminosIT`, `ConstanciaDeTerminosIT`; roturas: mostrar el borrador, aceptar una
   versión vieja, no contar a quien aceptó una posterior, contar en "falta" las cuentas pendientes o dadas de baja, leer la versión de otra organización.
 - **Tamaño estimado:** 380 líneas.
+
+**Comprobada el 2026-12-24** (decisiones: `PLAN.md` §11 n.º 813 a 815). Cada rotura se hizo a propósito y el test falló.
+
+| Criterio | Test | Rotura |
+|---|---|---|
+| 1 (leer) | `TerminosIT.sin_texto_publicado_...` | Mostrar un borrador |
+| 5 | `TerminosIT.la_vigente_es_la_ultima_...` | — |
+| 11 | `AceptarTerminosIT` | Aceptar una versión vieja; no tragar la constancia repetida |
+| 17 | `ConstanciaDeTerminosIT.dar_de_baja_...` | — |
+| 18 | `ConstanciaDeTerminosIT.se_cuentan_...` | No contar la posterior; contar pendientes, suspendidas y bajas |
+
+"Leer la versión de otra organización" no se probó rompiéndolo: lo impide `@TenantId`.
+
+Roturas sumadas tras la revisión (criterios 5 y 17): un `DELETE` de una versión, devolver la vigente cuando se pide otra,
+listar solo la última constancia propia y borrar las constancias al dar de baja. El test falló en las cuatro.
 
 ## T3 — Aceptar al activar la cuenta
 
@@ -49,6 +75,20 @@ ejemplo ni documento lleva un texto que parezca legal. La fecha de la migración
 - **Evidencia:** `ActivarConTerminosIT`; roturas: gastar el enlace al rechazar, mirar el número antes que el enlace, activar
   sin guardar la constancia.
 - **Tamaño estimado:** 280 líneas.
+
+**Comprobada el 2026-12-24** (decisiones: `PLAN.md` §11 n.º 816 a 818). Cada rotura se hizo a propósito y el test falló.
+
+| Criterio | Test (`ActivarConTerminosIT`) | Rotura |
+|---|---|---|
+| 1 (activar) | `sin_texto_publicado_se_activa_como_siempre_...` | — |
+| 6 | `sin_el_numero_o_con_uno_viejo_...` | Gastar el enlace al rechazar; activar sin guardar la constancia |
+| 7 | `un_enlace_que_no_sirve_contesta_lo_mismo_...` | Mirar el número antes que el enlace |
+| 8 | `el_primer_administrador_y_el_alumno_de_la_lista_...` | Activar sin guardar la constancia |
+| 16 (activar) | `con_la_exigencia_apagada_...` | — |
+
+La llave apagada se prueba armando el servicio a mano: otra configuración sería otro arranque de Spring.
+Con la app levantada: sin texto se activa; publicado, 409 sin número y 204 con la vigente; el enlace inventado o usado
+da 400 igual con y sin número; con `AULAQUEST_IDENTITY_TERMS_ENFORCED=false` se activa sin número y sale el aviso.
 
 ## T4 — El freno y sus exenciones, sin prenderlo
 
@@ -68,6 +108,18 @@ ejemplo ni documento lleva un texto que parezca legal. La fecha de la migración
   pasar si nadie implementa `OpenAttempts` **o si lanza**, poner la anotación en un quinto endpoint.
 - **Tamaño estimado:** 380 líneas.
 
+**Comprobada el 2026-12-24** (decisiones: `PLAN.md` §11 n.º 819, 840 y 841). Cada rotura se hizo a propósito y el test falló.
+
+| Criterio | Test | Rotura |
+|---|---|---|
+| 10 | `EndpointsFrenadosIT.de_todo_lo_que_pide_sesion_...`, `EndpointAccessInterceptorTest` | Sacar cada una de las cuatro exenciones, de a una |
+| 13 (interceptor) | `EndpointAccessInterceptorTest.con_la_clave_inicial_...` | — |
+| 20 (interceptor) | `EndpointsFrenadosIT.los_cuatro_del_intento_...`, `EndpointAccessInterceptorTest.el_intento_...` | Que la marca alcance sin preguntar; aceptar ajeno, cerrado, en corrección o vencido; dejar pasar sin quien conteste o si lanza; la marca en un quinto endpoint |
+
+De la revisión: `EndpointsFrenadosIT` falla también con un endpoint declarado sin método HTTP (se probó agregando uno).
+
+Nada frena todavía: `termsPending` es falso para todos. Por eso no se probó por HTTP; lo hace T5.
+
 ## T5 — Prender el freno
 
 - **Depende de:** T4
@@ -82,6 +134,23 @@ ejemplo ni documento lleva un texto que parezca legal. La fecha de la migración
 - **Evidencia:** `TermsRuleTest`, `FrenoDeTerminosIT`, `TerminarIntentoFrenadoIT`, `NadieAfueraIT`; roturas: mirar solo la
   última versión, mostrar la fecha de la última en vez de la más cercana, frenar durante el plazo, ignorar la llave.
 - **Tamaño estimado:** 380 líneas.
+
+**Comprobada el 2026-12-24** (decisiones: `PLAN.md` §11 n.º 843 y 844; medición en §12). Cada rotura se hizo a propósito y el test falló.
+
+| Criterio | Test | Rotura |
+|---|---|---|
+| 9 | `FrenoDeTerminosIT.dentro_del_plazo_...` | Frenar durante el plazo |
+| 12 | `FrenoDeTerminosIT.publicar_otra_...` | Mirar solo la última versión; mostrar la fecha de la última |
+| 13 | `FrenoDeTerminosIT.con_la_clave_inicial_...` | — |
+| 14 y 15 | `NadieAfueraIT` | — |
+| 16 | `FrenoDeTerminosIT.con_la_exigencia_apagada_...`, `TermsRuleTest` | Ignorar la llave |
+| 20 | `TerminarIntentoFrenadoIT` | las de T4 |
+
+De la revisión: si la consulta de los términos falla, `me` contesta sin `terms`
+(`FrenoDeTerminosIT.si_la_consulta_...`; rotura: sacar la captura del error, y el test falló).
+
+Con la app levantada: dentro del plazo `me` lo dice y todo anda; vencido, 403 `terms-not-accepted`, quien publicó sigue
+administrando, y al aceptar el pedido siguiente anda.
 
 ## T6 — Avisar en la campana
 

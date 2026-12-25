@@ -78,6 +78,9 @@ logging:
     # encabezado o el encabezado Cookie entero, con la sesión (PLAN.md §11 n.º 264).
     org.apache.coyote.http11.Http11Processor: warn
     org.apache.tomcat.util.http.parser.Cookie: warn
+    # Si el arranque falla, Spring copia en un WARN el mensaje de la excepción como texto, sin la excepción: con una
+    # migración que falla lleva el valor de la base. La falla queda igual en "Application run failed" (n.º 873).
+    org.springframework.boot.web.server.servlet.context: error
 
 server:
   port: ${AULAQUEST_PORT:8080}
@@ -89,8 +92,8 @@ server:
       # Los pedidos que se atienden a la vez; los demás esperan su turno. Atado al pool de arriba.
       max: 40
     # Lo que Tomcat descarta de un pedido rechazado sin leerlo; si queda más, corta la conexión y el
-    # cliente puede perder el 413. Va por encima del tope más grande de BodyLimitFilter (5 MiB).
-    max-swallow-size: 6MB
+    # cliente puede perder el 413. Va por encima del tope más grande de BodyLimitFilter (20 MiB).
+    max-swallow-size: 21MB
   error:
     include-stacktrace: never
     include-message: never
@@ -112,6 +115,9 @@ management:
 
 aulaquest:
   version: "@project.version@"
+  files:
+    # La carpeta de los archivos subidos. Vacía, los archivos están apagados (503) y lo demás anda igual.
+    dir: ${AULAQUEST_FILES_DIR:}
   security:
     # Orígenes del front, separados por coma. Un pedido que modifica desde otro origen se rechaza.
     allowed-origins: ${AULAQUEST_ALLOWED_ORIGINS}
@@ -132,6 +138,9 @@ aulaquest:
     jwt:
       # Clave de firma del token de acceso: 32 bytes o más. Cambiarla cierra todas las sesiones.
       secret: ${AULAQUEST_JWT_SECRET}
+    terms:
+      # Si hay un texto publicado, activar una cuenta exige aceptarlo. En false nadie queda frenado.
+      enforced: true
   chat:
     encryption:
       # El texto de los mensajes se guarda cifrado (AES-256-GCM). Claves "id:base64,...", de 32 bytes al azar cada una

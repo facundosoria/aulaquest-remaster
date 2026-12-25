@@ -19,12 +19,16 @@ import com.aulaquest.identity.domain.Organization;
 import com.aulaquest.identity.domain.PasswordPolicy;
 import com.aulaquest.identity.domain.Role;
 import com.aulaquest.identity.domain.SecretToken;
+import com.aulaquest.identity.domain.TermsAcceptance;
+import com.aulaquest.identity.domain.TermsVersion;
 import com.aulaquest.identity.domain.port.AccountChanges;
 import com.aulaquest.identity.domain.port.Accounts;
 import com.aulaquest.identity.domain.port.OneTimeTokens;
 import com.aulaquest.identity.domain.port.Organizations;
 import com.aulaquest.identity.domain.port.PasswordHasher;
 import com.aulaquest.identity.domain.port.RowLocks;
+import com.aulaquest.identity.domain.port.TermsAcceptances;
+import com.aulaquest.identity.domain.port.TermsVersions;
 import com.aulaquest.identity.spi.StudentInvitations;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
@@ -32,6 +36,8 @@ import com.aulaquest.platform.spi.mail.MailSender;
 import com.aulaquest.platform.spi.security.AuthenticatedUser;
 import com.aulaquest.platform.spi.tenant.TenantScope;
 import org.hibernate.exception.ConstraintViolationException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -46,6 +52,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class InvitationService implements StudentInvitations {
 
+	private static final Logger log = LoggerFactory.getLogger(InvitationService.class);
+
 	private final Organizations organizations;
 	private final Accounts accounts;
 	private final AccountChanges changes;
@@ -56,6 +64,9 @@ public class InvitationService implements StudentInvitations {
 	private final AttemptGuard attempts;
 	private final MailSender mail;
 	private final IdentitySettings settings;
+	private final TermsVersions termsVersions;
+	private final TermsAcceptances termsAcceptances;
+	private final TermsSettings termsSettings;
 	private final Clock clock;
 	private final TransactionTemplate write;
 	/**
@@ -66,7 +77,8 @@ public class InvitationService implements StudentInvitations {
 
 	public InvitationService(Organizations organizations, Accounts accounts, AccountChanges changes,
 			OneTimeTokens tokens, Parameters parameters, RowLocks locks, PasswordHasher passwordHasher, AttemptGuard attempts, MailSender mail,
-			IdentitySettings settings, Clock clock, PlatformTransactionManager transactions) {
+			IdentitySettings settings, TermsVersions termsVersions, TermsAcceptances termsAcceptances,
+			TermsSettings termsSettings, Clock clock, PlatformTransactionManager transactions) {
 		this.organizations = organizations;
 		this.accounts = accounts;
 		this.changes = changes;
@@ -77,6 +89,12 @@ public class InvitationService implements StudentInvitations {
 		this.attempts = attempts;
 		this.mail = mail;
 		this.settings = settings;
+		this.termsVersions = termsVersions;
+		this.termsAcceptances = termsAcceptances;
+		this.termsSettings = termsSettings;
+		if (!termsSettings.enforced()) {
+			log.warn("La exigencia de los términos está apagada (aulaquest.identity.terms.enforced=false).");
+		}
 		this.clock = clock;
 		this.write = new TransactionTemplate(transactions);
 		this.unusableHash = passwordHasher.hash(SecretToken.newValue());
@@ -272,11 +290,14 @@ public class InvitationService implements StudentInvitations {
 
 	/**
 	 * Activa la cuenta pendiente con la clave que elige la persona. No abre una sesión. Lo que se rechaza por la
-	 * clave o por el dominio no gasta el enlace.
+	 * clave, por el dominio o por los términos no gasta el enlace.
 	 *
 	 * <p>Bloquea la cuenta y después el token, y decide con la hora de después de tener los dos.
+	 *
+	 * @param termsVersion la versión de los términos que aceptó, o {@code null}
+	 * @throws ProblemException 409 {@code terms-outdated} si hay un texto publicado y no aceptó el vigente
 	 */
-	public void activate(String token, String password) {
+	public void activate(String token, String password, Integer termsVersion) {
 		// Vale igual para cualquier enlace: no dice nada del que se presentó.
 		PasswordPolicy.problemWith(password).ifPresent(problem -> {
 			throw new ProblemException(ProblemType.VALIDATION_ERROR, problem);
@@ -297,10 +318,25 @@ public class InvitationService implements StudentInvitations {
 				throw invalidLink();
 			}
 			requireAllowedDomain(account.email());
+			// Después del enlace: a uno que no sirve no se le dice nada de los términos.
+			acceptTerms(account, termsVersion, now);
 			link.use(now);
 			account.changePassword(newHash);
 			account.activate();
 		}));
+	}
+
+	/** Guarda la constancia de la vigente. Sin ningún texto publicado no hay nada que aceptar. */
+	private void acceptTerms(Account account, Integer number, Instant now) {
+		TermsVersion current = termsVersions.findFirstByOrderByNumberDesc().orElse(null);
+		if (current == null) {
+			return;
+		}
+		if (number != null && number == current.number()) {
+			termsAcceptances.save(new TermsAcceptance(account.id(), current, TermsAcceptance.Step.ACTIVATION, now));
+		} else if (termsSettings.enforced()) {
+			TermsAcceptanceService.requireCurrent(current, number);
+		}
 	}
 
 	/** Si el token es un enlace de activación vivo de una organización que no está suspendida. */

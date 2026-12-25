@@ -1,7 +1,7 @@
 # Challenges-notas: corregir y anular una nota, y la planilla de la cohorte
 
-**Estado: el dueño decidió las preguntas 1, 2 y 4 el 2026-12-24; con eso queda aprobada la primera entrega hasta T3 (T1,
-T10, T2 y T3).** Falta su respuesta a la 3, que es de la planilla. Función n.º 5 de las que faltan. Sigue a
+**Estado: el dueño decidió las cuatro preguntas el 2026-12-24** (la 3, después de aprobar hasta T3; con ella quedan
+aprobadas T6 y T7). Función n.º 5 de las que faltan. Sigue a
 `docs/specs/challenges/` y a `docs/specs/theoretical-correccion/`, que dejó afuera corregir una nota ya
 publicada.
 
@@ -117,7 +117,8 @@ práctico que decida una aprobación**. No necesita la planilla: el docente lleg
 - Una vida que se liberó porque el alumno fue retirado no vuelve a jugarse si lo reinscriben
   (`docs/specs/courses/spec.md`, "Reinscripción"): corregir ese intento no la saca.
 - El premio va con su intento: si se anula **o se baja** el que pagó y hay otro aprobado, el desafío sigue aprobado
-  pero el premio no pasa al otro. El docente lo ve antes de confirmar y puede compensar a mano.
+  pero el premio no pasa al otro. El docente lo ve antes de confirmar y puede compensar a mano. *Confirmado por el dueño,
+  2026-12-24:* deshacer una baja hecha por error tampoco devuelve las monedas si hay otro intento aprobado.
 
 **La cuenta de las monedas.** Una sola regla, para cerrar, corregir y anular:
 
@@ -157,7 +158,8 @@ Casos, con un premio de 100. "Pagado" y "no recuperado" son del intento A, despu
 Lo de antes queda en el historial.
 
 **Bajar una nota con otro intento aprobado sí saca la vida que ese intento puso en juego**, a propósito: es la regla del
-viejo, por intento, y el docente lo ve antes de confirmar. No perderla vale solo para el que estaba abierto y se cierra
+viejo, por intento, y el docente lo ve antes de confirmar. *Confirmado por el dueño, 2026-12-24:* anular un aprobado con
+una vida en juego también la hace perder. No perderla vale solo para el que estaba abierto y se cierra
 con el desafío ya aprobado.
 
 ### Si el alumno tiene otro intento abierto de ese desafío
@@ -283,7 +285,8 @@ o el cierre. La cuenta y los saldos no se ven afectados.
 **Repetir y a la vez**
 
 18. El mismo pedido dos veces, también a la vez, deja un cambio y da la misma respuesta; el mismo
-    identificador con otro contenido es 409.
+    identificador con otro contenido es 409. La excepción es `finalStatusLoaded`: es un aviso calculado al responder y
+    puede cambiar en el reintento si la condición se cargó entre medio (`PLAN.md` §11 n.º 797).
 19. Dos docentes que parten de la misma revisión: uno gana y el otro recibe 409 con la revisión actual.
 20. Mientras el alumno gasta monedas o se le cierra otro intento, una corrección no deja saldo negativo ni
     un resultado que no coincida con sus intentos.
@@ -302,7 +305,7 @@ o el cierre. La cuenta y los saldos no se ven afectados.
 2. **Quién corrige y anula**, también los prácticos. *Decidido, 2026-12-24: sí a lo recomendado.* El docente y el gestor con papel en la cohorte, igual que la
    corrección de abiertas, y no el administrador. En el viejo, la nota total de un teórico la cambiaba solo el docente;
    anular y revertir, el docente y el administrador.
-3. **La nota final.** *Abierta; frena T6.* Recomiendo la regla del viejo: promedio de obligatorios, aprueba con 60, y lo no
-   rendido no baja el promedio pero deja la cursada "en curso". ¿Es la que usa la cátedra?
+3. **La nota final.** *Decidido, 2026-12-24.* La nota final es el promedio de los desafíos obligatorios, se aprueba con
+   60, y lo no rendido no baja la nota pero deja el curso "en curso".
 4. **La vida de un intento a medio hacer**, si mientras tanto le aprueban otro del mismo desafío. *Decidido,
    2026-12-24: sí a lo recomendado.* No la pierde aunque desapruebe: ya tiene el desafío aprobado.
