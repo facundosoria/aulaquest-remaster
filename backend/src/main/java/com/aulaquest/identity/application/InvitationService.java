@@ -146,12 +146,12 @@ public class InvitationService implements StudentInvitations {
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
 	public Result invite(String email, String firstNames, String lastNames) {
-		return deliver(email, firstNames, lastNames).result();
+		return deliver(email, firstNames, lastNames, false).result();
 	}
 
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
-	public Delivery deliver(String email, String firstNames, String lastNames) {
+	public Delivery deliver(String email, String firstNames, String lastNames, boolean selfRequested) {
 		UUID organizationId = TenantScope.current()
 				.orElseThrow(() -> new IllegalStateException("No hay una organización en el hilo."));
 		// Con la organización tomada, las invitaciones de este camino van de a una: la segunda ya ve la cuenta que
@@ -169,7 +169,8 @@ public class InvitationService implements StudentInvitations {
 				.flatMap(found -> locks.lockAccount(found.id()))
 				.filter(account -> account.status() != AccountStatus.DEACTIVATED);
 		if (live.isPresent()) {
-			return inviteExisting(organization, live.get());
+			return inviteExisting(organization, live.get(),
+					selfRequested ? AttemptLimit.REGISTRATION_RESEND : AttemptLimit.INVITATION_RESEND);
 		}
 		if (lastDeactivationOf(normalizedEmail).isPresent()) {
 			return new Delivery(Result.BLOCKED, false);
@@ -180,7 +181,7 @@ public class InvitationService implements StudentInvitations {
 	}
 
 	/** Con la cuenta tomada. */
-	private Delivery inviteExisting(Organization organization, Account account) {
+	private Delivery inviteExisting(Organization organization, Account account, AttemptLimit resends) {
 		if (account.status() == AccountStatus.SUSPENDED) {
 			return new Delivery(Result.BLOCKED, false);
 		}
@@ -190,8 +191,8 @@ public class InvitationService implements StudentInvitations {
 		if (account.status() != AccountStatus.PENDING_EMAIL) {
 			return new Delivery(Result.ALREADY_ACTIVE, false);
 		}
-		// El mismo cupo que el reenvío a mano. Agotado no se manda nada y el último enlace sigue sirviendo.
-		if (attempts.exceeded(organization.id(), AttemptLimit.INVITATION_RESEND, account.id().toString())) {
+		// El cupo del reenvío a mano, o el propio de quien se registra. Agotado no se manda nada y el último enlace sigue sirviendo.
+		if (attempts.exceeded(organization.id(), resends, account.id().toString())) {
 			return new Delivery(Result.INVITED, false);
 		}
 		replaceLink(organization, account);

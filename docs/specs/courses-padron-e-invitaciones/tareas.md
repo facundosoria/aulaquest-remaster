@@ -241,6 +241,22 @@ docente; que el gestor nunca pueda volver a invitar.
 - **Reintento (revisión de T3, H1):** ante el 409 o la `DataIntegrityViolationException` de `StudentInvitations.invite`,
   reintentar **una vez** en una transacción nueva antes de dar el pedido por fallado, con su test.
 - **Tamaño estimado:** 380 líneas.
+- **Evidencia entregada (2026-12-24), `RegistroPropioIT`** (decisiones: `PLAN.md` §11 n.º 829 y 850 a 853):
+
+  | Criterio | Test | Rotura que lo hace fallar |
+  |---|---|---|
+  | 12, la misma respuesta | `todos_los_casos_reciben_la_misma_respuesta` | Contestar otra cosa con la cola llena |
+  | 12, antes de buscar | `la_respuesta_sale_antes_de_buscar_nada` | Buscar antes de contestar |
+  | 13 | `quien_esta_en_la_lista_..._un_solo_enlace_...` | — |
+  | 13 y 21 | `fuera_de_la_lista_suspendida_o_dada_de_baja_...` | De las cuentas, en `InvitarPadronIT` (T4) |
+  | 14 | `el_cuarto_pedido_..._es_429_...` | Contar solo los que están en la lista |
+  | Reintento y el log sin correo | `ante_un_choque_al_invitar_reintenta_...` | De la tarea de envío, en `InvitarPadronIT` |
+  | n.º 852 | `quien_fue_retirado_de_la_cohorte_...` | No saltear a quien ya tiene inscripción |
+  | n.º 855 | `registrarse_no_le_gasta_al_administrador_los_reenvios` | Un solo cupo para los dos |
+  | 12, con la cola llena y estando en la lista | `todos_los_casos_reciben_la_misma_respuesta` | Buscar dentro del pedido con la cola llena |
+
+  Además de lo que dice "Puede tocar", la cola se arma en `identity/infrastructure/IdentityConfig` y la fila de la
+  lista suma la columna `self_requested`.
 
 ## T7 — De punta a punta
 
@@ -252,3 +268,19 @@ docente; que el gestor nunca pueda volver a invitar.
 - **Listo cuando:** el recorrido pasa contra la app levantada + gate en verde.
 - **Evidencia:** `e2e/tests/padron-y-registro.spec.ts`.
 - **Tamaño estimado:** 200 líneas.
+
+## T9 — Lugares del tope para el registro
+
+**Sin hacer.** Sale de la revisión de T6.
+
+- **Depende de:** T4, T6
+- **Puede tocar:** `courses`, su migración, sus tests, mapa
+- **No puede tocar:** `identity`, `platform`
+- **Riesgo:** alto, manda correos a personas
+- **Qué hacer:** hoy el registro y los envíos del docente comparten los 20 por minuto en orden de llegada, y una lista
+  de 350 demora unos 17 minutos a quien pide su acceso (y al revés: muchos pedidos demoran al docente). Reservar lugares:
+  el registro primero, con hasta 5 de los 20; lo que el registro no use queda para el resto.
+- **Listo cuando:** con una tanda grande en cola, un pedido de registro sale en el minuto siguiente; muchos pedidos de
+  registro no toman más de 5 lugares si hay envíos del docente esperando; el total sigue siendo 20 + gate en verde.
+- **Evidencia:** `InvitarPadronIT`; roturas: sin reserva, sin tope para el registro.
+- **Tamaño estimado:** 150 líneas.

@@ -179,7 +179,8 @@ public class RosterSender {
 			return Outcome.NOT_SENT;
 		}
 		Instant now = time.now();
-		StudentInvitations.Delivery delivery = students.deliver(entry.email(), entry.firstNames(), entry.lastNames());
+		StudentInvitations.Delivery delivery = students.deliver(entry.email(), entry.firstNames(), entry.lastNames(),
+				entry.selfRequested());
 		switch (delivery.result()) {
 			case INVITED -> {
 				// Con el tope de enlaces agotado no salió nada: ni figura como enviada ni gasta lugar.
