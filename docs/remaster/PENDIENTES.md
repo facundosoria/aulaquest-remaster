@@ -6,7 +6,8 @@ Al 2026-12-25. Para quien se suma o retoma el trabajo. Quien termina algo de ac�
 - Las reglas para trabajar: [`AGENTS.md`](../../AGENTS.md).
 - Dónde está cada funcionalidad y cómo probarla: [`mapa-funcionalidades`](../mapa-funcionalidades/README.md).
 - Lo que está apagado, lo que falta por módulo y todas las flags: [`FUNCIONES-Y-FLAGS.md`](FUNCIONES-Y-FLAGS.md).
-- Lo que hay que arreglar, con su prioridad: [`DEUDA-TECNICA.md`](DEUDA-TECNICA.md).
+- Lo que hay que arreglar, con su prioridad: [`DEUDA-TECNICA.md`](DEUDA-TECNICA.md). Ahí también está qué reemplazó a Kafka
+  y qué falta en vencimientos y limpiezas.
 
 ## Dónde estamos
 
