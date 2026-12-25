@@ -6,7 +6,7 @@ acá es para preparar; nada se hizo todavía en un servidor real.
 Son tres contenedores: la base (PostgreSQL), el backend y la web (nginx). Solo la web se publica; la web le pasa al
 backend lo que empieza con `/api`. Los archivos están en `despliegue/`.
 
-Las tres imágenes se construyen. **Con el front que hay hoy en `develop` todavía no se puede usar la aplicación desde el
+Las imágenes se construyen. **Con el front que hay hoy en `develop` todavía no se puede usar la aplicación desde el
 navegador:** las pantallas entran de a partes (ver "El front", al final).
 
 ## Qué necesita el servidor
