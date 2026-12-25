@@ -3,12 +3,12 @@ import { AuthService } from '../../../../../core/auth/auth.service';
 import { providePermissionsFromAuthRole } from '../../testing-permissions';
 import { CohortContextFacade } from '../../../../courses/data-access/cohort-context.facade';
 import { HttpErrorResponse } from '@angular/common/http';
-import { signal } from '@angular/core';
+import { computed, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
-import { beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 
 import { GenericConfirmModal, GenericDrawer, GenericInput, GenericTextarea } from '@2026-p4-fe/ui';
 
@@ -2547,6 +2547,37 @@ describe('ManualCorrectionPageComponent', () => {
           host(fixture).querySelector('[data-ai-note]')?.textContent?.replace(/\s+/g, ' ').trim(),
         ).toBe('Tu clave de IA está suspendida. Corregila a mano.');
       });
+    });
+  });
+
+  describe('a queue that stops answering while it is on screen', () => {
+    // As Angular's resources do: `value()` throws while the resource is in error.
+    const failing = <T>(value: () => T, error: () => Error | undefined) =>
+      computed(() => {
+        const failure = error();
+        if (failure) {
+          throw failure;
+        }
+        return value();
+      });
+
+    afterEach(() => {
+      service.pending.value = pendingValue;
+      service.pendingByContent.value = countValue;
+    });
+
+    it('shows the load error instead of freezing the screen (and the way to the login)', () => {
+      service.pending.value = failing(pendingValue, pendingError) as typeof pendingValue;
+      service.pendingByContent.value = failing(countValue, countError) as typeof countValue;
+      pendingValue.set([answer()]);
+      const fixture = render('content-1');
+
+      pendingError.set(new Error('session over'));
+      countError.set(new Error('session over'));
+
+      expect(() => fixture.detectChanges()).not.toThrow();
+      expect(host(fixture).querySelector('app-correction-grade-form')).toBeNull();
+      expect(host(fixture).querySelector('generic-empty-state')).not.toBeNull();
     });
   });
 });

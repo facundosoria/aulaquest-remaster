@@ -19,6 +19,7 @@ export interface SessionClaims {
   onb: boolean;
   organizationId?: string | null;
   organizationSlug?: string | null;
+  organizationName?: string;
   /** A terms version blocks this account right now (never accepted, or past its enforcementDate). */
   termsReacceptanceRequired: boolean;
   /** A newer terms version exists that this account hasn't accepted or dismissed yet. */
@@ -235,6 +236,8 @@ export interface MeResponse {
   role: Role;
   organizationId?: string | null;
   organizationSlug?: string | null;
+  /** Sent only by the monolith, which publishes the name of an organization with the session. */
+  organizationName?: string;
   accountStatus: AccountStatus;
   mustChangePassword: boolean;
   firstLogin: boolean;

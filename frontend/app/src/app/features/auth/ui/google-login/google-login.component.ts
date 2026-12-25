@@ -14,6 +14,7 @@ import { ApiError } from '../../../../core/models/problem-details.model';
 import { LoginFlowState } from '../../../../core/services/login-flow-state.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { AuthStageController } from '../auth-stage/auth-stage.controller';
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 
 const ERROR_KEYS: Record<string, string> = {
   'google-not-linked': 'auth.google.errors.notLinked',
@@ -37,16 +38,18 @@ const ERROR_KEYS: Record<string, string> = {
   imports: [GoogleButtonComponent, TPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="google">
-      <p class="or" aria-hidden="true">{{ 'auth.google.or' | t }}</p>
-      <app-google-button
-        [label]="'auth.google.continue' | t"
-        gisText="continue_with"
-        [busy]="loading()"
-        (credential)="signIn($event)"
-        (unavailable)="onUnavailable()"
-      />
-    </div>
+    @if (offered) {
+      <div class="google">
+        <p class="or" aria-hidden="true">{{ 'auth.google.or' | t }}</p>
+        <app-google-button
+          [label]="'auth.google.continue' | t"
+          gisText="continue_with"
+          [busy]="loading()"
+          (credential)="signIn($event)"
+          (unavailable)="onUnavailable()"
+        />
+      </div>
+    }
   `,
   styleUrl: './google-login.component.css',
 })
@@ -59,6 +62,9 @@ export class GoogleLoginComponent {
   private readonly loginFlowState = inject(LoginFlowState);
   /** Present when the page renders inside the auth stage; without it every change is immediate. */
   private readonly stage = inject(AuthStageController, { optional: true });
+
+  /** The monolith has no Google sign-in: without the button its script is never requested. */
+  protected readonly offered = !MONOLITH;
 
   protected readonly loading = signal(false);
 

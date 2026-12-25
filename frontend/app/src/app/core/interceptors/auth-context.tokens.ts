@@ -11,3 +11,6 @@ export const REQUEST_SESSION_NAMESPACE = new HttpContextToken<SessionNamespace |
 
 /** Compatibility re-export for auth services; the shared token has one source of truth. */
 export { SKIP_ERROR_TOAST };
+
+/** The read of the claims that ends a renewal: it cannot wait for the renewal it is part of. */
+export const PART_OF_RENEWAL = new HttpContextToken<boolean>(() => false);

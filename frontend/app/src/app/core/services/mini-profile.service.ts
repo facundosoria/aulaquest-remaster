@@ -2,6 +2,7 @@ import { HttpContext } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, forkJoin, map, of, shareReplay, tap } from 'rxjs';
 
+import { onSessionReset } from '../auth/session-reset';
 import { API } from '../config/api.config';
 import { HttpGenericService } from '../http';
 import { SKIP_ERROR_TOAST } from '../interceptors/auth.interceptor';
@@ -51,6 +52,18 @@ export class MiniProfileService {
   private readonly fullNames = new Map<string, string>();
   // Accounts the back answered `found: false` for: not asked again, they are not going to have a name.
   private readonly unnamed = new Set<string>();
+  /** Grows with each account: names asked by the previous one are not kept. */
+  private account = 0;
+
+  constructor() {
+    // What one account was allowed to see is not the next one's.
+    onSessionReset(() => {
+      this.account++;
+      this.cards.clear();
+      this.fullNames.clear();
+      this.unnamed.clear();
+    });
+  }
 
   /** The card of `id`; concurrent callers share one request. */
   get(id: string): Observable<MiniProfile> {
@@ -93,6 +106,7 @@ export class MiniProfileService {
       chunks.push(missing.slice(start, start + MINI_PROFILES_BATCH_SIZE));
     }
     const context = new HttpContext().set(SKIP_ERROR_TOAST, true);
+    const account = this.account;
     return forkJoin(
       chunks.map(chunk =>
         this.httpService
@@ -105,6 +119,7 @@ export class MiniProfileService {
       ),
     ).pipe(
       map(rows => {
+        if (account !== this.account) return new Map<string, string>();
         for (const row of rows.flat()) {
           const name = [row.firstNames, row.lastNames].filter(Boolean).join(' ').trim();
           if (row.found && name) this.fullNames.set(row.id, name);

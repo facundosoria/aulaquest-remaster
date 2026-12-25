@@ -1,6 +1,7 @@
 import { HttpResponse } from '@angular/common/http';
 import { map, of, switchMap, tap } from 'rxjs';
 
+import { onSessionReset } from '../../auth/session-reset';
 import type { AdapterRoute, Monolith } from '../adapter';
 
 /** Sections of a cohort and their links and files (steps 7, 8, 9, 21 and 22). */
@@ -34,6 +35,10 @@ interface Section {
  */
 const cohortOfSection = new Map<string, string>();
 const sectionOfContent = new Map<string, { sectionId: string; content: Content }>();
+onSessionReset(() => {
+  cohortOfSection.clear();
+  sectionOfContent.clear();
+});
 
 function remember(section: Section, cohortId?: string): Section {
   if (cohortId) cohortOfSection.set(section.id, cohortId);

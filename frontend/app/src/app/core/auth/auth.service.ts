@@ -27,6 +27,7 @@ import {
   REQUEST_SESSION_NAMESPACE,
   SILENT_AUTH_CHECK,
   SKIP_ERROR_TOAST,
+  PART_OF_RENEWAL,
 } from '../interceptors/auth-context.tokens';
 import { BOOT_SESSION_CHECK, httpStatusOf } from '../interceptors/auth.interceptor';
 import { clearDevGatewayIdentity, publishDevGatewayIdentity } from './dev-gateway-identity';
@@ -114,6 +115,8 @@ export class AuthService {
 
   private refreshInFlight$: Observable<SessionResponse> | null = null;
   private silentRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Grows on every sign-out: what was asked before it must not bring the session back. */
+  private sessionEpoch = 0;
 
   constructor() {
     this.tokenStore.registerRemoteSessionCleanup(() =>
@@ -217,25 +220,30 @@ export class AuthService {
       .set(SKIP_ERROR_TOAST, (options.silent ?? false) || (options.quiet ?? false))
       .set(BOOT_SESSION_CHECK, options.boot ?? false)
       .set(REQUEST_SESSION_NAMESPACE, options.namespace ?? null);
-    this.refreshInFlight$ = this.postRefresh(
+    const epoch = this.sessionEpoch;
+    const request$: Observable<SessionResponse> = this.postRefresh(
       context,
       options.namespace ?? this.sessionNamespace(),
       options.organizationSlug,
     ).pipe(
+      // Answered after the person left: it completes without a timer nor a session.
+      filter(() => epoch === this.sessionEpoch),
       tap(session => this.scheduleSilentRefresh(session.expiresIn)),
       // The claims read that ends the refresh is as quiet as the refresh itself.
       switchMap(session =>
         this.populateClaims(session, {
           quiet: (options.silent ?? false) || (options.quiet ?? false),
           namespace: options.namespace,
+          renewing: true,
         }),
       ),
       finalize(() => {
-        this.refreshInFlight$ = null;
+        if (this.refreshInFlight$ === request$) this.refreshInFlight$ = null;
       }),
       shareReplay(1),
     );
-    return this.refreshInFlight$;
+    this.refreshInFlight$ = request$;
+    return request$;
   }
 
   /**
@@ -273,11 +281,17 @@ export class AuthService {
    */
   private populateClaims(
     session: SessionResponse,
-    options: { quiet?: boolean; namespace?: SessionNamespace } = {},
+    options: { quiet?: boolean; namespace?: SessionNamespace; renewing?: boolean } = {},
   ): Observable<SessionResponse> {
+    const epoch = this.sessionEpoch;
     this.tokenStore.markSessionEstablished(options.namespace);
     this.sessionNotice.lossReason.set(null);
-    return this.me({ silent: options.quiet ?? false, namespace: options.namespace }).pipe(
+    return this.me({
+      silent: options.quiet ?? false,
+      namespace: options.namespace,
+      renewing: options.renewing,
+    }).pipe(
+      filter(() => epoch === this.sessionEpoch),
       switchMap(me => {
         // The backend refuses tokens to a suspended account, but `GET /me` skips the account gate:
         // a suspension landing right after the token is never stored as a session.
@@ -380,6 +394,8 @@ export class AuthService {
   clearLocalSession(
     options: { broadcast?: boolean; keepHint?: boolean; namespace?: SessionNamespace } = {},
   ): void {
+    this.sessionEpoch++;
+    this.refreshInFlight$ = null;
     if (this.silentRefreshTimer) {
       clearTimeout(this.silentRefreshTimer);
       this.silentRefreshTimer = null;
@@ -616,9 +632,15 @@ export class AuthService {
   /**
    * The signed-in account. A `silent` read is a background one that fails without an error toast.
    */
-  me(options: { silent?: boolean; namespace?: SessionNamespace } = {}): Observable<MeResponse> {
-    if (!options.silent && !options.namespace) return this.http.get<MeResponse>(API.me);
-    const context = new HttpContext().set(REQUEST_SESSION_NAMESPACE, options.namespace ?? null);
+  me(
+    options: { silent?: boolean; namespace?: SessionNamespace; renewing?: boolean } = {},
+  ): Observable<MeResponse> {
+    if (!options.silent && !options.namespace && !options.renewing) {
+      return this.http.get<MeResponse>(API.me);
+    }
+    const context = new HttpContext()
+      .set(REQUEST_SESSION_NAMESPACE, options.namespace ?? null)
+      .set(PART_OF_RENEWAL, options.renewing ?? false);
     if (options.silent) context.set(SKIP_ERROR_TOAST, true);
     return this.http.get<MeResponse>(API.me, {
       context,
