@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -88,6 +89,8 @@ import type { Roadmap } from '../../../roadmap/data-access/roadmap/roadmap.model
 import type { CloneCourseContentSelection } from '../../ui/course-cohort-form-modal/course-cohort-form-modal.component';
 import { TheoryBankService } from '../../../challenges/theoretical-challenges/data-access/theory-bank.service';
 import { ItemCategoryService } from '../../../challenges/theoretical-challenges/data-access/item-category.service';
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
+import { MonolithCohortSettingsComponent } from '../../ui/monolith-cohort-settings/monolith-cohort-settings.component';
 
 const DEFAULT_INSTITUTION_NAME = 'Universidad Tecnológica Nacional';
 
@@ -166,6 +169,8 @@ function deleteCohortErrorKey(status: number): string {
   selector: 'app-cohort-settings-page',
   standalone: true,
   imports: [
+    MonolithCohortSettingsComponent,
+    NgTemplateOutlet,
     CohortArchiveCardComponent,
     FinalStatusSectionComponent,
     CohortGitIntegrationComponent,
@@ -209,12 +214,14 @@ function deleteCohortErrorKey(status: number): string {
             </generic-button>
           }
           <!-- Rare actions, such as cloning, wait in "Más acciones". -->
-          <generic-dropdown
-            [label]="'courses.general.moreActions' | t"
-            align="right"
-            [items]="headerMenuItems()"
-            (itemSelect)="onHeaderAction($event)"
-          />
+          @if (!monolith) {
+            <generic-dropdown
+              [label]="'courses.general.moreActions' | t"
+              align="right"
+              [items]="headerMenuItems()"
+              (itemSelect)="onHeaderAction($event)"
+            />
+          }
         </ng-container>
         @if (isDraft() && !canActivate()) {
           <p class="action-hint">{{ 'courses.settings.activateNoPermission' | t }}</p>
@@ -240,85 +247,93 @@ function deleteCohortErrorKey(status: number): string {
       }
 
       @if (cohort(); as current) {
-        <app-cohort-settings-form
-          [settings]="settings()"
-          [initialSection]="initialSection"
-          (dirtyChange)="formDirty.set($event)"
-          [initialStartDate]="current.startDate"
-          [initialEndDate]="current.endDate"
-          [courseBaseName]="current.courseBaseName"
-          [initialCourseBaseId]="current.courseBaseId"
-          [courseBases]="subjects()"
-          [courseBasesUnavailable]="!!subjectsResource.error()"
-          [courseBasesLoading]="subjectsResource.isLoading()"
-          (subjectsRetry)="subjectsResource.reload()"
-          [readOnly]="readOnly()"
-          [submitting]="isSaving()"
-          [connectedGroups]="connectedGroups()"
-          [gitConnected]="gitConnected()"
-          [saveError]="saveError()"
-          [saveSuccess]="saveSuccess()"
-          [streaksDirty]="streakPanel()?.dirty() ?? false"
-          [streaksInvalid]="streakPanel()?.invalid() ?? false"
-          (saved)="save($event)"
-          (discarded)="streakPanel()?.discard()"
-          (streaksInvalidSubmitted)="streakPanel()?.showErrors()"
-        >
-          <app-cohort-streak-settings-panel settingsStreaks />
-
-          <app-cohort-git-integration
-            settingsIntegrations
-            [cohortId]="current.id"
+        @if (monolith) {
+          <app-monolith-cohort-settings [cohort]="current" [readOnly]="readOnly()" />
+          <div class="slot-stack">
+            <ng-container [ngTemplateOutlet]="danger" />
+          </div>
+        } @else {
+          <app-cohort-settings-form
+            [settings]="settings()"
+            [initialSection]="initialSection"
+            (dirtyChange)="formDirty.set($event)"
+            [initialStartDate]="current.startDate"
+            [initialEndDate]="current.endDate"
+            [courseBaseName]="current.courseBaseName"
+            [initialCourseBaseId]="current.courseBaseId"
+            [courseBases]="subjects()"
+            [courseBasesUnavailable]="!!subjectsResource.error()"
+            [courseBasesLoading]="subjectsResource.isLoading()"
+            (subjectsRetry)="subjectsResource.reload()"
             [readOnly]="readOnly()"
-            [unsavedChanges]="hasUnsavedChanges()"
-            [result]="gitLinkResult()"
-            [linking]="gitLinking()"
-            [linkError]="gitLinkError()"
-            (linkedChange)="gitConnected.set($event)"
-            (linkRequested)="startGitLink(current.id)"
-          />
+            [submitting]="isSaving()"
+            [connectedGroups]="connectedGroups()"
+            [gitConnected]="gitConnected()"
+            [saveError]="saveError()"
+            [saveSuccess]="saveSuccess()"
+            [streaksDirty]="streakPanel()?.dirty() ?? false"
+            [streaksInvalid]="streakPanel()?.invalid() ?? false"
+            (saved)="save($event)"
+            (discarded)="streakPanel()?.discard()"
+            (streaksInvalidSubmitted)="streakPanel()?.showErrors()"
+          >
+            <app-cohort-streak-settings-panel settingsStreaks />
 
-          <div settingsDanger class="slot-stack">
-            <!-- The status is set in Calificaciones, next to the grades; here only how many lack it. -->
-            <app-final-status-section mode="link" />
-
-            <app-cohort-archive-card
-              [status]="current.status"
-              [cohortName]="cohortName()"
-              [endDate]="current.endDate"
-              [endsInFuture]="endsInFuture()"
-              [canWrite]="facade.canArchiveCohort()"
-              [archiving]="isArchiving()"
-              [archiveError]="archiveError()"
-              [finalStatusMissing]="archiveMissingFinalStatus() && facade.canArchiveCohort()"
-              [(confirmationOpen)]="isArchiveConfirmationOpen"
-              (archive)="archiveCohort()"
-              (goToFinalStatus)="openFinalStatus()"
+            <app-cohort-git-integration
+              settingsIntegrations
+              [cohortId]="current.id"
+              [readOnly]="readOnly()"
+              [unsavedChanges]="hasUnsavedChanges()"
+              [result]="gitLinkResult()"
+              [linking]="gitLinking()"
+              [linkError]="gitLinkError()"
+              (linkedChange)="gitConnected.set($event)"
+              (linkRequested)="startGitLink(current.id)"
             />
 
-            @if (current.status !== 'ARCHIVED' && facade.canChangeCohortLifecycle()) {
-              <article class="danger-item delete-card">
-                <div class="card-title">
-                  <generic-icon name="trash" [size]="20" />
-                  <h3>{{ 'courses.settings.deleteModalTitle' | t }}</h3>
-                </div>
-                <p class="card-desc">{{ 'courses.settings.deleteModalSubtitle' | t }}</p>
-                <div>
-                  <generic-button
-                    variant="danger"
-                    size="sm"
-                    [disabled]="isDeleting()"
-                    (click)="openDeleteModal()"
-                  >
-                    {{
-                      (isDeleting() ? 'courses.settings.deleting' : 'courses.settings.delete') | t
-                    }}
-                  </generic-button>
-                </div>
-              </article>
-            }
-          </div>
-        </app-cohort-settings-form>
+            <div settingsDanger class="slot-stack">
+              <ng-container [ngTemplateOutlet]="danger" />
+            </div>
+          </app-cohort-settings-form>
+        }
+        <ng-template #danger>
+          <!-- The status is set in Calificaciones, next to the grades; here only how many lack it. -->
+          <app-final-status-section mode="link" />
+
+          <app-cohort-archive-card
+            [status]="current.status"
+            [cohortName]="cohortName()"
+            [endDate]="current.endDate"
+            [endsInFuture]="endsInFuture()"
+            [canWrite]="facade.canArchiveCohort()"
+            [archiving]="isArchiving()"
+            [archiveError]="archiveError()"
+            [finalStatusMissing]="archiveMissingFinalStatus() && facade.canArchiveCohort()"
+            [(confirmationOpen)]="isArchiveConfirmationOpen"
+            (archive)="archiveCohort()"
+            (goToFinalStatus)="openFinalStatus()"
+          />
+
+          @if (current.status !== 'ARCHIVED' && facade.canChangeCohortLifecycle()) {
+            <article class="danger-item delete-card">
+              <div class="card-title">
+                <generic-icon name="trash" [size]="20" />
+                <h3>{{ 'courses.settings.deleteModalTitle' | t }}</h3>
+              </div>
+              <p class="card-desc">{{ 'courses.settings.deleteModalSubtitle' | t }}</p>
+              <div>
+                <generic-button
+                  variant="danger"
+                  size="sm"
+                  [disabled]="isDeleting()"
+                  (click)="openDeleteModal()"
+                >
+                  {{ (isDeleting() ? 'courses.settings.deleting' : 'courses.settings.delete') | t }}
+                </generic-button>
+              </div>
+            </article>
+          }
+        </ng-template>
       }
 
       <!-- Waits for the server: it stays open, and cannot be cancelled, until the activation
@@ -462,6 +477,7 @@ function deleteCohortErrorKey(status: number): string {
 })
 export class CohortSettingsPageComponent implements LeaveConfirmable {
   protected readonly facade = inject(CohortContextFacade);
+  protected readonly monolith = MONOLITH;
   private readonly service = inject(CoursesService);
   private readonly roadmap = inject(RoadmapDataPort) as CourseRoadmapClonePort &
     Pick<RoadmapDataPort, 'syncSections'>;
@@ -485,7 +501,8 @@ export class CohortSettingsPageComponent implements LeaveConfirmable {
     this.route.snapshot.fragment === 'integrations' ? 'integrations' : null;
   /** External groups of the cohort, read to summarize the integrations while closed. */
   private readonly groupsResource = this.externalGroups.watch(
-    computed(() => this.cohort()?.id ?? ''),
+    // The monolith has no external groups: nothing is asked for.
+    computed(() => (this.monolith ? '' : (this.cohort()?.id ?? ''))),
   );
   /** Telegram and Discord groups that are ready to join. */
   readonly connectedGroups = computed(() => {
@@ -825,6 +842,8 @@ export class CohortSettingsPageComponent implements LeaveConfirmable {
       ...activatedCohort,
       courseBaseName: activatedCohort.courseBaseName ?? currentCohort.courseBaseName,
       professorRole: currentCohort.professorRole,
+      // The answer does not carry the teaching team the context had already completed.
+      settings: { ...(currentCohort.settings as object), ...(activatedCohort.settings as object) },
     });
     this.cohortList.reload();
   }
