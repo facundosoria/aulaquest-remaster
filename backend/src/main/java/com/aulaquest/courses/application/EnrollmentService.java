@@ -179,13 +179,22 @@ public class EnrollmentService {
 
 	/** Las de la cohorte, sin retirar o (con {@code withdrawn}) las retiradas, en el orden en que llegaron. */
 	@Transactional(readOnly = true)
-	public Page<EnrollmentView> list(AuthenticatedUser user, UUID cohortId, EnrollmentStatus status, boolean withdrawn,
+	public Page<ListedEnrollment> list(AuthenticatedUser user, UUID cohortId, EnrollmentStatus status, boolean withdrawn,
 			int page, int size) {
 		guard.require(cohortId, user, CohortAccess::canReadEnrollments);
 		Pageable pageable = Pages.request(page, size, OLDEST_FIRST);
 		Page<Enrollment> found = status == null ? enrollments.findByCohortIdAndActive(cohortId, !withdrawn, pageable)
 				: enrollments.findByCohortIdAndActiveAndStatus(cohortId, !withdrawn, status, pageable);
-		return found.map(EnrollmentView::of);
+		Map<UUID, AccountSummary> accounts = accountDirectory
+				.findAll(found.stream().map(Enrollment::accountId).toList()).stream()
+				.collect(Collectors.toMap(AccountSummary::id, Function.identity()));
+		return found.map(enrollment -> listed(enrollment, accounts.get(enrollment.accountId())));
+	}
+
+	private static ListedEnrollment listed(Enrollment enrollment, AccountSummary account) {
+		return account == null ? new ListedEnrollment(EnrollmentView.of(enrollment), null, null, null)
+				: new ListedEnrollment(EnrollmentView.of(enrollment), account.firstNames(), account.lastNames(),
+						account.email());
 	}
 
 	/**

@@ -1049,6 +1049,7 @@ Las decisiones 770 a 779 son **propuestas** de `docs/specs/identity-terminos`, q
 | 896 | Despliegue: la web del monolito compila con `monolith-produccion`, con su propio `environment.monolith-produccion.ts` copiado entero: sin el cliente de Google, sin la dirección MCP y con `helpFromManual: false` | Con `...production` los valores del sistema viejo quedan en el bundle; el tipo obliga a tener las mismas claves | Cambiar `environment.production.ts`, que usa el modo viejo |
 | 897 | Despliegue: la imagen instala `ui-kit` copiada (`npm --install-links`), solo en el Dockerfile | Enlazada resuelve un segundo Angular y la compilación falla | `preserveSymlinks` en `angular.json`, o un `.npmrc` que cambie también el desarrollo |
 | 898 | Despliegue: `frontend/app/package-lock.json` versionado, generado con `--install-links`, y la imagen usa `npm ci` | Dos construcciones del mismo commit traen las mismas versiones | `npm install` en la imagen, sin archivo |
+| 899 | `courses`: la lista de inscripciones de una cohorte (`GET /cohorts/{id}/enrollments`) lleva nombres, apellidos y correo de cada cuenta, leídos en una consulta por página con `identity.spi.AccountDirectory`; las respuestas que recibe el alumno y las de aprobar, rechazar, retirar, reinscribir y condición final no cambian | El docente aprobaba o rechazaba viendo solo el legajo. La ven los mismos que ya veían la lista | Sumar los campos a `EnrollmentResponse`, que también responde al alumno |
 
 ## 12. Mediciones del piloto
 
