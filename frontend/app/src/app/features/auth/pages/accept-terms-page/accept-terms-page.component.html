@@ -13,42 +13,52 @@
     <generic-title [level]="1" class="title">{{ 'auth.acceptTerms.title' | t }}</generic-title>
     <generic-callout class="notice" tone="info">{{ 'auth.acceptTerms.lead' | t }}</generic-callout>
 
-    <app-terms-acceptance
-      [role]="role()"
-      [showCheckbox]="false"
-      [summaryLabel]="acceptedBefore()"
-      (versionResolved)="onVersionResolved($event)"
-    >
-      <!-- The same choice as below, inside the drawer, so the text can be read and answered without closing it. -->
-      <div drawerActions class="drawer-actions">
-        <generic-button variant="ghost" size="sm" [disabled]="busy()" (click)="askToReject()">
-          {{ 'auth.acceptTerms.reject' | t }}
-        </generic-button>
-        <generic-button
-          variant="primary"
-          size="sm"
-          [disabled]="busy() || !termsVersion()"
-          (click)="accept()"
-        >
-          {{ 'auth.acceptTerms.accept' | t }}
-        </generic-button>
-      </div>
-    </app-terms-acceptance>
+    @if (monolith) {
+      <app-monolith-terms-text (versionResolved)="onVersionResolved($event)" />
+    } @else {
+      <app-terms-acceptance
+        [role]="role()"
+        [showCheckbox]="false"
+        [summaryLabel]="acceptedBefore()"
+        (versionResolved)="onVersionResolved($event)"
+      >
+        <!-- The same choice as below, inside the drawer, so the text can be read and answered without closing it. -->
+        <div drawerActions class="drawer-actions">
+          <generic-button variant="ghost" size="sm" [disabled]="busy()" (click)="askToReject()">
+            {{ 'auth.acceptTerms.reject' | t }}
+          </generic-button>
+          <generic-button
+            variant="primary"
+            size="sm"
+            [disabled]="busy() || !termsVersion()"
+            (click)="accept()"
+          >
+            {{ 'auth.acceptTerms.accept' | t }}
+          </generic-button>
+        </div>
+      </app-terms-acceptance>
+    }
 
     @if (errorMessage()) {
       <generic-callout tone="danger">{{ errorMessage() }}</generic-callout>
     }
 
     <div class="actions">
-      <generic-button
-        variant="ghost"
-        size="lg"
-        [destructive]="true"
-        [disabled]="busy()"
-        (click)="rejectConfirmOpen.set(true)"
-      >
-        {{ 'auth.acceptTerms.reject' | t }}
-      </generic-button>
+      @if (optional()) {
+        <generic-button variant="ghost" size="lg" [disabled]="busy()" (click)="leave()">
+          {{ 'auth.monolith.terms.later' | t }}
+        </generic-button>
+      } @else {
+        <generic-button
+          variant="ghost"
+          size="lg"
+          [destructive]="true"
+          [disabled]="busy()"
+          (click)="rejectConfirmOpen.set(true)"
+        >
+          {{ 'auth.acceptTerms.reject' | t }}
+        </generic-button>
+      }
       <generic-button
         variant="primary"
         size="lg"

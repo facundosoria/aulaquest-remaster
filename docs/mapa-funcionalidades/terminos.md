@@ -27,6 +27,8 @@ estaba se le da un plazo y después se lo frena hasta que acepte (`docs/specs/id
 
 ## Cómo se llega
 
+Pantalla (modo monolito): La aceptación de términos (`/accept-terms`) usa estas rutas.
+
 Solo backend. El borrador, publicar y la lista de versiones, con la sesión de un administrador (permiso
 `identity.accounts.create`); aceptar, con cualquier sesión; leer, sin sesión.
 
