@@ -90,7 +90,7 @@ enlaza lo que tenga en otro lado.
 | Cómo se decide el tipo | Mirando el contenido, y tiene que coincidir con la extensión |
 | Tamaño | Hasta 20 MB |
 | Cupo | 500 MB por cohorte |
-| Disco | Si queda menos de 10 % libre, no se sube más; bajar sigue andando |
+| Disco | Si queda libre menos del 10 % y menos de 5 GB, no se sube más; bajar sigue andando (`PLAN.md` §11 n.º 900) |
 | Bajar | Siempre como descarga, con la sesión de quien cursa. No hay enlaces que anden sin entrar. Hasta 2 a la vez por persona y 10 minutos cada una |
 | Borrar | Desaparece en el momento y queda anotado cuándo; el archivo se borra del disco 7 días después **de borrarlo**, no de subirlo |
 
