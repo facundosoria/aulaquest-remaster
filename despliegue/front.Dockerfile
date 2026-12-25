@@ -10,11 +10,11 @@ WORKDIR /src
 COPY ui-kit ui-kit
 RUN --mount=type=cache,target=/root/.npm cd ui-kit && npm ci --ignore-scripts && npm run build && rm -rf node_modules
 # El postinstall de la aplicación (fuente de Monaco) necesita su script antes de instalar.
-COPY app/package.json app/
+COPY app/package.json app/package-lock.json app/
 COPY app/scripts/patch-monaco-codicon-font.mjs app/scripts/
 # "--install-links" copia la librería como un paquete más. Enlazada, resuelve su propio Angular y la compilación
 # falla con dos copias (TS2551 en los INPUT_SIGNAL).
-RUN --mount=type=cache,target=/root/.npm cd app && npm install --install-links --no-audit --no-fund
+RUN --mount=type=cache,target=/root/.npm cd app && npm ci --install-links --no-audit --no-fund
 COPY app app
 RUN cd app && npx ng build --configuration "$FRONT_CONFIGURATION"
 

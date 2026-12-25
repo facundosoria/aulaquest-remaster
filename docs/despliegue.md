@@ -212,4 +212,6 @@ Cosas a saber:
   dirección del servidor MCP, y la ayuda usa las guías escritas en el front. El tutorial de acceso para agentes muestra
   esa dirección vacía: el monolito no tiene servidor MCP.
 - La librería se instala copiada (`--install-links`). Enlazada trae un segundo Angular y la compilación falla.
+- `frontend/app/package-lock.json` fija las versiones. Si cambian las dependencias del front o las de `ui-kit`, hay que
+  regenerarlo, con la librería ya compilada: `npm install --install-links`.
 - `frontend/app/Dockerfile` es del sistema viejo y no se usa acá.
