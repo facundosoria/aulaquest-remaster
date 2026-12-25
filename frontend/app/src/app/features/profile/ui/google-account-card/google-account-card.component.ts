@@ -13,9 +13,12 @@ import {
 
 import { TPipe } from '../../../../core/i18n';
 import { GoogleButtonComponent } from '../../../../core/google/google-button.component';
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 
 /** Presentational Google account card. It does not call the backend. */
 @Component({
+  // The monolith has no Google accounts.
+  host: { '[hidden]': '!offered' },
   selector: 'app-google-account-card',
   standalone: true,
   imports: [
@@ -34,6 +37,8 @@ import { GoogleButtonComponent } from '../../../../core/google/google-button.com
   styleUrl: '../../../../shared/ui/security-row.css',
 })
 export class GoogleAccountCardComponent {
+  protected readonly offered = !MONOLITH;
+
   protected readonly help = PROFILE_HELP_TOPICS;
 
   /** Whether a Google account is linked. */

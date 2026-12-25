@@ -14,6 +14,8 @@ import { TokenStoreService } from '../services/token-store.service';
 import { UserCapabilitiesService } from '../services/user-capabilities.service';
 import { onboardingGuard } from '../../features/onboarding/onboarding.guard';
 import { OnboardingShellComponent } from '../../features/onboarding/ui/onboarding-shell/onboarding-shell.component';
+import { monolithAlertsGuard } from '../monolith/alerts.guard';
+import { MONOLITH } from '../monolith/monolith-mode';
 
 /**
  * Tab title of a section whose pages have none of their own, named like its sidebar entry. It is
@@ -49,6 +51,7 @@ function isSystemSettings(segments: readonly UrlSegment[]): boolean {
 export const backofficeEntryGuard: CanMatchFn = (route, segments, currentSnapshot) => {
   const tokenStore = inject(TokenStoreService);
   if (!tokenStore.isAuthenticated()) return true;
+  if (MONOLITH && segments[1]?.path === 'alerts') return monolithAlertsGuard(route, segments, currentSnapshot);
 
   const permissions = inject(PermissionsService);
   const settingsPath = isSystemSettings(segments);
