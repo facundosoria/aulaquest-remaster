@@ -7,6 +7,7 @@ import com.aulaquest.challenges.api.dto.AttemptResponse;
 import com.aulaquest.challenges.application.AttemptService;
 import com.aulaquest.challenges.application.OpenedAttempt;
 import com.aulaquest.challenges.domain.ChallengesPermissions;
+import com.aulaquest.platform.spi.security.AllowedForOpenAttempt;
 import com.aulaquest.platform.spi.security.Authenticated;
 import com.aulaquest.platform.spi.security.CurrentUser;
 import com.aulaquest.platform.spi.security.RequirePermission;
@@ -45,12 +46,14 @@ public class AttemptController {
 
 	/** El dueño, o el personal con papel en la cohorte: lo decide {@code ChallengesAccess}. */
 	@Authenticated
+	@AllowedForOpenAttempt("attemptId")
 	@GetMapping("/attempts/{attemptId}")
 	public AttemptResponse get(@PathVariable UUID attemptId) {
 		return AttemptResponse.of(attempts.get(CurrentUser.require(), attemptId));
 	}
 
 	@RequirePermission(ChallengesPermissions.ATTEMPTS_SELF)
+	@AllowedForOpenAttempt("attemptId")
 	@PostMapping("/attempts/{attemptId}/submit")
 	public AttemptResponse submit(@PathVariable UUID attemptId) {
 		return AttemptResponse.of(attempts.submit(CurrentUser.require(), attemptId));

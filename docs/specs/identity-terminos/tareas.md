@@ -108,6 +108,18 @@ da 400 igual con y sin número; con `AULAQUEST_IDENTITY_TERMS_ENFORCED=false` se
   pasar si nadie implementa `OpenAttempts` **o si lanza**, poner la anotación en un quinto endpoint.
 - **Tamaño estimado:** 380 líneas.
 
+**Comprobada el 2026-12-24** (decisiones: `PLAN.md` §11 n.º 819, 840 y 841). Cada rotura se hizo a propósito y el test falló.
+
+| Criterio | Test | Rotura |
+|---|---|---|
+| 10 | `EndpointsFrenadosIT.de_todo_lo_que_pide_sesion_...`, `EndpointAccessInterceptorTest` | Sacar cada una de las cuatro exenciones, de a una |
+| 13 (interceptor) | `EndpointAccessInterceptorTest.con_la_clave_inicial_...` | — |
+| 20 (interceptor) | `EndpointsFrenadosIT.los_cuatro_del_intento_...`, `EndpointAccessInterceptorTest.el_intento_...` | Que la marca alcance sin preguntar; aceptar ajeno, cerrado, en corrección o vencido; dejar pasar sin quien conteste o si lanza; la marca en un quinto endpoint |
+
+De la revisión: `EndpointsFrenadosIT` falla también con un endpoint declarado sin método HTTP (se probó agregando uno).
+
+Nada frena todavía: `termsPending` es falso para todos. Por eso no se probó por HTTP; lo hace T5.
+
 ## T5 — Prender el freno
 
 - **Depende de:** T4

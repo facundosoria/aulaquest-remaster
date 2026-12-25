@@ -19,6 +19,10 @@ entró todavía no lo frena (`docs/specs/identity-terminos/tareas.md`).
 - Activar (`POST /api/v1/auth/activation`) lleva `termsVersion` si hay texto publicado, y guarda la constancia junto
   con la activación. `aulaquest.identity.terms.enforced=false` apaga la exigencia.
 
+- El freno (`EndpointAccessInterceptor`, con `AuthenticatedUser.termsPending`): frenada, una persona solo anda por lo
+  marcado `@AllowedBeforeTerms` (datos propios, cambiar la clave, aceptar y ver lo aceptado) y por su intento abierto
+  (`@AllowedForOpenAttempt`, con `OpenAttempts` de `challenges`). Todavía nadie queda frenado.
+
 ## Cómo se llega
 
 Solo backend. El borrador, publicar y la lista de versiones, con la sesión de un administrador (permiso
@@ -36,7 +40,7 @@ curl -b alumno.jar -H 'Content-Type: application/json' -d '{"version":1}' \
   http://localhost:8080/api/v1/auth/terms/acceptances
 ```
 
-Tests: `TerminosIT`, `AceptarTerminosIT`, `ConstanciaDeTerminosIT`, `PublicarTerminosIT`, `PublicarTerminosConcurrenteIT`, `ActivarConTerminosIT` y `TermsTextTest` (`./mvnw verify -Dmodulo=identity`).
+Tests: `TerminosIT`, `AceptarTerminosIT`, `ConstanciaDeTerminosIT`, `PublicarTerminosIT`, `PublicarTerminosConcurrenteIT`, `ActivarConTerminosIT`, `EndpointsFrenadosIT`, `EndpointAccessInterceptorTest` y `TermsTextTest` (`./mvnw verify -Dmodulo=identity`).
 
 ## Qué prueba que funciona
 
