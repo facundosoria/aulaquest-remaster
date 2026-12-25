@@ -372,6 +372,7 @@
   [acceptsItems]="entryConfirmation()?.acceptsItems ?? true"
   [exact]="entryConfirmation()?.exact ?? false"
   [courseId]="entryConfirmation()?.command?.courseId ?? ''"
+  [lifeStake]="lifeStake()"
   (confirmed)="confirmEntry()"
   (enteredWithoutItems)="enterWithoutItems()"
   (cancelled)="cancelEntry()"
