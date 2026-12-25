@@ -39,4 +39,12 @@ public class DeletedFile {
 		deleted.deletedAt = now;
 		return deleted;
 	}
+
+	public UUID fileId() {
+		return fileId;
+	}
+
+	public Instant deletedAt() {
+		return deletedAt;
+	}
 }
