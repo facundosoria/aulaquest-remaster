@@ -41,6 +41,7 @@ import {
   GenericTooltip,
 } from '@2026-p4-fe/ui';
 
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 import { AppDateTimePipe } from '../../../../core/format';
 import type { LeaveConfirmable } from '../../../../core/guards/unsaved-changes.guard';
 import { I18nPort, TPipe } from '../../../../core/i18n';
@@ -175,6 +176,7 @@ export const REVEALED_HIGHLIGHT_MS = 1000;
   styleUrl: './thread-page.component.css',
 })
 export class ThreadPageComponent implements OnInit, LeaveConfirmable {
+  protected readonly monolith = MONOLITH;
   readonly store = inject(CommunityStore);
   private readonly cohortLoader = inject(CommunityCohortLoader);
   private readonly communityService = inject(CommunityService);
@@ -1203,6 +1205,7 @@ export class ThreadPageComponent implements OnInit, LeaveConfirmable {
   readonly canUploadAttachments = computed(() => {
     const post = this.post();
     return (
+      !MONOLITH &&
       !!post &&
       this.isAuthor() &&
       !post.isDeleted &&

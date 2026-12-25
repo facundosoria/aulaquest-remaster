@@ -30,6 +30,7 @@ import {
   GenericTitle,
 } from '@2026-p4-fe/ui';
 
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 import { I18nPort, TPipe } from '../../../../core/i18n';
 import {
   AttachmentUploadItem,
@@ -187,6 +188,7 @@ export class PostEditorComponent {
   // Internal reactive form state
   readonly selectedType = signal<PostType>('QUESTION');
   readonly challengeId = signal<string>('');
+  protected readonly monolith = MONOLITH;
   readonly forumId = signal<string>('');
   readonly title = signal<string>('');
   readonly content = signal<string>('');

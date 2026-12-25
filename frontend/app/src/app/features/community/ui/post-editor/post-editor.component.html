@@ -55,12 +55,14 @@
   >
     <!-- Post Type Selector (generic-segmented) -->
     <div class="field-group type-selector">
-      <generic-segmented
-        [label]="'community.postEditor.typeLabel' | t"
-        [options]="typeOptions()"
-        [value]="selectedType()"
-        (valueChange)="onTypeChange($event)"
-      />
+      @if (!monolith) {
+        <generic-segmented
+          [label]="'community.postEditor.typeLabel' | t"
+          [options]="typeOptions()"
+          [value]="selectedType()"
+          (valueChange)="onTypeChange($event)"
+        />
+      }
     </div>
 
     <!-- Conditional Challenge Selector (HU-C7.1-T3) -->
@@ -164,7 +166,7 @@
     </div>
 
     <!-- The question must exist before the page can request a signed attachment URL. -->
-    @if (!isEditMode()) {
+    @if (!isEditMode() && !monolith) {
       <app-post-attachment-upload
         [items]="attachmentUploads()"
         [disabled]="loading()"

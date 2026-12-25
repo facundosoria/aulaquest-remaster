@@ -15,34 +15,36 @@
         <app-markdown-toolbar [textareaId]="editor.textareaId" [disabled]="disabled()" />
       }
       @if (allowHtml()) {
-        <div class="format-choice">
-          @if (!isMarkdown()) {
-            <generic-tooltip
-              appearance="surface"
-              position="top"
-              [text]="'community.richEditor.format.htmlHint' | t"
-            >
-              <button
-                genericButton
-                variant="quiet"
-                size="sm"
-                [iconOnly]="true"
-                type="button"
-                class="html-info"
-                [attr.aria-label]="'community.richEditor.format.htmlHint' | t"
+        @if (!monolith) {
+          <div class="format-choice">
+            @if (!isMarkdown()) {
+              <generic-tooltip
+                appearance="surface"
+                position="top"
+                [text]="'community.richEditor.format.htmlHint' | t"
               >
-                <generic-status-icon tone="info" [size]="16" />
-              </button>
-            </generic-tooltip>
-          }
-          <generic-segmented
-            size="sm"
-            [label]="'community.richEditor.format.label' | t"
-            [options]="formatOptions()"
-            [value]="format()"
-            (valueChange)="onFormatChange($event)"
-          />
-        </div>
+                <button
+                  genericButton
+                  variant="quiet"
+                  size="sm"
+                  [iconOnly]="true"
+                  type="button"
+                  class="html-info"
+                  [attr.aria-label]="'community.richEditor.format.htmlHint' | t"
+                >
+                  <generic-status-icon tone="info" [size]="16" />
+                </button>
+              </generic-tooltip>
+            }
+            <generic-segmented
+              size="sm"
+              [label]="'community.richEditor.format.label' | t"
+              [options]="formatOptions()"
+              [value]="format()"
+              (valueChange)="onFormatChange($event)"
+            />
+          </div>
+        }
       }
     </div>
   }

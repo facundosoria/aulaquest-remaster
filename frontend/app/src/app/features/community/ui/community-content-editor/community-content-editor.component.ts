@@ -22,6 +22,7 @@ import {
   type GenericSegmentedOption,
 } from '@2026-p4-fe/ui';
 
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 import { I18nPort, TPipe } from '../../../../core/i18n';
 import type { PostContentFormat } from '../../data-access/community.models';
 import { postMarkupFormat } from '../../data-access/content-format';
@@ -68,6 +69,8 @@ import { MarkdownToolbarComponent } from '../markdown-toolbar/markdown-toolbar.c
   host: { '(keydown)': 'onKeydown($event)' },
 })
 export class CommunityContentEditorComponent {
+  /** The monolith only reads Markdown. */
+  protected readonly monolith = MONOLITH;
   private readonly i18n = inject(I18nPort);
   private readonly injector = inject(Injector);
 

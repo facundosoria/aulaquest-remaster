@@ -1,3 +1,4 @@
+import { MONOLITH } from '../../../core/monolith/monolith-mode';
 import { HttpResourceRef } from '@angular/common/http';
 import { Injectable, computed, inject } from '@angular/core';
 
@@ -51,7 +52,10 @@ export class CommunitySideStore {
   private readonly unansweredResource = this.service.postsPreview(() =>
     this.preview('unanswered', 'students'),
   );
-  private readonly featuredResource = this.service.postsPreview(() => this.preview('featured'));
+  private readonly featuredResource = this.service.postsPreview(() =>
+    // The monolith features nothing: recent posts would pass for featured ones.
+    MONOLITH ? undefined : this.preview('featured'),
+  );
 
   /** Asks again for every block; each one keeps showing its last value until the new one arrives. */
   reload(): void {
