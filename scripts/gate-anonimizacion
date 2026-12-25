@@ -12,7 +12,8 @@
 # salida del gate puede terminar en un registro público de GitHub Actions.
 #
 # ip:       falla si aparece una dirección IPv4 pública. Las privadas, las locales y las de
-#           documentación (192.0.2.x, 198.51.100.x, 203.0.113.x) se aceptan.
+#           documentación (192.0.2.x, 198.51.100.x, 203.0.113.x) se aceptan. Un número redondo con
+#           puntos de miles (mil millones) no es una IP: ninguna se escribe con tres grupos "000".
 # nombres:  falla si aparece alguna de las expresiones de <lista> (una por línea, sin distinguir
 #           mayúsculas; las líneas vacías y las que empiezan con # se ignoran).
 set -eu
@@ -40,6 +41,7 @@ case $modo in
     carpeta=$2
     hallazgos=$( { trabajo "$carpeta"; historia; } | awk '
       function publica(ip,    o, i) {
+        if (ip ~ /^[1-9][0-9]*\.000\.000\.000$/) return 0
         split(ip, o, ".")
         for (i = 1; i <= 4; i++) if (o[i] + 0 > 255) return 0
         if (o[1] == 0 || o[1] == 10 || o[1] == 127 || o[1] >= 224) return 0
