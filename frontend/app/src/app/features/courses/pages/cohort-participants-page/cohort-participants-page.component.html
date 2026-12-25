@@ -411,6 +411,7 @@
 @if (decision(); as pending) {
   <app-enrollment-decision-modal
     [mode]="pending.mode"
+    [who]="pending.participant"
     [submitting]="deciding()"
     [requestError]="decisionError()"
     (confirmed)="decide($event)"

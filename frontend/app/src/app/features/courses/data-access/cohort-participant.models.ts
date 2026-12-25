@@ -310,9 +310,12 @@ function resolveDateCandidate(candidate: unknown): string | null {
  * For active participants lacking an explicit external session record, falls back
  * to their enrollment / registration timestamp so active users visibly display
  * their connection status rather than an empty placeholder.
+ *
+ * With `recordedOnly` there is no such fallback: an enrollment date is not a connection.
  */
 export function getParticipantLastConnection(
   participant: CohortParticipant | null | undefined,
+  recordedOnly = false,
 ): string | null {
   if (!participant) {
     return null;
@@ -333,7 +336,7 @@ export function getParticipantLastConnection(
     null;
 
   const resolved = resolveDateCandidate(candidate);
-  if (resolved) {
+  if (resolved || recordedOnly) {
     return resolved;
   }
 
