@@ -269,15 +269,6 @@ interface Imported {
   errors: { row: number; field: string; code: string }[];
 }
 
-const ROW_ERRORS: Readonly<Record<string, string>> = {
-  COLUMN_COUNT: 'La fila no tiene la misma cantidad de columnas que el encabezado.',
-  FORMULA: 'No puede empezar como una fórmula.',
-  INVALID_CHARACTER: 'Tiene un carácter que no se admite.',
-  REQUIRED: 'Falta el dato.',
-  TOO_LONG: 'Es demasiado largo.',
-  DUPLICATE: 'Está repetido.',
-};
-
 const csv = (entries: Entry[]): Blob => {
   const cell = (value: string | null): string => `"${(value ?? '').replace(/"/g, '""')}"`;
   const lines = entries.map(e =>
@@ -435,7 +426,8 @@ export const ROSTER_ROUTES: readonly AdapterRoute[] = [
             errors: done.errors.map(error => ({
               rowNumber: error.row,
               field: error.field,
-              message: ROW_ERRORS[error.code] ?? error.code,
+              // El código del monolito: `csvRowErrorKey` le pone el texto.
+              message: error.code,
             })),
           })),
         );

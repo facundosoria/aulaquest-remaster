@@ -9190,6 +9190,46 @@
     }
   },
   "marketplace": {
+    "monolith": {
+      "store": "Loja do curso",
+      "offers": "Ofertas da loja",
+      "wallet": "Você tem {{ coins }} moedas e {{ lives }}/{{ max }} vidas",
+      "movements": "Ver movimentações",
+      "bought": "Você comprou {{ name }}.",
+      "coins": "{{ count }} moedas",
+      "left": "Restam {{ count }}",
+      "buy": "Comprar",
+      "confirm": "Confirmar compra por {{ count }} moedas",
+      "cancel": "Cancelar",
+      "emptyStore": "Ainda não há nada à venda.",
+      "myOrders": "Minhas compras",
+      "noOrders": "Você ainda não comprou nada neste curso.",
+      "reason": {
+        "SOLD_OUT": "Esgotada",
+        "INACTIVE": "Não está à venda",
+        "EXPIRED": "Expirada",
+        "COHORT_NOT_ACTIVE": "O curso não está ativo",
+        "OTHER": "Indisponível"
+      },
+      "newOffer": "Publicar oferta",
+      "template": "O que se vende",
+      "name": "Nome",
+      "description": "Descrição",
+      "price": "Preço em moedas",
+      "stock": "Quantidade disponível",
+      "stockHint": "Vazio: sem limite",
+      "publish": "Publicar",
+      "save": "Salvar alterações",
+      "published": "Oferta publicada.",
+      "saved": "Alterações salvas.",
+      "active": "À venda",
+      "paused": "Pausada",
+      "sold": "{{ count }} vendidas",
+      "edit": "Editar",
+      "pause": "Pausar",
+      "resume": "Voltar a vender",
+      "noOffers": "Você ainda não publicou ofertas."
+    },
     "purchases": {
       "title": "Minhas compras",
       "subtitle": "Verifique suas compras e o status de cada entrega.",
@@ -12022,6 +12062,15 @@
     }
   },
   "chat": {
+    "monolith": {
+      "message": "Mensagem",
+      "send": "Enviar",
+      "noMessages": "Ainda não há mensagens.",
+      "noRooms": "Você ainda não tem conversas.",
+      "readOnly": "Nesta sala você só pode ler.",
+      "hidden": "Mensagem ocultada pela moderação.",
+      "writeTo": "Escrever para {{ name }}"
+    },
     "day": {
       "today": "Hoje",
       "yesterday": "Ontem"
@@ -22383,6 +22432,41 @@
     "modalityUnknown": "Não pudemos abrir o desafio: não foi possível determinar sua modalidade. Tente novamente em alguns instantes."
   },
   "dashboard": {
+    "monolith": {
+      "final": "Nota final",
+      "grade": {
+        "NOT_STARTED": "Não iniciado",
+        "IN_PROGRESS": "Em andamento",
+        "APPROVED": "Aprovado",
+        "FAILED": "Reprovado"
+      },
+      "final_status": {
+        "PROMOTED": "Promovido",
+        "REGULAR": "Regular",
+        "NOT_REGULAR": "Livre",
+        "DROPPED_OUT": "Desistiu"
+      },
+      "progress": "Meu progresso",
+      "level": "Nível {{ level }} · {{ xp }} XP",
+      "toNext": "Faltam {{ xp }} XP para o próximo nível",
+      "map": "Caminho do curso: {{ done }} de {{ total }} aprovados",
+      "state": {
+        "PASSED": "Aprovado",
+        "UNAVAILABLE": "Indisponível",
+        "CLOSED": "Encerrado",
+        "NOT_YET_OPEN": "Ainda não abriu",
+        "LOCKED": "Bloqueado",
+        "AVAILABLE": "Disponível"
+      },
+      "results": "Meus desafios",
+      "status": {
+        "PASSED": "Aprovado",
+        "FAILED": "Reprovado",
+        "IN_PROGRESS": "Em andamento"
+      },
+      "attempts": "Tentativas: {{ count }}",
+      "noResults": "Você ainda não fez nenhum desafio."
+    },
     "greeting": "Bem-vindo!",
     "greetingNamed": "Bem-vindo, {{ name }}!",
     "subtitle": "Área pessoal",
@@ -22582,6 +22666,34 @@
     }
   },
   "courses": {
+    "monolith": {
+      "grades": "Notas",
+      "student": "Aluno",
+      "final": "Nota final",
+      "situation": "Situação",
+      "pending": "a corrigir",
+      "previous": "Anterior",
+      "next": "Próxima",
+      "noStudents": "Ainda não há alunos na turma.",
+      "cell": {
+        "NOT_STARTED": "Não feito",
+        "IN_PROGRESS": "Em andamento",
+        "PASSED": "Aprovado",
+        "FAILED": "Reprovado"
+      },
+      "grade": {
+        "NOT_STARTED": "Não iniciado",
+        "IN_PROGRESS": "Em andamento",
+        "APPROVED": "Aprovado",
+        "FAILED": "Reprovado"
+      },
+      "final_status": {
+        "PROMOTED": "Promovido",
+        "REGULAR": "Regular",
+        "NOT_REGULAR": "Livre",
+        "DROPPED_OUT": "Desistiu"
+      }
+    },
     "import": {
       "errors": {
         "INVALID_JSON": "O texto não é um JSON válido. Verifique vírgulas, aspas e chaves.",
@@ -23871,6 +23983,8 @@
       "roadmapAria": "Abrir o curso no Modo Aventura Roadmap 3D",
       "roadmap": "Modo Aventura (Roadmap 3D)",
       "statusAria": "Status do curso: {{ status }}",
+      "path": "Trilha",
+      "challenges": "Desafios",
       "badgesAria": "Status e permissões do curso",
       "roleAria": "Função: {{ role }}",
       "permissionAria": "Permissão docente: {{ role }}",
@@ -24169,6 +24283,7 @@
         "calibration": "A calibração da IA deve estar aprovada."
       },
       "activate": "Ativar curso",
+      "monolithSaved": "Alterações salvas.",
       "activateNoPermission": "Somente o Gestor ou um professor com permissão de edição pode realizar esta ação.",
       "aiTitle": "Inteligência artificial",
       "aiDesc": "Ative ou desative o uso de IA neste curso.",
@@ -25184,6 +25299,9 @@
       "subtitle": "Escolha como deseja adicionar alunos a este curso.",
       "manualErrorTitle": "Não foi possível adicionar o aluno",
       "email": "E-mail institucional",
+      "firstNames": "Nomes",
+      "lastNames": "Sobrenomes",
+      "nameRequired": "Preencha este campo.",
       "adding": "Adicionando...",
       "add": "Adicionar aluno",
       "csvErrorTitle": "O arquivo não pôde ser processado",
@@ -25191,6 +25309,7 @@
       "csvSuccessTitle": "Arquivo processado",
       "dropTitle": "Arraste o arquivo CSV aqui",
       "dropHint": "ou clique para escolhê-lo. Somente arquivos .csv são aceitos.",
+      "templateHintColumns": "Uma linha por aluno, com estas colunas (student_number pode ficar vazio):",
       "templateHint": "O arquivo leva um e-mail institucional por linha, na coluna",
       "templateDownload": "Baixar modelo",
       "fileErrorTitle": "Verifique o arquivo",
@@ -25270,6 +25389,7 @@
       "subtitles": {
         "approve": "O aluno será validado e habilitado para a cursada.",
         "withdraw": "O aluno deixará de participar do curso. O desligamento fica registrado com seu usuário, a data e o motivo.",
+        "rejectFinal": "O aluno ficará rejeitado e não poderá se inscrever novamente com o código.",
         "reject": "O aluno ficará com a matrícula rejeitada."
       },
       "confirm": {
@@ -25473,7 +25593,12 @@
         "alreadyEnrolled": "O aluno já está no curso.",
         "duplicated": "O aluno aparece mais de uma vez no arquivo.",
         "capacity": "O curso ultrapassaria o máximo de alunos ativos.",
-        "generic": "Não foi possível carregar a linha. Confira-a e envie o arquivo novamente."
+        "generic": "Não foi possível carregar a linha. Confira-a e envie o arquivo novamente.",
+        "headerColumnCount": "A linha não tem o mesmo número de colunas que o cabeçalho.",
+        "formula": "Um dado começa como uma fórmula.",
+        "invalidCharacter": "A linha tem um caractere que não é permitido.",
+        "required": "Falta um dado obrigatório.",
+        "tooLong": "Um dado é longo demais."
       }
     },
     "courseCard": {

@@ -9190,6 +9190,46 @@
     }
   },
   "marketplace": {
+    "monolith": {
+      "store": "Course store",
+      "offers": "Store offers",
+      "wallet": "You have {{ coins }} coins and {{ lives }}/{{ max }} lives",
+      "movements": "See movements",
+      "bought": "You bought {{ name }}.",
+      "coins": "{{ count }} coins",
+      "left": "{{ count }} left",
+      "buy": "Buy",
+      "confirm": "Confirm purchase for {{ count }} coins",
+      "cancel": "Cancel",
+      "emptyStore": "Nothing is on sale yet.",
+      "myOrders": "My purchases",
+      "noOrders": "You have not bought anything in this course yet.",
+      "reason": {
+        "SOLD_OUT": "Sold out",
+        "INACTIVE": "Not on sale",
+        "EXPIRED": "Expired",
+        "COHORT_NOT_ACTIVE": "The course is not active",
+        "OTHER": "Unavailable"
+      },
+      "newOffer": "Publish offer",
+      "template": "What is sold",
+      "name": "Name",
+      "description": "Description",
+      "price": "Price in coins",
+      "stock": "Stock",
+      "stockHint": "Empty: no limit",
+      "publish": "Publish",
+      "save": "Save changes",
+      "published": "Offer published.",
+      "saved": "Changes saved.",
+      "active": "On sale",
+      "paused": "Paused",
+      "sold": "{{ count }} sold",
+      "edit": "Edit",
+      "pause": "Pause",
+      "resume": "Sell again",
+      "noOffers": "You have not published offers yet."
+    },
     "purchases": {
       "title": "My purchases",
       "subtitle": "Review your purchases and each delivery status.",
@@ -12022,6 +12062,15 @@
     }
   },
   "chat": {
+    "monolith": {
+      "message": "Message",
+      "send": "Send",
+      "noMessages": "No messages yet.",
+      "noRooms": "You have no conversations yet.",
+      "readOnly": "You can only read in this room.",
+      "hidden": "Message hidden by moderation.",
+      "writeTo": "Write to {{ name }}"
+    },
     "day": {
       "today": "Today",
       "yesterday": "Yesterday"
@@ -22383,6 +22432,41 @@
     "modalityUnknown": "We could not open the challenge: its modality could not be determined. Try again in a few seconds."
   },
   "dashboard": {
+    "monolith": {
+      "final": "Final grade",
+      "grade": {
+        "NOT_STARTED": "Not started",
+        "IN_PROGRESS": "In progress",
+        "APPROVED": "Approved",
+        "FAILED": "Failed"
+      },
+      "final_status": {
+        "PROMOTED": "Promoted",
+        "REGULAR": "Regular",
+        "NOT_REGULAR": "Not regular",
+        "DROPPED_OUT": "Dropped out"
+      },
+      "progress": "My progress",
+      "level": "Level {{ level }} · {{ xp }} XP",
+      "toNext": "{{ xp }} XP to the next level",
+      "map": "Course map: {{ done }} of {{ total }} passed",
+      "state": {
+        "PASSED": "Passed",
+        "UNAVAILABLE": "Unavailable",
+        "CLOSED": "Closed",
+        "NOT_YET_OPEN": "Not open yet",
+        "LOCKED": "Locked",
+        "AVAILABLE": "Available"
+      },
+      "results": "My challenges",
+      "status": {
+        "PASSED": "Passed",
+        "FAILED": "Failed",
+        "IN_PROGRESS": "In progress"
+      },
+      "attempts": "Attempts: {{ count }}",
+      "noResults": "You have not taken any challenge yet."
+    },
     "greeting": "Welcome!",
     "greetingNamed": "Welcome, {{ name }}!",
     "subtitle": "Personal area",
@@ -22582,6 +22666,34 @@
     }
   },
   "courses": {
+    "monolith": {
+      "grades": "Grades",
+      "student": "Student",
+      "final": "Final grade",
+      "situation": "Standing",
+      "pending": "to grade",
+      "previous": "Previous",
+      "next": "Next",
+      "noStudents": "There are no students in this course yet.",
+      "cell": {
+        "NOT_STARTED": "Not taken",
+        "IN_PROGRESS": "In progress",
+        "PASSED": "Passed",
+        "FAILED": "Failed"
+      },
+      "grade": {
+        "NOT_STARTED": "Not started",
+        "IN_PROGRESS": "In progress",
+        "APPROVED": "Approved",
+        "FAILED": "Failed"
+      },
+      "final_status": {
+        "PROMOTED": "Promoted",
+        "REGULAR": "Regular",
+        "NOT_REGULAR": "Not regular",
+        "DROPPED_OUT": "Dropped out"
+      }
+    },
     "import": {
       "errors": {
         "INVALID_JSON": "The text is not valid JSON. Check commas, quotes and braces.",
@@ -23892,6 +24004,8 @@
       "regenerating": "Regenerating...",
       "regenerate": "Regenerate",
       "customize": "Customize",
+      "challenges": "Challenges",
+      "path": "Path",
       "adminMenu": "Manage course",
       "invitations": "Invitations",
       "teamSummary": "Teaching team: {{ lead }} + {{ count }} professors",
@@ -24169,6 +24283,7 @@
         "calibration": "The AI calibration must be approved."
       },
       "activate": "Activate course",
+      "monolithSaved": "Changes saved.",
       "activateNoPermission": "Only the Manager or a professor with edit permission can do this.",
       "aiTitle": "Artificial intelligence",
       "aiDesc": "Enable or disable AI usage in this course.",
@@ -25188,6 +25303,10 @@
       "csvSuccessTitle": "File processed",
       "dropTitle": "Drag the CSV file here",
       "dropHint": "or click to pick it. Only .csv files are accepted.",
+      "firstNames": "First names",
+      "lastNames": "Last names",
+      "nameRequired": "Fill this in.",
+      "templateHintColumns": "One row per student, with these columns (student_number may be empty):",
       "templateHint": "The file carries one institutional email per row, under the column",
       "templateDownload": "Download template",
       "fileErrorTitle": "Check the file",
@@ -25266,6 +25385,7 @@
       "subtitles": {
         "approve": "The student will be validated and allowed to take the course.",
         "withdraw": "The student will stop taking part in the course. The withdrawal is recorded with your user, the date and the reason.",
+        "rejectFinal": "The student will be rejected and will not be able to enroll with the code again.",
         "reject": "The student's enrollment will be rejected."
       },
       "confirm": {
@@ -25469,7 +25589,12 @@
         "alreadyEnrolled": "The student is already in the course.",
         "duplicated": "The student appears more than once in the file.",
         "capacity": "The course would go over the maximum of active students.",
-        "generic": "The row couldn't be loaded. Check it and upload the file again."
+        "generic": "The row couldn't be loaded. Check it and upload the file again.",
+        "headerColumnCount": "The row does not have the same number of columns as the header.",
+        "formula": "A value starts like a formula.",
+        "invalidCharacter": "The row has a character that is not allowed.",
+        "required": "A required value is missing.",
+        "tooLong": "A value is too long."
       }
     },
     "courseCard": {
