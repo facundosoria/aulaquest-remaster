@@ -23,6 +23,8 @@ inscriban con su código, y archivarla cuando termina.
 
 ## Cómo se llega
 
+El alta del front en modo monolito (botón de crear en `/courses`) pide solo lo que el monolito guarda.
+
 Pantalla: el front compilado en modo monolito (`npm run dev:monolith`) lista las cursadas y abre una
 en `/courses` y `/courses/<id>`; hasta que entre el inicio de sesión del front (T2 de
 `docs/specs/front-monolito`) no se puede entrar por ahí.

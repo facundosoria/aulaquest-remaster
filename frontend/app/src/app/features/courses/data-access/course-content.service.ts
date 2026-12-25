@@ -33,6 +33,7 @@ import {
 } from './course-content.models';
 import { RepositoryFile, RepositoryFolder } from './repository-browser.models';
 import { RepositoryPreview, RepositorySelectionRules } from './repository-selection.models';
+import { MONOLITH } from '../../../core/monolith/monolith-mode';
 
 /** The repository browser shows its own errors, next to what it could load. */
 const QUIET = (): HttpContext => new HttpContext().set(SKIP_ERROR_TOAST, true);
@@ -62,6 +63,7 @@ const QUIET = (): HttpContext => new HttpContext().set(SKIP_ERROR_TOAST, true);
  */
 @Injectable({ providedIn: 'root' })
 export class CourseContentService {
+  private readonly monolith = MONOLITH;
   private readonly httpService = inject(HttpGenericService);
   private readonly relinkService = inject(ContentRelinkService, { optional: true });
 
@@ -640,6 +642,14 @@ export class CourseContentService {
       : null;
     if (!file || !contentType) {
       return throwError(() => new Error('A file with an accepted type is required.'));
+    }
+    // The monolith takes the bytes in one request: no signed upload nor confirmation.
+    if (this.monolith) {
+      return this.httpService.post<CourseContent, File>(
+        `/course/course-sections/${courseSectionId}/files?title=${encodeURIComponent(draft.title)}`,
+        file,
+        { context: QUIET() },
+      );
     }
     return this.create(courseCohortId, {
       type: draft.type,

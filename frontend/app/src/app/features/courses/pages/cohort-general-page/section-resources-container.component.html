@@ -1,4 +1,43 @@
-@if (editNodes()) {
+@if (editNodes() && monolith) {
+  <!-- The monolith has no roadmap nodes: the links and files of the section, as they are. -->
+  @if (contentsResource.error()) {
+    <generic-callout tone="danger" [title]="'courses.resources.loadErrorTitle' | t">
+      <p>{{ 'courses.resources.loadErrorBody' | t }}</p>
+      <generic-button variant="ghost" size="sm" (click)="contentsResource.reload()">
+        {{ 'common.actions.retry' | t }}
+      </generic-button>
+    </generic-callout>
+  } @else {
+    <ul class="monolith-contents">
+      @for (content of contents(); track content.id) {
+        <li>
+          <a
+            [href]="content.externalUrl ?? '/api/v1/courses/contents/' + content.id + '/file'"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {{ content.title }}
+          </a>
+          <generic-button variant="ghost" size="sm" (click)="pendingRemoval.set(content)">
+            {{ 'courses.links.delete' | t }}
+          </generic-button>
+        </li>
+      }
+    </ul>
+  }
+  @if (pendingRemoval(); as content) {
+    <generic-confirm-modal
+      destructive
+      [open]="true"
+      [title]="'courses.links.delete' | t"
+      [message]="content.title"
+      [confirmLabel]="'courses.links.delete' | t"
+      [cancelLabel]="'courses.common.cancel' | t"
+      (confirmed)="pendingRemoval.set(null); removeResource(content.id)"
+      (cancelled)="pendingRemoval.set(null)"
+    />
+  }
+} @else if (editNodes()) {
   @if (contentsResource.error()) {
     <!-- The nodes below are built from these resources: a failed read must not pass for none. -->
     <generic-callout tone="danger" [title]="'courses.resources.loadErrorTitle' | t">

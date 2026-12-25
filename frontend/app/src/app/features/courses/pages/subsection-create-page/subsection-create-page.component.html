@@ -68,7 +68,7 @@
           mode="create"
           [entityKind]="kind()"
           presentation="inline"
-          [showPrerequisites]="true"
+          [showPrerequisites]="!monolith"
           [showMapFields]="mapSection()"
           [prerequisiteOptions]="prerequisiteOptions()"
           [submitting]="creating()"

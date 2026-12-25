@@ -27,6 +27,8 @@ lo que ve el alumno; cada edición es una versión nueva.
 
 ## Cómo se llega
 
+Pantalla: el front en modo monolito lista, crea y edita preguntas en `/courses/<id>/question-bank`.
+
 Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
 
 | Quién | Permiso | Qué puede |

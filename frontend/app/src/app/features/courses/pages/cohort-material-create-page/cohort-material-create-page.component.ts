@@ -28,6 +28,7 @@ import {
   type ExternalContentFormValue,
   SectionResourcesEditorComponent,
 } from '../../ui/section-resources-editor/section-resources-editor.component';
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 
 /**
  * Publishes a material: in a section when the URL names one (`?sectionId=`, the «Añadir contenido →
@@ -43,6 +44,7 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CohortMaterialCreatePageComponent {
+  protected readonly monolith = MONOLITH;
   private readonly contentService = inject(CourseContentService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);

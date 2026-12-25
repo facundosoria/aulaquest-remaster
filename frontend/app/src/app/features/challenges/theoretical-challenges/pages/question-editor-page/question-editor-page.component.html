@@ -56,7 +56,7 @@
           (courseAiRetry)="retryCourseAi()"
         >
           <!-- HU110: the categories belong to the question, not to its content: saving only them keeps the version. -->
-          <section formTrail class="editor-categories">
+          <section formTrail class="editor-categories" [hidden]="monolith">
             <app-item-category-picker
               [heading]="'theoryBankUi.categories.editorTitle' | t"
               [categories]="categories()"
