@@ -42,6 +42,9 @@ import {
   fieldErrorMessageKey,
 } from '../../../../../core/models/problem-details.model';
 import { RegionalFormatService } from '../../../../../core/format';
+import { MONOLITH } from '../../../../../core/monolith/monolith-mode';
+import { AnnulAttemptComponent } from '../../../monolith/annul-attempt.component';
+import { AnnulledNoticeComponent } from '../../../monolith/annulled-notice.component';
 import { I18nPort, TPipe } from '../../../../../core/i18n';
 import {
   BreadcrumbService,
@@ -206,6 +209,8 @@ interface QuestionSuggestion {
 @Component({
   selector: 'app-teacher-attempt-detail-page',
   imports: [
+    AnnulAttemptComponent,
+    AnnulledNoticeComponent,
     PageComponent,
     PendingCorrectionBarComponent,
     RouterLink,
@@ -333,8 +338,12 @@ interface QuestionSuggestion {
                 <div class="grade">
                   <dt>{{ 'teacherAttempt.effectiveGrade' | t }}</dt>
                   <dd>
-                    <strong>{{ scaleLabel(effectiveShown()) }}</strong>
-                    <span class="scale">/ {{ scale() }}</span>
+                    @if (monolith && data.annulled) {
+                      <strong>Anulada</strong>
+                    } @else {
+                      <strong>{{ scaleLabel(effectiveShown()) }}</strong>
+                      <span class="scale">/ {{ scale() }}</span>
+                    }
                   </dd>
                 </div>
                 <div>
@@ -409,7 +418,9 @@ interface QuestionSuggestion {
             </generic-callout>
           }
 
-          @if (data.annulled) {
+          @if (monolith) {
+            <app-monolith-annulled-notice [attemptId]="data.attemptId" />
+          } @else if (data.annulled) {
             <generic-callout tone="danger" [title]="'teacherAttempt.annulled.attemptTitle' | t">
               <p>{{ 'teacherAttempt.annulled.attempt' | t }}</p>
             </generic-callout>
@@ -706,122 +717,131 @@ interface QuestionSuggestion {
 
           <!-- Without the edit there is only the history: a first correction has none to show yet. -->
           @if (canEdit() || showsRectifications()) {
-            <section class="rectify" aria-labelledby="teacher-rectify">
-              <h2 id="teacher-rectify" class="section-title">
-                {{ editTitleKey() | t }}
-              </h2>
-              <generic-card padding="md">
-                @if (canEdit()) {
-                  <!-- The attempt's grade, apart from each question's points: what the student gets. -->
-                  <p class="attempt-total">
-                    <span class="muted">{{ 'teacherAttempt.attemptTotal' | t }}</span>
-                    <span class="attempt-total-value">
-                      <strong>{{ scaleLabel(previewLine()?.to ?? effectiveShown()) }}</strong>
-                      <span class="scale">/ {{ scale() }}</span>
-                    </span>
-                  </p>
-                  <div class="total-row">
-                    <generic-input
-                      class="total-input"
-                      inputmode="decimal"
-                      [label]="'teacherAttempt.totalLabel' | t: { max: scale() }"
-                      [value]="totalDisplay()"
-                      (valueChange)="typeTotal($event)"
-                      [error]="totalFieldError()"
-                    />
-                  </div>
-                  <generic-textarea
-                    [label]="'teacherAttempt.reasonLabel' | t"
-                    [hint]="
-                      (firstCorrection()
-                        ? 'teacherAttempt.firstCorrection.reasonHint'
-                        : 'teacherAttempt.reasonHint'
-                      ) | t
-                    "
-                    [value]="reason()"
-                    (valueChange)="reason.set($event)"
-                    [maxLength]="reasonMaxLength"
-                    [showCount]="true"
-                    [rows]="3"
-                    [error]="reasonFieldError()"
-                  />
-                  <div class="actions" #correctActions>
-                    <generic-button
-                      variant="ghost"
-                      [disabled]="!isDirty() || saving()"
-                      (click)="discard()"
-                    >
-                      {{ 'teacherAttempt.actions.discard' | t }}
-                    </generic-button>
-                    <generic-button variant="primary" [disabled]="!canSave()" (click)="correct()">
-                      {{
-                        (saving()
-                          ? 'teacherAttempt.actions.saving'
-                          : 'teacherAttempt.actions.correct'
+            @if (monolith && !data.annulled) {
+              <app-monolith-annul-attempt [attemptId]="attemptId()" (annulled)="review.reload()" />
+            }
+
+            <!-- The monolith takes no correction on an annulled attempt. -->
+            @if (!(monolith && data.annulled)) {
+              <section class="rectify" aria-labelledby="teacher-rectify">
+                <h2 id="teacher-rectify" class="section-title">
+                  {{ editTitleKey() | t }}
+                </h2>
+                <generic-card padding="md">
+                  @if (canEdit()) {
+                    <!-- The attempt's grade, apart from each question's points: what the student gets. -->
+                    <p class="attempt-total">
+                      <span class="muted">{{ 'teacherAttempt.attemptTotal' | t }}</span>
+                      <span class="attempt-total-value">
+                        <strong>{{ scaleLabel(previewLine()?.to ?? effectiveShown()) }}</strong>
+                        <span class="scale">/ {{ scale() }}</span>
+                      </span>
+                    </p>
+                    <div class="total-row">
+                      <generic-input
+                        class="total-input"
+                        inputmode="decimal"
+                        [label]="'teacherAttempt.totalLabel' | t: { max: scale() }"
+                        [value]="totalDisplay()"
+                        (valueChange)="typeTotal($event)"
+                        [error]="totalFieldError()"
+                      />
+                    </div>
+                    <generic-textarea
+                      [label]="'teacherAttempt.reasonLabel' | t"
+                      [hint]="
+                        (firstCorrection()
+                          ? 'teacherAttempt.firstCorrection.reasonHint'
+                          : 'teacherAttempt.reasonHint'
                         ) | t
-                      }}
-                    </generic-button>
-                  </div>
-                }
-                <!-- Secondary: closed until asked for, and the same for who can edit and who can only read.
-                   A first correction has no grade to rectify yet: the history shows once it has one. -->
-                @if (showsRectifications()) {
-                  <generic-disclosure
-                    flush
-                    [title]="'teacherAttempt.rectifications.title' | t"
-                    [count]="rectificationList().length"
-                    [(open)]="historyOpen"
-                  >
-                    @if (rectificationList().length === 0) {
-                      <p class="muted">{{ 'teacherAttempt.rectifications.empty' | t }}</p>
-                    } @else {
-                      <ol
-                        class="history"
-                        [attr.aria-label]="'teacherAttempt.rectifications.title' | t"
+                      "
+                      [value]="reason()"
+                      (valueChange)="reason.set($event)"
+                      [maxLength]="reasonMaxLength"
+                      [showCount]="true"
+                      [rows]="3"
+                      [error]="reasonFieldError()"
+                    />
+                    <div class="actions" #correctActions>
+                      <generic-button
+                        variant="ghost"
+                        [disabled]="!isDirty() || saving()"
+                        (click)="discard()"
                       >
-                        @for (entry of rectificationList(); track entry.auditId) {
-                          <li>
-                            <generic-card padding="sm">
-                              <p>
-                                <strong>
+                        {{ 'teacherAttempt.actions.discard' | t }}
+                      </generic-button>
+                      <generic-button variant="primary" [disabled]="!canSave()" (click)="correct()">
+                        {{
+                          (saving()
+                            ? 'teacherAttempt.actions.saving'
+                            : 'teacherAttempt.actions.correct'
+                          ) | t
+                        }}
+                      </generic-button>
+                    </div>
+                  }
+                  <!-- Secondary: closed until asked for, and the same for who can edit and who can only read.
+                   A first correction has no grade to rectify yet: the history shows once it has one. -->
+                  @if (showsRectifications()) {
+                    <generic-disclosure
+                      flush
+                      [title]="'teacherAttempt.rectifications.title' | t"
+                      [count]="rectificationList().length"
+                      [(open)]="historyOpen"
+                    >
+                      @if (rectificationList().length === 0) {
+                        <p class="muted">{{ 'teacherAttempt.rectifications.empty' | t }}</p>
+                      } @else {
+                        <ol
+                          class="history"
+                          [attr.aria-label]="'teacherAttempt.rectifications.title' | t"
+                        >
+                          @for (entry of rectificationList(); track entry.auditId) {
+                            <li>
+                              <generic-card padding="sm">
+                                <p>
+                                  <strong>
+                                    {{
+                                      'teacherAttempt.rectifications.change'
+                                        | t
+                                          : {
+                                              previous:
+                                                entry.previousGrade === null
+                                                  ? '—'
+                                                  : scaleLabel(scaled(entry.previousGrade)),
+                                              next: scaleLabel(scaled(entry.newGrade)),
+                                            }
+                                    }}
+                                  </strong>
+                                </p>
+                                <p class="muted">
                                   {{
-                                    'teacherAttempt.rectifications.change'
-                                      | t
-                                        : {
-                                            previous:
-                                              entry.previousGrade === null
-                                                ? '—'
-                                                : scaleLabel(scaled(entry.previousGrade)),
-                                            next: scaleLabel(scaled(entry.newGrade)),
-                                          }
+                                    'teacherAttempt.rectifications.origin.' +
+                                      originKey(entry.origin) | t
                                   }}
-                                </strong>
-                              </p>
-                              <p class="muted">
-                                {{
-                                  'teacherAttempt.rectifications.origin.' + originKey(entry.origin)
-                                    | t
-                                }}
-                                ·
-                                {{ entry.reason ?? ('teacherAttempt.rectifications.noReason' | t) }}
-                              </p>
-                              <p class="muted">
-                                {{ 'teacherAttempt.rectifications.author' | t }}:
-                                {{ actorLabel(entry) }}
-                                @if (entry.rectifiedAt; as date) {
                                   ·
-                                  <time [attr.datetime]="date">{{ formatDate(date) }}</time>
-                                }
-                              </p>
-                            </generic-card>
-                          </li>
-                        }
-                      </ol>
-                    }
-                  </generic-disclosure>
-                }
-              </generic-card>
-            </section>
+                                  {{
+                                    entry.reason ?? ('teacherAttempt.rectifications.noReason' | t)
+                                  }}
+                                </p>
+                                <p class="muted">
+                                  {{ 'teacherAttempt.rectifications.author' | t }}:
+                                  {{ actorLabel(entry) }}
+                                  @if (entry.rectifiedAt; as date) {
+                                    ·
+                                    <time [attr.datetime]="date">{{ formatDate(date) }}</time>
+                                  }
+                                </p>
+                              </generic-card>
+                            </li>
+                          }
+                        </ol>
+                      }
+                    </generic-disclosure>
+                  }
+                </generic-card>
+              </section>
+            }
           }
         }
       </div>
@@ -1204,6 +1224,8 @@ interface QuestionSuggestion {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TeacherAttemptDetailPageComponent implements LeaveConfirmable {
+  protected readonly monolith = MONOLITH;
+
   private readonly i18n = inject(I18nPort);
   private readonly regionalFormat = inject(RegionalFormatService);
   private readonly router = inject(Router);
