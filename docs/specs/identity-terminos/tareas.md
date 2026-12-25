@@ -166,6 +166,19 @@ administrando, y al aceptar el pedido siguiente anda.
   pendientes o suspendidas.
 - **Tamaño estimado:** 280 líneas.
 
+**Comprobada el 2026-12-24** (decisiones: `PLAN.md` §11 n.º 845 a 848; medición en §12). Cada rotura se hizo a propósito y el test falló.
+
+| Criterio | Test (`AvisoDeTerminosIT`) | Rotura |
+|---|---|---|
+| 19 | `cada_cuenta_activada_recibe_uno_...`, con 1.050 cuentas | Cortar en la primera tanda; avisar dos veces con el evento repetido; avisar a pendientes y suspendidas |
+
+El tipo nuevo cambia la lista cerrada que comprueba `NotificationKindTest`: suma `TERMS_PUBLISHED` (dueño, 2026-12-25).
+
+Después de la revisión: `AvisoDeTerminosFallidoIT` prueba `PLAN.md` §11 n.º 847 (falla la segunda tanda: publicar da 201,
+quedan los avisos de la primera y la línea del oyente lleva la clase del error, sin mensaje ni traza). Rotura atrapada:
+`TenantScope.run` en lugar de `EventScope.run`. Aparte del oyente, Hibernate copia el mensaje de todo error de la base en
+un `WARN` de `org.hibernate.orm.jdbc.error`: el test deja esas líneas afuera.
+
 ## T7 — De punta a punta
 
 - **Depende de:** T5

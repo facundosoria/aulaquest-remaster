@@ -90,7 +90,6 @@ Es lo más grande que falta. Va en este orden, porque cada paso necesita el ante
 
 | Qué | Estado | Dónde mirar |
 |---|---|---|
-| Avisar en la campana cuando cambian los términos | Escrito, en la rama `tarea/terminos-t6`, que está solo en la máquina del dueño. Falta su sí para cambiar un test que cuenta los tipos de aviso (de 13 a 14) | `identity-terminos/T6` |
 | Tutor de IA con un proveedor real | Sin probar. Antes, el dueño decide si los textos de los alumnos pueden salir y a qué proveedor | `docs/specs/ai/tareas.md`, "Lo que queda pendiente" |
 | Lecturas del camino | El alumno abre el material, pero no se puede marcar como leído | `docs/specs/roadmap/spec.md`, `roadmap-lecturas` |
 
