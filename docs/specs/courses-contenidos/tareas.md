@@ -241,6 +241,8 @@ archivos de prueba se arman en el test: no se sube material de nadie.
   | Lo anotado se sigue limpiando | comprobado | `un_modulo_que_no_contesta_...` | frenar toda la limpieza |
   | Lo anotado que sigue en uso no se borra | comprobado | `lo_anotado_que_sigue_en_uso_...` | borrar lo anotado sin mirar el uso |
   | No se siguen subcarpetas enlazadas | comprobado con una unión de Windows | `una_subcarpeta_que_es_un_enlace_...` | volver a `Files::isDirectory` |
+  | Al borrar un desconocido el log dice cuál | comprobado | `al_borrar_un_desconocido_...` | sin el aviso |
+  | Al frenar, la cantidad y hasta 20 ids | comprobado | `cuando_frena_el_error_...` | sin los ids; sin el tope de 20 |
 
 ## T8 — Copia, restauración y recorrido
 
