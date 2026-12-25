@@ -1,11 +1,14 @@
 package com.aulaquest.platform.infrastructure.logging;
 
+import java.sql.DriverManager;
+
 import com.aulaquest.testsupport.HeardLog;
 import com.aulaquest.testsupport.IntegrationTest;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.web.server.servlet.context.AnnotationConfigServletWebServerApplicationContext;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -61,9 +64,44 @@ class ErroresDeBaseSinValoresIT {
 	}
 
 	@Test
-	void solo_el_perfil_local_queda_sin_filtro() {
+	void una_excepcion_suprimida_tambien_se_limpia() {
+		try (HeardLog log = new HeardLog()) {
+			RuntimeException cleanup = new IllegalStateException("fallo al cerrar");
+			cleanup.addSuppressed(fail("select cast(cast(:value as text) as integer)", "CANARIO-suprimido"));
+			LoggerFactory.getLogger(getClass()).error("al cerrar", cleanup);
+
+			assertThat(log.text()).doesNotContain("CANARIO-suprimido").contains("al cerrar", "[SQLSTATE 22P02]");
+		}
+	}
+
+	/** Lo que pasa con una migración que falla: Spring copia el mensaje de la excepción al texto de su aviso. */
+	@Test
+	void el_aviso_de_spring_al_fallar_el_arranque_no_sale() {
+		try (HeardLog log = new HeardLog(); var context = new AnnotationConfigServletWebServerApplicationContext()) {
+			context.addBeanFactoryPostProcessor(factory -> {
+				throw new IllegalStateException("ERROR: invalid input syntax for type integer: \"CANARIO-arranque\"");
+			});
+
+			assertThat(catchThrowable(context::refresh)).hasMessageContaining("CANARIO-arranque");
+			assertThat(log.text()).doesNotContain("CANARIO-arranque");
+		}
+	}
+
+	@Test
+	void de_una_conexion_rechazada_queda_el_texto() {
+		try (HeardLog log = new HeardLog()) {
+			Throwable failure = catchThrowable(() -> DriverManager.getConnection("jdbc:postgresql://localhost:1/nada"));
+			LoggerFactory.getLogger(getClass()).error("sin base", failure);
+
+			assertThat(log.text()).contains("Connection to localhost:1 refused.");
+		}
+	}
+
+	@Test
+	void solo_local_como_unico_perfil_queda_sin_filtro() {
 		assertThat(applies("local")).isFalse();
-		assertThat(applies("prod", "local")).isFalse();
+		assertThat(applies("prod", "local")).isTrue();
+		assertThat(applies("local", "prod")).isTrue();
 		assertThat(applies("prod")).isTrue();
 		assertThat(applies()).isTrue();
 	}

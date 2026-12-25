@@ -78,6 +78,9 @@ logging:
     # encabezado o el encabezado Cookie entero, con la sesión (PLAN.md §11 n.º 264).
     org.apache.coyote.http11.Http11Processor: warn
     org.apache.tomcat.util.http.parser.Cookie: warn
+    # Si el arranque falla, Spring copia en un WARN el mensaje de la excepción como texto, sin la excepción: con una
+    # migración que falla lleva el valor de la base. La falla queda igual en "Application run failed" (n.º 873).
+    org.springframework.boot.web.server.servlet.context: error
 
 server:
   port: ${AULAQUEST_PORT:8080}

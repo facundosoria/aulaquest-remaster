@@ -10,8 +10,8 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.turbo.TurboFilter;
 import ch.qos.logback.core.spi.FilterReply;
+import org.hibernate.JDBCException;
 import org.hibernate.exception.ConstraintViolationException;
-import org.postgresql.util.PSQLException;
 import org.slf4j.LoggerFactory;
 import org.slf4j.Marker;
 
@@ -43,7 +43,9 @@ public final class DatabaseLogRedaction extends TurboFilter {
 			+ "|could not serialize access due to concurrent (update|delete)"
 			+ "|canceling statement due to (lock|statement) timeout)"
 			+ "|An I/O error occurred while sending to the backend\\."
-			+ "|This connection has been closed\\.)"
+			+ "|This connection has been closed\\."
+			+ "|Connection to [A-Za-z0-9.:\\[\\]_-]+ refused\\. Check that the hostname and port are correct and that the "
+			+ "postmaster is accepting TCP/IP connections\\.)"
 			+ "( +Call getNextException to see other errors in the batch\\.)?");
 
 	/** El logger de Hibernate que escribe el mensaje de la base como texto de la línea, no como excepción. */
@@ -110,21 +112,37 @@ public final class DatabaseLogRedaction extends TurboFilter {
 		if (failure == null || seen.put(failure, true) != null) {
 			return false;
 		}
-		return failure instanceof PSQLException || search(failure.getCause(), seen)
+		return isSqlException(failure) || search(failure.getCause(), seen)
 				|| Arrays.stream(failure.getSuppressed()).anyMatch(suppressed -> search(suppressed, seen));
+	}
+
+	/**
+	 * Por el nombre de la superclase: el código de la app no toca {@code java.sql}, y el driver queda en
+	 * {@code runtime} para que ningún módulo pueda usarlo.
+	 */
+	private static boolean isSqlException(Throwable failure) {
+		for (Class<?> type = failure.getClass(); type != null; type = type.getSuperclass()) {
+			if ("java.sql.SQLException".equals(type.getName())) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** La misma cadena de causas y las mismas trazas, sin los mensajes: el de arriba suele copiar el de abajo. */
 	private static Throwable redacted(Throwable failure, Map<Throwable, Boolean> seen) {
 		seen.put(failure, true);
 		StringBuilder description = new StringBuilder(failure.getClass().getName());
-		if (failure instanceof PSQLException sql) {
-			description.append(" [SQLSTATE ").append(sql.getSQLState()).append(']');
-			if (sql.getMessage() != null && SAFE.matcher(sql.getMessage().strip()).matches()) {
-				description.append(' ').append(sql.getMessage().strip());
-			}
-		} else if (failure instanceof ConstraintViolationException violation && violation.getConstraintName() != null) {
+		// El SQLSTATE se lee de la excepción de Hibernate, como en DatabaseOutage.
+		if (failure instanceof JDBCException database) {
+			description.append(" [SQLSTATE ").append(database.getSQLState()).append(']');
+		}
+		if (failure instanceof ConstraintViolationException violation && violation.getConstraintName() != null) {
 			description.append(" [restricción ").append(violation.getConstraintName()).append(']');
+		}
+		if (isSqlException(failure) && failure.getMessage() != null
+				&& SAFE.matcher(failure.getMessage().strip()).matches()) {
+			description.append(' ').append(failure.getMessage().strip());
 		}
 		DatabaseFailure copy = new DatabaseFailure(description.toString());
 		copy.setStackTrace(failure.getStackTrace());
