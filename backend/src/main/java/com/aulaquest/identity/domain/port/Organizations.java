@@ -23,4 +23,7 @@ public interface Organizations {
 	/** Solo los ids, ordenados para que recorrerlas sea siempre en el mismo orden. */
 	@Query("select o.id from Organization o where o.status = :status order by o.id")
 	List<UUID> findIdsByStatus(OrganizationStatus status);
+
+	@Query("select o.id from Organization o order by o.id")
+	List<UUID> findAllIds();
 }

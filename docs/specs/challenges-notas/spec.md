@@ -285,7 +285,8 @@ o el cierre. La cuenta y los saldos no se ven afectados.
 **Repetir y a la vez**
 
 18. El mismo pedido dos veces, también a la vez, deja un cambio y da la misma respuesta; el mismo
-    identificador con otro contenido es 409.
+    identificador con otro contenido es 409. La excepción es `finalStatusLoaded`: es un aviso calculado al responder y
+    puede cambiar en el reintento si la condición se cargó entre medio (`PLAN.md` §11 n.º 797).
 19. Dos docentes que parten de la misma revisión: uno gana y el otro recibe 409 con la revisión actual.
 20. Mientras el alumno gasta monedas o se le cierra otro intento, una corrección no deja saldo negativo ni
     un resultado que no coincida con sus intentos.
