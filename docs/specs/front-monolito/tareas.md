@@ -199,6 +199,9 @@ cerró. T1 no lleva nada de sesión: el corte al salir y la renovación van en T
 - **Qué hacer:** Traducir el contenido del curso.
 - **Listo cuando:** criterio 5 de la spec: el docente suma sección, enlace y archivo; el alumno los ve y descarga; `git gate` en verde.
 - **Evidencia:** pendiente.
+- **Pendiente:** con el acceso vencido justo en ese momento, las imágenes y los botones "Abrir en pestaña nueva"
+  y "Descargar" fallan: son pedidos del navegador a la URL del archivo, que no pasan por la renovación. Es raro,
+  porque el temporizador renueva antes. El texto, el PDF y las tablas ya reintentan.
 
 ## T17 — Banco de preguntas
 
