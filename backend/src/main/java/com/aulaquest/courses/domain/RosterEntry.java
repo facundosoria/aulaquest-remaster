@@ -89,6 +89,9 @@ public class RosterEntry {
 	@Column(name = "not_sent_reason")
 	private NotSentReason notSentReason;
 
+	@Column(name = "self_requested")
+	private boolean selfRequested;
+
 	/** Esa cuenta quedó inscripta por esta fila. */
 	public void use(UUID accountId) {
 		if (isUsed()) {
@@ -101,13 +104,29 @@ public class RosterEntry {
 
 	/** Queda esperando su invitación; una usada o ya encolada no cambia. */
 	public boolean queue(Instant now) {
-		if (isUsed() || status == RosterStatus.QUEUED) {
+		if (isUsed()) {
+			return false;
+		}
+		// Si el personal la pide, vale su cupo de reenvío aunque ya la hubiera pedido la persona.
+		this.selfRequested = false;
+		if (status == RosterStatus.QUEUED) {
 			return false;
 		}
 		this.status = RosterStatus.QUEUED;
 		this.queuedAt = now;
 		this.notSentReason = null;
 		return true;
+	}
+
+	/** La pide la propia persona con el código. La que ya está en cola no cambia. */
+	public void queueByRequest(Instant now) {
+		if (status != RosterStatus.QUEUED && queue(now)) {
+			this.selfRequested = true;
+		}
+	}
+
+	public boolean selfRequested() {
+		return selfRequested;
 	}
 
 	/** Sale de la cola sin que se le mande nada: queda como estaba. */

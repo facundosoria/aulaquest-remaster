@@ -49,8 +49,13 @@ public interface StudentInvitations {
 	 */
 	Result invite(String email, String firstNames, String lastNames);
 
-	/** Lo mismo que {@link #invite}, diciendo además si salió un correo: con el cupo de reenvíos agotado no sale. */
-	Delivery deliver(String email, String firstNames, String lastNames);
+	/**
+	 * Lo mismo que {@link #invite}, diciendo además si salió un correo: con el cupo de reenvíos agotado no sale.
+	 *
+	 * @param selfRequested la pidió la propia persona: su reenvío se cuenta aparte, así no le gasta el cupo al
+	 * personal que la invita a mano
+	 */
+	Delivery deliver(String email, String firstNames, String lastNames, boolean selfRequested);
 
 	record Delivery(Result result, boolean mailed) {
 	}
