@@ -39,16 +39,28 @@
           {{ 'courses.nav.questionBank' | t }}
         </generic-button>
       }
-      <generic-button
-        variant="gold"
-        size="sm"
-        type="button"
-        [attr.aria-label]="'courses.card.roadmapAria' | t: { name: displayName() }"
-        (click)="openRoadmap.emit()"
-      >
-        <generic-icon name="star" [size]="14" />
-        {{ 'courses.card.roadmap' | t }}
-      </generic-button>
+      @if (monolith && !isStudent()) {
+        <generic-button variant="secondary" size="sm" type="button" (click)="openChallenges.emit()">
+          <generic-icon name="star" [size]="14" />
+          {{ 'courses.header.challenges' | t }}
+        </generic-button>
+        <generic-button variant="secondary" size="sm" type="button" (click)="openMap.emit()">
+          <generic-icon name="map" [size]="14" />
+          {{ 'courses.header.path' | t }}
+        </generic-button>
+      }
+      @if (!monolith) {
+        <generic-button
+          variant="gold"
+          size="sm"
+          type="button"
+          [attr.aria-label]="'courses.card.roadmapAria' | t: { name: displayName() }"
+          (click)="openRoadmap.emit()"
+        >
+          <generic-icon name="star" [size]="14" />
+          {{ 'courses.card.roadmap' | t }}
+        </generic-button>
+      }
       @if (showAdminMenu()) {
         <generic-dropdown
           [label]="'courses.header.adminMenu' | t"
