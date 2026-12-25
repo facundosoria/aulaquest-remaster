@@ -1,5 +1,5 @@
 import { HttpResourceRef } from '@angular/common/http';
-import { Injectable, InjectionToken, computed, inject } from '@angular/core';
+import { Injectable, InjectionToken, inject, linkedSignal } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import { HttpGenericService, valueOr, withSkipErrorToast } from '../../../../core/http';
@@ -141,17 +141,20 @@ export class ManualCorrectionService {
 
   /**
    * HU123: each challenge by id, with its title and the period it was open to take; empty
-   * while the engine has not answered.
+   * while the engine has not answered. What was already read stays: once the last answer is
+   * graded nothing is asked, and its group still has to be named.
    */
-  readonly challengesById = computed(
-    () =>
-      new Map(
-        (valueOr(this.challenges, undefined)?.content ?? []).map(challenge => [
-          challenge.id,
-          challenge,
-        ]),
-      ),
-  );
+  readonly challengesById = linkedSignal<
+    readonly ChallengeResponse['content'][number][],
+    Map<string, ChallengeResponse['content'][number]>
+  >({
+    source: () => valueOr(this.challenges, undefined)?.content ?? [],
+    computation: (read, previous) =>
+      new Map([
+        ...(previous?.value ?? []),
+        ...read.map(challenge => [challenge.id, challenge] as const),
+      ]),
+  });
 
   /**
    * The queue and its counts of one course, for a screen outside the course pages (the submission
