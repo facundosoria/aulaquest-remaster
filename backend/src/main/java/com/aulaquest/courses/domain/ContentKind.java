@@ -1,6 +1,7 @@
 package com.aulaquest.courses.domain;
 
-/** Qué es un contenido del material. Los archivos llegan con la segunda entrega. */
+/** Qué es un contenido del material. */
 public enum ContentKind {
-	LINK
+	LINK,
+	FILE
 }

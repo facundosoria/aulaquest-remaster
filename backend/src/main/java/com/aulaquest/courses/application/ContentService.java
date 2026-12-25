@@ -12,7 +12,7 @@ import com.aulaquest.platform.spi.security.AuthenticatedUser;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Los enlaces del material. Como con las secciones, toda escritura toma la cohorte hasta el final. */
+/** Los contenidos del material. Como con las secciones, toda escritura toma la cohorte hasta el final. */
 @Service
 public class ContentService {
 
@@ -55,7 +55,7 @@ public class ContentService {
 			throw new ProblemException(ProblemType.CONFLICT,
 					"Otra persona cambió el contenido. Volvé a cargarlo antes de guardar.");
 		}
-		content.updateLink(title, description, url, user.accountId(), time.now());
+		content.update(title, description, url, user.accountId(), time.now());
 		return ContentView.of(contents.saveAndFlush(content));
 	}
 

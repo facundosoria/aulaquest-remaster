@@ -152,6 +152,17 @@ archivos de prueba se arman en el test: no se sube material de nadie.
 - **Listo cuando:** criterios 8 y 12 en bajar, y 16 y 17 por el endpoint + gate en verde.
 - **Evidencia:** `BajarArchivoIT`; roturas: no mirar la inscripción al bajar, servirlo sin `attachment`.
 - **Tamaño estimado:** 270 líneas.
+- **Estado (2026-12-24):** hecha, sin probar con la aplicación levantada (se prueba con la subida, en T10).
+
+  | Criterio | Estado | Test (`BajarArchivoIT`) | Rotura que lo pone en rojo |
+  |---|---|---|---|
+  | 8, bajar | comprobado | `el_alumno_que_cursa_lo_baja_...` | servirlo sin `attachment`; sin `Content-Security-Policy` |
+  | 12 | comprobado | `no_baja_nada_quien_no_cursa_...` | no mirar la inscripción; servir lo de una sección oculta |
+  | 16, por el endpoint | comprobado, con los lugares tomados por el test; no con bajadas lentas de verdad | `sin_lugar_entre_las_transferencias_...` | no soltar el lugar al terminar |
+  | 17, por el endpoint | comprobado | `sin_carpeta_o_sin_el_archivo_...` | |
+
+  Los tests de integración usan `SwitchableFiles` (en `src/test`, paquete de `platform`): el `FileStore` configurado,
+  que un test prende sobre `target/archivos-test` mientras corre. No toca código de `platform` ni el contexto único.
 
 ## T10 — Subir, y anotar lo que se borra
 
