@@ -27694,6 +27694,7 @@
       "missingDescription": "Puede que todavía no esté publicado, que lo hayan archivado o que no esté disponible para vos.",
       "facts": {
         "attempts": "Intentos",
+        "freeLeft": "Intentos que te quedan sin poner una vida en juego",
         "freeAttempts": "Intentos que no consumen vidas",
         "attemptsOf": "{{ used }} de {{ total }} usados",
         "attemptsTotal": "{{ total }} en total",
@@ -32940,6 +32941,11 @@
     "lives_available": "Solo se puede rendir cuando no te queden vidas"
   },
   "attemptEntry": {
+    "lifeStake": {
+      "one": "Ya no te quedan intentos sin riesgo: si desaprobás este, perdés una vida. Te queda {{ count }} vida.",
+      "other": "Ya no te quedan intentos sin riesgo: si desaprobás este, perdés una vida. Tenés {{ count }} vidas.",
+      "unknown": "Ya no te quedan intentos sin riesgo: si desaprobás este, perdés una vida."
+    },
     "title": "¿Entrás con estos ítems?",
     "message": "Tenés equipados ítems que sirven en este desafío. Se reservan recién cuando el intento empieza y se gastan según el resultado. Al empezar revisamos que sigan disponibles; si falta alguno, el intento no empieza y podés elegir otros.",
     "listLabel": "Ítems con los que entrás",
@@ -37486,7 +37492,109 @@
         "staff": "Personaliza tiempo por intento, calificación, recompensas, ítems, asistencia de IA y visibilidad. Es opcional: sin cambios, rige el estándar de la plataforma."
       }
     },
-    "descriptionShownAsText": "El enunciado se muestra sin formato porque no pasó la verificación de seguridad. Avisale a tu docente."
+    "descriptionShownAsText": "El enunciado se muestra sin formato porque no pasó la verificación de seguridad. Avisale a tu docente.",
+    "monolith": {
+      "errors": {
+        "noComposition": "El desafío todavía no tiene preguntas guardadas: elegilas, que sumen 100 puntos y guardalas antes de publicar.",
+        "noContentModule": "Este tipo de desafío todavía no se puede publicar.",
+        "failed": "No se pudo completar la operación. Revisá la conexión y probá otra vez."
+      },
+      "failed": "No se pudo",
+      "path": {
+        "title": "Camino del curso",
+        "readingKind": "Contenido para leer",
+        "description": "Las secciones y los nodos que recorre el alumno, en orden.",
+        "content": "Contenido",
+        "noNodes": "Sin nodos.",
+        "nodeKind": "Tipo de nodo",
+        "pickChallenge": "Elegí un desafío",
+        "nodeName": "Nombre del nodo",
+        "link": "Enlace (opcional)",
+        "whatToRead": "Qué leer (opcional)",
+        "afterPrevious": "Se abre al completar el nodo anterior",
+        "saveNode": "Guardar nodo",
+        "cancel": "Cancelar",
+        "addNode": "Agregar nodo",
+        "noSections": "El camino todavía no tiene secciones.",
+        "sectionName": "Nombre de la sección nueva",
+        "addSection": "Agregar sección",
+        "unpublished": "{{ title }} (sin publicar)"
+      },
+      "admin": {
+        "title": "Desafíos",
+        "description": "Creá un desafío teórico, elegí sus preguntas del banco y publicalo.",
+        "new": "Nuevo desafío teórico",
+        "name": "Título",
+        "level": "Dificultad",
+        "threshold": "Aprueba con (%)",
+        "retries": "Reintentos sin poner una vida (vacío: 0)",
+        "coins": "Monedas",
+        "minutes": "Tiempo límite en minutos (opcional)",
+        "mandatory": "Obligatorio para aprobar la materia",
+        "create": "Crear desafío",
+        "passesWith": "aprueba con {{ threshold }}%",
+        "choose": "Elegir preguntas",
+        "publish": "Publicar",
+        "grade": "Corregir",
+        "emptyBank": "El banco está vacío: cargá preguntas primero.",
+        "points": "Puntos",
+        "total": "Total: {{ total }} puntos",
+        "save": "Guardar preguntas",
+        "close": "Cerrar",
+        "empty": "Todavía no hay desafíos en este curso.",
+        "chooseOne": "Elegí al menos una pregunta.",
+        "mustAddUp": "Los puntos tienen que sumar 100; ahora suman {{ total }}.",
+        "created": "Desafío creado. Ahora elegí sus preguntas.",
+        "saved": "Preguntas guardadas.",
+        "published": "Desafío publicado."
+      },
+      "questionBank": "Banco de preguntas",
+      "backToCourse": "Volver al curso",
+      "challenge": "Desafío",
+      "status": {
+        "draft": "Borrador",
+        "published": "Publicado",
+        "archived": "Archivado"
+      },
+      "difficulty": {
+        "basic": "Baja",
+        "medium": "Media",
+        "advanced": "Alta"
+      },
+      "authoring": "Autoría",
+      "state": {
+        "passed": "Aprobado",
+        "available": "Disponible",
+        "locked": "Bloqueado",
+        "closed": "Cerrado",
+        "notYetOpen": "Todavía no abre",
+        "unavailable": "No disponible",
+        "toRead": "Para leer"
+      },
+      "student": {
+        "description": "Tu recorrido y lo que ya podés rendir.",
+        "course": "Curso",
+        "level": "Nivel {{ level }} · {{ xp }} XP",
+        "openLink": "Abrir enlace",
+        "seeChallenge": "Ver desafío"
+      },
+      "annul": {
+        "heading": "Anular el intento",
+        "lead": "El intento deja de contar para la nota. El motivo queda en el historial.",
+        "failed": "No se pudo anular",
+        "reason": "Motivo de la anulación",
+        "action": "Anular intento",
+        "confirmTitle": "¿Anular este intento?",
+        "confirmMessage": "No se puede deshacer desde esta pantalla.",
+        "confirm": "Anular",
+        "cancel": "Cancelar"
+      },
+      "annulled": {
+        "title": "Intento anulado",
+        "lead": "No cuenta para la nota ni da XP.",
+        "reason": "Motivo: {{ reason }}"
+      }
+    }
   },
   "autoGrading": {
     "cardTypes": {

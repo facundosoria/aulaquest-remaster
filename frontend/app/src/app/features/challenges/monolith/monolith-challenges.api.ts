@@ -5,6 +5,7 @@ import { EMPTY, Observable, expand, reduce, switchMap } from 'rxjs';
 
 import { skipErrorToast } from '../../../core/http';
 import { ApiError } from '../../../core/models/problem-details.model';
+import type { I18nPort } from '../../../core/i18n';
 
 export interface Page<T> {
   items: T[];
@@ -68,13 +69,12 @@ export interface StudentPath extends TeacherPath {
 
 /** Why the monolith cannot publish a challenge yet, by the `reason` of `content-not-ready`. */
 const NOT_READY: Readonly<Record<string, string>> = {
-  NO_COMPOSITION:
-    'El desafío todavía no tiene preguntas guardadas: elegilas, que sumen 100 puntos y guardalas antes de publicar.',
-  NO_CONTENT_MODULE: 'Este tipo de desafío todavía no se puede publicar.',
+  NO_COMPOSITION: 'challenges.monolith.errors.noComposition',
+  NO_CONTENT_MODULE: 'challenges.monolith.errors.noContentModule',
 };
 
 /** What the monolith said went wrong, with the fields it named. */
-export function problemText(error: unknown): string {
+export function problemText(error: unknown, i18n: Pick<I18nPort, 't'>): string {
   const body = (
     error instanceof ApiError
       ? error.problem
@@ -87,11 +87,10 @@ export function problemText(error: unknown): string {
     errors?: { field?: string; message?: string }[];
   } | null;
   const notReady = body?.reason ? NOT_READY[body.reason] : undefined;
-  if (notReady) return notReady;
+  if (notReady) return i18n.t(notReady);
   const fields = (body?.errors ?? []).map(e => `${e.field}: ${e.message}`).join('; ');
   return (
-    [body?.detail, fields].filter(Boolean).join(' ') ||
-    'No se pudo completar la operación. Revisá la conexión y probá otra vez.'
+    [body?.detail, fields].filter(Boolean).join(' ') || i18n.t('challenges.monolith.errors.failed')
   );
 }
 

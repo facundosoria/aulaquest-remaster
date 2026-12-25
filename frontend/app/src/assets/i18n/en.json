@@ -27694,6 +27694,7 @@
       "missingDescription": "It may not be published yet, it may have been archived or it may not be available to you.",
       "facts": {
         "attempts": "Attempts",
+        "freeLeft": "Attempts left without putting a life at stake",
         "freeAttempts": "Attempts that do not consume lives",
         "attemptsOf": "{{ used }} of {{ total }} used",
         "attemptsTotal": "{{ total }} in total",
@@ -32940,6 +32941,11 @@
     "lives_available": "It can only be taken when you have no lives left"
   },
   "attemptEntry": {
+    "lifeStake": {
+      "one": "No risk-free attempts left: if you fail this one you lose a life. You have {{ count }} life left.",
+      "other": "No risk-free attempts left: if you fail this one you lose a life. You have {{ count }} lives.",
+      "unknown": "No risk-free attempts left: if you fail this one you lose a life."
+    },
     "title": "Enter with these items?",
     "message": "You have equipped items that work in this challenge. They are reserved only when the attempt starts and spent by its result. When it starts we check they are still available; if one is missing, the attempt does not start and you can choose others.",
     "listLabel": "Items you enter with",
@@ -37486,7 +37492,109 @@
         "staff": "Customizes time per attempt, grading, rewards, items, AI assistance and visibility. It is optional: without changes, the platform standard applies."
       }
     },
-    "descriptionShownAsText": "The statement is shown without formatting because it did not pass the security check. Let your teacher know."
+    "descriptionShownAsText": "The statement is shown without formatting because it did not pass the security check. Let your teacher know.",
+    "monolith": {
+      "errors": {
+        "noComposition": "The challenge has no saved questions yet: choose them, make them add up to 100 points and save them before publishing.",
+        "noContentModule": "This kind of challenge cannot be published yet.",
+        "failed": "The operation could not be completed. Check your connection and try again."
+      },
+      "failed": "Couldn't do it",
+      "path": {
+        "title": "Course path",
+        "readingKind": "Reading content",
+        "description": "The sections and nodes the student goes through, in order.",
+        "content": "Content",
+        "noNodes": "No nodes.",
+        "nodeKind": "Node type",
+        "pickChallenge": "Choose a challenge",
+        "nodeName": "Node name",
+        "link": "Link (optional)",
+        "whatToRead": "What to read (optional)",
+        "afterPrevious": "Opens after completing the previous node",
+        "saveNode": "Save node",
+        "cancel": "Cancel",
+        "addNode": "Add node",
+        "noSections": "The path has no sections yet.",
+        "sectionName": "New section name",
+        "addSection": "Add section",
+        "unpublished": "{{ title }} (unpublished)"
+      },
+      "admin": {
+        "title": "Challenges",
+        "description": "Create a theory challenge, choose its questions from the bank and publish it.",
+        "new": "New theory challenge",
+        "name": "Title",
+        "level": "Difficulty",
+        "threshold": "Passes with (%)",
+        "retries": "Retries without risking a life (empty: 0)",
+        "coins": "Coins",
+        "minutes": "Time limit in minutes (optional)",
+        "mandatory": "Required to pass the subject",
+        "create": "Create challenge",
+        "passesWith": "passes with {{ threshold }}%",
+        "choose": "Choose questions",
+        "publish": "Publish",
+        "grade": "Grade",
+        "emptyBank": "The bank is empty: add questions first.",
+        "points": "Points",
+        "total": "Total: {{ total }} points",
+        "save": "Save questions",
+        "close": "Close",
+        "empty": "There are no challenges in this course yet.",
+        "chooseOne": "Choose at least one question.",
+        "mustAddUp": "The points must add up to 100; they add up to {{ total }} now.",
+        "created": "Challenge created. Now choose its questions.",
+        "saved": "Questions saved.",
+        "published": "Challenge published."
+      },
+      "questionBank": "Question bank",
+      "backToCourse": "Back to the course",
+      "challenge": "Challenge",
+      "status": {
+        "draft": "Draft",
+        "published": "Published",
+        "archived": "Archived"
+      },
+      "difficulty": {
+        "basic": "Low",
+        "medium": "Medium",
+        "advanced": "High"
+      },
+      "authoring": "Authoring",
+      "state": {
+        "passed": "Passed",
+        "available": "Available",
+        "locked": "Locked",
+        "closed": "Closed",
+        "notYetOpen": "Not open yet",
+        "unavailable": "Unavailable",
+        "toRead": "To read"
+      },
+      "student": {
+        "description": "Your path and what you can already take.",
+        "course": "Course",
+        "level": "Level {{ level }} · {{ xp }} XP",
+        "openLink": "Open link",
+        "seeChallenge": "See challenge"
+      },
+      "annul": {
+        "heading": "Annul the attempt",
+        "lead": "The attempt stops counting towards the grade. The reason stays in the history.",
+        "failed": "Couldn't annul it",
+        "reason": "Reason for annulling",
+        "action": "Annul attempt",
+        "confirmTitle": "Annul this attempt?",
+        "confirmMessage": "It cannot be undone from this screen.",
+        "confirm": "Annul",
+        "cancel": "Cancel"
+      },
+      "annulled": {
+        "title": "Attempt annulled",
+        "lead": "It does not count towards the grade and gives no XP.",
+        "reason": "Reason: {{ reason }}"
+      }
+    }
   },
   "autoGrading": {
     "cardTypes": {

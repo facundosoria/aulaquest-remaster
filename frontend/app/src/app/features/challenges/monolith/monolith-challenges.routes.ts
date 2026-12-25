@@ -1,6 +1,8 @@
 /** Screens that only exist when the app talks to the monolith; empty otherwise. */
+import { inject } from '@angular/core';
 import type { Routes } from '@angular/router';
 
+import { I18nPort } from '../../../core/i18n';
 import { permissionGuard } from '../../../core/guards/permission.guard';
 import { MONOLITH } from '../../../core/monolith/monolith-mode';
 import { cohortProfessorGuard } from '../../courses/data-access/cohort-professor.guard';
@@ -10,7 +12,7 @@ export const MONOLITH_CHALLENGE_ROUTES: Routes = MONOLITH
   ? [
       {
         path: 'challenges-admin',
-        title: 'Desafíos',
+        title: () => inject(I18nPort).t('challenges.monolith.admin.title'),
         canMatch: [permissionGuard('editRoadmap')],
         canActivate: [cohortProfessorGuard],
         loadComponent: () =>
@@ -28,14 +30,14 @@ export const MONOLITH_ROADMAP_ROUTES: Routes = MONOLITH
       { path: 'teacher/course/:id', pathMatch: 'full', redirectTo: 'teacher/course/:id/map' },
       {
         path: 'teacher/course/:id/map',
-        title: 'Camino del curso',
+        title: () => inject(I18nPort).t('challenges.monolith.path.title'),
         canMatch: [permissionGuard('editRoadmap')],
         loadComponent: () =>
           import('./path-editor-page.component').then(m => m.PathEditorPageComponent),
       },
       {
         path: 'play/:id',
-        title: 'Camino del curso',
+        title: () => inject(I18nPort).t('challenges.monolith.path.title'),
         loadComponent: () =>
           import('./student-path-page.component').then(m => m.StudentPathPageComponent),
       },

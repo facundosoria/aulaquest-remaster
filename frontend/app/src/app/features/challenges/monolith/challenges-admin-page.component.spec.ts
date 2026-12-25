@@ -4,7 +4,7 @@ import { provideRouter } from '@angular/router';
 
 import { describe, expect, it } from 'vitest';
 
-import { provideI18n } from '../../../core/i18n';
+import { provideSpanishI18n, spanishI18n } from '../../../core/i18n/i18n-testing';
 import { ChallengesAdminPageComponent } from './challenges-admin-page.component';
 import { MonolithChallengesApi, problemText } from './monolith-challenges.api';
 
@@ -13,7 +13,7 @@ describe('ChallengesAdminPageComponent points', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
-        provideI18n(),
+        provideSpanishI18n(),
         { provide: MonolithChallengesApi, useValue: {} },
       ],
     });
@@ -50,6 +50,6 @@ describe('ChallengesAdminPageComponent points', () => {
       error: { reason: 'NO_COMPOSITION', detail: 'El contenido del desafío no está listo.' },
     });
 
-    expect(problemText(error)).toContain('todavía no tiene preguntas guardadas');
+    expect(problemText(error, spanishI18n())).toContain('todavía no tiene preguntas guardadas');
   });
 });

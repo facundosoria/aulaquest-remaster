@@ -4,7 +4,7 @@ import { of } from 'rxjs';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { provideI18n } from '../../../core/i18n';
+import { provideSpanishI18n } from '../../../core/i18n/i18n-testing';
 import { MonolithChallengesApi, PathSection } from './monolith-challenges.api';
 import { PathEditorPageComponent } from './path-editor-page.component';
 import { StudentPathPageComponent } from './student-path-page.component';
@@ -32,7 +32,7 @@ describe('content nodes of the path', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
-        provideI18n(),
+        provideSpanishI18n(),
         { provide: MonolithChallengesApi, useValue: api },
       ],
     });

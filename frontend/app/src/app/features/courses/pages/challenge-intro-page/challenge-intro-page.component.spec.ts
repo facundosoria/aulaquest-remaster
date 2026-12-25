@@ -1728,6 +1728,18 @@ describe('ChallengeIntroPageComponent', () => {
     };
     const warning = () => root().querySelector('[data-life-stake]')?.textContent?.trim();
 
+    it('says in the entry question that failing costs one of the lives left', () => {
+      enter(3);
+      ask();
+      expect(warning()).toContain('perdés una vida. Tenés 3 vidas.');
+    });
+
+    it('says it of the last life too', () => {
+      enter(1);
+      ask();
+      expect(warning()).toContain('Te queda 1 vida.');
+    });
+
     it('does not start without free lives, and says why', () => {
       enter(0);
       expect(startButton().disabled).toBe(true);
