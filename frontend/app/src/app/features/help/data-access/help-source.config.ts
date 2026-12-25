@@ -1,6 +1,11 @@
 import { InjectionToken } from '@angular/core';
 
 import { environment } from '../../../../environments/environment';
+import { MONOLITH } from '../../../core/monolith/monolith-mode';
+
+/** The monolith has no manuals: its help is the guides written by hand. */
+export const helpFromManual = (monolith: boolean): boolean =>
+  !monolith && environment.helpFromManual;
 
 /**
  * Where the Help Center reads its guides from. `false` keeps the guides written by hand; `true`
@@ -9,5 +14,5 @@ import { environment } from '../../../../environments/environment';
  */
 export const HELP_FROM_MANUAL = new InjectionToken<boolean>('HELP_FROM_MANUAL', {
   providedIn: 'root',
-  factory: (): boolean => environment.helpFromManual,
+  factory: (): boolean => helpFromManual(MONOLITH),
 });

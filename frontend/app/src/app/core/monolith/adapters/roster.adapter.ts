@@ -14,6 +14,8 @@ import {
 } from 'rxjs';
 
 import { TokenStoreService } from '../../services/token-store.service';
+import { I18nPort } from '../../i18n';
+import { studentNumberLabel } from '../student-number-label';
 
 import { type AdapterRoute, type Monolith, type Page, springPage } from '../adapter';
 
@@ -142,6 +144,7 @@ function student(
   enrollment: Enrolled,
   account: Account | undefined,
   entry: Entry | undefined,
+  i18n: I18nPort | null,
 ): Participant {
   const first = enrollment.firstNames ?? account?.firstNames ?? entry?.firstNames ?? undefined;
   const last = enrollment.lastNames ?? account?.lastNames ?? entry?.lastNames ?? undefined;
@@ -151,9 +154,7 @@ function student(
     userId: enrollment.accountId,
     firstName: first,
     lastName: last,
-    fullName:
-      fullName(first, last) ||
-      (enrollment.studentNumber ? `Legajo ${enrollment.studentNumber}` : undefined),
+    fullName: fullName(first, last) || studentNumberLabel(i18n, enrollment.studentNumber),
     email: [enrollment.email, account?.email, entry?.email].find(Boolean) ?? '',
     role: 'STUDENT',
     status: !enrollment.active
@@ -180,6 +181,7 @@ export function participants(
   cohortId: string,
   // A student only reads who teaches: the other lists belong to the staff and answer 403.
   isStudent = false,
+  i18n: I18nPort | null = null,
 ): Observable<Participant[]> {
   const refused = <T>(): Observable<T[]> => of([]);
   return forkJoin({
@@ -232,6 +234,7 @@ export function participants(
           entries.find(
             entry => !!enrollment.studentNumber && entry.studentNumber === enrollment.studentNumber,
           ),
+          i18n,
         ),
       ),
     ]),
@@ -296,7 +299,8 @@ export const ROSTER_ROUTES: readonly AdapterRoute[] = [
       const statuses = query.get('status')?.split(',');
       const search = query.get('search') ?? '';
       const isStudent = inject(TokenStoreService).roles().includes('STUDENT');
-      return participants(monolith, path['id'], isStudent).pipe(
+      const i18n = inject(I18nPort, { optional: true });
+      return participants(monolith, path['id'], isStudent, i18n).pipe(
         map(all =>
           springPage(
             slice(

@@ -15,6 +15,7 @@
             [href]="content.externalUrl ?? '/api/v1/courses/contents/' + content.id + '/file'"
             target="_blank"
             rel="noopener noreferrer"
+            (click)="openMonolithFile($event, content)"
           >
             {{ content.title }}
           </a>

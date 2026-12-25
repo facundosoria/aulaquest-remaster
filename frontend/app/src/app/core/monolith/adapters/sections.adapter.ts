@@ -295,13 +295,16 @@ export const SECTION_ROUTES: readonly AdapterRoute[] = [
     handle: ({ path }, monolith) => monolith.send('DELETE', `${API}/contents/${path['id']}`),
   },
   {
-    // Same origin and session cookie: the file route is itself the address to read it.
+    // Same origin and session cookie: the file route is itself the address to read it. The browser
+    // reads it outside the interceptors, so asking who I am first renews an access that expired.
     method: 'GET',
     path: '/api/course/course-contents/:id/download-url',
-    handle: ({ path }) =>
-      of({
-        url: `${API}/contents/${path['id']}/file`,
-        expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
-      }),
+    handle: ({ path }, monolith) =>
+      monolith.get('/api/v1/auth/me').pipe(
+        map(() => ({
+          url: `${API}/contents/${path['id']}/file`,
+          expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+        })),
+      ),
   },
 ];

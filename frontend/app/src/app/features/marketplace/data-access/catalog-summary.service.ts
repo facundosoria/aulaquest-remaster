@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpResourceRef } from '@angular/common/http';
 
 import { HttpGenericService, skipErrorToast } from '../../../core/http';
+import { MONOLITH } from '../../../core/monolith/monolith-mode';
 
 import { CohortCatalogSummary } from './catalog-summary.models';
 
@@ -19,6 +20,7 @@ export const MAX_SUMMARY_COURSE_IDS = 50;
 @Injectable({ providedIn: 'root' })
 export class CatalogSummaryService {
   private readonly httpService = inject(HttpGenericService);
+  protected readonly monolith = MONOLITH;
 
   /**
    * Reactive query for the summary of `courseIds()`. Stays idle while there
@@ -31,7 +33,8 @@ export class CatalogSummaryService {
   ): HttpResourceRef<CohortCatalogSummary[] | undefined> {
     return this.httpService.resource<CohortCatalogSummary[]>(() => {
       const ids = [...new Set(courseIds())].slice(0, MAX_SUMMARY_COURSE_IDS);
-      if (ids.length === 0) {
+      // The monolith has no summary of the cohorts: each card shows its dash.
+      if (this.monolith || ids.length === 0) {
         return undefined;
       }
       const query = ids.map(id => encodeURIComponent(id)).join(',');
