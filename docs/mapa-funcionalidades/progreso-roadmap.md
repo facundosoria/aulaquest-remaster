@@ -23,6 +23,8 @@ nivel. El docente ve lo mismo de cada alumno. Abrir un desafío del camino respe
 
 ## Cómo se llega
 
+Pantalla (modo monolito): El progreso del alumno, el panel docente y el inicio usan estas rutas.
+
 Solo backend.
 - El propio: el alumno validado (`roadmap.progress.self`).
 - El de un alumno:

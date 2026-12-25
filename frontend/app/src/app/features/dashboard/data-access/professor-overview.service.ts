@@ -34,6 +34,8 @@ import {
 import type { RoadmapCohortProgressWire } from '../../courses/data-access/cohort-progress.models';
 import type { CourseCohortItem } from '../../courses/data-access/course-cohort.models';
 import { cohortDisplayName } from '../../courses/data-access/cohort-settings.models';
+import type { Panel } from '../../../core/monolith/adapters/reporting.adapter';
+import { MONOLITH } from '../../../core/monolith/monolith-mode';
 import { ProfessorCourseOverview } from './professor-overview.models';
 
 /** A read slower than this shows as "no data": it cannot hold the to-do list back. */
@@ -129,8 +131,12 @@ export class ProfessorOverviewService {
     const id = cohort.id;
     const params = { cohortId: id };
     return forkJoin({
-      summary: this.read<CohortSummary>(cohortSummaryEndpoint(id)),
-      progress: this.read<ApiResponse<RoadmapCohortProgressWire>>(cohortProgressEndpoint(id)),
+      summary: MONOLITH
+        ? this.pendingRequests(id)
+        : this.read<CohortSummary>(cohortSummaryEndpoint(id)),
+      progress: MONOLITH
+        ? this.panelActivity(id)
+        : this.read<ApiResponse<RoadmapCohortProgressWire>>(cohortProgressEndpoint(id)),
       answers: this.read<PendingByContent[]>(PENDING_BY_CONTENT_PATH, params),
       // The appeals themselves, for the oldest one and the widget of the home.
       appeals: this.read<PendingAppeal[]>(APPEALS_PATH, params),
@@ -163,6 +169,37 @@ export class ProfessorOverviewService {
           pendingAttempts: attempts,
           pendingAppeals: appeals,
         };
+      }),
+    );
+  }
+
+  /** The monolith has no summary of a cohort: the pending requests come from their list. */
+  private pendingRequests(id: string): Observable<CohortSummary | null> {
+    return this.read<{ totalItems: number }>(`/v1/courses/cohorts/${id}/enrollments`, {
+      status: 'PENDING',
+      size: '1',
+    }).pipe(
+      map(page =>
+        page
+          ? ({ enrollments: { byStatus: { PENDING: page.totalItems } } } as CohortSummary)
+          : null,
+      ),
+    );
+  }
+
+  /** Nor a summary of progress: who was active and how many there are come from the panel. */
+  private panelActivity(id: string): Observable<ApiResponse<RoadmapCohortProgressWire> | null> {
+    return this.read<Panel>(`/v1/reporting/cohorts/${id}/panel`).pipe(
+      map(panel => {
+        if (!panel) return null;
+        const weekAgo = Date.now() - 7 * 24 * 3600 * 1000;
+        const data = {
+          totalEnrolled: panel.students.length,
+          activeLast7Days: panel.students.filter(
+            s => s.lastActivityAt && Date.parse(s.lastActivityAt) >= weekAgo,
+          ).length,
+        } as RoadmapCohortProgressWire;
+        return { data } as ApiResponse<RoadmapCohortProgressWire>;
       }),
     );
   }

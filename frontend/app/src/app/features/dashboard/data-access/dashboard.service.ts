@@ -8,6 +8,13 @@ import { CourseCohortPageResponse } from '../../courses/data-access/course-cohor
 export const RECENT_COURSES_SIZE = 10;
 
 /**
+ * The student home is the only way into a course in monolith mode (the menu has no course list), so
+ * there it asks for all of them: a hundred is the largest page the monolith gives.
+ */
+export const studentHomeSize = (monolith: boolean): number =>
+  monolith ? 100 : RECENT_COURSES_SIZE;
+
+/**
  * Courses the professor home asks for. It reads the detail of every one of them, so "Todos" sums
  * them all and the shortcuts know the course of each task: newest first, 10 left running courses
  * out. Still one request; the cost of the home is in the detail of each course.

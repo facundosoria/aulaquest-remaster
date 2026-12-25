@@ -316,8 +316,9 @@
     />
 
     <!-- The blocks of the report engine read on their own: a failure there never reaches the
-         table. They are about one course, so the panel of the whole platform has none. -->
-    @if (course(); as courseOnScreen) {
+         table. They are about one course, so the panel of the whole platform has none. The monolith
+         has no report engine. -->
+    @if (!monolith && course(); as courseOnScreen) {
       <app-teacher-panel-course-insights
         [courseId]="courseOnScreen"
         [totalStudents]="data.students.length"
