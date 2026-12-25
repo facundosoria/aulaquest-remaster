@@ -76,6 +76,21 @@ public class CoursesSpiService implements CohortDirectory, CohortRoster, CohortM
 		}
 		List<Enrollment> validated = enrollments.findByCohortIdAndActiveTrueAndStatus(cohortId,
 				EnrollmentStatus.VALIDATED).stream().sorted(BY_ARRIVAL).toList();
+		return roster(validated);
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public Optional<RosterStudent> validatedStudent(UUID cohortId, UUID accountId) {
+		requireOrganization();
+		if (cohortId == null || accountId == null || cohorts.findByIdAndActiveTrue(cohortId).isEmpty()) {
+			return Optional.empty();
+		}
+		return roster(enrollments.findByCohortIdAndAccountIdAndActiveTrueAndStatus(cohortId, accountId,
+				EnrollmentStatus.VALIDATED).stream().toList()).stream().findFirst();
+	}
+
+	private List<RosterStudent> roster(List<Enrollment> validated) {
 		if (validated.isEmpty()) {
 			return List.of();
 		}
