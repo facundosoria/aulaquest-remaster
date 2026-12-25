@@ -93,6 +93,17 @@
               "extractLicenses": false,
               "sourceMap": true
             },
+            "monolith": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true,
+              "fileReplacements": [
+                {
+                  "replace": "src/app/core/monolith/monolith-mode.ts",
+                  "with": "src/app/core/monolith/monolith-mode.on.ts"
+                }
+              ]
+            },
             "grading-plan": {
               "optimization": false,
               "extractLicenses": false,
@@ -116,6 +127,10 @@
             "development": {
               "buildTarget": "app:build:development",
               "proxyConfig": "proxy.conf.cjs"
+            },
+            "monolith": {
+              "buildTarget": "app:build:monolith",
+              "proxyConfig": "proxy.conf.monolith.cjs"
             },
             "grading-plan": {
               "buildTarget": "app:build:grading-plan",
