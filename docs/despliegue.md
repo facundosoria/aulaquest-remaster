@@ -14,8 +14,8 @@ final.
 - Linux de 64 bits con Docker y Docker Compose al día (se probó con 5.5). Los comandos `docker` de esta guía son los mismos en
   PowerShell y en bash.
 - 4 GB de memoria como mínimo. Si las imágenes se arman ahí, 6 GB o memoria de intercambio.
-- Disco: unos 10 GB para Docker más lo que ocupen la base y los archivos subidos (hasta 500 MB por cohorte). Con menos
-  de **10 % libre** en el disco de los archivos, la aplicación no acepta subidas.
+- Disco: unos 10 GB para Docker más lo que ocupen la base y los archivos subidos (hasta 500 MB por cohorte). La
+  aplicación deja de aceptar subidas cuando en el disco de los archivos queda libre menos del 10 % **y** menos de 5 GB.
 - Una dirección con **HTTPS**. Sin HTTPS no se puede entrar: el navegador descarta las cookies de sesión. Este compose
   no lo trae: la web escucha solo en la propia máquina (puerto 8080) y delante va un proxy que ponga el certificado.
 - Un servidor de correo (SMTP con STARTTLS). Por correo salen las activaciones y el código para entrar.
