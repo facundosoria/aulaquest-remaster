@@ -7,6 +7,7 @@ import {
 } from '@angular/common/http';
 import { catchError, map, throwError } from 'rxjs';
 import { camelToSnake, snakeToCamel, transformKeys } from '../utils/case-converter.util';
+import { MONOLITH } from '../monolith/monolith-mode';
 
 /**
  * Dynamic map keys defined by the backend that must keep their literal identifier:
@@ -26,6 +27,9 @@ const preserveCohortParameterKeys = {
     'materialIds',
   ],
 } as const;
+
+/** The monolith speaks camelCase both ways. No route of the old services starts like this. */
+const isMonolithRoute = (url: string): boolean => MONOLITH && url.startsWith('/api/v1/');
 
 /**
  * Binary payloads (multipart/form-data, file blobs, raw byte buffers) must not
@@ -66,7 +70,7 @@ export function skipCaseConversion(): HttpContext {
  * Binary payloads (FormData uploads, Blob downloads, raw buffers) are left untouched.
  */
 export const caseConverterInterceptor: HttpInterceptorFn = (req, next) => {
-  if (req.context.get(SKIP_CASE_CONVERSION)) {
+  if (req.context.get(SKIP_CASE_CONVERSION) || isMonolithRoute(req.url)) {
     return next(req);
   }
 

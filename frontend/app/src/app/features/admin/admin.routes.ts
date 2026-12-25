@@ -3,6 +3,8 @@ import { Routes } from '@angular/router';
 
 import { I18nPort } from '../../core/i18n';
 import { permissionGuard } from '../../core/guards/permission.guard';
+import { monolithAlertsGuard } from '../../core/monolith/alerts.guard';
+import { MONOLITH } from '../../core/monolith/monolith-mode';
 import { unsavedChangesGuard } from '../../core/guards/unsaved-changes.guard';
 
 import {
@@ -56,9 +58,11 @@ export const ADMIN_ROUTES: Routes = [
         path: 'parameters',
         canMatch: [permissionGuard('readParameters')],
         loadComponent: () =>
-          import('./slices/01-parameters-catalog/pages/parameter-catalog-page/parameter-catalog-page.component').then(
-            m => m.ParameterCatalogPageComponent,
-          ),
+          MONOLITH
+            ? import('./monolith/parameters.page').then(m => m.MonolithParametersPage)
+            : import('./slices/01-parameters-catalog/pages/parameter-catalog-page/parameter-catalog-page.component').then(
+                m => m.ParameterCatalogPageComponent,
+              ),
       },
       // 18-system-settings (HU19, ADMIN-only, as PUT /backoffice/system-settings/{key}).
       // The organization Git grant (`backoffice.git.write`) opens the same screen with only its
@@ -68,9 +72,11 @@ export const ADMIN_ROUTES: Routes = [
         canMatch: [permissionGuard('openSystemSettings')],
         canDeactivate: [unsavedChangesGuard],
         loadComponent: () =>
-          import('./slices/18-system-settings/pages/system-settings-page/system-settings-page.component').then(
-            m => m.SystemSettingsPageComponent,
-          ),
+          MONOLITH
+            ? import('./monolith/settings.page').then(m => m.MonolithSettingsPage)
+            : import('./slices/18-system-settings/pages/system-settings-page/system-settings-page.component').then(
+                m => m.SystemSettingsPageComponent,
+              ),
       },
       {
         path: 'dashboards',
@@ -391,7 +397,7 @@ export const ADMIN_ROUTES: Routes = [
       // 14-alerts (HU14 / 14-T3): alert thresholds and active alerts monitoring (ADMIN-only)
       {
         path: 'alerts',
-        canMatch: [permissionGuard('manageAlertThresholds')],
+        canMatch: [MONOLITH ? monolithAlertsGuard : permissionGuard('manageAlertThresholds')],
         loadComponent: () =>
           import('./slices/14-alerts/pages/alerts-page/alerts-page.component').then(
             m => m.AlertsPageComponent,
@@ -402,18 +408,25 @@ export const ADMIN_ROUTES: Routes = [
         path: 'users',
         canMatch: [permissionGuard('readUsers')],
         loadComponent: () =>
-          import('./pages/users-list-page/users-list-page.component').then(
-            m => m.UsersListPageComponent,
-          ),
+          MONOLITH
+            ? import('./monolith/accounts.page').then(m => m.MonolithAccountsPage)
+            : import('./pages/users-list-page/users-list-page.component').then(
+                m => m.UsersListPageComponent,
+              ),
       },
-      {
-        path: 'users/new',
-        canMatch: [permissionGuard('createUsers')],
-        loadComponent: () =>
-          import('./pages/user-create-page/user-create-page.component').then(
-            m => m.UserCreatePageComponent,
-          ),
-      },
+      // The monolith invites from the list itself: the old creation screen calls routes it lacks.
+      ...(MONOLITH
+        ? [{ path: 'users/new', pathMatch: 'full' as const, redirectTo: 'users' }]
+        : [
+            {
+              path: 'users/new',
+              canMatch: [permissionGuard('createUsers')],
+              loadComponent: () =>
+                import('./pages/user-create-page/user-create-page.component').then(
+                  m => m.UserCreatePageComponent,
+                ),
+            },
+          ]),
       {
         path: 'users/:id/role',
         canMatch: [permissionGuard('manageUserRoles')],
@@ -467,7 +480,15 @@ export const ADMIN_ROUTES: Routes = [
       // Deleting a user happens in a modal on the list now
       { path: 'users/:id/delete', redirectTo: 'users', pathMatch: 'full' },
       // The terms are platform-wide now: an old link or bookmark lands on the platform screen
-      { path: 'legal/terms', redirectTo: '/platform/legal/terms', pathMatch: 'full' },
+      // The monolith has no platform: each organization publishes its own terms here.
+      MONOLITH
+        ? {
+            path: 'legal/terms',
+            canMatch: [permissionGuard('createUsers')],
+            loadComponent: () =>
+              import('./monolith/terms.page').then(m => m.MonolithAdminTermsPage),
+          }
+        : { path: 'legal/terms', redirectTo: '/platform/legal/terms', pathMatch: 'full' },
       // Wildcard catch-all for unknown backoffice sub-routes
       { path: '**', redirectTo: '', pathMatch: 'full' },
     ],

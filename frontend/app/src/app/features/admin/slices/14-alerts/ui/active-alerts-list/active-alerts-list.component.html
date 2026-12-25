@@ -1,12 +1,14 @@
 <div class="alerts-filter-bar">
-  <generic-input
-    class="filter-search"
-    type="search"
-    [label]="'admin.alerts.list.searchLabel' | t"
-    [placeholder]="'admin.alerts.list.searchPlaceholder' | t"
-    [value]="searchName()"
-    (valueChange)="searchName.set($event)"
-  />
+  @if (!monolith) {
+    <generic-input
+      class="filter-search"
+      type="search"
+      [label]="'admin.alerts.list.searchLabel' | t"
+      [placeholder]="'admin.alerts.list.searchPlaceholder' | t"
+      [value]="searchName()"
+      (valueChange)="searchName.set($event)"
+    />
+  }
   <generic-segmented
     class="filter-status"
     [label]="'admin.alerts.list.status.label' | t"
@@ -14,13 +16,15 @@
     [value]="statusFilter()"
     (valueChange)="setStatusFilter($event)"
   />
-  <generic-select
-    class="filter-indicator"
-    [label]="indicatorLabel()"
-    [options]="indicatorOptions()"
-    [value]="indicatorFilter()"
-    (valueChange)="setIndicatorFilter($event)"
-  />
+  @if (!monolith) {
+    <generic-select
+      class="filter-indicator"
+      [label]="indicatorLabel()"
+      [options]="indicatorOptions()"
+      [value]="indicatorFilter()"
+      (valueChange)="setIndicatorFilter($event)"
+    />
+  }
   <!-- The same searchable course picker as every other screen: pick by name, never type an id. -->
   <app-course-picker
     class="filter-course"
@@ -78,14 +82,16 @@
           <div class="alert-header">
             <h3 class="indicator-title">{{ getIndicatorLabel(alert) }}</h3>
             <!-- The same ⋮ the table rows offer: both views carry the same actions (list-views). -->
-            <generic-dropdown
-              iconOnly
-              align="right"
-              [label]="actionsLabel(alert)"
-              [items]="cardActions()"
-              [disabled]="deleting()"
-              (itemSelect)="delete.emit(alert)"
-            />
+            @if (!monolith) {
+              <generic-dropdown
+                iconOnly
+                align="right"
+                [label]="actionsLabel(alert)"
+                [items]="cardActions()"
+                [disabled]="deleting()"
+                (itemSelect)="delete.emit(alert)"
+              />
+            }
             <!-- Status and course share one row, so the card spends a single line on them. -->
             <div class="alert-badges">
               <generic-badge class="alert-status-badge" [tone]="statusTone(alert)" size="sm">
@@ -134,7 +140,9 @@
           </div>
 
           <div class="alert-footer">
-            @if (alert.notifiedAt) {
+            @if (monolith) {
+              <!-- The monolith notifies nobody. -->
+            } @else if (alert.notifiedAt) {
               <generic-button variant="ghost" size="sm" class="notified-button" [disabled]="true">
                 {{ notifiedLabel(alert) }}
               </generic-button>
@@ -181,7 +189,9 @@
     </ng-template>
     <ng-template genericTableCell="notification" let-row>
       @if (alertOf(row); as alert) {
-        @if (alert.notifiedAt) {
+        @if (monolith) {
+          <!-- The monolith notifies nobody. -->
+        } @else if (alert.notifiedAt) {
           <span class="cell-muted">{{ row.notificationText }}</span>
         } @else if (canNotify(alert)) {
           <!-- Secondary in the table: one primary per row would turn the grid into buttons. -->

@@ -57,6 +57,13 @@ public class RosterEntry {
 	@Column(name = "account_id")
 	private UUID accountId;
 
+	@Column(name = "queued_at")
+	private Instant queuedAt;
+
+	/** Cuándo salió el último correo para esta fila. */
+	@Column(name = "invited_at")
+	private Instant invitedAt;
+
 	@Column(name = "created_by", nullable = false, updatable = false)
 	private UUID createdBy;
 
@@ -78,6 +85,13 @@ public class RosterEntry {
 		this.createdAt = now;
 	}
 
+	@Enumerated(EnumType.STRING)
+	@Column(name = "not_sent_reason")
+	private NotSentReason notSentReason;
+
+	@Column(name = "self_requested")
+	private boolean selfRequested;
+
 	/** Esa cuenta quedó inscripta por esta fila. */
 	public void use(UUID accountId) {
 		if (isUsed()) {
@@ -85,6 +99,77 @@ public class RosterEntry {
 		}
 		this.accountId = accountId;
 		this.status = RosterStatus.ENROLLED;
+		this.notSentReason = null;
+	}
+
+	/** Queda esperando su invitación; una usada o ya encolada no cambia. */
+	public boolean queue(Instant now) {
+		if (isUsed()) {
+			return false;
+		}
+		// Si el personal la pide, vale su cupo de reenvío aunque ya la hubiera pedido la persona.
+		this.selfRequested = false;
+		if (status == RosterStatus.QUEUED) {
+			return false;
+		}
+		this.status = RosterStatus.QUEUED;
+		this.queuedAt = now;
+		this.notSentReason = null;
+		return true;
+	}
+
+	/** La pide la propia persona con el código. La que ya está en cola no cambia. */
+	public void queueByRequest(Instant now) {
+		if (status != RosterStatus.QUEUED && queue(now)) {
+			this.selfRequested = true;
+		}
+	}
+
+	public boolean selfRequested() {
+		return selfRequested;
+	}
+
+	/** Sale de la cola sin que se le mande nada: queda como estaba. */
+	public void unqueue() {
+		this.status = invitedAt == null ? RosterStatus.NOT_INVITED : RosterStatus.INVITED;
+		this.queuedAt = null;
+	}
+
+	/**
+	 * Sale de la cola sin mandar nada y el docente ve por qué. Queda como estaba: una ya invitada lo sigue estando.
+	 */
+	public void holdBack(NotSentReason reason) {
+		unqueue();
+		this.notSentReason = reason;
+	}
+
+	/** Al final de la cola: lo que falló por un rato no frena a las de atrás. */
+	public void defer(Instant now) {
+		this.queuedAt = now;
+	}
+
+	public NotSentReason notSentReason() {
+		return notSentReason;
+	}
+
+	public void invited(Instant when) {
+		this.status = RosterStatus.INVITED;
+		this.queuedAt = null;
+		this.invitedAt = when;
+		this.notSentReason = null;
+	}
+
+	public void cannotInvite() {
+		this.status = RosterStatus.CANNOT_INVITE;
+		this.queuedAt = null;
+	}
+
+	public Instant queuedAt() {
+		return queuedAt;
+	}
+
+	public Instant invitedAt() {
+		return invitedAt;
 	}
 
 	/** Si ya sirvió para inscribir a alguien: esa no se borra. */

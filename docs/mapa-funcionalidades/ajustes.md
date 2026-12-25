@@ -13,6 +13,8 @@ números, límites de los reportes, logo, favicon, gráfico por defecto) y cambi
 
 ## Cómo se llega
 
+Pantalla (modo monolito): Los ajustes de la organización están en `/admin/system-settings`.
+
 Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
 
 | Endpoint | Acceso | Quién |

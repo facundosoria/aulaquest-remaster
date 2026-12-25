@@ -190,3 +190,12 @@ un `WARN` de `org.hibernate.orm.jdbc.error`: el test deja esas líneas afuera.
 - **Listo cuando:** pasa contra la app levantada, dos veces seguidas, con los demás recorridos en verde + gate en verde.
 - **Evidencia:** `e2e/tests/terminos.spec.ts`. El vencimiento del plazo queda en los tests con el reloj de prueba.
 - **Tamaño estimado:** 180 líneas.
+
+**Comprobada el 2026-12-24.** Contra la app levantada con una base y una casilla propias: `npx playwright test` dos veces
+seguidas, 80 en verde y 1 salteado (el del tutor) en cada una, sin líneas `ERROR` en el log.
+
+| Criterio | Test | Rotura |
+|---|---|---|
+| Publicar, activar aceptando, ver lo que falta y aceptarlo | `e2e/tests/terminos.spec.ts` | `GET /auth/me` sin `terms`: el recorrido falla |
+
+El vencimiento del plazo y el aviso en la campana (T6) no los toca este recorrido: quedan en los tests del backend.

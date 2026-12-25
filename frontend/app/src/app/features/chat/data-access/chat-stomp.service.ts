@@ -3,6 +3,7 @@ import { Observable, Subject, filter, map } from 'rxjs';
 
 import { camelToSnake, snakeToCamel, transformKeys } from '../../../core/utils/case-converter.util';
 import { StompCommand, StompConnectionStatus, StompFrame, StompHeaders } from './chat.models';
+import { MONOLITH } from '../../../core/monolith/monolith-mode';
 
 /** Character delimiter separating headers and body from frame termination in STOMP 1.2. */
 const NULL_BYTE = '\x00';
@@ -102,6 +103,8 @@ export class ChatStompService {
    * @param customPath Optional relative or absolute WebSocket URL. Defaults to `/api/notifications/chat/ws`.
    */
   connect(customPath: string = DEFAULT_WS_PATH): void {
+    // The monolith has no WebSocket: the chat polls instead.
+    if (MONOLITH) return;
     if (
       this.socket &&
       (this.socket.readyState === WebSocket.OPEN || this.socket.readyState === WebSocket.CONNECTING)

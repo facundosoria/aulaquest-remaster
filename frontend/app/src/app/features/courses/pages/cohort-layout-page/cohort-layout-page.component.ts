@@ -53,6 +53,7 @@ import { isCohortGitConfigured } from '../../data-access/cohort-git.models';
 import { CohortParticipantsService } from '../../data-access/cohort-participants.service';
 import { cohortDisplayName, readCohortSettings } from '../../data-access/cohort-settings.models';
 import { CoursesService } from '../../data-access/courses.service';
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 import { courseCodeMessage, errorCode, errorStatus } from '../../data-access/http-error.utils';
 import {
   MultiInviteProfessorRequest,
@@ -163,7 +164,18 @@ function professorAssignmentErrorMessage(error: unknown, i18n: I18nPort): string
               [title]="courseDisplayName()"
               [accentColor]="studentCourseColor()"
               [tabs]="studentNavTabs()"
-            />
+            >
+              @if (monolith) {
+                <generic-button
+                  aside
+                  variant="secondary"
+                  size="sm"
+                  (click)="openRoadmap(currentCohort.id)"
+                >
+                  {{ 'courses.header.path' | t }}
+                </generic-button>
+              }
+            </generic-course-header>
           } @else {
             <app-cohort-professor-header
               [cohort]="currentCohort"
@@ -183,6 +195,8 @@ function professorAssignmentErrorMessage(error: unknown, i18n: I18nPort): string
               (openParameters)="goToCourseSection(currentCohort.id, 'parameters')"
               (openQuestionBank)="goToCourseSection(currentCohort.id, 'question-bank')"
               (openRoadmap)="openRoadmap(currentCohort.id)"
+              (openChallenges)="goToCourseSection(currentCohort.id, 'challenges-admin')"
+              (openMap)="openMap(currentCohort.id)"
             />
 
             <app-cohort-professor-nav
@@ -458,7 +472,9 @@ export class CohortLayoutPageComponent {
     ),
   );
   /** The student's agent chat, only on the course material pages. */
-  readonly showAgentChat = computed(() => this.isStudent() && agentChatVisibleAt(this.url()));
+  readonly showAgentChat = computed(
+    () => !MONOLITH && this.isStudent() && agentChatVisibleAt(this.url()),
+  );
 
   /**
    * Whether the course works with GitHub. Without an organization no practical challenge can
@@ -483,7 +499,10 @@ export class CohortLayoutPageComponent {
 
   /** The same permissions the tab routes check (cohortCapabilityGuard), so no tab opens on a 403. */
   readonly hiddenTabs = computed(() => {
-    const hidden: string[] = [];
+    // The monolith has no ranking, attendance, course AI, submissions list nor course summary.
+    const hidden: string[] = MONOLITH
+      ? ['ranking', 'attendance', 'ai-consumption', 'submissions', 'dashboard']
+      : [];
     if (!this.permissions.can('readCourseContent')) hidden.push('general');
     if (!this.permissions.can('readCourseAttendance')) hidden.push('attendance');
     // A read-only professor also sees the parameters: the page shows them without editing.
@@ -511,6 +530,8 @@ export class CohortLayoutPageComponent {
     const courseColor = readCohortSettings(this.cohort()?.settings).color;
     return courseColor || (this.accentService.active() ?? '');
   });
+
+  protected readonly monolith = MONOLITH;
 
   readonly studentNavTabs = computed<GenericNavTabItem[]>(() => {
     const cohort = this.cohort();
@@ -682,10 +703,15 @@ export class CohortLayoutPageComponent {
 
   goToCourseSection(
     cohortId: string,
-    section: 'settings' | 'groups' | 'parameters' | 'question-bank',
+    section: 'settings' | 'groups' | 'parameters' | 'question-bank' | 'challenges-admin',
   ): void {
     if (!cohortId) return;
     void this.router.navigate(['/courses', cohortId, section]);
+  }
+
+  /** The staff's editor of the path, in the monolith. */
+  openMap(cohortId: string): void {
+    void this.router.navigate(['/roadmap/teacher/course', cohortId, 'map']);
   }
 
   /** Opens the course in Adventure Mode (the 3D roadmap) without going back to the list. */

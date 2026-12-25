@@ -12,7 +12,8 @@ rechaza o retira la inscripción (y puede deshacer el retiro) y, al final, carga
   `[{cohortId, name, startDate, endDate, invitationCode, studentNumber}]`.
 - Ver las propias (pendientes y validadas): `GET …/enrollments/me`.
 - Ver las de una cohorte (`?status=`; las retiradas, con `?withdrawn=true`):
-  `GET …/cohorts/{id}/enrollments`.
+  `GET …/cohorts/{id}/enrollments`. Cada una lleva, además, `firstNames`, `lastNames` y `email` de la cuenta; las
+  demás respuestas de inscripción, no.
 - Reinscribir a un retirado, sin cuerpo: `POST …/enrollments/{id}/reactivate`.
 - Aprobar, rechazar y retirar, siempre con `{reason}`: `POST …/enrollments/{id}/approve`,
   `…/reject` y `…/withdraw`.
@@ -21,6 +22,10 @@ rechaza o retira la inscripción (y puede deshacer el retiro) y, al final, carga
   `DROPPED_OUT`.
 
 ## Cómo se llega
+
+Pantalla (modo monolito): Inscribirse con código: `/enroll`, desde el menú de la cuenta.
+
+Pantalla (modo monolito): Las inscripciones y los nombres de los alumnos se ven en participantes del curso.
 
 Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
 
@@ -51,7 +56,7 @@ curl -b docente.jar -X PUT -H 'Content-Type: application/json' \
 ```
 
 Los tests que la recorren son `InscripcionIT`, `ReinscripcionIT`, `ReinscripcionCuentaIT`, `ArchivoIT`, `EnrollmentTest`,
-`EnrollmentRulesTest`, `FinalStatusBatchTest`, `ActivarAlumnoIT`, `InscripcionConPadronIT` y `CourseValidationTest`: desde `backend/`, `./mvnw verify -Dmodulo=courses`.
+`EnrollmentRulesTest`, `FinalStatusBatchTest`, `ActivarAlumnoIT`, `InscripcionConPadronIT`, `NombresEnInscripcionesIT` y `CourseValidationTest`: desde `backend/`, `./mvnw verify -Dmodulo=courses`.
 
 ## Qué prueba que funciona
 

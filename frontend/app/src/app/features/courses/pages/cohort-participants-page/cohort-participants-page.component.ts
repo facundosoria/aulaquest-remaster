@@ -1,3 +1,5 @@
+import { finalize } from 'rxjs';
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -11,10 +13,10 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { toObservable, toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 
-import { Observable, catchError, forkJoin, map, of } from 'rxjs';
+import { Observable, catchError, forkJoin, map, of, switchMap } from 'rxjs';
 
 import {
   GenericBadge,
@@ -86,6 +88,7 @@ import { CohortParticipantsTableComponent } from '../../ui/cohort-participants-t
 import { ParticipantSummaryComponent } from '../../ui/participant-summary/participant-summary.component';
 import { COURSES_HELP_TOPICS } from '../../help-topics';
 import { RosterUploadModalComponent } from '../../ui/roster-upload-modal/roster-upload-modal.component';
+import { EnrollmentDecisionModalComponent } from '../../ui/enrollment-decision-modal/enrollment-decision-modal.component';
 
 /** Sorting options for cohort participants. */
 export type SortOption = 'DEFAULT' | 'NEWEST_CONNECTION' | 'OLDEST_CONNECTION';
@@ -169,6 +172,7 @@ interface BulkMutationResult {
     CohortParticipantsTableComponent,
     ParticipantSummaryComponent,
     CohortInvitationsPageComponent,
+    EnrollmentDecisionModalComponent,
     InvitationCodeChipComponent,
     InvitationCodeModalComponent,
     RosterUploadModalComponent,
@@ -201,6 +205,37 @@ export class CohortParticipantsPageComponent {
   private readonly i18n = inject(I18nPort);
   /** State and mutations of the shared manual/CSV upload modal. */
   readonly upload = inject(RosterUploadFacade);
+
+  /** The pending enrollment being approved or rejected. */
+  readonly decision = signal<{
+    participant: CohortParticipant;
+    mode: 'approve' | 'reject';
+  } | null>(null);
+  readonly deciding = signal(false);
+  readonly decisionError = signal('');
+
+  decide(reason: string): void {
+    const pending = this.decision();
+    if (!pending || this.deciding()) return;
+    this.deciding.set(true);
+    this.decisionError.set('');
+    const id = pending.participant.id;
+    (pending.mode === 'approve'
+      ? this.coursesService.approveEnrollmentException(id, reason)
+      : this.coursesService.rejectEnrollment(id, reason)
+    )
+      .pipe(finalize(() => this.deciding.set(false)))
+      .subscribe({
+        next: () => {
+          this.decision.set(null);
+          this.participantsResource.reload();
+        },
+        error: (error: unknown) =>
+          this.decisionError.set(
+            userErrorMessage(error, this.i18n, this.i18n.t('courses.decisionModal.errorTitle')),
+          ),
+      });
+  }
 
   private readonly selfParamMap = toSignal(this.route.paramMap);
   private readonly parentParamMap = toSignal(
@@ -604,8 +639,28 @@ export class CohortParticipantsPageComponent {
   /** Total page count. */
   readonly totalPages = computed<number>(() => Math.max(1, this.lastTotals().pages));
 
+  protected readonly monolith = MONOLITH;
+
+  /** Monolith: last activity by account, one read per cohort. A student may not read the panel. */
+  private readonly lastActivity = toSignal(
+    toObservable(this.effectiveCohortId).pipe(
+      switchMap(cohortId =>
+        this.monolith && cohortId && !this.tokenStore.roles().includes('STUDENT')
+          ? this.participantsService.getLastActivity(cohortId)
+          : of(new Map<string, string>()),
+      ),
+    ),
+    { initialValue: new Map<string, string>() },
+  );
+
   /** Participants displayed in the table: the page Courses answered. */
-  readonly paginatedParticipants = computed<CohortParticipant[]>(() => this.combinedParticipants());
+  readonly paginatedParticipants = computed<CohortParticipant[]>(() => {
+    const activity = this.lastActivity();
+    return this.combinedParticipants().map(participant => {
+      const at = activity.get(participant.userId);
+      return at ? { ...participant, lastConnectionDatetime: at } : participant;
+    });
+  });
 
   readonly isLoading = computed<boolean>(() => this.participantsResource.isLoading());
 

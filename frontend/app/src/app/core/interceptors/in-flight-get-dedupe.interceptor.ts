@@ -1,6 +1,6 @@
-import { HttpEvent, HttpInterceptorFn, HttpRequest } from '@angular/common/http';
+import { HttpEvent, HttpInterceptorFn, HttpRequest, HttpResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, finalize, share } from 'rxjs';
+import { Observable, finalize, share, tap } from 'rxjs';
 
 /**
  * Requests on their way, by what makes two of them the same: method, URL with its query and every
@@ -57,6 +57,11 @@ export const inFlightGetDedupeInterceptor: HttpInterceptorFn = (request, next) =
   let shared = inFlight.get(key);
   if (!shared) {
     const read: Observable<HttpEvent<unknown>> = next(request).pipe(
+      // Once answered it is no longer on its way: whoever asks while handling the answer would
+      // join too late and get no response at all.
+      tap(event => {
+        if (event instanceof HttpResponse && inFlight.get(key) === read) inFlight.delete(key);
+      }),
       // A write may have dropped this read and a newer one may hold the key: leave that one.
       finalize(() => {
         if (inFlight.get(key) === read) inFlight.delete(key);

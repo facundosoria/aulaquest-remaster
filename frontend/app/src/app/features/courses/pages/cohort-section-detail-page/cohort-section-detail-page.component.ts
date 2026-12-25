@@ -44,6 +44,7 @@ import {
   SectionFormModalComponent,
   SectionFormValue,
 } from '../../ui/section-form-modal/section-form-modal.component';
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 
 /**
  * Container page showing the detail and materials of a single cohort section.
@@ -75,7 +76,7 @@ import {
   template: `
     <!-- app-page draws the back link to the General crumb and the h1 with the section title. -->
     <app-page [title]="pageTitle()">
-      @if (section()) {
+      @if (section() && !monolith) {
         <div actions>
           <generic-button
             variant="primary"
@@ -318,6 +319,7 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CohortSectionDetailPageComponent {
+  protected readonly monolith = MONOLITH;
   private readonly service = inject(SectionsService);
   private readonly facade = inject(CohortContextFacade);
   private readonly router = inject(Router);

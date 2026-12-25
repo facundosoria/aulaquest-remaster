@@ -24,7 +24,10 @@ import { redirectChatGuard } from '../chat/data-access/redirect-chat.guard';
 import { CohortGeneralPageComponent } from './pages/cohort-general-page/cohort-general-page.component';
 import { CohortLayoutPageComponent } from './pages/cohort-layout-page/cohort-layout-page.component';
 import { CourseListPageComponent } from './pages/course-list-page/course-list-page.component';
+import { MONOLITH } from '../../core/monolith/monolith-mode';
+import { MONOLITH_STORE_ROUTES } from '../marketplace/monolith/store.routes';
 import { provideRoadmapEditor } from '../roadmap/embeds';
+import { MONOLITH_CHALLENGE_ROUTES } from '../challenges/monolith/monolith-challenges.routes';
 import { ROADMAP_DATA_PROVIDERS } from '../roadmap/roadmap.providers';
 import { IMPORT_QUESTIONS_PATH } from '../challenges/theoretical-challenges/data-access/course-bank';
 import { RANKING_PROVIDERS } from '../ranking/ranking.providers';
@@ -183,6 +186,7 @@ export const COURSES_ROUTES: Routes = [
     canActivate: [cohortMembershipGuard, pendingSurveyGuard],
     canActivateChild: [pendingSurveyGuard],
     children: [
+      ...MONOLITH_CHALLENGE_ROUTES,
       { path: '', pathMatch: 'full', redirectTo: 'general' },
       // A tab of the course: the layout owns the header, the tabs and the guards.
       {
@@ -539,6 +543,27 @@ export const COURSES_ROUTES: Routes = [
             m => m.ChallengeIntroPageComponent,
           ),
       },
+      // The monolith only knows level, map and results: one page. `progress/attempts` falls
+      // through to the route below.
+      ...(MONOLITH
+        ? [
+            {
+              path: 'progress',
+              title: titleOf('dashboard.studentProgress.title'),
+              canActivate: [cohortStudentGuard],
+              children: [
+                {
+                  path: '',
+                  pathMatch: 'full' as const,
+                  loadComponent: () =>
+                    import('../dashboard/monolith/monolith-progress-page.component').then(
+                      m => m.MonolithProgressPageComponent,
+                    ),
+                },
+              ],
+            },
+          ]
+        : []),
       {
         // NAV-14: "Mi progreso" groups the summary, the attempts, the attendance and the wellbeing
         // of the course as sections of one tab. The old tabs redirect below.
@@ -796,6 +821,21 @@ export const COURSES_ROUTES: Routes = [
           ),
         data: { title: 'myAiCredits.title', description: 'myAiCredits.description' },
       },
+      // The monolith brings the whole gradesheet in one call.
+      ...(MONOLITH
+        ? [
+            {
+              path: 'grades',
+              title: titleOf('courses.monolith.grades'),
+              canActivate: [cohortProfessorGuard],
+              canDeactivate: [unsavedChangesGuard],
+              loadComponent: () =>
+                import('./monolith/monolith-grades-page.component').then(
+                  m => m.MonolithGradesPageComponent,
+                ),
+            },
+          ]
+        : []),
       {
         path: 'grades',
         title: titleOf('courses.routes.grades.title'),
@@ -929,6 +969,19 @@ export const COURSES_ROUTES: Routes = [
           },
         ],
       },
+      // The monolith store is one page. It goes first, so it wins over the full market below.
+      ...(MONOLITH
+        ? [
+            {
+              path: 'market',
+              title: titleOf('courses.nav.market'),
+              canMatch: [(): boolean => !inject(PermissionsService).can('manageCourseCatalog')],
+              canActivate: [cohortStudentGuard],
+              data: { outsideCourse: true, breadcrumbRoot: true },
+              children: MONOLITH_STORE_ROUTES,
+            },
+          ]
+        : []),
       {
         path: 'market',
         title: titleOf('courses.nav.market'),

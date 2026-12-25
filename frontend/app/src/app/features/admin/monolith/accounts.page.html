@@ -1,0 +1,147 @@
+<div class="screen">
+  <generic-title [level]="1">{{ 'auth.monolith.accounts.title' | t }}</generic-title>
+
+  @if (notice(); as text) {
+  <generic-callout tone="success">{{ text }}</generic-callout>
+  } @if (errorText(); as text) {
+  <generic-callout tone="danger" role="alert">{{ text }}</generic-callout>
+  }
+
+  <generic-card>
+    <form class="form" (submit)="invite($event)" novalidate>
+      <generic-input
+        [label]="'auth.monolith.accounts.firstNames' | t"
+        [value]="firstNames()"
+        (valueChange)="firstNames.set($event)"
+      />
+      <generic-input
+        [label]="'auth.monolith.accounts.lastNames' | t"
+        [value]="lastNames()"
+        (valueChange)="lastNames.set($event)"
+      />
+      <generic-input
+        type="email"
+        [label]="'auth.login.email' | t"
+        [value]="email()"
+        (valueChange)="email.set($event)"
+      />
+      <generic-select
+        [label]="'auth.monolith.accounts.role' | t"
+        [options]="roleOptions()"
+        [value]="role()"
+        (valueChange)="setRole($event)"
+      />
+      <generic-button
+        type="submit"
+        variant="primary"
+        [disabled]="busy() || !email().trim() || !firstNames().trim() || !lastNames().trim()"
+      >
+        {{ 'auth.monolith.accounts.invite' | t }}
+      </generic-button>
+    </form>
+  </generic-card>
+
+  @if (deactivating(); as account) {
+  <generic-card>
+    <form class="form" (submit)="deactivate($event)" novalidate>
+      <p class="wide">
+        {{ 'auth.monolith.accounts.deactivateLead' | t: { email: account.email } }}
+      </p>
+      <generic-input
+        type="password"
+        autocomplete="current-password"
+        [label]="'auth.monolith.accounts.yourPassword' | t"
+        [value]="password()"
+        (valueChange)="password.set($event)"
+      />
+      <generic-input
+        [label]="'auth.monolith.accounts.typeEmail' | t"
+        [value]="typedEmail()"
+        (valueChange)="typedEmail.set($event)"
+      />
+      <generic-button type="submit" variant="primary" [destructive]="true" [disabled]="busy()">
+        {{ 'auth.monolith.accounts.deactivate' | t }}
+      </generic-button>
+      <generic-button variant="ghost" (click)="deactivating.set(null)">
+        {{ 'common.actions.cancel' | t }}
+      </generic-button>
+    </form>
+  </generic-card>
+  }
+
+  <div class="rows">
+    @for (account of accounts(); track account.id) {
+    <div class="row" [attr.data-email]="account.email">
+      <div class="who">
+        <strong>{{ account.lastNames }}, {{ account.firstNames }}</strong>
+        <span>{{ account.email }}</span>
+      </div>
+      <span class="status">{{ 'auth.monolith.status.' + account.status | t }}</span>
+      @if ( manages(account) && (account.status === 'ACTIVE' || account.status === 'PENDING_COURSE')
+      ) {
+      <generic-select
+        [label]="'auth.monolith.accounts.role' | t"
+        [options]="rolesFor(account)"
+        [value]="account.role"
+        (valueChange)="changeRole(account, $event)"
+      />
+      } @else {
+      <span>{{ 'auth.monolith.roles.' + account.role | t }}</span>
+      }
+      <div class="actions">
+        @if (account.status === 'PENDING_EMAIL' && invitesRole(account)) {
+        <generic-button variant="secondary" size="sm" (click)="resend(account)">
+          {{ 'auth.monolith.accounts.resend' | t }}
+        </generic-button>
+        <generic-button variant="ghost" size="sm" (click)="cancel(account)">
+          {{ 'auth.monolith.accounts.cancelInvitation' | t }}
+        </generic-button>
+        } @if (manages(account)) { @if (account.status === 'ACTIVE' || account.status ===
+        'PENDING_COURSE') {
+        <generic-button variant="secondary" size="sm" (click)="askToSuspend(account)">
+          {{ 'auth.monolith.accounts.suspend' | t }}
+        </generic-button>
+        } @if (account.status === 'SUSPENDED') {
+        <generic-button variant="secondary" size="sm" (click)="reactivate(account)">
+          {{ 'auth.monolith.accounts.reactivate' | t }}
+        </generic-button>
+        } @if (account.status !== 'PENDING_EMAIL' && account.status !== 'DEACTIVATED') {
+        <generic-button
+          variant="ghost"
+          size="sm"
+          [destructive]="true"
+          (click)="askToDeactivate(account)"
+        >
+          {{ 'auth.monolith.accounts.deactivate' | t }}
+        </generic-button>
+        } }
+      </div>
+    </div>
+    }
+  </div>
+
+  <div class="pager">
+    <generic-button variant="ghost" size="sm" [disabled]="page() === 0" (click)="go(page() - 1)">
+      {{ 'auth.monolith.accounts.previous' | t }}
+    </generic-button>
+    <span>{{ 'auth.monolith.accounts.page' | t: { page: page() + 1, pages: pages() } }}</span>
+    <generic-button
+      variant="ghost"
+      size="sm"
+      [disabled]="page() + 1 >= pages()"
+      (click)="go(page() + 1)"
+    >
+      {{ 'auth.monolith.accounts.next' | t }}
+    </generic-button>
+  </div>
+</div>
+
+<generic-confirm-modal
+  [(open)]="confirmingSuspension"
+  [title]="'auth.monolith.accounts.suspend' | t"
+  [message]="'auth.monolith.accounts.suspendLead' | t: { email: suspending()?.email ?? '' }"
+  [confirmLabel]="'auth.monolith.accounts.suspend' | t"
+  [cancelLabel]="'common.actions.cancel' | t"
+  destructive
+  (confirmed)="suspend()"
+/>

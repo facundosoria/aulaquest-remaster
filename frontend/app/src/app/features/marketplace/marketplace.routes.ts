@@ -4,6 +4,7 @@ import { attemptedNavigationUrl } from '../../core/auth/auth-navigation.util';
 import { I18nPort } from '../../core/i18n';
 import { organizationPathPrefix } from '../../core/organization/organization-route.util';
 
+import { MONOLITH } from '../../core/monolith/monolith-mode';
 import { permissionGuard } from '../../core/guards/permission.guard';
 import { PermissionsService } from '../../core/services/permissions.service';
 
@@ -28,7 +29,18 @@ const canPickCatalogCohort: CanMatchFn = () =>
  * The routes of one course's market management, embedded in the course shell
  * (`/courses/:cohortId/market`), which supplies `courseId` as route data.
  */
-export const MANAGE_COURSE_ROUTES: Routes = [
+/** The monolith only sells from a list of offers: one page replaces the whole course market. */
+const MONOLITH_MANAGE_ROUTES: Routes = [
+  {
+    path: '',
+    pathMatch: 'full',
+    loadComponent: () =>
+      import('./monolith/monolith-shop-page.component').then(m => m.MonolithShopPageComponent),
+  },
+  { path: '**', redirectTo: '' },
+];
+
+const FULL_MANAGE_COURSE_ROUTES: Routes = [
   {
     // The catalog stays on screen: publishing and editing an offer open over it, in a side panel
     // that the catalog hosts in its router outlet (`data.editorTitleKey` names the panel).
@@ -326,6 +338,10 @@ export const MANAGE_COURSE_ROUTES: Routes = [
     ],
   },
 ];
+
+export const MANAGE_COURSE_ROUTES: Routes = MONOLITH
+  ? MONOLITH_MANAGE_ROUTES
+  : FULL_MANAGE_COURSE_ROUTES;
 
 /**
  * Matches any course management sub-path under `manage/` (`manage/:courseId` and its children)

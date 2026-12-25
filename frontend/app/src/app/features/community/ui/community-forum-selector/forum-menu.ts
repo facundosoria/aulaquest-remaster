@@ -1,5 +1,6 @@
 import type { GenericMenuItem } from '@2026-p4-fe/ui';
 
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 import type { I18nPort } from '../../../../core/i18n';
 import type { Forum } from '../../data-access/community.models';
 
@@ -19,7 +20,7 @@ export interface ForumActionRequest {
  */
 export function forumMenuItems(i18n: I18nPort, forum: Forum): GenericMenuItem[] {
   const toggle: ForumMenuAction = forum.isArchived ? 'restore' : 'archive';
-  return [
+  const items: GenericMenuItem[] = [
     { id: 'edit', label: i18n.t('community.forums.actions.edit') },
     {
       id: toggle,
@@ -28,6 +29,8 @@ export function forumMenuItems(i18n: I18nPort, forum: Forum): GenericMenuItem[] 
     },
     { id: 'delete', label: i18n.t('community.forums.actions.delete'), danger: true },
   ];
+  // The monolith neither deletes a forum nor brings an archived one back.
+  return MONOLITH ? items.filter(item => item.id !== 'delete' && item.id !== 'restore') : items;
 }
 
 /** Accessible name of a forum's menu trigger, specific to the forum it acts on. */

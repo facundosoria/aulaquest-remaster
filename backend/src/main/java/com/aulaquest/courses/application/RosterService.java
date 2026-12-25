@@ -3,6 +3,7 @@ package com.aulaquest.courses.application;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -18,6 +19,7 @@ import com.aulaquest.courses.domain.RosterStatus;
 import com.aulaquest.courses.domain.port.RosterEntries;
 import com.aulaquest.courses.domain.rules.RosterCsv;
 import com.aulaquest.courses.spi.CohortStatus;
+import com.aulaquest.identity.spi.AccountDirectory;
 import com.aulaquest.identity.spi.StudentInvitations;
 import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.error.ProblemType;
@@ -31,7 +33,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** La lista (padrón) de una cohorte: importarla, verla y agregar o borrar de a uno. */
+/** La lista (padrón) de una cohorte: importarla, verla, agregar o borrar de a uno y encolar las invitaciones. */
 @Service
 public class RosterService {
 
@@ -44,9 +46,13 @@ public class RosterService {
 	private final StudentInvitations students;
 	private final CoursesTime time;
 	private final TransactionTemplate write;
+	private final RosterEnrollments enrollments;
+	private final AccountDirectory accounts;
 
 	public RosterService(RosterEntries entries, CohortGuard guard, StudentInvitations students, CoursesTime time,
-			PlatformTransactionManager transactions) {
+			PlatformTransactionManager transactions, RosterEnrollments enrollments, AccountDirectory accounts) {
+		this.enrollments = enrollments;
+		this.accounts = accounts;
 		this.entries = entries;
 		this.guard = guard;
 		this.students = students;
@@ -108,7 +114,7 @@ public class RosterService {
 	public void delete(AuthenticatedUser user, UUID cohortId, UUID entryId) {
 		write.executeWithoutResult(tx -> {
 			requireOpen(guard.requireLocked(cohortId, user, CohortAccess::canWriteRoster));
-			RosterEntry entry = entries.findByIdAndCohortId(entryId, cohortId).orElseThrow(
+			RosterEntry entry = entries.findForUpdateByIdAndCohortId(entryId, cohortId).orElseThrow(
 					() -> new ProblemException(ProblemType.NOT_FOUND, "No existe esa fila de la lista."));
 			if (entry.isUsed()) {
 				throw new ProblemException(ProblemType.CONFLICT,
@@ -121,10 +127,51 @@ public class RosterService {
 	@Transactional(readOnly = true)
 	public Page<RosterEntryView> list(AuthenticatedUser user, UUID cohortId, RosterStatus status, int page, int size) {
 		guard.require(cohortId, user, CohortAccess::canReadEnrollments);
+		if (status == RosterStatus.ACTIVATED) {
+			throw new ProblemException(ProblemType.VALIDATION_ERROR, "ACTIVATED no se filtra: se ve entre las INVITED.");
+		}
 		Pageable pageable = Pages.request(page, size, BY_NAME);
 		Page<RosterEntry> found = status == null ? entries.findByCohortId(cohortId, pageable)
 				: entries.findByCohortIdAndStatus(cohortId, status, pageable);
-		return found.map(RosterEntryView::of);
+		// Solo por las invitadas: "no se puede invitar" junto a "activó" delataría una cuenta suspendida.
+		Set<String> activated = accounts.activatedStudents(found.stream()
+				.filter(entry -> entry.status() == RosterStatus.INVITED).map(RosterEntry::email).toList());
+		return found.map(entry -> RosterEntryView.of(entry,
+				entry.status() == RosterStatus.INVITED && activated.contains(entry.email()) ? RosterStatus.ACTIVATED
+						: entry.status()));
+	}
+
+	/**
+	 * Encola para invitar: sin {@code entryIds}, las que nunca se invitaron; con ellos, esas, también para volver a
+	 * invitar. Quien ya tiene una inscripción en la cohorte se saltea.
+	 *
+	 * @return cuántas quedaron encoladas por este pedido
+	 */
+	public int invite(AuthenticatedUser user, UUID cohortId, List<UUID> entryIds) {
+		if (entryIds != null && (entryIds.size() > RosterEntry.MAX_PER_COHORT
+				|| entryIds.stream().anyMatch(Objects::isNull))) {
+			throw new ProblemException(ProblemType.VALIDATION_ERROR,
+					"Se nombran hasta " + RosterEntry.MAX_PER_COHORT + " filas, sin vacías.");
+		}
+		return write.execute(tx -> {
+			Cohort cohort = guard.requireLocked(cohortId, user, CohortAccess::canWriteRoster).cohort();
+			if (cohort.status() != CohortStatus.ACTIVE) {
+				throw new ProblemException(ProblemType.CONFLICT, "Solo se invita con la cohorte activa.");
+			}
+			List<RosterEntry> list = entries.findForUpdateByCohortIdOrderById(cohortId);
+			Set<UUID> named = entryIds == null ? null : new HashSet<>(entryIds);
+			if (named != null && !list.stream().map(RosterEntry::id).collect(Collectors.toSet()).containsAll(named)) {
+				throw new ProblemException(ProblemType.NOT_FOUND, "No existe esa fila de la lista.");
+			}
+			Set<String> enrolled = enrollments.emails(cohortId);
+			Instant now = time.now();
+			return (int) list.stream()
+					.filter(entry -> named == null ? entry.status() == RosterStatus.NOT_INVITED
+							: named.contains(entry.id()))
+					.filter(entry -> !enrolled.contains(entry.email()))
+					.filter(entry -> entry.queue(now))
+					.count();
+		});
 	}
 
 	/** Lo que {@code identity} no aceptaría de cada fila; consulta lo de la organización una sola vez. */

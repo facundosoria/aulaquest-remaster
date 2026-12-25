@@ -1,0 +1,74 @@
+<div class="screen">
+  <generic-title [level]="1">{{ 'auth.monolith.parameters.title' | t }}</generic-title>
+
+  @if (notice(); as text) {
+  <generic-callout tone="success">{{ text }}</generic-callout>
+  } @if (errorText(); as text) {
+  <generic-callout tone="danger" role="alert">{{ text }}</generic-callout>
+  } @if (editing(); as parameter) {
+  <generic-card>
+    <form class="screen" (submit)="save($event)" novalidate>
+      <strong>{{ parameter.key }} · {{ parameter.name }}</strong>
+      <span>{{ parameter.description }}</span>
+      @if (composite(parameter)) {
+      <generic-textarea
+        [label]="'auth.monolith.parameters.value' | t"
+        [rows]="8"
+        [value]="value()"
+        (valueChange)="value.set($event)"
+      />
+      } @else {
+      <generic-input
+        [label]="'auth.monolith.parameters.value' | t"
+        [value]="value()"
+        (valueChange)="value.set($event)"
+      />
+      }
+      <generic-input
+        [label]="'auth.monolith.parameters.reason' | t"
+        [value]="reason()"
+        (valueChange)="reason.set($event)"
+      />
+      <div class="actions">
+        @if (parameter.editable) {
+        <generic-button type="submit" variant="primary" [disabled]="busy()">
+          {{ 'common.actions.save' | t }}
+        </generic-button>
+        <generic-button variant="secondary" [disabled]="busy()" (click)="restore()">
+          {{ 'auth.monolith.parameters.restore' | t }}
+        </generic-button>
+        }
+        <generic-button variant="ghost" (click)="editing.set(null)">
+          {{ 'common.actions.cancel' | t }}
+        </generic-button>
+      </div>
+      @for (change of history(); track change.version) {
+      <div class="row">
+        <span>{{ 'auth.monolith.publish.version' | t: { version: change.version } }}</span>
+        <span>{{ shown(change.value) }}</span>
+        <span>{{ change.reason }}</span>
+        <span>{{ change.changedAt | date: 'dd/MM/yyyy HH:mm' }}</span>
+      </div>
+      }
+    </form>
+  </generic-card>
+  }
+
+  <div class="rows">
+    @for (parameter of parameters(); track parameter.key) {
+    <div class="row" [attr.data-key]="parameter.key">
+      <div class="who">
+        <strong>{{ parameter.name }}</strong>
+        <span>{{ parameter.key }}</span>
+      </div>
+      <span>{{ 'auth.monolith.parameters.kind.' + parameter.kind | t }}</span>
+      <code>{{ shown(parameter.value) }}</code>
+      <div class="actions">
+        <generic-button variant="secondary" size="sm" (click)="open(parameter)">
+          {{ 'auth.monolith.parameters.open' | t }}
+        </generic-button>
+      </div>
+    </div>
+    }
+  </div>
+</div>

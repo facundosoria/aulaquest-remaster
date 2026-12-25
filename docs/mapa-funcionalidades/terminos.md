@@ -27,6 +27,10 @@ estaba se le da un plazo y después se lo frena hasta que acepte (`docs/specs/id
 
 ## Cómo se llega
 
+Pantalla (modo monolito): Los términos de la organización se publican en `/admin/legal/terms`.
+
+Pantalla (modo monolito): La aceptación de términos (`/accept-terms`) usa estas rutas.
+
 Solo backend. El borrador, publicar y la lista de versiones, con la sesión de un administrador (permiso
 `identity.accounts.create`); aceptar, con cualquier sesión; leer, sin sesión.
 
@@ -43,6 +47,9 @@ curl -b alumno.jar -H 'Content-Type: application/json' -d '{"version":1}' \
 ```
 
 Tests: `TerminosIT`, `AceptarTerminosIT`, `ConstanciaDeTerminosIT`, `PublicarTerminosIT`, `PublicarTerminosConcurrenteIT`, `ActivarConTerminosIT`, `EndpointsFrenadosIT`, `EndpointAccessInterceptorTest`, `FrenoDeTerminosIT`, `NadieAfueraIT`, `TerminarIntentoFrenadoIT`, `TermsRuleTest` y `TermsTextTest` (`./mvnw verify -Dmodulo=identity`).
+
+De punta a punta, con la app levantada: `e2e/tests/terminos.spec.ts` (`cd e2e && npx playwright test`), en una organización
+que crea él: publicar en `demo` dejaría a los demás recorridos con términos por aceptar.
 
 ## Qué prueba que funciona
 

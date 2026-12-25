@@ -1,0 +1,41 @@
+<app-auth-shell [title]="'auth.monolith.register.title' | t">
+  <div class="stack">
+    @if (sentTo(); as email) {
+      <generic-callout tone="success">
+        {{ 'auth.monolith.register.sent' | t: { email: email } }}
+      </generic-callout>
+    } @else {
+      <p class="hint">{{ 'auth.monolith.register.lead' | t }}</p>
+      <form class="stack" (submit)="submit($event)" novalidate>
+        <generic-input
+          [label]="'auth.monolith.register.code' | t"
+          [required]="true"
+          [value]="code()"
+          (valueChange)="code.set($event)"
+        />
+        <generic-input
+          type="email"
+          autocomplete="email"
+          [label]="'auth.login.email' | t"
+          [required]="true"
+          [value]="email()"
+          (valueChange)="email.set($event)"
+        />
+        @if (errorText(); as text) {
+          <generic-callout tone="danger" role="alert">{{ text }}</generic-callout>
+        }
+        <generic-button
+          type="submit"
+          variant="primary"
+          size="lg"
+          [disabled]="busy() || !code().trim() || !email().trim()"
+        >
+          {{ 'auth.monolith.register.submit' | t }}
+        </generic-button>
+      </form>
+    }
+    <a genericButton variant="ghost" size="md" [routerLink]="loginUrl">
+      {{ 'auth.activate.login' | t }}
+    </a>
+  </div>
+</app-auth-shell>

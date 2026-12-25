@@ -2,15 +2,20 @@ package com.aulaquest.courses.application;
 
 import java.util.UUID;
 
+import com.aulaquest.courses.domain.NotSentReason;
 import com.aulaquest.courses.domain.RosterEntry;
 import com.aulaquest.courses.domain.RosterStatus;
 
 public record RosterEntryView(UUID id, String email, String firstNames, String lastNames, String studentNumber,
-		RosterStatus status) {
+		RosterStatus status, NotSentReason notSentReason) {
 
 	static RosterEntryView of(RosterEntry entry) {
+		return of(entry, entry.status());
+	}
+
+	static RosterEntryView of(RosterEntry entry, RosterStatus shown) {
 		return new RosterEntryView(entry.id(), entry.email(), entry.firstNames(), entry.lastNames(),
-				entry.studentNumber(), entry.status());
+				entry.studentNumber(), shown, entry.notSentReason());
 	}
 
 	/** Sin los datos de la persona: registrar este record no tiene que escribirlos. */

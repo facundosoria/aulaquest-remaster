@@ -57,6 +57,7 @@ import {
   type SectionFormValue,
 } from '../../ui/section-form-modal/section-form-modal.component';
 import { StickyActionsDirective } from '../../../../core/ui/sticky-actions/sticky-actions.directive';
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 
 /** Biome a unit has when none was chosen. */
 const DEFAULT_BIOME: Biome = 'Forest';
@@ -131,6 +132,8 @@ export class SubsectionCreatePageComponent implements LeaveConfirmable {
   private readonly facade = inject(CohortContextFacade);
   readonly permissions = inject(PermissionsService);
   readonly store = inject(RoadmapStore);
+  /** The monolith has no roadmap behind the sections: nothing to wait for, require or sync. */
+  readonly monolith = MONOLITH;
 
   /** Route `:cohortId`. */
   readonly cohortId = input.required<string>();
@@ -186,7 +189,9 @@ export class SubsectionCreatePageComponent implements LeaveConfirmable {
   );
   readonly loading = computed(
     () =>
-      (this.store.roadmapStatus() !== 'ready' && this.store.roadmapStatus() !== 'error') ||
+      (!this.monolith &&
+        this.store.roadmapStatus() !== 'ready' &&
+        this.store.roadmapStatus() !== 'error') ||
       (!this.roadmapOnly() && this.parentResource.isLoading()),
   );
   readonly parentMissing = computed(
@@ -274,6 +279,7 @@ export class SubsectionCreatePageComponent implements LeaveConfirmable {
       const roadmapId = this.roadmapId();
       const group = this.group();
       untracked(() => {
+        if (this.monolith) return;
         if (roadmapId) this.store.open(cohortId, roadmapId);
         else this.store.ensureOpen(cohortId);
         if (group) this.store.selectGroup(group);
@@ -340,7 +346,7 @@ export class SubsectionCreatePageComponent implements LeaveConfirmable {
         // A synced unit already has the default biome: only another one has to be saved.
         const biome = value.biome && value.biome !== DEFAULT_BIOME ? value.biome : undefined;
         const pending = hasRule || !!biome;
-        if (!pending && !this.isMapReturn()) {
+        if (this.monolith || (!pending && !this.isMapReturn())) {
           this.leaveTo(this.exitUrl());
           return;
         }

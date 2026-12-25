@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 import {
   EMPTY,
   Observable,
@@ -237,6 +238,8 @@ export class IntegrityTelemetryService {
 
   /** Uses cookie-authenticated sendBeacon; fetch with keepalive is the jsdom/unsupported fallback. */
   flushOnExit(): void {
+    // The beacon skips the interceptors, and the monolith keeps no integrity telemetry.
+    if (MONOLITH) return;
     if (!this.attemptId || !this.queue.length || typeof navigator === 'undefined') return;
     // What a fallback fetch is already sending is not sent twice.
     const waiting = this.queue.filter(event => !this.exitSending.has(event.seq));

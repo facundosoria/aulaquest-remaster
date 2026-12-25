@@ -9,6 +9,7 @@ import {
   input,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -34,6 +35,9 @@ import { CountBubbleDirective } from '../../../shared/ui/count-bubble/count-bubb
 import { HomeCoursePillComponent } from './home-course-pill/home-course-pill.component';
 import { NotificationBellComponent } from '../../../features/notifications/ui/notification-bell/notification-bell.component';
 import { AssistantKeyFacade } from '../../../features/profile/data-access/assistant-key.facade';
+import { ChatMonolithService } from '../../../features/chat/monolith/chat-monolith.service';
+import { MonolithChatPanelComponent } from '../../../features/chat/monolith/monolith-chat-panel.component';
+import { MONOLITH } from '../../monolith/monolith-mode';
 import { ChatPanelStateService } from '../../../features/chat/data-access/chat-panel-state.service';
 import { ChatUnreadPollingService } from '../../../features/chat/data-access/chat-unread-polling.service';
 import { ChatPanelPageComponent } from '../../../features/chat/pages/chat-panel-page/chat-panel-page.component';
@@ -70,6 +74,7 @@ export interface TopbarUser {
     RouterLink,
     HomeCoursePillComponent,
     ChatPanelPageComponent,
+    MonolithChatPanelComponent,
     CountBubbleDirective,
     GenericBadge,
     GenericButtonStyle,
@@ -107,10 +112,12 @@ export class TopbarComponent {
   private readonly trigger = viewChild.required<ElementRef<HTMLButtonElement>>('trigger');
 
   protected readonly chatPanel = inject(ChatPanelStateService);
+  protected readonly monolith = MONOLITH;
   protected readonly adminHomeCourseScope = inject(AdminHomeCourseScopeService);
   /** Full-screen chat is portaled to the page, so the popover must not dismiss under it. */
   protected readonly chatExpanded = signal(false);
   private readonly injector = inject(Injector);
+  private readonly monolithChat = inject(ChatMonolithService);
   private readonly tokenStore = inject(TokenStoreService);
   private chatPolling: ChatUnreadPollingService | null = null;
   private readonly router = inject(Router);
@@ -121,7 +128,7 @@ export class TopbarComponent {
     return organizationId !== null && organizationId !== undefined;
   });
   protected readonly unreadTotal = computed(() =>
-    this.hasChat() ? this.getChatPolling().total() : 0,
+    this.hasChat() ? (MONOLITH ? this.monolithChat.unread() : this.getChatPolling().total()) : 0,
   );
   protected readonly unreadLabel = computed(() => {
     const total = this.unreadTotal();
@@ -159,6 +166,17 @@ export class TopbarComponent {
     effect(() => {
       const hasChat = this.hasChat();
       this.chatPanel.setAvailable(hasChat);
+      if (MONOLITH) {
+        // Same gates as the old polling: a refused call would send the person elsewhere.
+        const ready =
+          hasChat &&
+          this.tokenStore.isAuthenticated() &&
+          !this.tokenStore.mustChangePassword() &&
+          !this.tokenStore.onboardingPending() &&
+          !this.tokenStore.termsReacceptanceRequired();
+        untracked(() => (ready ? this.monolithChat.start() : this.monolithChat.stop()));
+        return;
+      }
       const polling = hasChat ? this.getChatPolling() : this.chatPolling;
       if (hasChat && polling?.sessionOpen()) {
         polling.start();
@@ -262,6 +280,14 @@ export class TopbarComponent {
     this.isPlatform() || this.tokenStore.organizationId() === null
       ? '/platform/profile'
       : this.scopePath('/profile'),
+  );
+
+  /** Account screens only the monolith has: accepting before the block, and enrolling. */
+  protected readonly newTermsPath = computed(() =>
+    MONOLITH && this.termsPending() ? this.scopePath('/accept-terms') : null,
+  );
+  protected readonly enrollPath = computed(() =>
+    MONOLITH && this.tokenStore.roles().includes('STUDENT') ? this.scopePath('/enroll') : null,
   );
 
   protected openCharacterModal(): void {

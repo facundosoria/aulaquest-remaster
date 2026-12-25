@@ -36,6 +36,7 @@ import { inFlightGetDedupeInterceptor } from './core/interceptors/in-flight-get-
 import { caseConverterInterceptor } from './core/interceptors/case-converter.interceptor';
 import { acceptLanguageInterceptor } from './core/interceptors/accept-language.interceptor';
 import { requestConcurrencyInterceptor } from './core/interceptors/request-concurrency.interceptor';
+import { monolithInterceptors } from './core/monolith/monolith.interceptor';
 import { GlobalErrorHandler } from './core/error-handling/global-error-handler';
 import { AuthService } from './core/auth/auth.service';
 import {
@@ -83,6 +84,9 @@ export const appConfig: ApplicationConfig = {
         sessionNamespaceInterceptor,
         organizationScopeInterceptor,
         capabilitiesRefreshInterceptor,
+        // Before the case converter: it rewrites old routes into the monolith's, which keeps camelCase
+        // (empty outside that configuration).
+        ...monolithInterceptors,
         caseConverterInterceptor,
         acceptLanguageInterceptor,
         // Before the concurrency limiter, so a repeated read does not take a place in its queue.

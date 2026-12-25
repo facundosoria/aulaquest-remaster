@@ -16,6 +16,8 @@ de cuenta por correo: llega con el registro.
 
 ## Cómo se llega
 
+Pantalla: el front en modo monolito entra en `/o/<organización>/login`, lleva a cada rol a su inicio y sale desde el menú de la cuenta.
+
 Solo backend, sin pantalla. Entrar, renovar y salir son públicos; `me` pide sesión.
 
 La sesión son dos cookies que pone el login y que el cliente tiene que devolver:

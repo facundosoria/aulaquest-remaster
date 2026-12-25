@@ -181,6 +181,29 @@ docente; que el gestor nunca pueda volver a invitar.
 - **La fila bloqueada (revisión de T5):** la tarea de envío toma la fila sin la cohorte, así que T4 lleva su propio test
   de una confirmación y un envío a la vez sobre la misma fila.
 - **Tamaño estimado:** 350 líneas.
+- **Evidencia entregada (2026-12-24), `InvitarPadronIT`** (decisiones: `PLAN.md` §11 n.º 820 a 828). Cada rotura se
+  hizo a propósito y el test falló:
+
+  | Criterio | Test | Rotura que lo hace fallar |
+  |---|---|---|
+  | 8 | `el_boton_encola_...`, `encola_quien_puede_...` | Volver a encolar una fila que ya está en cola |
+  | 9, el tope | `salen_veinte_por_minuto_...`, `lo_que_otra_instancia_...`, `dos_instancias_a_la_vez_...` | Contar el tope por organización |
+  | 9, sin dos invitaciones | `lo_que_falla_al_marcar_...`, `si_la_base_se_cae_...` | Marcar `INVITED` en otra transacción que la cuenta |
+  | 10 | `cada_correo_recibe_lo_que_corresponde_...` | Dejar en cola una fila que falló |
+  | 11 | `volver_a_invitar_..._tiene_tope`, `borrar_y_volver_a_cargar_...`, `los_avisos_de_una_persona_...` | Contar el aviso por fila; no limpiar la ventana vencida |
+  | 20 | `veinte_filas_que_fallan_...` | Dejar en cola una fila que falló |
+  | 21 | `con_la_cuenta_suspendida_...` | Dejar en cola una fila que falló |
+  | Reintento | `ante_una_invitacion_a_mano_...`, `ante_un_choque_de_datos_...` | No reintentar |
+  | `ACTIVATED` | `activada_se_muestra_solo_en_las_invitadas_...` | Preguntar por todas las filas |
+  | Ya inscriptos | `quien_ya_tiene_inscripcion_..._no_se_encola_ni_se_invita` | No saltear al encolar; no saltear al enviar |
+  | La fila bloqueada | `mientras_el_alumno_confirma_...`, `una_confirmacion_que_llega_...` | — |
+  | n.º 827 | `si_la_cohorte_se_archiva_...`, `con_la_inscripcion_cerrada_o_llena_...` | Invitar con la inscripción cerrada |
+  | n.º 822 | `lo_que_no_manda_correo_...` | Gastar lugar sin correo; marcar enviada sin correo |
+  | n.º 823 | `una_falla_pasajera_...`, `una_fila_que_siempre_cae_...` | Sin reintento ni cola; cortar en la primera caída; no cortar nunca |
+  | Borrar espera a la tarea | `borrar_una_fila_espera_...` | Borrar sin bloquear la fila |
+  | Tope de avisos, por organización y 15 minutos | `los_avisos_se_cuentan_por_organizacion`, `el_contador_de_avisos_no_se_limpia_antes_...` | Contar solo por correo; limpiar a los 5 minutos |
+  | La invitada sigue invitada; el motivo se va al inscribirse | `con_la_inscripcion_cerrada_la_ya_invitada_...` | Pasarla a `NOT_INVITED`; no limpiar al usar la fila |
+  | Motivo con el tope gastado | `con_el_tope_gastado_el_docente_ve_...` | Sacar la fila de la cola sin motivo |
 
 ## T5 — Quien está en la lista queda validado
 
@@ -218,6 +241,22 @@ docente; que el gestor nunca pueda volver a invitar.
 - **Reintento (revisión de T3, H1):** ante el 409 o la `DataIntegrityViolationException` de `StudentInvitations.invite`,
   reintentar **una vez** en una transacción nueva antes de dar el pedido por fallado, con su test.
 - **Tamaño estimado:** 380 líneas.
+- **Evidencia entregada (2026-12-24), `RegistroPropioIT`** (decisiones: `PLAN.md` §11 n.º 829 y 850 a 853):
+
+  | Criterio | Test | Rotura que lo hace fallar |
+  |---|---|---|
+  | 12, la misma respuesta | `todos_los_casos_reciben_la_misma_respuesta` | Contestar otra cosa con la cola llena |
+  | 12, antes de buscar | `la_respuesta_sale_antes_de_buscar_nada` | Buscar antes de contestar |
+  | 13 | `quien_esta_en_la_lista_..._un_solo_enlace_...` | — |
+  | 13 y 21 | `fuera_de_la_lista_suspendida_o_dada_de_baja_...` | De las cuentas, en `InvitarPadronIT` (T4) |
+  | 14 | `el_cuarto_pedido_..._es_429_...` | Contar solo los que están en la lista |
+  | Reintento y el log sin correo | `ante_un_choque_al_invitar_reintenta_...` | De la tarea de envío, en `InvitarPadronIT` |
+  | n.º 852 | `quien_fue_retirado_de_la_cohorte_...` | No saltear a quien ya tiene inscripción |
+  | n.º 855 | `registrarse_no_le_gasta_al_administrador_los_reenvios` | Un solo cupo para los dos |
+  | 12, con la cola llena y estando en la lista | `todos_los_casos_reciben_la_misma_respuesta` | Buscar dentro del pedido con la cola llena |
+
+  Además de lo que dice "Puede tocar", la cola se arma en `identity/infrastructure/IdentityConfig` y la fila de la
+  lista suma la columna `self_requested`.
 
 ## T7 — De punta a punta
 
@@ -229,3 +268,31 @@ docente; que el gestor nunca pueda volver a invitar.
 - **Listo cuando:** el recorrido pasa contra la app levantada + gate en verde.
 - **Evidencia:** `e2e/tests/padron-y-registro.spec.ts`.
 - **Tamaño estimado:** 200 líneas.
+- **Evidencia entregada (2026-12-24):** `padron-y-registro.spec.ts`, 2 recorridos contra la app levantada con
+  PostgreSQL y Mailpit (perfil `local`): subir, invitar, activar y confirmar; y registrarse con el código, activar y
+  confirmar. La corrida completa de Playwright dio 79 en verde y 2 salteadas, sin errores en el log de la app. Como es
+  `e2e`, no lleva rotura propia: cada regla tiene la suya en T4 a T6.
+
+## T9 — Lugares del tope para el registro
+
+Sale de la revisión de T6.
+
+- **Depende de:** T4, T6
+- **Puede tocar:** `courses`, su migración, sus tests, mapa
+- **No puede tocar:** `identity`, `platform`
+- **Riesgo:** alto, manda correos a personas
+- **Qué hacer:** hoy el registro y los envíos del docente comparten los 20 por minuto en orden de llegada, y una lista
+  de 350 demora unos 17 minutos a quien pide su acceso (y al revés: muchos pedidos demoran al docente). Reservar lugares:
+  el registro primero, con hasta 5 de los 20; lo que el registro no use queda para el resto.
+- **Listo cuando:** con una tanda grande en cola, un pedido de registro sale en el minuto siguiente; muchos pedidos de
+  registro no toman más de 5 lugares si hay envíos del docente esperando; el total sigue siendo 20 + gate en verde.
+- **Evidencia:** `InvitarPadronIT`; roturas: sin reserva, sin tope para el registro.
+- **Tamaño estimado:** 150 líneas.
+- **Estado (2026-12-25):** hecha, sin migración (§11 n.º 895).
+
+  | Criterio | Estado | Test (`TopeDelRegistroIT`) | Rotura que lo pone en rojo |
+  |---|---|---|---|
+  | Con una tanda grande en cola, el registro sale en el minuto siguiente | comprobado | `con_una_tanda_grande_del_docente_...` | sin reserva |
+  | No toma más de 5 lugares si hay envíos del docente esperando | comprobado | `muchos_pedidos_...`, `con_lugares_del_registro_tomados_...`, `dos_instancias_...` | sin tope para el registro |
+  | Lo que no usa uno queda para el otro, y el total sigue en 20 | comprobado | `lo_que_el_registro_no_usa_...` | lo que sobra no pasa al docente |
+  | El docente deja para el final los lugares del registro | comprobado | `el_docente_ocupa_...` | tomar desde el primer lugar |

@@ -1,5 +1,6 @@
 package com.aulaquest.courses.application;
 
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -19,9 +20,11 @@ import com.aulaquest.courses.spi.CohortMemberships;
 import com.aulaquest.courses.spi.CohortRoster;
 import com.aulaquest.courses.spi.CohortStatus;
 import com.aulaquest.courses.spi.CohortSummary;
+import com.aulaquest.courses.spi.FinalStatuses;
 import com.aulaquest.courses.spi.RosterStudent;
 import com.aulaquest.courses.spi.StaffMember;
 import com.aulaquest.courses.spi.StaffRole;
+import com.aulaquest.courses.spi.StudentFinalStatus;
 import com.aulaquest.identity.spi.AccountDirectory;
 import com.aulaquest.identity.spi.AccountSummary;
 import com.aulaquest.platform.spi.tenant.TenantScope;
@@ -31,7 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Lo que los demás módulos preguntan de {@code courses}: cohortes, quién las cursa y quién las da. */
 @Service
-public class CoursesSpiService implements CohortDirectory, CohortRoster, CohortMemberships {
+public class CoursesSpiService implements CohortDirectory, CohortRoster, CohortMemberships, FinalStatuses {
 
 	private static final Comparator<Cohort> BY_START = Comparator.comparing(Cohort::startDate)
 			.thenComparing(Cohort::id);
@@ -66,6 +69,19 @@ public class CoursesSpiService implements CohortDirectory, CohortRoster, CohortM
 				.map(CoursesSpiService::summary).toList();
 	}
 
+	@Override
+	@Transactional(readOnly = true)
+	public Map<UUID, StudentFinalStatus> of(UUID cohortId, Collection<UUID> studentIds) {
+		requireOrganization();
+		if (cohortId == null || studentIds.isEmpty()) {
+			return Map.of();
+		}
+		return enrollments.findByCohortIdAndAccountIdInAndActiveTrueAndStatus(cohortId, studentIds,
+				EnrollmentStatus.VALIDATED).stream().filter(enrollment -> enrollment.finalStatus() != null)
+				.collect(Collectors.toMap(Enrollment::accountId,
+						enrollment -> StudentFinalStatus.valueOf(enrollment.finalStatus().name())));
+	}
+
 	/** El nombre sale de {@code identity}; si la cuenta no apareciera, el alumno sigue en la lista, sin nombre. */
 	@Override
 	@Transactional(readOnly = true)
@@ -76,6 +92,21 @@ public class CoursesSpiService implements CohortDirectory, CohortRoster, CohortM
 		}
 		List<Enrollment> validated = enrollments.findByCohortIdAndActiveTrueAndStatus(cohortId,
 				EnrollmentStatus.VALIDATED).stream().sorted(BY_ARRIVAL).toList();
+		return roster(validated);
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public Optional<RosterStudent> validatedStudent(UUID cohortId, UUID accountId) {
+		requireOrganization();
+		if (cohortId == null || accountId == null || cohorts.findByIdAndActiveTrue(cohortId).isEmpty()) {
+			return Optional.empty();
+		}
+		return roster(enrollments.findByCohortIdAndAccountIdAndActiveTrueAndStatus(cohortId, accountId,
+				EnrollmentStatus.VALIDATED).stream().toList()).stream().findFirst();
+	}
+
+	private List<RosterStudent> roster(List<Enrollment> validated) {
 		if (validated.isEmpty()) {
 			return List.of();
 		}

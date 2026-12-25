@@ -44,6 +44,7 @@ function claimsFromMe(me: MeResponse): SessionClaims {
     onb: me.firstLogin,
     organizationId: me.organizationId,
     organizationSlug: me.organizationSlug ?? null,
+    ...(me.organizationName ? { organizationName: me.organizationName } : {}),
     // An account that never accepted any version (the bootstrap and recovered ADMIN, DEC-T08) has
     // `termsVersion: null`. The backend blocks it on every route but the terms one, while it
     // reports no re-acceptance: without this it would reach the onboarding first, whose last

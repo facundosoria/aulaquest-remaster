@@ -23,6 +23,8 @@ listo) y lo archiva; el alumno ve los publicados de las cohortes que cursa.
 
 ## Cómo se llega
 
+Pantalla del docente para el modo monolito: `features/challenges/monolith/challenges-admin-page.component.ts`; su ruta llega con el camino del curso.
+
 Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
 
 | Quién | Permiso | Qué puede |
@@ -35,7 +37,8 @@ Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
 
 Topes (400): título de 1 a 100 caracteres, descripción hasta 20.000, monedas y XP de 0 a 100.000,
 reintentos de 0 al techo de `PAR-13`, tiempo de 1 a 10.080 minutos, fecha límite futura, umbral de
-0 a 100. Cohorte archivada: 409.
+0 a 100. Cohorte archivada: 409. Vale para crear, editar, publicar y archivar, también si el archivo de la cohorte está en curso
+(`CohorteArchivadaIT`).
 
 Código: `backend/.../challenges` (`ChallengeController`, `ChallengeService`, `ChallengesAccess`,
 `ChallengeContents`; las reglas en `domain/rules`: `ChallengeSettings`).

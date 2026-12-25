@@ -19,6 +19,8 @@ curva de niveles…), cambiarlos con un motivo, ver su historial y volver al val
 
 ## Cómo se llega
 
+Pantalla (modo monolito): Los parámetros se editan en `/admin/parameters`.
+
 Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
 
 | Endpoint | Permiso | Quién lo tiene |

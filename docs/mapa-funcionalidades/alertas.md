@@ -24,6 +24,8 @@ alto, abandono) sale del rango que fijó el administrador.
 
 ## Cómo se llega
 
+Pantalla (modo monolito): La pantalla de alertas (`/admin/alerts`), para el docente y el administrador.
+
 Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
 
 | Acción | Permiso | Quién |

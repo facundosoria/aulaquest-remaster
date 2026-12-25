@@ -1,7 +1,7 @@
 # Courses-contenidos: secciones, enlaces y archivos del curso
 
-**Estado: primera entrega (T1, T2, T9 y T3) aprobada por el dueño el 2026-12-24.** La segunda, archivos, sigue como
-propuesta. Función n.º 1 de las que faltan. Sigue a
+**Estado: primera entrega (T1, T2, T9 y T3) aprobada por el dueño el 2026-12-24.** De la segunda, archivos, el dueño
+aprobó el 2026-12-24 guardarlos en el disco de la instalación (pregunta 1); van T4 y T5. Función n.º 1 de las que faltan. Sigue a
 `docs/specs/courses/spec.md` ("Fuera de alcance" n.º 1).
 
 Rutas del sistema viejo: `course/` es `services/course/src/main/java/ar/edu/utn/frc/tup/p4/` y `course-props` es
@@ -154,7 +154,8 @@ Un archivo no se reemplaza: se sube otro y se borra el anterior.
 
 Ninguna frena la primera entrega: las tres primeras son de archivos, y la 4 se puede sumar después.
 
-1. **¿Dónde se guardan?** Recomiendo el disco del servidor, con copia diaria a otro lugar. ¿A dónde puede ir esa
+1. **Decidido el 2026-12-24: en el disco de la instalación** (§11 n.º 645). Falta dónde va la copia diaria.
+   **¿Dónde se guardan?** Recomiendo el disco del servidor, con copia diaria a otro lugar. ¿A dónde puede ir esa
    copia, y quién la configura?
 2. **¿Cuánto disco hay?** Recomiendo 500 MB por cohorte: veinte cohortes son hasta 10 GB. Con menos disco, bajarlo.
 3. **¿Quedan afuera el HTML interactivo y los `.doc`, `.xls` y `.ppt` viejos?** Recomiendo que sí. Si la cátedra usaba

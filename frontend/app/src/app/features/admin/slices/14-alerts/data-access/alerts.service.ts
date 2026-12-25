@@ -190,6 +190,13 @@ export class AlertsService {
    * @param request course, title, message and recipients.
    * @param idempotencyKey one key per drawer session.
    */
+  /** Monolith only. */
+  evaluate(): Observable<unknown> {
+    return this.http.post<unknown, null>(`${ALERTS_ENDPOINT}/evaluate`, null, {
+      context: skipErrorToast(),
+    });
+  }
+
   createManualAlert(request: ManualAlertRequest, idempotencyKey: string): Observable<ManualAlert> {
     return this.http.post<ManualAlert, ManualAlertRequest>(MANUAL_ALERTS_ENDPOINT, request, {
       headers: { 'Idempotency-Key': idempotencyKey },

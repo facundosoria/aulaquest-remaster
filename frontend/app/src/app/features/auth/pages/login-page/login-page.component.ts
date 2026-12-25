@@ -11,6 +11,7 @@ import {
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 import { catchError, throwError } from 'rxjs';
 
 import { GenericButton, GenericCallout, GenericInput } from '@2026-p4-fe/ui';
@@ -20,6 +21,7 @@ import {
   authScopedPath,
   defaultAuthenticatedPath,
   safeAuthReturnUrl,
+  isPlatformNamespace,
 } from '../../../../core/auth/auth-navigation.util';
 import { SessionNoticeService } from '../../../../core/auth/session-notice.service';
 import { TPipe } from '../../../../core/i18n';
@@ -88,6 +90,9 @@ export class LoginPageComponent {
   protected readonly errorKey = signal<string | null>(null);
   protected readonly retryAfter = signal<number | null>(null);
   protected readonly forgotPasswordUrl = authScopedPath(this.router, 'forgot-password');
+  /** Only the monolith has registration with a course code, inside an organization. */
+  protected readonly registerUrl =
+    MONOLITH && !isPlatformNamespace(this.router) ? authScopedPath(this.router, 'register') : null;
   private readonly queryParams = toSignal(this.route.queryParamMap);
   protected readonly banner = computed(() => {
     // Without a reason in the URL (the login was opened directly), a session lost at boot still shows.

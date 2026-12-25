@@ -62,6 +62,11 @@ export class NotificationFeed {
   /** Size of the last page asked for, to fill the list again after items leave it. */
   private lastSize = 0;
 
+  /** Size of the last page asked for. */
+  get pageSize(): number {
+    return this.lastSize;
+  }
+
   readonly items = this.itemsState.asReadonly();
   readonly hasMore = this.hasMoreState.asReadonly();
   readonly currentPage = this.currentPageState.asReadonly();
@@ -105,6 +110,16 @@ export class NotificationFeed {
           }
         },
       });
+  }
+
+  /** Empties the feed for the next account; a page still on its way is ignored. */
+  reset(): void {
+    this.latestRequest++;
+    this.lastSize = 0;
+    this.restore({ items: [], hasMore: false, currentPage: 0, total: 0 });
+    this.isLoadingState.set(false);
+    this.loadErrorState.set(null);
+    this.filtersState.set(EMPTY_NOTIFICATION_FILTERS);
   }
 
   /** Replaces the filters and reloads from the first page. */

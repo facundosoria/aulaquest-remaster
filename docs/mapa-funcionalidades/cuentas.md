@@ -20,6 +20,10 @@ Las cuentas de los demás roles nacen por invitación (ver [`invitaciones.md`](i
 
 ## Cómo se llega
 
+Pantalla (modo monolito): La administración de cuentas está en `/admin/users`.
+
+Pantalla (modo monolito): Activar la cuenta (`/activate`) y registrarse con código (`/register`).
+
 Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
 
 | Endpoint | Permiso | Quién lo tiene |

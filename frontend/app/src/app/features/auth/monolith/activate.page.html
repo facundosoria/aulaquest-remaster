@@ -1,0 +1,59 @@
+<app-auth-shell [title]="'auth.activate.title' | t">
+  @if (done()) {
+    <div class="stack">
+      <generic-callout tone="success">{{ 'auth.monolith.activate.done' | t }}</generic-callout>
+      <a genericButton variant="primary" size="lg" [routerLink]="loginUrl">
+        {{ 'auth.activate.login' | t }}
+      </a>
+    </div>
+  } @else if (!token) {
+    <generic-callout tone="danger">{{ 'auth.activate.errors.noToken' | t }}</generic-callout>
+  } @else {
+    <form class="stack" (submit)="submit($event)" novalidate>
+      <generic-input
+        type="password"
+        autocomplete="new-password"
+        [required]="true"
+        [revealable]="true"
+        [revealLabel]="'auth.login.showPassword' | t"
+        [hideLabel]="'auth.login.hidePassword' | t"
+        [label]="'auth.monolith.activate.password' | t"
+        [value]="password()"
+        (valueChange)="password.set($event)"
+      />
+      <generic-input
+        type="password"
+        autocomplete="new-password"
+        [required]="true"
+        [revealable]="true"
+        [revealLabel]="'auth.login.showPassword' | t"
+        [hideLabel]="'auth.login.hidePassword' | t"
+        [label]="'auth.changePassword.confirmPassword' | t"
+        [value]="confirmation()"
+        [error]="mismatch ? ('auth.changePassword.passwordMismatch' | t) : ''"
+        (valueChange)="confirmation.set($event)"
+      />
+      <p class="hint">{{ 'auth.monolith.activate.hint' | t }}</p>
+
+      @if (terms()?.version) {
+        <div class="terms-text" tabindex="0" role="region" [attr.aria-label]="'auth.acceptTerms.title' | t">{{ terms()?.content }}</div>
+        <generic-checkbox
+          [label]="'auth.monolith.activate.accept' | t: { version: terms()?.version ?? '' }"
+          [checked]="accepted()"
+          (checkedChange)="accepted.set($event)"
+        />
+      }
+
+      @if (errorText(); as text) {
+        <generic-callout tone="danger" role="alert">{{ text }}</generic-callout>
+      }
+
+      <generic-button type="submit" variant="primary" size="lg" [disabled]="!ready || busy()">
+        {{ (busy() ? 'auth.activate.activating' : 'auth.activate.activate') | t }}
+      </generic-button>
+      <a genericButton variant="ghost" size="md" [routerLink]="loginUrl">
+        {{ 'auth.activate.login' | t }}
+      </a>
+    </form>
+  }
+</app-auth-shell>

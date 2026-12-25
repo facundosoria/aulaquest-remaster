@@ -45,7 +45,7 @@
 | `POST .../roster/invitations` | como importar | `{entryIds?}`; sin nada, todos los no invitados → 202 `{queued}`. Una `CANNOT_INVITE` se vuelve a encolar solo si se la nombra |
 | `GET /api/v1/courses/enrollments/available` | `courses.enrollments.self` | cohortes activas que esperan al alumno, con su código |
 | `POST /api/v1/courses/enrollments` (existe) | igual | sin cambios de forma; con lista, `status: VALIDATED` |
-| `POST /api/v1/auth/registration` | público | `{organization, invitationCode, email}` → 202 vacío; 429 |
+| `POST /api/v1/auth/registration` | público | `{organization, invitationCode, email}` → 202 vacío; 429; con la fila encolada, la manda la tarea de envío (n.º 829) |
 
 - `status` de la fila: `NOT_INVITED`, `QUEUED`, `INVITED`, `CANNOT_INVITE`, `ENROLLED`. `INVITED` se muestra como
   `ACTIVATED` si `identity` dice que la cuenta ya está activada; no se guarda. No prueba que el correo llegó.
@@ -71,14 +71,14 @@
 - `identity.spi.AccountDirectory.activatedStudents(emails)` → cuáles de hasta 350 correos son de un alumno que ya activó
   su cuenta, sin decir por qué los demás no (T3c). Con eso el listado muestra `ACTIVATED`.
 - `identity.spi.StudentRegistrationSource` (lo implementa `courses`):
-  `Optional<Registrant> find(invitationCode, email)`, solo lectura, cohorte activa.
+  `request(invitationCode, email)`, sin respuesta: deja en cola la fila de la lista de la cohorte activa (n.º 829).
 
 ### Bloqueos
 
 - Importar e inscribir: la cohorte (`FOR UPDATE`, como hoy) y después la fila de la lista.
 - La tarea de envío: la fila (`SKIP LOCKED`), después la organización y después la cuenta, de a una por transacción
   (`StudentInvitations.invite` toma las dos últimas). Inscribir también bloquea la cuenta al final. No hay ciclo.
-- Ante el 409 o el choque del contador de reenvíos, la tarea de envío y el registro reintentan **una vez** en una
+- Ante el 409 o el choque del contador de reenvíos, la tarea de envío (que también manda lo del registro) reintenta **una vez** en una
   transacción nueva; recién después la fila pasa a `CANNOT_INVITE`.
 - Inscribir por la lista conserva `requireStillStudent`: la cuenta se toma al final con `AccountLocks` y tiene que seguir
   siendo de alumno. Validada, publica `StudentEnrolled` y llama a `CourseValidations.studentValidated`, igual que aprobar.

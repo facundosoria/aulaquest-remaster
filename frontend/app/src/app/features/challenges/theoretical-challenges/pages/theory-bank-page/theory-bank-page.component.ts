@@ -87,6 +87,8 @@ import {
   runBulk,
 } from '../../data-access/bank-bulk-actions';
 import { I18nPort, TPipe } from '../../../../../core/i18n';
+import { MONOLITH } from '../../../../../core/monolith/monolith-mode';
+import { MONOLITH_QUESTION_TYPES } from '../../../../../core/monolith/adapters/theory-shapes';
 import { PAGE_SIZE_OPTIONS, parsePageSize } from '../../../../../core/pagination';
 import { CourseTabHeaderComponent } from '../../../../../shared/ui/course-tab-header/course-tab-header.component';
 import {
@@ -251,9 +253,18 @@ export const parseSortOption = (value: string): BankSort | undefined => {
         [description]="'theoryBankUi.subtitle' | t"
       >
         <ng-container ngProjectAs="[actions]">
+          @if (monolith && cohortId() && canWriteBank()) {
+            <a genericButton variant="ghost" size="sm" [routerLink]="['/courses', cohortId(), 'challenges-admin']">
+              {{ 'courses.header.challenges' | t }}
+            </a>
+            <a genericButton variant="ghost" size="sm" [routerLink]="['/roadmap/teacher/course', cohortId(), 'map']">
+              {{ 'courses.header.path' | t }}
+            </a>
+          }
           <!-- HU111: the bank is always that of a course, read from the route. -->
           @if (cohortId() && canWriteBank()) {
             <!-- HU110: the categories are the course's; the bank without a course has none. -->
+            @if (!monolith) {
             <button
               genericButton
               variant="secondary"
@@ -275,6 +286,7 @@ export const parseSortOption = (value: string): BankSort | undefined => {
             >
               {{ 'theoryBankUi.import.open' | t }}
             </a>
+            }
             <!-- The main action last, in primary. HU120: with AI, a new question is written by hand or generated. -->
             @if (offersGenerator()) {
               <generic-dropdown
@@ -315,7 +327,7 @@ export const parseSortOption = (value: string): BankSort | undefined => {
           />
         </div>
         <!-- The category filters go last; HU110: the bank without a course has no categories. -->
-        @if (cohortId()) {
+        @if (cohortId() && !monolith) {
           <div class="bank-filter">
             <generic-select
               [label]="'theoryBankUi.categories.filterLabel' | t"
@@ -710,8 +722,10 @@ export class TheoryBankPageComponent implements OnInit {
    * The generator is offered only where its route would let the session in: enabled, in a course
    * with AI, and with the capability its `permissionGuard` asks for.
    */
+  protected readonly monolith = MONOLITH;
+
   protected readonly offersGenerator = computed(
-    () => this.generatorEnabled && this.courseHasAi() && this.permissions.can('generateQuestions'),
+    () => !this.monolith && this.generatorEnabled && this.courseHasAi() && this.permissions.can('generateQuestions'),
   );
 
   /** HU120: how a new question can be made in a course with AI. */
@@ -948,7 +962,9 @@ export class TheoryBankPageComponent implements OnInit {
     this.i18n.lang();
     return [
       { value: ALL_TYPES, label: this.i18n.t('theoryBankUi.allTypes') },
-      ...EDITABLE_THEORY_ITEM_TYPES.map(type => ({
+      ...EDITABLE_THEORY_ITEM_TYPES.filter(
+        type => !this.monolith || MONOLITH_QUESTION_TYPES.includes(type),
+      ).map(type => ({
         value: type,
         label: theoryItemTypeLabel(this.i18n, type),
       })),

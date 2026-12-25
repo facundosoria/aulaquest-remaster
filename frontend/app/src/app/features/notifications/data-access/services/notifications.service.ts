@@ -7,10 +7,13 @@ import {
   HttpGenericService,
   type RequestOptions,
 } from '../../../../core/http/http-generic.service';
+import { onSessionReset } from '../../../../core/auth/session-reset';
 import { I18nPort } from '../../../../core/i18n';
 import { skipErrorToast } from '../../../../core/interceptors/auth.interceptor';
 import { ApiError, type ErrorTypeSlug } from '../../../../core/models/problem-details.model';
 import { ToastService } from '../../../../core/services/toast.service';
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
+import { pollWhileVisible } from '../../../../core/monolith/polling';
 import {
   NotificationSoundEngineService,
   resolveSoundKindFromCategory,
@@ -37,6 +40,9 @@ export {
 } from '../../../../core/realtime/notification-stream.service';
 
 const NOTIFICATIONS_API = '/api/notifications';
+
+/** How often the bell asks the monolith, which pushes nothing. */
+const BELL_POLL_MS = 30_000;
 
 /** Notice types of the terms of service: `TERMS_VERSION_SCHEDULED`, `..._SCHEDULE_CANCELLED`, ... */
 const TERMS_NOTICE_PREFIX = 'TERMS_VERSION_';
@@ -96,6 +102,8 @@ export class NotificationsService {
   private markAllReadWarned = false;
   private readonly stream = inject(NotificationStreamService);
   private streamListening = false;
+  private streamReaders = 0;
+  private stopPolling: (() => void) | null = null;
   private readonly soundEngine = inject(NotificationSoundEngineService);
   private readonly mute = inject(NotificationMuteService);
   private readonly channel =
@@ -105,6 +113,8 @@ export class NotificationsService {
   private readonly termsNoticesState = signal(0);
   private readonly requestDeclinedNoticesState = signal(0);
   private readonly isPanelOpenState = signal(false);
+  /** Grows with each account: an answer asked by the previous one is dropped. */
+  private account = 0;
   private readonly categoriesState = signal<NotificationCategorySummary[]>([]);
   private readonly categoriesLoadedState = signal(false);
   private readonly feeds = new Set<NotificationFeed>();
@@ -140,6 +150,7 @@ export class NotificationsService {
   });
 
   constructor() {
+    onSessionReset(() => this.reset());
     this.channel?.addEventListener('message', (event: MessageEvent<unknown>) => {
       if (this.isBroadcastMessage(event.data)) {
         this.applyBroadcast(event.data);
@@ -147,12 +158,27 @@ export class NotificationsService {
     });
   }
 
+  private reset(): void {
+    this.account++;
+    this.unreadCountState.set(0);
+    this.categoriesState.set([]);
+    this.categoriesLoadedState.set(false);
+    this.isPanelOpenState.set(false);
+    this.unreadCountWarned = false;
+    this.categoriesWarned = false;
+    this.markReadWarned = false;
+    this.markAllReadWarned = false;
+    for (const feed of this.feeds) feed.reset();
+  }
+
   /** Loads `GET /api/notifications/unread-count` into {@link unreadCount}. */
   fetchUnreadCount(): void {
+    const account = this.account;
     this.http
       .get<UnreadCountResponse>(`${NOTIFICATIONS_API}/unread-count`, this.quietOptions)
       .subscribe({
         next: response => {
+          if (account !== this.account) return;
           this.unreadCountWarned = false;
           this.unreadCountState.set(response.count);
         },
@@ -206,10 +232,12 @@ export class NotificationsService {
 
   /** Loads `GET /api/notifications/categories` for the category filter. */
   fetchCategories(): void {
+    const account = this.account;
     this.http
       .get<NotificationCategoriesResponse>(`${NOTIFICATIONS_API}/categories`, this.quietOptions)
       .subscribe({
         next: response => {
+          if (account !== this.account) return;
           this.categoriesState.set(
             [...(response.categories ?? [])].sort((a, b) => a.sortOrder - b.sortOrder),
           );
@@ -226,6 +254,7 @@ export class NotificationsService {
 
   /** Marks one notification read in every feed, updates the counters, then tells other tabs. */
   markAsRead(id: string, options: { silent?: boolean } = {}): void {
+    const account = this.account;
     const snapshots = this.snapshotFeeds();
     const snapshotCount = this.unreadCountState();
     const snapshotCategories = this.categoriesState();
@@ -236,11 +265,14 @@ export class NotificationsService {
 
     this.http.patch<unknown>(`${NOTIFICATIONS_API}/${id}/read`, {}, this.quietOptions).subscribe({
       next: () => {
+        if (account !== this.account) return;
         this.markReadWarned = false;
         this.publish({ type: 'NOTIFICATION_READ', notificationId: id });
         this.refillFeeds();
       },
       error: (error: unknown) => {
+        // What would be put back belongs to the previous account.
+        if (account !== this.account) return;
         this.restoreFeeds(snapshots);
         this.unreadCountState.set(snapshotCount);
         this.categoriesState.set(snapshotCategories);
@@ -255,6 +287,7 @@ export class NotificationsService {
 
   /** Marks every notification read in every feed, then tells other tabs. */
   markAllAsRead(): void {
+    const account = this.account;
     const snapshots = this.snapshotFeeds();
     const snapshotCount = this.unreadCountState();
     const snapshotCategories = this.categoriesState();
@@ -263,10 +296,12 @@ export class NotificationsService {
 
     this.http.post<unknown>(`${NOTIFICATIONS_API}/read-all`, {}, this.quietOptions).subscribe({
       next: () => {
+        if (account !== this.account) return;
         this.markAllReadWarned = false;
         this.publish({ type: 'ALL_NOTIFICATIONS_READ' });
       },
       error: (error: unknown) => {
+        if (account !== this.account) return;
         this.restoreFeeds(snapshots);
         this.unreadCountState.set(snapshotCount);
         this.categoriesState.set(snapshotCategories);
@@ -290,6 +325,8 @@ export class NotificationsService {
       }
       this.stream.on('message', consume);
     }
+    this.streamReaders += 1;
+    if (MONOLITH) this.stopPolling ??= pollWhileVisible(BELL_POLL_MS, () => this.poll());
     return this.stream.connect();
   }
 
@@ -298,7 +335,20 @@ export class NotificationsService {
    * The connection closes only after the last subscriber leaves.
    */
   disconnectStream(): void {
+    this.streamReaders = Math.max(0, this.streamReaders - 1);
+    if (this.streamReaders === 0) {
+      this.stopPolling?.();
+      this.stopPolling = null;
+    }
     this.stream.disconnect();
+  }
+
+  /** The count, and the open bell's list so a new notice shows without closing it. */
+  private poll(): void {
+    this.fetchUnreadCount();
+    if (this.isPanelOpenState() && !this.bellFeed.isLoading()) {
+      this.bellFeed.fetch(0, this.bellFeed.pageSize);
+    }
   }
 
   openPanel(): void {

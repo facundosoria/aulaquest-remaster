@@ -1,0 +1,50 @@
+<div class="screen">
+  <generic-title [level]="1">{{ 'auth.monolith.settings.title' | t }}</generic-title>
+
+  @if (notice(); as text) {
+  <generic-callout tone="success">{{ text }}</generic-callout>
+  } @if (errorText(); as text) {
+  <generic-callout tone="danger" role="alert">{{ text }}</generic-callout>
+  } @for (setting of settings(); track setting.key) {
+  <generic-card [attr.data-key]="setting.key">
+    <div class="form">
+      @switch (kind(setting)) { @case ('choice') {
+      <generic-select
+        [label]="setting.name"
+        [options]="options(setting)"
+        [value]="text(setting)"
+        (valueChange)="edit(setting, $event)"
+      />
+      } @case ('limits') {
+      <strong class="wide">{{ setting.name }}</strong>
+      @for (field of limitFields; track field) {
+      <generic-input
+        type="number"
+        [label]="'auth.monolith.settings.' + field | t"
+        [value]="limit(setting, field)"
+        (valueChange)="editLimit(setting, field, $event)"
+      />
+      } } @case ('image') {
+      <label class="who">
+        <strong>{{ setting.name }}</strong>
+        <input type="file" [accept]="accepted(setting)" (change)="pick(setting, $event)" />
+      </label>
+      @if (text(setting)) {
+      <img class="preview" [src]="text(setting)" [alt]="setting.name" />
+      <generic-button variant="ghost" size="sm" (click)="edit(setting, null)">
+        {{ 'auth.monolith.settings.remove' | t }}
+      </generic-button>
+      } } @default {
+      <generic-input
+        [label]="setting.name"
+        [value]="text(setting)"
+        (valueChange)="edit(setting, $event)"
+      />
+      } }
+      <generic-button variant="secondary" size="sm" [disabled]="busy()" (click)="save(setting)">
+        {{ 'common.actions.save' | t }}
+      </generic-button>
+    </div>
+  </generic-card>
+  }
+</div>

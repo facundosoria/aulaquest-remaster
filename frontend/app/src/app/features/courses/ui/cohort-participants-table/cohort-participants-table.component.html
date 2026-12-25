@@ -15,7 +15,8 @@
       <ng-template genericTableCell="name" let-row>
         @if (participantOf(row); as participant) {
           <span class="name-cell" [class.is-inactive]="isInactive(participant)">
-            @if (participant.userId) {
+            <!-- The monolith has no profiles to show. -->
+            @if (participant.userId && !monolith) {
               <app-user-mini-profile
                 [userId]="participant.userId"
                 [openOnHover]="true"
@@ -97,6 +98,17 @@
           <generic-badge [tone]="getStatusTone(participant.status)" size="sm">
             {{ getStatusLabel(participant.status) }}
           </generic-badge>
+          <!-- Only the monolith leaves an enrollment by code waiting for this answer. -->
+          @if (monolith && participant.status === 'PENDING' && canEdit()) {
+            <span class="pending-actions">
+              <generic-button size="sm" variant="success" (click)="approve.emit(participant)">
+                {{ 'courses.decisionModal.confirm.approve' | t }}
+              </generic-button>
+              <generic-button size="sm" variant="ghost" (click)="reject.emit(participant)">
+                {{ 'courses.decisionModal.confirm.reject' | t }}
+              </generic-button>
+            </span>
+          }
         }
       </ng-template>
 
@@ -109,18 +121,21 @@
       <!-- TODO(ui-kit#K3): the kit's [actions] are the same on every row; these depend on it. -->
       <ng-template genericTableCell="actions" let-row>
         @if (participantOf(row); as participant) {
-          <app-participant-row-actions
-            [name]="getDisplayName(participant)"
-            [canEdit]="canEdit() && !isSelf(participant)"
-            [canViewProgress]="canViewProgress(participant) && !isSelf(participant)"
-            [editing]="isRowEditing(participant)"
-            [inactive]="isInactive(participant)"
-            [canWithdraw]="canManage(participant) && !isSelf(participant)"
-            (viewProgress)="viewProgress.emit(participant)"
-            (toggleEdit)="toggleEditRow(participant)"
-            (withdraw)="onDeactivateClick(participant)"
-            (reactivate)="onReactivateClick(participant)"
-          />
+          <!-- The monolith takes nothing back from a rejected request: nothing to offer. -->
+          @if (!monolith || participant.status !== 'REJECTED') {
+            <app-participant-row-actions
+              [name]="getDisplayName(participant)"
+              [canEdit]="canEdit() && !isSelf(participant)"
+              [canViewProgress]="!monolith && canViewProgress(participant) && !isSelf(participant)"
+              [editing]="isRowEditing(participant)"
+              [inactive]="isInactive(participant)"
+              [canWithdraw]="canManage(participant) && !isSelf(participant)"
+              (viewProgress)="viewProgress.emit(participant)"
+              (toggleEdit)="toggleEditRow(participant)"
+              (withdraw)="onDeactivateClick(participant)"
+              (reactivate)="onReactivateClick(participant)"
+            />
+          }
         }
       </ng-template>
     </generic-table>

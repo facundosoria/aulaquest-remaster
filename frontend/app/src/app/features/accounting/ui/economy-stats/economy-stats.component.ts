@@ -112,9 +112,11 @@ import { ShownFigureComponent } from '../shown-figure/shown-figure.component';
             <p class="res-sub xp-level">{{ levelLine() }}</p>
           }
         </div>
-        <generic-button class="xp-link" variant="ghost" size="sm" (click)="toggle('xp')">
-          {{ filterLabel('xp') | t }}
-        </generic-button>
+        @if (xpHistory()) {
+          <generic-button class="xp-link" variant="ghost" size="sm" (click)="toggle('xp')">
+            {{ filterLabel('xp') | t }}
+          </generic-button>
+        }
       </article>
 
       @if (aiCredits(); as credits) {
@@ -153,6 +155,8 @@ export class EconomyStatsComponent {
   readonly aiCredits = input<ShownFigure | null>(null);
   /** Route of "Mis créditos de IA" for the course; null leaves the link out. */
   readonly aiCreditsLink = input<readonly string[] | null>(null);
+  /** Whether there are XP movements to filter by; without them the XP cell has no action. */
+  readonly xpHistory = input(true);
 
   /** Emitted with the resource to filter the movements by, or `all` to clear the filter. */
   readonly filter = output<MovementResourceFilter>();

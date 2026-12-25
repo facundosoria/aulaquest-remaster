@@ -24,6 +24,21 @@ public interface Attempts {
 	/** Para {@code AttemptDirectory.findAll}. */
 	List<Attempt> findByIdIn(Collection<UUID> ids);
 
+	/** Para la planilla: todos los de esos alumnos en esos desafíos, en una sola consulta. */
+	List<Attempt> findByChallengeIdInAndStudentIdIn(Collection<UUID> challengeIds, Collection<UUID> studentIds);
+
+	/** Para la planilla: de esos desafíos, los que alguien rindió (un intento normal, sin anular ni cancelar). */
+	@Query("select distinct a.challengeId from ChallengeAttempt a where a.challengeId in :challengeIds"
+			+ " and a.kind = com.aulaquest.challenges.spi.AttemptKind.NORMAL and a.annulledAt is null"
+			+ " and a.status <> com.aulaquest.challenges.spi.AttemptStatus.CANCELLED")
+	List<UUID> findTakenChallengeIds(Collection<UUID> challengeIds);
+
+	/** Como {@link #findTakenChallengeIds}, solo los que rindió ese alumno. */
+	@Query("select distinct a.challengeId from ChallengeAttempt a where a.challengeId in :challengeIds"
+			+ " and a.studentId = :studentId and a.kind = com.aulaquest.challenges.spi.AttemptKind.NORMAL"
+			+ " and a.annulledAt is null and a.status <> com.aulaquest.challenges.spi.AttemptStatus.CANCELLED")
+	List<UUID> findChallengeIdsTakenBy(Collection<UUID> challengeIds, UUID studentId);
+
 	/** Los del alumno en el desafío, el más nuevo primero. */
 	List<Attempt> findByChallengeIdAndStudentIdOrderByNumberDesc(UUID challengeId, UUID studentId);
 
@@ -49,6 +64,10 @@ public interface Attempts {
 	/** Si aprobó un intento de ese tipo: aprobar uno de recuperación no cuenta como "ya aprobó". */
 	boolean existsByChallengeIdAndStudentIdAndKindAndPassedTrueAndAnnulledAtIsNull(UUID challengeId, UUID studentId,
 			AttemptKind kind);
+
+	/** Si uno de ese tipo se cerró en ese instante: de ahí sale de qué tipo fue el primer aprobado. */
+	boolean existsByChallengeIdAndStudentIdAndKindAndClosedAt(UUID challengeId, UUID studentId, AttemptKind kind,
+			Instant closedAt);
 
 	/**
 	 * Lo no recuperado de los intentos del alumno en el desafío, sin contar {@code exceptId}; 0 si no hay. Se lee con

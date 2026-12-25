@@ -30,6 +30,7 @@ import {
 
 import { map } from 'rxjs';
 
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 import {
   AccountingApiService,
   MOVEMENTS_PAGE_SIZE,
@@ -271,6 +272,7 @@ function keptForCourse(
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AccountingPageComponent {
+  protected readonly monolith = MONOLITH;
   private readonly data = inject(CourseAccountingService);
   /** Balances of every course, to open the one with coins when no course was used yet. */
   private readonly balances = inject(AccountingService).userAccounting;
@@ -768,7 +770,8 @@ export class AccountingPageComponent {
   /** Latest auctions, apart: the latest transactions may hold none. */
   private readonly auctionsResource = this.api.myMovementsResource(() => {
     const period = this.periodQuery();
-    return period && this.isWallet()
+    // The monolith has no auctions.
+    return !MONOLITH && period && this.isWallet()
       ? { ...period, types: AUCTION_TYPES, page: 0, size: RECENT_COUNT }
       : undefined;
   });
@@ -813,7 +816,8 @@ export class AccountingPageComponent {
    * as a purchase, so only Mercado tells them apart. Without it they read as purchases.
    */
   private readonly marketOrdersResource = this.movementItems.marketOrdersResource(() =>
-    this.hasDirectPurchases() ? this.activeCourseId() : undefined,
+    // Nor chests or packs of credits to tell apart from a purchase.
+    !MONOLITH && this.hasDirectPurchases() ? this.activeCourseId() : undefined,
   );
 
   /**
@@ -848,7 +852,8 @@ export class AccountingPageComponent {
    * figures match (tpi-llm#531). The read is quiet and a failure only leaves the credits out.
    */
   private readonly aiCreditsSummary = inject(CourseAiCreditsService).myCreditsResource(() =>
-    this.isWallet() ? this.activeCourseId() : undefined,
+    // Nor AI credits for the wallet.
+    !MONOLITH && this.isWallet() ? this.activeCourseId() : undefined,
   );
   /**
    * Credits the student can use now, as the cell shows them (past the cap they read "999.999+"),
@@ -874,7 +879,8 @@ export class AccountingPageComponent {
    */
   private readonly xpResource = this.roadmapXp.myXpHistoryResource(() => {
     const courseId = this.activeCourseId();
-    return courseId ? { courseId, size: XP_PAGE_SIZE } : undefined;
+    // Nor a history of XP.
+    return !MONOLITH && courseId ? { courseId, size: XP_PAGE_SIZE } : undefined;
   });
 
   /** XP movements of the period: Roadmap cannot narrow them, so the window is applied here. */

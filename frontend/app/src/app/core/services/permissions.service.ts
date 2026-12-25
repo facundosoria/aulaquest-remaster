@@ -3,6 +3,8 @@ import { Injectable, inject } from '@angular/core';
 import { Role } from '../models/auth.model';
 import { UserCapabilitiesService } from './user-capabilities.service';
 import { TokenStoreService } from './token-store.service';
+import { missingInMonolith } from '../monolith/hidden-capabilities';
+import { MONOLITH } from '../monolith/monolith-mode';
 
 /**
  * The whole authorization policy of the UI, in one table.
@@ -861,6 +863,7 @@ export class PermissionsService {
    * (fail closed). A composed capability is true when any of its delegates is.
    */
   can(capability: Capability): boolean {
+    if (MONOLITH && missingInMonolith(capability, this.tokenStore.roles())) return false;
     if (capability === 'createCourseRubric') {
       return (
         this.can('authorCourseRubric') &&

@@ -36,6 +36,8 @@ import {
   cohortContextAiUnreadable,
 } from '../../../utils/course-ai-permission';
 
+import { MONOLITH } from '../../../../../core/monolith/monolith-mode';
+import { MONOLITH_QUESTION_TYPES } from '../../../../../core/monolith/adapters/theory-shapes';
 import {
   FieldErrors,
   ImpactSummary,
@@ -183,7 +185,8 @@ export class QuestionEditorPageComponent implements OnInit, LeaveConfirmable {
   private readonly courseAi = computed(() =>
     cohortContextAiPermission(this.cohortId(), this.course),
   );
-  readonly courseHasAi = computed(() => this.courseAi() === 'allowed');
+  protected readonly monolith = MONOLITH;
+  readonly courseHasAi = computed(() => !this.monolith && this.courseAi() === 'allowed');
   /** Whether the course is still being read; the question is not saved until it is. */
   readonly courseLoading = computed(() => this.courseAi() === 'checking');
   /**
@@ -191,8 +194,8 @@ export class QuestionEditorPageComponent implements OnInit, LeaveConfirmable {
    * switch goes: saved now, an open question is corrected by key terms only. It is never blocked, so a
    * professor can always write open questions.
    */
-  readonly courseAiUnconfirmed = computed(() =>
-    cohortContextAiUnreadable(this.cohortId(), this.course),
+  readonly courseAiUnconfirmed = computed(
+    () => !this.monolith && cohortContextAiUnreadable(this.cohortId(), this.course),
   );
 
   /** Reads the course again, to know whether it has AI. */
@@ -339,7 +342,12 @@ export class QuestionEditorPageComponent implements OnInit, LeaveConfirmable {
   /** The rows of the panel of types, the same as in the quiz. */
   readonly typeChoices = computed(() => {
     this.i18n.lang();
-    return questionTypeChoicesOf(this.i18n, EDITABLE_THEORY_ITEM_TYPES);
+    return questionTypeChoicesOf(
+      this.i18n,
+      EDITABLE_THEORY_ITEM_TYPES.filter(
+        type => !this.monolith || MONOLITH_QUESTION_TYPES.includes(type),
+      ),
+    );
   });
 
   readonly editorTitle = computed(() => {

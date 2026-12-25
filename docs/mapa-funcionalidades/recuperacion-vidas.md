@@ -19,6 +19,8 @@ Un alumno que se quedó sin vidas abre el desafío de un nodo de recuperación y
 
 ## Cómo se llega
 
+Pantalla (modo monolito): Antes de empezar se avisa la vida en juego y los intentos gratis.
+
 Solo backend, como alumno validado. El intento se abre y se entrega como cualquier otro
 ([`intentos.md`](intentos.md)).
 
@@ -54,6 +56,7 @@ con `EconomyInvariants` al final), `RecuperarVidaIT` (en `economy`, con la const
 - La apertura lee las vidas sin bloquear la cuenta. Si el alumno compra vidas entre abrir y aprobar, al aprobar no
   suma si ya está en el máximo.
 - Un alumno sin cuenta en `economy` cuenta como que tiene vidas: la cuenta se crea con las iniciales.
+- Aprobarlo tampoco aprueba el desafío en `results` ni en reportes; devuelve la vida y nada más.
 - El nodo de recuperación nunca queda `PASSED`: se vuelve a hacer cada vez que el alumno se queda sin vidas.
 - El desafío de recuperación es uno fijo por nodo. Rotarlo entre varios es `roadmap-recuperacion-pool`.
 - Pendiente del dueño: un nodo de recuperación acepta una regla propia (se exige además de las cero vidas) y un camino

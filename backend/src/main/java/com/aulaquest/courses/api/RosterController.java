@@ -4,7 +4,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.UUID;
 
+import com.aulaquest.courses.api.dto.InvitationsQueued;
 import com.aulaquest.courses.api.dto.RosterEntryRequest;
+import com.aulaquest.courses.api.dto.RosterInvitationsRequest;
 import com.aulaquest.courses.application.RosterEntryView;
 import com.aulaquest.courses.application.RosterImport;
 import com.aulaquest.courses.application.RosterService;
@@ -50,6 +52,15 @@ public class RosterController {
 	public RosterEntryView add(@PathVariable UUID id, @RequestBody RosterEntryRequest request) {
 		return roster.add(CurrentUser.require(), id, request.email(), request.firstNames(), request.lastNames(),
 				request.studentNumber());
+	}
+
+	/** Sin cuerpo o sin {@code entryIds}, todos los que nunca se invitaron. Los correos salen después, de a poco. */
+	@RequirePermission(CoursesPermissions.ROSTER_WRITE)
+	@PostMapping("/invitations")
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	public InvitationsQueued invite(@PathVariable UUID id, @RequestBody(required = false) RosterInvitationsRequest request) {
+		return new InvitationsQueued(
+				roster.invite(CurrentUser.require(), id, request == null ? null : request.entryIds()));
 	}
 
 	@RequirePermission(CoursesPermissions.ROSTER_WRITE)

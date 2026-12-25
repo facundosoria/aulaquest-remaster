@@ -20,6 +20,7 @@ import {
   type GenericTableColumn,
   type GenericTableRow,
   GenericTooltip,
+  GenericButton,
 } from '@2026-p4-fe/ui';
 
 import { AnnouncePaginationDirective } from '../../../../core/a11y/pagination-announcer.directive';
@@ -44,6 +45,7 @@ import {
 } from '../../data-access/cohort-participant.models';
 import { ParticipantGroupsMenuComponent } from '../participant-groups-menu/participant-groups-menu.component';
 import { ParticipantRowActionsComponent } from '../participant-row-actions/participant-row-actions.component';
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 
 /**
  * Presentational table displaying cohort participants (students, professors and gestors), built
@@ -57,6 +59,7 @@ import { ParticipantRowActionsComponent } from '../participant-row-actions/parti
   imports: [
     AnnouncePaginationDirective,
     GenericBadge,
+    GenericButton,
     GenericEmptyState,
     GenericPagination,
     GenericSelect,
@@ -140,6 +143,9 @@ export class CohortParticipantsTableComponent {
 
   /** Emitted when the user requests deactivating a participant (dar de baja). */
   readonly deactivate = output<CohortParticipant>();
+  readonly approve = output<CohortParticipant>();
+  readonly reject = output<CohortParticipant>();
+  protected readonly monolith = MONOLITH;
 
   /** Emitted when the user requests reactivating a participant (volver a activar). */
   readonly reactivate = output<CohortParticipant>();
@@ -262,7 +268,7 @@ export class CohortParticipantsTableComponent {
       this.i18n.t(key, params);
     if (typeof participantOrDate === 'object' && participantOrDate !== null) {
       return formatRelativeTime(
-        getParticipantLastConnection(participantOrDate),
+        getParticipantLastConnection(participantOrDate, this.monolith),
         translate,
         Date.now(),
         this.i18n.locale(),
