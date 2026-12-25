@@ -8,7 +8,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { catchError, of, switchMap } from 'rxjs';
 
 import {
@@ -23,10 +23,13 @@ import { AuthService } from '../../../../core/auth/auth.service';
 import {
   authScopedPath,
   defaultAuthenticatedPath,
+  safeAuthReturnUrl,
 } from '../../../../core/auth/auth-navigation.util';
 import { I18nPort, TPipe } from '../../../../core/i18n';
 import { LanguageSwitcherComponent } from '../../../../core/layout/language-switcher/language-switcher.component';
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 import { TokenStoreService } from '../../../../core/services/token-store.service';
+import { MonolithTermsText } from '../../monolith/terms-text';
 import { TermsService } from '../../data-access/terms.service';
 import { TermsAcceptanceComponent } from '../../ui/terms-acceptance/terms-acceptance.component';
 
@@ -52,6 +55,7 @@ const OWN_CLICK = 'button, a, input, select, textarea, app-language-switcher';
     GenericConfirmModal,
     GenericTitle,
     TermsAcceptanceComponent,
+    MonolithTermsText,
     LanguageSwitcherComponent,
     TPipe,
   ],
@@ -66,6 +70,13 @@ export class AcceptTermsPageComponent {
   private readonly tokenStore = inject(TokenStoreService);
   private readonly termsService = inject(TermsService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute, { optional: true });
+  /** In the monolith the text is on the page, not behind a drawer. */
+  protected monolith = MONOLITH;
+  /** The monolith lets a person accept before it blocks them: then they may also leave it. */
+  protected readonly optional = computed(
+    () => this.monolith && !this.tokenStore.termsReacceptanceRequired(),
+  );
   private readonly i18n = inject(I18nPort);
 
   protected readonly role = computed(() => this.tokenStore.roles()[0] ?? 'STUDENT');
@@ -129,13 +140,21 @@ export class AcceptTermsPageComponent {
           termsReacceptanceRequired: false,
           newerTermsAvailable: false,
         });
-        void this.router.navigateByUrl(defaultAuthenticatedPath(this.router));
+        this.leave();
       },
       error: () => {
         this.busy.set(false);
         this.errorMessage.set(this.i18n.t('auth.acceptTerms.errors.acceptFailed'));
       },
     });
+  }
+
+  /** Back to the page the gate interrupted, else to the home of the person. */
+  protected leave(): void {
+    const returnUrl = MONOLITH
+      ? safeAuthReturnUrl(this.router, this.route?.snapshot.queryParamMap.get('returnUrl') ?? null)
+      : null;
+    void this.router.navigateByUrl(returnUrl ?? defaultAuthenticatedPath(this.router));
   }
 
   /**
