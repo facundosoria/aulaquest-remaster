@@ -254,6 +254,14 @@ Es de la primera entrega y va después de T3; lleva el 9 para no cambiar los nú
 - **Evidencia:** `CourseGradeTest`; rotura: contar 0 lo no rendido.
 - **Tamaño estimado:** 200 líneas.
 
+- **Estado (2026-12-24):** hecha; el dueño respondió la pregunta 3.
+
+| Qué | Test | Rotura que lo hace fallar | Estado |
+|---|---|---|---|
+| 1 | `CourseGradeTest.promedia_solo_los_obligatorios` | promediar todos | comprobado |
+| 2 | `.lo_no_rendido_no_baja_la_nota_...` | contar 0 lo no rendido | comprobado |
+| 3 | `.con_algo_abierto_o_en_correccion_...` | mirar en corrección solo los obligatorios; aprobar con más de 60 | comprobado |
+
 ## T7 — La planilla
 
 - **Depende de:** T6. No va en paralelo con T4: las dos cambian qué intentos se leen
@@ -267,6 +275,24 @@ Es de la primera entrega y va después de T3; lleva el 9 para no cambiar los nú
 - **Evidencia:** `PlanillaIT`; roturas: sacar el control de papel, mandar `gradeNotice` en `grades/me`.
 - **Tamaño estimado:** 420 líneas.
 
+- **Estado (2026-12-24):** hecha. Evidencia en `PlanillaIT` y `e2e/tests/planilla.spec.ts` con la app levantada.
+
+| Qué | Test | Rotura que lo hace fallar | Estado |
+|---|---|---|---|
+| 4 | `una_fila_por_alumno_...`, `un_archivado_va_solo_si_...` | mostrar borradores; mostrar todo archivado; contar recuperación; contar anulados | comprobado |
+| 5 | `la_ven_el_personal_...`, `lo_de_otra_cohorte_...`, `el_alumno_ve_solo_su_fila_...` | sacar el control de papel; dar a `me` las filas de otro; mostrarle al alumno lo archivado que no rindió | comprobado |
+| 6 | `la_pagina_tiene_tope_...` | una consulta por alumno; sin tope de página | comprobado |
+| 28, la celda | `la_nota_automatica_de_un_practico_...` | mandar `gradeNotice` en `grades/me`; no sacarlo a la nota del docente | comprobado |
+| Algo en corrección | `algo_en_correccion_...` | no marcar lo pendiente | comprobado |
+| Recuperación en corrección (revisión) | `una_recuperacion_en_correccion_...` | mirar lo pendiente solo en los intentos normales | comprobado |
+| Abierto sin gratis (revisión) | `con_un_intento_abierto_...` | sacar la rama del abierto | comprobado |
+| Qué es "rendido" (revisión) | `un_archivado_sin_un_intento_que_cuente_...` | contar anulados, cancelados o recuperación en cada consulta | comprobado |
+| Título en la fila propia (revisión) | `la_fila_propia_dice_el_titulo_...` | no mandarlo; mandarlo al personal | comprobado |
+| Sin leer el padrón (revisión) | `FilaPropiaIT` | volver a `validatedStudents` | comprobado |
+
+La revisión pidió además sumar en `courses` la lectura de un solo alumno del padrón, fuera de lo que esta tarea podía
+tocar.
+
 ## T8 — La condición final a la vista
 
 - **Depende de:** T3, T7
@@ -277,3 +303,12 @@ Es de la primera entrega y va después de T3; lleva el 9 para no cambiar los nú
 - **Listo cuando:** criterio 22 + recorrido de punta a punta por API + gate en verde.
 - **Evidencia:** `CondicionFinalEnPlanillaIT`, `e2e/tests/planilla-y-correccion.spec.ts`.
 - **Tamaño estimado:** 280 líneas.
+
+## T11 — `results` sin la recuperación
+
+- **Depende de:** nada. Sin hacer.
+- **Puede tocar:** `challenges` (cómo se calcula `Result`), sus tests, mapa
+- **Riesgo:** alto, cambia un resultado que abre camino
+- **Qué hacer:** un intento de recuperación no cuenta para `Result`, como en la planilla y en el viejo
+  (`ec/progress/service/ProgressRules.java:263-267`); hoy `AttemptCloser` los mira todos (`PLAN.md` §11 n.º 792).
+- **Listo cuando:** quien solo aprobó en recuperación no figura aprobado en `results` + gate en verde.

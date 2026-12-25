@@ -24,6 +24,7 @@ import com.aulaquest.identity.application.PasswordService;
 import com.aulaquest.identity.application.SecondFactorService;
 import com.aulaquest.identity.application.SessionService;
 import com.aulaquest.platform.spi.security.AllowedBeforePasswordChange;
+import com.aulaquest.platform.spi.security.AllowedBeforeTerms;
 import com.aulaquest.platform.spi.security.Authenticated;
 import com.aulaquest.platform.spi.security.CurrentUser;
 import com.aulaquest.platform.spi.security.PublicEndpoint;
@@ -104,7 +105,7 @@ public class AuthController {
 	@PublicEndpoint
 	@PostMapping("/activation")
 	public ResponseEntity<Void> activate(@Valid @RequestBody ActivationRequest request) {
-		invitations.activate(request.token(), request.password());
+		invitations.activate(request.token(), request.password(), request.termsVersion());
 		return ResponseEntity.noContent().build();
 	}
 
@@ -119,6 +120,7 @@ public class AuthController {
 	/** Cierra todas las sesiones, también esta: por eso borra las cookies. */
 	@Authenticated
 	@AllowedBeforePasswordChange
+	@AllowedBeforeTerms
 	@PostMapping("/password/change")
 	public ResponseEntity<Void> changePassword(@Valid @RequestBody PasswordChangeRequest request) {
 		passwords.change(CurrentUser.require(), request.currentPassword(), request.newPassword());
@@ -145,6 +147,7 @@ public class AuthController {
 
 	@Authenticated
 	@AllowedBeforePasswordChange
+	@AllowedBeforeTerms
 	@GetMapping("/me")
 	public SessionResponse me(@RequestAttribute(CookieRequestAuthenticator.ACCESS_EXPIRES_AT) Instant accessExpiresAt) {
 		return SessionResponse.of(sessions.current(CurrentUser.require()), accessExpiresAt);
