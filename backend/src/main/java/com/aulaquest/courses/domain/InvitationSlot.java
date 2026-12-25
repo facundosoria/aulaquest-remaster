@@ -19,6 +19,8 @@ import jakarta.persistence.Table;
 public class InvitationSlot {
 
 	public static final Duration WINDOW = Duration.ofMinutes(1);
+	/** Los lugares del 1 a este son primero del registro con código; el resto, primero del personal. */
+	public static final int FOR_REGISTRATION = 5;
 
 	@Id
 	private int slot;
