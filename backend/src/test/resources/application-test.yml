@@ -20,6 +20,9 @@ spring:
           statement_inspector: com.aulaquest.testsupport.Consultas
 
 aulaquest:
+  files:
+    # Apagados aunque la máquina tenga la variable: cada test que los usa arma su carpeta temporal.
+    dir: ""
   security:
     allowed-origins: https://app.aulaquest.test
     rate-limit:

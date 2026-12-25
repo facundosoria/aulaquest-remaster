@@ -71,9 +71,59 @@ reiniciar y borrar su fila. El id no se vuelve a usar.
 DELETE FROM chat_key_use WHERE key_id = 'k1';
 ```
 
+### Archivos
+
+Los archivos subidos van a la carpeta de `AULAQUEST_FILES_DIR`, que **tiene que existir antes de arrancar**: la
+aplicación no la crea. Sin la variable, o si la carpeta no está, **los archivos están apagados** (503
+`files-unavailable`, con un aviso en el log) hasta que se corrija y se reinicie; el resto anda igual. Con un volumen
+montado, apuntá a una carpeta **de adentro** del volumen: así, sin montar, no existe. No la sirve ningún servidor web y **hay
+que copiarla todos los días fuera del servidor**: sin eso, si se rompe el disco se pierde el material. Conviene un
+volumen propio: con menos de 10 % libre no se aceptan subidas. En una máquina de desarrollo, una carpeta fuera del
+repositorio y fuera del disco del sistema (en PowerShell, `$env:AULAQUEST_FILES_DIR = 'D:\dev-cache\aulaquest-archivos'`).
+
+Todas las noches a las 3:30 la aplicación borra de la carpeta lo que se borró hace más de 7 días y lo que nadie usa.
+Ante una duda no borra nada y lo dice en el log (`No se limpian archivos: …`). Si en la carpeta hay más archivos que la
+base no conoce que el 1 % de los que conoce (hasta 20, al menos 1), no borra ninguno de esos y deja
+`No se borran los … archivos que la base no conoce`: revisá que la carpeta y la base sean la misma instalación, y si lo
+son, sacalos a mano.
+
+#### Copia de seguridad
+
+Todos los días, a otro equipo y cifrada. **Primero la base y después la carpeta**: un archivo se escribe antes que su
+fila, así que en ese orden la copia de la carpeta trae todo lo que la base nombra.
+
+```
+pg_dump --format=custom --file=aulaquest.dump --dbname=<base>
+rsync -a <carpeta de archivos>/ <destino>/          # en Windows: robocopy <carpeta> <destino> /E
+```
+
+La copia de la carpeta es incremental y **no borra enseguida lo que ya no está** (sin `--delete` ni `/MIR`): sacá del
+destino lo viejo con bastante más de 7 días de margen. Se conservan las fechas de los archivos, que es lo que hacen esos
+dos comandos.
+
+En Linux los archivos son del usuario de la aplicación y solo él los lee (`-rw-------`): corré `rsync` como ese usuario
+o como `root`. Con otro da `Permission denied`, termina con código 23 y crea las carpetas vacías. Mirá siempre el código
+de salida: con `rsync`, falla es cualquiera distinto de 0; con `robocopy`, **8 o más** (1 es que copió bien), y una tarea
+programada tiene que tratarlo así.
+
+#### Restaurar
+
+Con la aplicación apagada, en una base vacía y una carpeta vacía:
+
+```
+pg_restore --exit-on-error --no-owner --dbname=<base vacía> aulaquest.dump
+rsync -a <copia>/ <carpeta nueva>/                  # en Windows: robocopy <copia> <carpeta nueva> /E
+```
+
+Arrancá con `AULAQUEST_FILES_DIR` apuntando a esa carpeta y bajá un archivo de una cohorte. Si el log dice que la
+carpeta está vacía, o que faltan archivos en uso, la copia de la carpeta no es la de esa base: no la des por buena. Al
+arrancar solo se avisa la carpeta vacía; si faltan algunos, el aviso aparece recién con la limpieza de las 3:30.
+Los archivos de la carpeta que la base restaurada no conoce (subidos después del `pg_dump`) se borran a los 7 días de
+escritos solo si son pocos (el tope de arriba); si los necesitás, sacalos antes.
+
 El código por correo al entrar está prendido salvo `aulaquest.identity.second-factor.email-enabled=false` (así está en `local` y en los tests).
 
-Si una organización publicó sus términos, activar una cuenta exige aceptarlos. `aulaquest.identity.terms.enforced=false` (o `AULAQUEST_IDENTITY_TERMS_ENFORCED=false`) lo apaga: lo publicado y lo aceptado queda.
+Si una organización publicó sus términos, activar una cuenta exige aceptarlos. `aulaquest.identity.terms.enforced=false` (o `AULAQUEST_IDENTITY_TERMS_ENFORCED=false`) lo apaga: lo publicado y lo aceptado queda. Al volver a prenderlo, quien no aceptó y ya tiene el plazo vencido queda frenado en el acto: conviene avisar antes.
 
 ## Primer administrador
 
@@ -193,7 +243,7 @@ Las reglas no son documentación: son los tests de `src/test/java/com/aulaquest/
 
 ## Tope de tamaño del cuerpo
 
-Un pedido con un cuerpo de más de 2 MiB responde 413 (`payload-too-large`): por `Content-Length` sin leer nada, y si no viene o miente, al pasar el tope mientras se lee. Se cambia con `aulaquest.security.max-body-size`. La única ruta con un tope propio es `PUT /api/v1/practical/attempts/{id}/workspace` (5 MiB); otra se agrega en la lista de `platform/infrastructure/security/BodyLimitFilter`. El resultado del worker de corrección tiene además su propio tope de 1 MiB en `grading`.
+Un pedido con un cuerpo de más de 2 MiB responde 413 (`payload-too-large`): por `Content-Length` sin leer nada, y si no viene o miente, al pasar el tope mientras se lee. Se cambia con `aulaquest.security.max-body-size`. Las rutas con un tope propio son `PUT /api/v1/practical/attempts/{id}/workspace` (5 MiB) y la subida de un archivo del material, `POST /api/v1/courses/sections/{id}/files` (20 MiB); otra se agrega en la lista de `platform/infrastructure/security/BodyLimitFilter`. El resultado del worker de corrección tiene además su propio tope de 1 MiB en `grading`.
 
 De dónde salen los 2 MiB, con cada carácter escapado como `\uXXXX` (6 bytes), que es el peor caso: la pregunta más grande son 262.144 caracteres de payload y clave más 10.000 de enunciado, 1,6 MB; la imagen de un ajuste, 0,7 MB; la publicación, el desafío, el nodo del camino y la composición no llegan a 0,2 MB.
 

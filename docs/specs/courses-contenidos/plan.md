@@ -14,7 +14,7 @@
   3. transacción corta: cohorte bloqueada, cupo otra vez, y la fila. Si falla, se borra el archivo.
 - **El tipo se decide con una lista de lo permitido:** los primeros bytes en PDF e imágenes; en Office, el ZIP se abre
   con un lector que limita entradas y tamaño, tiene que traer su parte principal y ninguna de macros; en texto, UTF-8
-  válido sin nulos. Un solo punto, `FileTypes`. El tipo que declara el navegador no se usa.
+  (o Windows-1252) sin nulos ni controles. Un solo punto, `FileTypes`. El tipo que declara el navegador no se usa.
 - **Bajar pasa por la aplicación**, que mira la sesión y la inscripción cada vez. La consulta termina antes de mandar
   el primer byte, así no hay una conexión a la base tomada mientras un alumno baja lento.
 - **Tope de transferencias a la vez** (10 bajadas y 4 subidas): Tomcat atiende 40 pedidos (`application.yml`), y una
