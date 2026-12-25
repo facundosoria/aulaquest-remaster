@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { GenericSearchField } from '@2026-p4-fe/ui';
 
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
+
 /**
  * Filter bar shared by the two tabs of the moderation screen, so Reportes and Auditoría look
  * the same: the search field first, then the selects the parent projects. The field shows
@@ -16,6 +18,9 @@ import { GenericSearchField } from '@2026-p4-fe/ui';
   styleUrl: './moderation-filters.component.css',
 })
 export class ModerationFiltersComponent {
+  /** The monolith does not search the reports. */
+  protected readonly monolith = MONOLITH;
+
   /** Raw text of the search field, as the user typed it. */
   readonly searchValue = input('');
 

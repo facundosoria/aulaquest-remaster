@@ -38,6 +38,8 @@ lectura.
 
 ## Cómo se llega
 
+Pantalla (modo monolito): La moderación y los reportes usan las pantallas de comunidad.
+
 Pantalla (modo monolito): Las pantallas de foros y publicaciones ocultan lo que el monolito no tiene.
 
 Pantalla (modo monolito): Los foros y las publicaciones pasan por `core/monolith/adapters/community.adapter.ts`.
