@@ -23,6 +23,8 @@ listo) y lo archiva; el alumno ve los publicados de las cohortes que cursa.
 
 ## Cómo se llega
 
+Pantalla del docente para el modo monolito: `features/challenges/monolith/challenges-admin-page.component.ts`; su ruta llega con el camino del curso.
+
 Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
 
 | Quién | Permiso | Qué puede |
