@@ -23,6 +23,8 @@ inscriban con su código, y archivarla cuando termina.
 
 ## Cómo se llega
 
+Pantalla (modo monolito): La configuración de la cursada, la condición final y el archivado están en `/courses/<id>/settings`.
+
 El alta del front en modo monolito (botón de crear en `/courses`) pide solo lo que el monolito guarda.
 
 Pantalla: el front compilado en modo monolito (`npm run dev:monolith`) lista las cursadas y abre una
