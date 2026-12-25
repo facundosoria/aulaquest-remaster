@@ -1,7 +1,7 @@
 # Material del curso
 
 El docente ordena la materia de una cohorte en secciones que los alumnos ven cuando las hace visibles.
-Cada sección lleva enlaces y archivos (`docs/specs/courses-contenidos`). Los archivos se bajan; subirlos viene después.
+Cada sección lleva enlaces y archivos (`docs/specs/courses-contenidos`). Los archivos se suben y se bajan.
 
 ## Partes
 
@@ -13,6 +13,9 @@ Cada sección lleva enlaces y archivos (`docs/specs/courses-contenidos`). Los ar
 - Agregar un enlace (va al final de la sección): `POST …/sections/{id}/links` con `{title, description, url}`.
 - Editarlo: `PUT …/contents/{id}` con `{title, description, url, version}`; borrarlo: `DELETE …/contents/{id}`.
 - Los enlaces y los archivos se leen con su sección, en `contents`; un archivo trae `fileName`, `mediaType` y `size`.
+- Subir un archivo (va al final): `POST …/sections/{id}/files?name=&title=`, con los bytes como cuerpo
+  `application/octet-stream`. Borrarlo, o borrar su sección, libera el cupo y anota cuándo (`courses_deleted_file`).
+- Cuánto ocupa una cohorte: `GET …/cohorts/{id}/storage`, `{usedBytes, maxBytes}`.
 - Bajar un archivo: `GET …/contents/{id}/file`, siempre como descarga. De un archivo se editan título y descripción.
 - Ordenar: `PUT …/cohorts/{cohortId}/sections/order` y `PUT …/sections/{id}/contents/order` con `{ids}`, que
   nombra todo lo que hay, cada uno una vez (si no, 400). Lo que se mueve cambia de versión.
@@ -28,7 +31,7 @@ Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
 | Crear, editar y borrar | `courses.contents.write` | Papel `GESTOR` o `PROFESSOR`; administrador en cualquiera |
 
 Código: `backend/.../courses` (`SectionController`, `ContentController`, `SectionService`, `ContentService`,
-`CourseSection`, `CourseContent`, `FileController`, `FileDownloadService`, `ContentText`, `LinkRules`, `CohortAccess`).
+`CourseSection`, `CourseContent`, `FileController`, `FileDownloadService`, `FileUploadService`, `ContentText`, `LinkRules`, `CohortAccess`).
 
 ## Cómo se prueba
 
@@ -38,7 +41,7 @@ curl -b docente.jar -H 'Content-Type: application/json' -d '{"title":"Unidad 1"}
 curl -b alumno.jar http://localhost:8080/api/v1/courses/cohorts/<id>/sections
 ```
 
-Los tests que las recorren son `SeccionesIT`, `ContenidosIT`, `OrdenarMaterialIT`, `BajarArchivoIT` y `LinkRulesTest`: desde `backend/`, `./mvnw verify -Dmodulo=courses`. Con la app levantada, `cd e2e && npx playwright test tests/material.spec.ts tests/material-del-curso.spec.ts`.
+Los tests que las recorren son `SeccionesIT`, `ContenidosIT`, `OrdenarMaterialIT`, `BajarArchivoIT`, `ArchivosIT` y `LinkRulesTest`: desde `backend/`, `./mvnw verify -Dmodulo=courses`. Con la app levantada, `cd e2e && npx playwright test tests/material.spec.ts tests/material-del-curso.spec.ts`.
 
 ## Qué prueba que funciona
 
@@ -49,6 +52,8 @@ Los tests que las recorren son `SeccionesIT`, `ContenidosIT`, `OrdenarMaterialIT
 
 ## Cuidados
 
+- Hasta 20 MB cada archivo (413) y 500 MB por cohorte (409 `storage-quota-exceeded`). El tipo se decide por el
+  contenido (400 `file-type-not-allowed`). El nombre no lleva barras ni caracteres de control, y hasta 255.
 - Los archivos necesitan `AULAQUEST_FILES_DIR` (`backend/README.md`): sin carpeta, o si el archivo falta en el disco, 503.
 - Hay 10 bajadas a la vez y 2 por persona; la que sobra recibe 503 con `Retry-After`. A los 10 minutos se corta.
 - Un enlace es `http` o `https` con servidor, hasta 2.048, sin usuario, clave ni espacios; hasta 100 por sección.
