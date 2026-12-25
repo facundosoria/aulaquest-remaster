@@ -282,6 +282,14 @@ export class TopbarComponent {
       : this.scopePath('/profile'),
   );
 
+  /** Account screens only the monolith has: accepting before the block, and enrolling. */
+  protected readonly newTermsPath = computed(() =>
+    MONOLITH && this.termsPending() ? this.scopePath('/accept-terms') : null,
+  );
+  protected readonly enrollPath = computed(() =>
+    MONOLITH && this.tokenStore.roles().includes('STUDENT') ? this.scopePath('/enroll') : null,
+  );
+
   protected openCharacterModal(): void {
     this.closeMenu();
     this.characterModalOpen.set(true);

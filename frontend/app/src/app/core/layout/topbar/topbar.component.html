@@ -121,6 +121,26 @@
               }
             </a>
           </li>
+          @if (newTermsPath(); as path) {
+            <li>
+              <a class="menu-item" [routerLink]="path" (click)="closeMenu()">
+                <svg class="tpi-icon" aria-hidden="true" focusable="false">
+                  <use href="#nav-user" />
+                </svg>
+                {{ 'auth.monolith.terms.account' | t }}
+              </a>
+            </li>
+          }
+          @if (enrollPath(); as path) {
+            <li>
+              <a class="menu-item" [routerLink]="path" (click)="closeMenu()">
+                <svg class="tpi-icon" aria-hidden="true" focusable="false">
+                  <use href="#nav-user" />
+                </svg>
+                {{ 'auth.monolith.enrollment.title' | t }}
+              </a>
+            </li>
+          }
           @if (canEditCharacter()) {
             <li>
               <button

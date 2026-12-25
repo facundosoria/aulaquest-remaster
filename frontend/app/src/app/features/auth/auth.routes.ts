@@ -153,6 +153,13 @@ export const AUTH_ROUTES: Routes = [
           canActivate: [rootAuthNamespaceGuard, guestGuard],
           loadComponent: () => import('./monolith/register.page').then(m => m.MonolithRegisterPage),
         },
+        {
+          path: 'enroll',
+          title: authTitle('auth.monolith.enrollment.title'),
+          canActivate: [authGuard],
+          loadComponent: () =>
+            import('./monolith/enrollment.page').then(m => m.MonolithEnrollmentPage),
+        },
       ]
     : []),
   {
@@ -175,10 +182,13 @@ export const AUTH_ROUTES: Routes = [
   {
     path: 'account-pending',
     canActivate: [authGuard],
+    // In the monolith a pending account is a student without a course: it enrolls right there.
     loadComponent: () =>
-      import('./pages/account-pending-page/account-pending-page.component').then(
-        m => m.AccountPendingPageComponent,
-      ),
+      MONOLITH
+        ? import('./monolith/enrollment.page').then(m => m.MonolithEnrollmentPage)
+        : import('./pages/account-pending-page/account-pending-page.component').then(
+            m => m.AccountPendingPageComponent,
+          ),
   },
   {
     path: 'change-password',

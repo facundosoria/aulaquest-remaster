@@ -1,0 +1,61 @@
+<app-auth-shell [title]="'auth.monolith.enrollment.title' | t">
+  <div class="stack">
+    <p class="hint">
+      {{
+        (waitingForCourse ? 'auth.monolith.enrollment.leadWaiting' : 'auth.monolith.enrollment.lead')
+          | t
+      }}
+    </p>
+
+    @for (cohort of available(); track cohort.cohortId) {
+      <div class="cohort">
+        <span><strong>{{ cohort.name }}</strong> · {{ cohort.startDate }} — {{ cohort.endDate }}</span>
+        <generic-button variant="primary" size="sm" [disabled]="busy()" (click)="confirm(cohort)">
+          {{ 'auth.monolith.enrollment.confirm' | t }}
+        </generic-button>
+      </div>
+    }
+
+    @if (notice(); as text) {
+      <generic-callout tone="info">{{ text }}</generic-callout>
+    }
+    @if (pendingCount > 0) {
+      <generic-callout tone="warning">
+        {{ 'auth.monolith.enrollment.pending' | t: { count: pendingCount } }}
+      </generic-callout>
+    }
+
+    <form class="stack" (submit)="submit($event)" novalidate>
+      <generic-input
+        [label]="'auth.monolith.register.code' | t"
+        [required]="true"
+        [value]="code()"
+        (valueChange)="code.set($event)"
+      />
+      <generic-input
+        [label]="'auth.monolith.enrollment.studentNumber' | t"
+        [value]="studentNumber()"
+        (valueChange)="studentNumber.set($event)"
+      />
+      @if (errorText(); as text) {
+        <generic-callout tone="danger" role="alert">{{ text }}</generic-callout>
+      }
+      <generic-button type="submit" variant="primary" [disabled]="busy() || !code().trim()">
+        {{ 'auth.monolith.enrollment.request' | t }}
+      </generic-button>
+    </form>
+
+    @if (waitingForCourse) {
+      <generic-button variant="secondary" (click)="check()">
+        {{ 'auth.accountPending.check' | t }}
+      </generic-button>
+      <generic-button variant="ghost" (click)="logout()">
+        {{ 'auth.accountPending.logout' | t }}
+      </generic-button>
+    } @else {
+      <generic-button variant="ghost" (click)="goHome()">
+        {{ 'auth.monolith.enrollment.back' | t }}
+      </generic-button>
+    }
+  </div>
+</app-auth-shell>
