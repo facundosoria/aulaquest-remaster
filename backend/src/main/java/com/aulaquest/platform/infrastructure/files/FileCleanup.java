@@ -3,6 +3,7 @@ package com.aulaquest.platform.infrastructure.files;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -99,13 +100,16 @@ public class FileCleanup {
 		long unknown = present.size() - recognized;
 		boolean tooManyUnknown = unknown > unknownLimit(recognized);
 		if (tooManyUnknown) {
+			// Los ids son al azar: no dicen nada de nadie, y sin ellos no se sabe qué mirar.
+			List<UUID> some = present.stream().filter(id -> !known.knows(id)).sorted().limit(MAX_UNKNOWN).toList();
 			log.error("No se borran los {} archivos que la base no conoce: son demasiados. ¿La carpeta y la base son de "
-					+ "la misma instalación y del mismo día?", unknown);
+					+ "la misma instalación y del mismo día? Algunos: {}", unknown, some);
 		}
 		Instant limit = now.minus(KEEP);
 		store.deleteUnfinished(limit);
 		int deleted = 0;
 		Set<UUID> gone = new HashSet<>();
+		List<UUID> strangers = new ArrayList<>();
 		for (DiskFile file : files) {
 			if (tooManyUnknown && !known.knows(file.id())) {
 				continue;
@@ -114,7 +118,14 @@ public class FileCleanup {
 			if (!known.inUse.contains(file.id()) && since.isBefore(limit) && delete(file.id())) {
 				deleted++;
 				gone.add(file.id());
+				if (!known.knows(file.id())) {
+					strangers.add(file.id());
+				}
 			}
+		}
+		// El tope es por noche: sin este aviso, un goteo de desconocidos se borraría sin que nadie lo note.
+		if (!strangers.isEmpty()) {
+			log.warn("Borrados {} archivos que la base no conocía: {}", strangers.size(), strangers);
 		}
 		// También lo anotado que ya no estaba: lo que dejó una limpieza cortada a la mitad.
 		known.deleted.forEach((id, when) -> {

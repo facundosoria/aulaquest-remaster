@@ -84,8 +84,8 @@ repositorio y fuera del disco del sistema (en PowerShell, `$env:AULAQUEST_FILES_
 Todas las noches a las 3:30 la aplicación borra de la carpeta lo que se borró hace más de 7 días y lo que nadie usa.
 Ante una duda no borra nada y lo dice en el log (`No se limpian archivos: …`). Si en la carpeta hay más archivos que la
 base no conoce que el 1 % de los que conoce (hasta 20, al menos 1), no borra ninguno de esos y deja
-`No se borran los … archivos que la base no conoce`: revisá que la carpeta y la base sean la misma instalación, y si lo
-son, sacalos a mano.
+`No se borran los … archivos que la base no conoce`, con la cantidad y hasta 20 ids (ver «Cuando la limpieza frena»).
+Cuando sí borra alguno que la base no conocía, deja un `WARN` con sus ids.
 
 #### Copia de seguridad
 
@@ -115,11 +115,46 @@ pg_restore --exit-on-error --no-owner --dbname=<base vacía> aulaquest.dump
 rsync -a <copia>/ <carpeta nueva>/                  # en Windows: robocopy <copia> <carpeta nueva> /E
 ```
 
+Después, **apartá los archivos que la base restaurada no conoce** (ver «Apartar lo que la base no conoce»): la copia
+guarda también lo que la aplicación ya había borrado, y con eso adentro la limpieza frena y no lo saca nunca.
+
 Arrancá con `AULAQUEST_FILES_DIR` apuntando a esa carpeta y bajá un archivo de una cohorte. Si el log dice que la
 carpeta está vacía, o que faltan archivos en uso, la copia de la carpeta no es la de esa base: no la des por buena. Al
 arrancar solo se avisa la carpeta vacía; si faltan algunos, el aviso aparece recién con la limpieza de las 3:30.
-Los archivos de la carpeta que la base restaurada no conoce (subidos después del `pg_dump`) se borran a los 7 días de
-escritos solo si son pocos (el tope de arriba); si los necesitás, sacalos antes.
+Entre lo apartado está también lo subido después del `pg_dump`: guardá esa carpeta hasta estar seguro de que no hace
+falta.
+
+#### Apartar lo que la base no conoce
+
+Con la aplicación apagada. **Mueve, no borra.** Si la consulta falla o no devuelve nada, no sigas: apartaría todo.
+
+```bash
+psql -At --dbname=<base> -c "SELECT file_id FROM courses_content WHERE file_id IS NOT NULL
+  UNION SELECT file_id FROM courses_deleted_file" > conocidos.txt && test -s conocidos.txt &&
+mkdir -p <aparte> && find <carpeta>/?? -type f | while read -r archivo; do
+  grep -qxF "$(basename "$archivo")" conocidos.txt || mv "$archivo" <aparte>/
+done
+```
+
+```powershell
+$conocidos = psql -At --dbname=<base> -c "SELECT file_id FROM courses_content WHERE file_id IS NOT NULL UNION SELECT file_id FROM courses_deleted_file"
+if ($LASTEXITCODE -ne 0 -or -not $conocidos) { throw "La consulta no devolvió nada: no sigas." }
+New-Item -ItemType Directory -Force <aparte> | Out-Null
+Get-ChildItem <carpeta>\??\* -File | Where-Object { $conocidos -notcontains $_.Name } | Move-Item -Destination <aparte>
+```
+
+#### Cuando la limpieza frena
+
+No se destraba sola. Antes de tocar nada, mirá que `AULAQUEST_FILES_DIR` y la base sean los de esta instalación. Para
+saber cuáles de los ids del log están en uso:
+
+```sql
+SELECT file_id FROM courses_content WHERE file_id IN ('<id>', '<id>');
+```
+
+**Los que devuelve están en uso: no se tocan.** Si aparece alguno, la aplicación está mirando otra base o hay algo mal:
+no borres nada a mano. Si no devuelve ninguno, apartá lo que la base no conoce con los pasos de arriba (el log trae hasta
+20, y esos pasos los toman todos). La consulta solo sabe de `courses`, que hoy es el único que guarda archivos.
 
 El código por correo al entrar está prendido salvo `aulaquest.identity.second-factor.email-enabled=false` (así está en `local` y en los tests).
 

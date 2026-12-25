@@ -15,12 +15,17 @@ import com.aulaquest.courses.application.CohortGuard.Guarded;
 import com.aulaquest.courses.domain.Cohort;
 import com.aulaquest.courses.domain.CohortAccess;
 import com.aulaquest.courses.domain.CohortProfessor;
+import com.aulaquest.courses.domain.ContentKind;
 import com.aulaquest.courses.domain.CourseBase;
+import com.aulaquest.courses.domain.CourseContent;
 import com.aulaquest.courses.domain.CoursesPermissions;
+import com.aulaquest.courses.domain.DeletedFile;
 import com.aulaquest.courses.domain.EnrollmentStatus;
 import com.aulaquest.courses.domain.ProfessorAssignment;
 import com.aulaquest.courses.domain.port.Cohorts;
+import com.aulaquest.courses.domain.port.Contents;
 import com.aulaquest.courses.domain.port.CourseBases;
+import com.aulaquest.courses.domain.port.DeletedFiles;
 import com.aulaquest.courses.domain.port.Enrollments;
 import com.aulaquest.courses.domain.rules.EnrollmentRules;
 import com.aulaquest.courses.domain.rules.InvitationCodes;
@@ -67,12 +72,17 @@ public class CohortService {
 	private final Enrollments enrollments;
 	private final CohortGuard guard;
 	private final ProfessorAccounts professorAccounts;
+	private final Contents contents;
+	private final DeletedFiles deletedFiles;
 	private final CoursesTime time;
 	private final ApplicationEventPublisher events;
 	private final RandomGenerator random = new SecureRandom();
 
 	public CohortService(Cohorts cohorts, CourseBases courseBases, Enrollments enrollments, CohortGuard guard,
-			ProfessorAccounts professorAccounts, CoursesTime time, ApplicationEventPublisher events) {
+			ProfessorAccounts professorAccounts, Contents contents, DeletedFiles deletedFiles, CoursesTime time,
+			ApplicationEventPublisher events) {
+		this.contents = contents;
+		this.deletedFiles = deletedFiles;
 		this.cohorts = cohorts;
 		this.courseBases = courseBases;
 		this.enrollments = enrollments;
@@ -167,11 +177,21 @@ public class CohortService {
 		return CohortView.of(saved, guard.accessTo(saved, user));
 	}
 
-	/** Baja lógica, en cualquier estado: deja de verse y libera su nombre y su código. */
+	/**
+	 * Baja lógica, en cualquier estado: deja de verse y libera su nombre y su código. Sus archivos ya no los puede bajar
+	 * nadie: quedan anotados como los de una sección borrada, con la cohorte tomada para que no entre otro en el medio.
+	 */
 	@Transactional
 	public void delete(AuthenticatedUser user, UUID id) {
-		Cohort cohort = guard.require(id, user, CohortAccess::canManage).cohort();
-		cohort.delete(user.accountId(), time.now());
+		Cohort cohort = guard.requireLocked(id, user, CohortAccess::canManage).cohort();
+		Instant now = time.now();
+		for (CourseContent content : contents.findByCohortIdOrderByPositionAscIdAsc(id)) {
+			if (content.kind() == ContentKind.FILE) {
+				deletedFiles.save(DeletedFile.of(content, now));
+				contents.delete(content);
+			}
+		}
+		cohort.delete(user.accountId(), now);
 		save(cohort);
 	}
 

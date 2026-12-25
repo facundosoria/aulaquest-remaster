@@ -217,9 +217,20 @@ archivos de prueba se arman en el test: no se sube material de nadie.
   | Si un módulo falla o no hay organizaciones, nada | comprobado | `si_una_pregunta_falla_...` | seguir tras la falla |
   | Carpeta vacía, ajena o incompleta, o base que no conoce nada: nada | comprobado | `si_falta_un_archivo_en_uso_...`, `si_la_base_no_conoce_...` | sin cada uno de los dos controles |
   | Aviso al arrancar | comprobado el control; el texto en el log, no | `al_arrancar_nota_...` | no mirar la base |
-  | Cohorte dada de baja: sus archivos quedan | comprobado | `LimpiezaDeArchivosIT` | |
+  | Cohorte dada de baja: lo que no está anotado queda | comprobado | `LimpiezaDeArchivosIT`, `con_dos_organizaciones_...` | |
 
   No hay organizaciones "dadas de baja": solo activas y suspendidas.
+
+  Menores de la revisión de T6 y T10 (§11 n.º 834, 860 y 861):
+
+  | Criterio | Estado | Test | Rotura que lo pone en rojo |
+  |---|---|---|---|
+  | Dar de baja una cohorte anota sus archivos y a los 7 días salen del disco | comprobado | `LimpiezaDeArchivosIT`, `dar_de_baja_una_cohorte_...` | no anotar; no sacar la fila |
+  | La baja no toca los enlaces (§11 n.º 834) | comprobado | `dar_de_baja_una_cohorte_no_toca_sus_enlaces` | sacar el control de tipo en `CohortService.delete` |
+  | Lo que entra mientras se la da de baja también se anota | comprobado | `un_archivo_que_entra_mientras_...` | no tomar la cohorte |
+  | Ante una falla que no es un rechazo, el archivo queda hasta la limpieza | comprobado | `si_la_base_falla_al_guardar_...` | borrar ante cualquier falla |
+  | El permiso se mira antes de recibir el cuerpo | comprobado | `TransferenciasArchivosIT`, `a_quien_no_puede_subir_...` | no mirarlo antes |
+  | Tiempo máximo al subir y al bajar, y la bajada cortada cierra la conexión | comprobado, con el reloj adelantado | `una_subida_que_pasa_...`, `una_bajada_que_pasa_...` | sin el tiempo en cada una; sin `Connection: close` |
 
   Corrección tras la revisión (§11 n.º 875 y 876), en `FileCleanupTest`:
 
@@ -230,6 +241,8 @@ archivos de prueba se arman en el test: no se sube material de nadie.
   | Lo anotado se sigue limpiando | comprobado | `un_modulo_que_no_contesta_...` | frenar toda la limpieza |
   | Lo anotado que sigue en uso no se borra | comprobado | `lo_anotado_que_sigue_en_uso_...` | borrar lo anotado sin mirar el uso |
   | No se siguen subcarpetas enlazadas | comprobado con una unión de Windows | `una_subcarpeta_que_es_un_enlace_...` | volver a `Files::isDirectory` |
+  | Al borrar un desconocido el log dice cuál | comprobado | `al_borrar_un_desconocido_...` | sin el aviso |
+  | Al frenar, la cantidad y hasta 20 ids | comprobado | `cuando_frena_el_error_...` | sin los ids; sin el tope de 20 |
 
 ## T8 — Copia, restauración y recorrido
 
@@ -245,10 +258,9 @@ archivos de prueba se arman en el test: no se sube material de nadie.
 
   | Criterio | Estado | Cómo se comprobó |
   |---|---|---|
-  | 18: copia y restauración | comprobado, con los archivos escritos a mano | Base y carpeta de prueba en `D:`: `pg_dump`, copia, borrado de las dos, `pg_restore` en base vacía y copia a carpeta vacía; las 2 bajadas idénticas y el cupo 54.000 |
+  | 18: copia y restauración | comprobado | Base y carpeta de prueba en `D:`: 2 archivos subidos por la app, `pg_dump`, copia, borrado de las dos, `pg_restore` en base vacía y copia a carpeta vacía; las 2 bajadas idénticas y el cupo 54.000 |
   | Restaurar la base sin la carpeta se nota | comprobado | El log avisó que la carpeta está vacía; con la carpeta copiada, ningún aviso |
-  | Recorrido de subir y bajar | comprobado, sin la reserva de disco | `material-del-curso.spec.ts`, 13 de 13. `D:` tenía menos del 10 % libre y la app rechazaba subir: se corrió con la reserva en cero, sin commitear |
-  | El mismo recorrido y la subida de la restauración con la reserva puesta | no pude comprobar | |
+  | Recorrido de subir y bajar | comprobado | `material-del-curso.spec.ts`, 13 de 13, con la reserva de disco puesta |
   | El disparo de las 3:30 | no pude comprobar | La tarea se prueba llamándola |
 
   Tras la revisión: el README dice con qué usuario copiar en Linux y qué código de `robocopy` es falla (tomado de la

@@ -44,6 +44,9 @@ curl -b alumno.jar -H 'Content-Type: application/json' -d '{"version":1}' \
 
 Tests: `TerminosIT`, `AceptarTerminosIT`, `ConstanciaDeTerminosIT`, `PublicarTerminosIT`, `PublicarTerminosConcurrenteIT`, `ActivarConTerminosIT`, `EndpointsFrenadosIT`, `EndpointAccessInterceptorTest`, `FrenoDeTerminosIT`, `NadieAfueraIT`, `TerminarIntentoFrenadoIT`, `TermsRuleTest` y `TermsTextTest` (`./mvnw verify -Dmodulo=identity`).
 
+De punta a punta, con la app levantada: `e2e/tests/terminos.spec.ts` (`cd e2e && npx playwright test`), en una organización
+que crea él: publicar en `demo` dejaría a los demás recorridos con términos por aceptar.
+
 ## Qué prueba que funciona
 
 - Publicar responde 201 `{version, content, summary, publishedAt, requiredFrom}` y el borrador deja de estar.

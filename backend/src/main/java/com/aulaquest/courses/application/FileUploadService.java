@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import com.aulaquest.courses.domain.CourseContent;
 import com.aulaquest.courses.domain.rules.ContentText;
+import com.aulaquest.platform.spi.error.ProblemException;
 import com.aulaquest.platform.spi.files.FileStore;
 import com.aulaquest.platform.spi.files.FileTransfers;
 import com.aulaquest.platform.spi.files.FileType;
@@ -44,8 +45,9 @@ public class FileUploadService {
 			try {
 				return contents.addFile(user, sectionId, title, stored, fileName, type[0]);
 			}
-			catch (RuntimeException rejected) {
-				// Sin fila, el archivo no es de nadie.
+			catch (ProblemException rejected) {
+				// Se rechazó antes de confirmar: sin fila, el archivo no es de nadie. Ante otra falla (la base se corta al
+				// confirmar) la fila puede haber quedado: el archivo se deja, y si sobra lo saca la limpieza.
 				files.delete(stored.id());
 				throw rejected;
 			}
