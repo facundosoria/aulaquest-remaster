@@ -5,6 +5,8 @@ Al 2026-12-25. Para quien se suma o retoma el trabajo. Quien termina algo de ac�
 - El plan y las decisiones: [`PLAN.md`](PLAN.md) (las decisiones numeradas están en §11).
 - Las reglas para trabajar: [`AGENTS.md`](../../AGENTS.md).
 - Dónde está cada funcionalidad y cómo probarla: [`mapa-funcionalidades`](../mapa-funcionalidades/README.md).
+- Lo que está apagado, lo que falta por módulo y todas las flags: [`FUNCIONES-Y-FLAGS.md`](FUNCIONES-Y-FLAGS.md).
+- Lo que hay que arreglar, con su prioridad: [`DEUDA-TECNICA.md`](DEUDA-TECNICA.md).
 
 ## Dónde estamos
 
@@ -92,22 +94,21 @@ Es lo más grande que falta. Va en este orden, porque cada paso necesita el ante
 | Tutor de IA con un proveedor real | Sin probar. Antes, el dueño decide si los textos de los alumnos pueden salir y a qué proveedor | `docs/specs/ai/tareas.md`, "Lo que queda pendiente" |
 | Lecturas del camino | El alumno abre el material, pero no se puede marcar como leído | `docs/specs/roadmap/spec.md`, `roadmap-lecturas` |
 
-### 4. Arreglos chicos
+### 4. Buenas tareas para empezar
 
-| Qué pasa | Dónde |
-|---|---|
-| La planilla no enlaza al intento anulado | `GradesheetService.java` |
-| Tests del front que ya fallaban antes de conectar el monolito | `courses.service`, `cohort-ai-credits-page`, `course-cohort-form-modal`, `problem-details.model`, `password-scorer`, `post-editor-page` (62, por `BackLinkComponent`) y varios de `roadmap` |
-| La evidencia de cada tarea del front está en su pull request, no en la spec | tabla de `docs/specs/front-monolito/tareas.md` |
+- **Conectar una pantalla** a algo que el backend ya tiene: dar monedas a mano, bloquear en el chat, historial de moderación, espacio usado
+  ([`FUNCIONES-Y-FLAGS.md`](FUNCIONES-Y-FLAGS.md) §2).
+- **Avisar qué parámetros no tienen efecto:** 18 de los 24 (§3 del mismo archivo).
+- **Arreglar los tests rojos del front**, empezando por los 62 de `BackLinkComponent` ([`DEUDA-TECNICA.md`](DEUDA-TECNICA.md), F1).
+- Las filas de tamaño "chico" de [`DEUDA-TECNICA.md`](DEUDA-TECNICA.md) que no digan "decide el dueño".
 
 ### 5. Más adelante
 
 - **Limpieza:** borrar `services/`, `libs/`, `clients/` y `platform/` cuando ya no hagan falta como referencia. No se modifican; borrarlos sí
   pasa el gate.
 - **Front:** reestructura y rediseño, en pausa (`PLAN.md` §7, etapas 6 y 7).
-- **Funciones del sistema viejo que quedaron afuera:** cada spec las lista en "Fuera de alcance". Las más grandes son insignias, rachas y
-  ranking (`roadmap`), moderadores, búsqueda y adjuntos (`community`), y el resto de la IA (`ai`). Lo que estaba detrás de una opción
-  apagada, en [`flags-del-viejo.md`](flags-del-viejo.md).
+- **Funciones del sistema viejo que quedaron afuera:** por módulo en [`FUNCIONES-Y-FLAGS.md`](FUNCIONES-Y-FLAGS.md) §5. Las más grandes son
+  insignias, rachas y ranking, moderadores, búsqueda y adjuntos de la comunidad, y el resto de la IA.
 
 ## Preguntas abiertas para el dueño
 
