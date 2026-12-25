@@ -245,8 +245,7 @@ archivos de prueba se arman en el test: no se sube material de nadie.
 
   | Criterio | Estado | Cómo se comprobó |
   |---|---|---|
-  | 18: copia y restauración | comprobado, con los archivos escritos a mano | Base y carpeta de prueba en `D:`: `pg_dump`, copia, borrado de las dos, `pg_restore` en base vacía y copia a carpeta vacía; las 2 bajadas idénticas y el cupo 54.000 |
+  | 18: copia y restauración | comprobado | Base y carpeta de prueba en `D:`: 2 archivos subidos por la app, `pg_dump`, copia, borrado de las dos, `pg_restore` en base vacía y copia a carpeta vacía; las 2 bajadas idénticas y el cupo 54.000 |
   | Restaurar la base sin la carpeta se nota | comprobado | El log avisó que la carpeta está vacía; con la carpeta copiada, ningún aviso |
-  | Recorrido de subir y bajar | comprobado, sin la reserva de disco | `material-del-curso.spec.ts`, 13 de 13. `D:` tenía menos del 10 % libre y la app rechazaba subir: se corrió con la reserva en cero, sin commitear |
-  | El mismo recorrido y la subida de la restauración con la reserva puesta | no pude comprobar | |
+  | Recorrido de subir y bajar | comprobado | `material-del-curso.spec.ts`, 13 de 13, con la reserva de disco puesta |
   | El disparo de las 3:30 | no pude comprobar | La tarea se prueba llamándola |
