@@ -25,6 +25,7 @@ import { CohortGeneralPageComponent } from './pages/cohort-general-page/cohort-g
 import { CohortLayoutPageComponent } from './pages/cohort-layout-page/cohort-layout-page.component';
 import { CourseListPageComponent } from './pages/course-list-page/course-list-page.component';
 import { provideRoadmapEditor } from '../roadmap/embeds';
+import { MONOLITH_CHALLENGE_ROUTES } from '../challenges/monolith/monolith-challenges.routes';
 import { ROADMAP_DATA_PROVIDERS } from '../roadmap/roadmap.providers';
 import { IMPORT_QUESTIONS_PATH } from '../challenges/theoretical-challenges/data-access/course-bank';
 import { RANKING_PROVIDERS } from '../ranking/ranking.providers';
@@ -183,6 +184,7 @@ export const COURSES_ROUTES: Routes = [
     canActivate: [cohortMembershipGuard, pendingSurveyGuard],
     canActivateChild: [pendingSurveyGuard],
     children: [
+      ...MONOLITH_CHALLENGE_ROUTES,
       { path: '', pathMatch: 'full', redirectTo: 'general' },
       // A tab of the course: the layout owns the header, the tabs and the guards.
       {

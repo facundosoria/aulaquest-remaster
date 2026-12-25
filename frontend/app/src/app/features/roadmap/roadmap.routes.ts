@@ -2,6 +2,7 @@ import { inject } from '@angular/core';
 import { Router, type ResolveFn, type Routes, type UrlTree } from '@angular/router';
 
 import { permissionGuard } from '../../core/guards/permission.guard';
+import { MONOLITH_ROADMAP_ROUTES } from '../challenges/monolith/monolith-challenges.routes';
 import { unsavedChangesGuard } from '../../core/guards/unsaved-changes.guard';
 import { I18nPort } from '../../core/i18n';
 import { DesktopOnlyOutletComponent } from '../../core/ui/desktop-gate/desktop-only-outlet.component';
@@ -70,6 +71,7 @@ export const ROADMAP_ROUTES: Routes = [
     component: RoadmapShellComponent,
     providers: ROADMAP_PROVIDERS,
     children: [
+      ...MONOLITH_ROADMAP_ROUTES,
       // The mock session always has a role: the root goes to the home of the current one.
       { path: '', pathMatch: 'full', redirectTo: homeOfCurrentRole },
       {
