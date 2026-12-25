@@ -19,6 +19,8 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import type { Subscription } from 'rxjs';
 
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
+
 import {
   GenericBadge,
   GenericButton,
@@ -941,97 +943,99 @@ function cohortYear(startDate: string): number {
                   </div>
 
                   <!-- Everything optional waits under one closed section; its line says what is on. -->
-                  <generic-disclosure
-                    density="compact"
-                    [title]="'courses.cohortForm.advanced.title' | t"
-                    [summary]="'courses.cohortForm.advanced.summary' | t"
-                    [(open)]="advancedOpen"
-                  >
-                    <div class="grid-gap advanced-fields">
-                      <!-- Descripciones -->
-                      <div class="descriptions">
-                        <generic-textarea
-                          [label]="'courses.cohortForm.description' | t"
-                          [placeholder]="'courses.cohortForm.descriptionPlaceholder' | t"
-                          [maxLength]="shortDescriptionMaxLength"
-                          [showCount]="true"
-                          [rows]="3"
-                          [disabled]="submitting()"
-                          [(value)]="description"
-                        />
-
-                        <generic-textarea
-                          [label]="'courses.cohortForm.longDescription' | t"
-                          [placeholder]="'courses.cohortForm.longDescriptionPlaceholder' | t"
-                          [maxLength]="longDescriptionMaxLength"
-                          [showCount]="true"
-                          [rows]="4"
-                          [disabled]="submitting()"
-                          [(value)]="longDescription"
-                        />
-                      </div>
-
-                      <!-- Uso de IA y Visibilidad -->
-                      <div class="grid-2">
-                        <div class="field-box">
-                          <span class="field-label" id="ai-enabled-label">
-                            {{ 'courses.cohortForm.aiLabel' | t }}
-                          </span>
-                          <generic-switch
-                            [label]="'courses.cohortForm.aiSwitch' | t"
-                            aria-labelledby="ai-enabled-label"
-                            [disabled]="submitting() || !canEnableAi()"
-                            [(checked)]="aiEnabled"
-                          />
-                          @if (!canEnableAi()) {
-                            <span class="error-msg">
-                              {{ 'courses.cohortForm.aiBlocked' | t }}
-                            </span>
-                          }
-                        </div>
-
-                        <div
-                          class="field-box"
-                          role="group"
-                          aria-labelledby="visible-to-students-label"
-                        >
-                          <span class="field-label" id="visible-to-students-label">
-                            {{ 'courses.cohortForm.visibility' | t }}
-                          </span>
-                          <generic-switch
-                            [label]="'courses.cohortForm.visibilityStudents' | t"
+                  @if (!monolith) {
+                    <generic-disclosure
+                      density="compact"
+                      [title]="'courses.cohortForm.advanced.title' | t"
+                      [summary]="'courses.cohortForm.advanced.summary' | t"
+                      [(open)]="advancedOpen"
+                    >
+                      <div class="grid-gap advanced-fields">
+                        <!-- Descripciones -->
+                        <div class="descriptions">
+                          <generic-textarea
+                            [label]="'courses.cohortForm.description' | t"
+                            [placeholder]="'courses.cohortForm.descriptionPlaceholder' | t"
+                            [maxLength]="shortDescriptionMaxLength"
+                            [showCount]="true"
+                            [rows]="3"
                             [disabled]="submitting()"
-                            [checked]="visibility() === 'PUBLIC'"
-                            (checkedChange)="onVisibleToStudentsChange($event)"
+                            [(value)]="description"
+                          />
+
+                          <generic-textarea
+                            [label]="'courses.cohortForm.longDescription' | t"
+                            [placeholder]="'courses.cohortForm.longDescriptionPlaceholder' | t"
+                            [maxLength]="longDescriptionMaxLength"
+                            [showCount]="true"
+                            [rows]="4"
+                            [disabled]="submitting()"
+                            [(value)]="longDescription"
                           />
                         </div>
+
+                        <!-- Uso de IA y Visibilidad -->
+                        <div class="grid-2">
+                          <div class="field-box">
+                            <span class="field-label" id="ai-enabled-label">
+                              {{ 'courses.cohortForm.aiLabel' | t }}
+                            </span>
+                            <generic-switch
+                              [label]="'courses.cohortForm.aiSwitch' | t"
+                              aria-labelledby="ai-enabled-label"
+                              [disabled]="submitting() || !canEnableAi()"
+                              [(checked)]="aiEnabled"
+                            />
+                            @if (!canEnableAi()) {
+                              <span class="error-msg">
+                                {{ 'courses.cohortForm.aiBlocked' | t }}
+                              </span>
+                            }
+                          </div>
+
+                          <div
+                            class="field-box"
+                            role="group"
+                            aria-labelledby="visible-to-students-label"
+                          >
+                            <span class="field-label" id="visible-to-students-label">
+                              {{ 'courses.cohortForm.visibility' | t }}
+                            </span>
+                            <generic-switch
+                              [label]="'courses.cohortForm.visibilityStudents' | t"
+                              [disabled]="submitting()"
+                              [checked]="visibility() === 'PUBLIC'"
+                              (checkedChange)="onVisibleToStudentsChange($event)"
+                            />
+                          </div>
+                        </div>
+
+                        <!-- Tags / Etiquetas -->
+                        <generic-input
+                          [label]="'courses.cohortForm.tags' | t"
+                          [placeholder]="'courses.cohortForm.tagsPlaceholder' | t"
+                          [maxlength]="tagsMaxLength"
+                          [hint]="tagsHint()"
+                          [error]="tagsError()"
+                          [disabled]="submitting()"
+                          [(value)]="tags"
+                        />
+
+                        <!-- Integración GitHub -->
+                        <generic-input
+                          [label]="'courses.cohortForm.gitOrg' | t"
+                          [placeholder]="
+                            'courses.cohortForm.gitOrgPlaceholder' | t: { year: exampleYear() }
+                          "
+                          [maxlength]="gitOrganizationMaxLength"
+                          [hint]="gitOrgHint()"
+                          [error]="gitOrgError()"
+                          [disabled]="submitting()"
+                          [(value)]="gitOrganization"
+                        />
                       </div>
-
-                      <!-- Tags / Etiquetas -->
-                      <generic-input
-                        [label]="'courses.cohortForm.tags' | t"
-                        [placeholder]="'courses.cohortForm.tagsPlaceholder' | t"
-                        [maxlength]="tagsMaxLength"
-                        [hint]="tagsHint()"
-                        [error]="tagsError()"
-                        [disabled]="submitting()"
-                        [(value)]="tags"
-                      />
-
-                      <!-- Integración GitHub -->
-                      <generic-input
-                        [label]="'courses.cohortForm.gitOrg' | t"
-                        [placeholder]="
-                          'courses.cohortForm.gitOrgPlaceholder' | t: { year: exampleYear() }
-                        "
-                        [maxlength]="gitOrganizationMaxLength"
-                        [hint]="gitOrgHint()"
-                        [error]="gitOrgError()"
-                        [disabled]="submitting()"
-                        [(value)]="gitOrganization"
-                      />
-                    </div>
-                  </generic-disclosure>
+                    </generic-disclosure>
+                  }
                 }
               }
             </div>
@@ -1071,45 +1075,53 @@ function cohortYear(startDate: string): number {
                   />
                 </div>
 
-                <div class="field-box">
-                  <span class="field-label" aria-hidden="true">
-                    {{ 'courses.cohortForm.modalityLabel' | t }}
-                  </span>
-                  <generic-segmented
-                    fullWidth
-                    [label]="'courses.cohortForm.modalityLabel' | t"
-                    [options]="modalityOptions()"
-                    [value]="modality()"
-                    (valueChange)="onModalityChange($event)"
-                  />
-                </div>
+                @if (!monolith) {
+                  <div class="field-box">
+                    <span class="field-label" aria-hidden="true">
+                      {{ 'courses.cohortForm.modalityLabel' | t }}
+                    </span>
+                    <generic-segmented
+                      fullWidth
+                      [label]="'courses.cohortForm.modalityLabel' | t"
+                      [options]="modalityOptions()"
+                      [value]="modality()"
+                      (valueChange)="onModalityChange($event)"
+                    />
+                  </div>
+                }
 
-                <div class="field-box">
-                  <span class="field-label" aria-hidden="true">
-                    {{ 'courses.cohortForm.classDays' | t }}
-                  </span>
-                  <generic-filter-chips
-                    [multiple]="true"
-                    appearance="pill"
-                    [label]="'courses.cohortForm.classDays' | t"
-                    [options]="classDayOptions()"
-                    [disabled]="submitting()"
-                    [(value)]="classDays"
-                  />
-                </div>
+                @if (!monolith) {
+                  <div class="field-box">
+                    <span class="field-label" aria-hidden="true">
+                      {{ 'courses.cohortForm.classDays' | t }}
+                    </span>
+                    <generic-filter-chips
+                      [multiple]="true"
+                      appearance="pill"
+                      [label]="'courses.cohortForm.classDays' | t"
+                      [options]="classDayOptions()"
+                      [disabled]="submitting()"
+                      [(value)]="classDays"
+                    />
+                  </div>
+                }
 
                 <div class="grid-3">
-                  <generic-time-field
-                    [label]="'courses.cohortForm.startTime' | t"
-                    [disabled]="submitting()"
-                    [(value)]="startTime"
-                  />
+                  @if (!monolith) {
+                    <generic-time-field
+                      [label]="'courses.cohortForm.startTime' | t"
+                      [disabled]="submitting()"
+                      [(value)]="startTime"
+                    />
+                  }
 
-                  <generic-time-field
-                    [label]="'courses.cohortForm.endTime' | t"
-                    [disabled]="submitting()"
-                    [(value)]="endTime"
-                  />
+                  @if (!monolith) {
+                    <generic-time-field
+                      [label]="'courses.cohortForm.endTime' | t"
+                      [disabled]="submitting()"
+                      [(value)]="endTime"
+                    />
+                  }
 
                   <generic-input
                     [label]="'courses.cohortForm.maxStudentsCompact' | t"
@@ -1125,15 +1137,17 @@ function cohortYear(startDate: string): number {
                   />
                 </div>
 
-                <generic-input
-                  [label]="'courses.cohortForm.classroom' | t"
-                  [placeholder]="'courses.cohortForm.classroomPlaceholder' | t"
-                  [maxlength]="classroomMaxLength"
-                  [hint]="classroom().length > 0 ? classroomHint() : ''"
-                  [error]="classroomError()"
-                  [disabled]="submitting()"
-                  [(value)]="classroom"
-                />
+                @if (!monolith) {
+                  <generic-input
+                    [label]="'courses.cohortForm.classroom' | t"
+                    [placeholder]="'courses.cohortForm.classroomPlaceholder' | t"
+                    [maxlength]="classroomMaxLength"
+                    [hint]="classroom().length > 0 ? classroomHint() : ''"
+                    [error]="classroomError()"
+                    [disabled]="submitting()"
+                    [(value)]="classroom"
+                  />
+                }
 
                 <!-- The enrollment window is optional: closed, its line says what is set. -->
                 <generic-disclosure
@@ -2279,6 +2293,8 @@ export class CourseCohortFormModalComponent {
 
   // Course import (new courses only, behind COURSE_JSON_IMPORT_ENABLED). A document fills the
   // fields above; nothing is created until the submit, which emits `importSubmitted`.
+  /** The monolith only creates a cohort from scratch and holds no modality, schedule or extras. */
+  readonly monolith = MONOLITH;
   readonly importEnabled = inject(COURSE_JSON_IMPORT_ENABLED);
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
@@ -2456,14 +2472,14 @@ export class CourseCohortFormModalComponent {
     const options: GenericSegmentedOption[] = [
       { value: 'NEW', label: this.i18n.t('courses.cohortForm.modeNew'), disabled },
     ];
-    if (this.existingCohorts().length > 0) {
+    if (!this.monolith && this.existingCohorts().length > 0) {
       options.push({
         value: 'CLONE',
         label: this.i18n.t('courses.cohortForm.modeClone'),
         disabled,
       });
     }
-    if (this.importEnabled && !this.initialCohort()) {
+    if (!this.monolith && this.importEnabled && !this.initialCohort()) {
       options.push({
         value: 'IMPORT',
         label: this.i18n.t('courses.cohortForm.modeImport'),
@@ -2538,11 +2554,11 @@ export class CourseCohortFormModalComponent {
     const t = (key: string, params?: Record<string, string | number>): string =>
       this.i18n.t(`courses.cohortForm.summary.${key}`, params);
     const course = this.displayName().trim() || this.selectedCourseName() || t('notSelected');
-    const what = [course, this.modalityLabel()];
+    const what = this.monolith ? [course] : [course, this.modalityLabel()];
     if (this.maxStudents().trim()) what.push(t('capacityValue', { count: this.maxStudents() }));
     const when = [t('periodValue', { start: this.startDateText(), end: this.endDateText() })];
     if (this.classDaysText()) when.push(this.classDaysText());
-    if (this.startTime() && this.endTime()) {
+    if (!this.monolith && this.startTime() && this.endTime()) {
       when.push(t('timeRange', { start: this.startTime(), end: this.endTime() }));
     }
     if (this.classroom().trim()) when.push(this.classroom().trim());
