@@ -58,9 +58,11 @@ export const ADMIN_ROUTES: Routes = [
         path: 'parameters',
         canMatch: [permissionGuard('readParameters')],
         loadComponent: () =>
-          import('./slices/01-parameters-catalog/pages/parameter-catalog-page/parameter-catalog-page.component').then(
-            m => m.ParameterCatalogPageComponent,
-          ),
+          MONOLITH
+            ? import('./monolith/parameters.page').then(m => m.MonolithParametersPage)
+            : import('./slices/01-parameters-catalog/pages/parameter-catalog-page/parameter-catalog-page.component').then(
+                m => m.ParameterCatalogPageComponent,
+              ),
       },
       // 18-system-settings (HU19, ADMIN-only, as PUT /backoffice/system-settings/{key}).
       // The organization Git grant (`backoffice.git.write`) opens the same screen with only its
