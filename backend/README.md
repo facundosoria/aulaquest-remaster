@@ -81,6 +81,81 @@ que copiarla todos los días fuera del servidor**: sin eso, si se rompe el disco
 volumen propio: con menos de 10 % libre no se aceptan subidas. En una máquina de desarrollo, una carpeta fuera del
 repositorio y fuera del disco del sistema (en PowerShell, `$env:AULAQUEST_FILES_DIR = 'D:\dev-cache\aulaquest-archivos'`).
 
+Todas las noches a las 3:30 la aplicación borra de la carpeta lo que se borró hace más de 7 días y lo que nadie usa.
+Ante una duda no borra nada y lo dice en el log (`No se limpian archivos: …`). Si en la carpeta hay más archivos que la
+base no conoce que el 1 % de los que conoce (hasta 20, al menos 1), no borra ninguno de esos y deja
+`No se borran los … archivos que la base no conoce`, con la cantidad y hasta 20 ids (ver «Cuando la limpieza frena»).
+Cuando sí borra alguno que la base no conocía, deja un `WARN` con sus ids.
+
+#### Copia de seguridad
+
+Todos los días, a otro equipo y cifrada. **Primero la base y después la carpeta**: un archivo se escribe antes que su
+fila, así que en ese orden la copia de la carpeta trae todo lo que la base nombra.
+
+```
+pg_dump --format=custom --file=aulaquest.dump --dbname=<base>
+rsync -a <carpeta de archivos>/ <destino>/          # en Windows: robocopy <carpeta> <destino> /E
+```
+
+La copia de la carpeta es incremental y **no borra enseguida lo que ya no está** (sin `--delete` ni `/MIR`): sacá del
+destino lo viejo con bastante más de 7 días de margen. Se conservan las fechas de los archivos, que es lo que hacen esos
+dos comandos.
+
+En Linux los archivos son del usuario de la aplicación y solo él los lee (`-rw-------`): corré `rsync` como ese usuario
+o como `root`. Con otro da `Permission denied`, termina con código 23 y crea las carpetas vacías. Mirá siempre el código
+de salida: con `rsync`, falla es cualquiera distinto de 0; con `robocopy`, **8 o más** (1 es que copió bien), y una tarea
+programada tiene que tratarlo así.
+
+#### Restaurar
+
+Con la aplicación apagada, en una base vacía y una carpeta vacía:
+
+```
+pg_restore --exit-on-error --no-owner --dbname=<base vacía> aulaquest.dump
+rsync -a <copia>/ <carpeta nueva>/                  # en Windows: robocopy <copia> <carpeta nueva> /E
+```
+
+Después, **apartá los archivos que la base restaurada no conoce** (ver «Apartar lo que la base no conoce»): la copia
+guarda también lo que la aplicación ya había borrado, y con eso adentro la limpieza frena y no lo saca nunca.
+
+Arrancá con `AULAQUEST_FILES_DIR` apuntando a esa carpeta y bajá un archivo de una cohorte. Si el log dice que la
+carpeta está vacía, o que faltan archivos en uso, la copia de la carpeta no es la de esa base: no la des por buena. Al
+arrancar solo se avisa la carpeta vacía; si faltan algunos, el aviso aparece recién con la limpieza de las 3:30.
+Entre lo apartado está también lo subido después del `pg_dump`: guardá esa carpeta hasta estar seguro de que no hace
+falta.
+
+#### Apartar lo que la base no conoce
+
+Con la aplicación apagada. **Mueve, no borra.** Si la consulta falla o no devuelve nada, no sigas: apartaría todo.
+
+```bash
+psql -At --dbname=<base> -c "SELECT file_id FROM courses_content WHERE file_id IS NOT NULL
+  UNION SELECT file_id FROM courses_deleted_file" > conocidos.txt && test -s conocidos.txt &&
+mkdir -p <aparte> && find <carpeta>/?? -type f | while read -r archivo; do
+  grep -qxF "$(basename "$archivo")" conocidos.txt || mv "$archivo" <aparte>/
+done
+```
+
+```powershell
+$conocidos = psql -At --dbname=<base> -c "SELECT file_id FROM courses_content WHERE file_id IS NOT NULL UNION SELECT file_id FROM courses_deleted_file"
+if ($LASTEXITCODE -ne 0 -or -not $conocidos) { throw "La consulta no devolvió nada: no sigas." }
+New-Item -ItemType Directory -Force <aparte> | Out-Null
+Get-ChildItem <carpeta>\??\* -File | Where-Object { $conocidos -notcontains $_.Name } | Move-Item -Destination <aparte>
+```
+
+#### Cuando la limpieza frena
+
+No se destraba sola. Antes de tocar nada, mirá que `AULAQUEST_FILES_DIR` y la base sean los de esta instalación. Para
+saber cuáles de los ids del log están en uso:
+
+```sql
+SELECT file_id FROM courses_content WHERE file_id IN ('<id>', '<id>');
+```
+
+**Los que devuelve están en uso: no se tocan.** Si aparece alguno, la aplicación está mirando otra base o hay algo mal:
+no borres nada a mano. Si no devuelve ninguno, apartá lo que la base no conoce con los pasos de arriba (el log trae hasta
+20, y esos pasos los toman todos). La consulta solo sabe de `courses`, que hoy es el único que guarda archivos.
+
 El código por correo al entrar está prendido salvo `aulaquest.identity.second-factor.email-enabled=false` (así está en `local` y en los tests).
 
 Si una organización publicó sus términos, activar una cuenta exige aceptarlos. `aulaquest.identity.terms.enforced=false` (o `AULAQUEST_IDENTITY_TERMS_ENFORCED=false`) lo apaga: lo publicado y lo aceptado queda. Al volver a prenderlo, quien no aceptó y ya tiene el plazo vencido queda frenado en el acto: conviene avisar antes.
@@ -203,7 +278,7 @@ Las reglas no son documentación: son los tests de `src/test/java/com/aulaquest/
 
 ## Tope de tamaño del cuerpo
 
-Un pedido con un cuerpo de más de 2 MiB responde 413 (`payload-too-large`): por `Content-Length` sin leer nada, y si no viene o miente, al pasar el tope mientras se lee. Se cambia con `aulaquest.security.max-body-size`. La única ruta con un tope propio es `PUT /api/v1/practical/attempts/{id}/workspace` (5 MiB); otra se agrega en la lista de `platform/infrastructure/security/BodyLimitFilter`. El resultado del worker de corrección tiene además su propio tope de 1 MiB en `grading`.
+Un pedido con un cuerpo de más de 2 MiB responde 413 (`payload-too-large`): por `Content-Length` sin leer nada, y si no viene o miente, al pasar el tope mientras se lee. Se cambia con `aulaquest.security.max-body-size`. Las rutas con un tope propio son `PUT /api/v1/practical/attempts/{id}/workspace` (5 MiB) y la subida de un archivo del material, `POST /api/v1/courses/sections/{id}/files` (20 MiB); otra se agrega en la lista de `platform/infrastructure/security/BodyLimitFilter`. El resultado del worker de corrección tiene además su propio tope de 1 MiB en `grading`.
 
 De dónde salen los 2 MiB, con cada carácter escapado como `\uXXXX` (6 bytes), que es el peor caso: la pregunta más grande son 262.144 caracteres de payload y clave más 10.000 de enunciado, 1,6 MB; la imagen de un ajuste, 0,7 MB; la publicación, el desafío, el nodo del camino y la composición no llegan a 0,2 MB.
 

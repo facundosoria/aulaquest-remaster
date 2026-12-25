@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { armarCurso, cliente, clientes, ok, rechaza, sinSesion, unico } from '../apoyo/api';
 import { delCorreo } from '../apoyo/correo';
+import { personaNueva } from '../apoyo/personas';
 import { ORGANIZACION, USUARIOS } from '../roles';
 
 /**
@@ -47,13 +48,15 @@ async function activarYConfirmar(docente: APIRequestContext, cohorte: string, co
 }
 
 test('subir la lista, invitar, activar y confirmar', async () => {
-  const c = await clientes('docente', 'alumno');
+  const c = await clientes('docente', 'alumno', 'administrador');
+  // Uno por corrida: el aviso tiene tope por persona y la casilla guarda los de antes.
+  const conCuenta = await personaNueva(c.administrador, 'STUDENT');
   const curso = await armarCurso(c.docente);
   const invitar = () => c.docente.post(`${BASE}/${curso.cohorte}/roster/invitations`);
   const nueva = correoNuevo('invitada');
   const legajo = unico('L').replace(' ', '-');
   const archivo = `${nueva},Ana,Invitada,${legajo}\n`
-    + `${USUARIOS.alumno},Alumno,Activo,\n`
+    + `${conCuenta.email},Alumno,Activo,\n`
     + `${USUARIOS.docente},Docente,Listado,\n`;
   expect(await ok(subir(c.docente, curso.cohorte, archivo))).toMatchObject({ added: 3, rejected: 0 });
   await sinSesion(['post', `${BASE}/${curso.cohorte}/roster/invitations`]);
@@ -64,8 +67,8 @@ test('subir la lista, invitar, activar y confirmar', async () => {
   await esperarEstado(c.docente, curso.cohorte, nueva, 'INVITED');
   await esperarEstado(c.docente, curso.cohorte, USUARIOS.docente, 'CANNOT_INVITE');
   // El alumno que ya tiene cuenta recibe el aviso, y se lo muestra como activado.
-  await esperarEstado(c.docente, curso.cohorte, USUARIOS.alumno, 'ACTIVATED');
-  await delCorreo(USUARIOS.alumno, AVISO);
+  await esperarEstado(c.docente, curso.cohorte, conCuenta.email, 'ACTIVATED');
+  await delCorreo(conCuenta.email, AVISO);
   await rechaza(c.docente.get(`${BASE}/${curso.cohorte}/roster?status=ACTIVATED`), 400);
 
   await activarYConfirmar(c.docente, curso.cohorte, curso.codigo, nueva, legajo);

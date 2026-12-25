@@ -10,10 +10,12 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
@@ -188,7 +190,7 @@ class DiskFileStore implements FileStore {
 	public List<DiskFile> files() {
 		requireAvailable();
 		List<DiskFile> found = new ArrayList<>();
-		try (DirectoryStream<Path> folders = Files.newDirectoryStream(root, Files::isDirectory)) {
+		try (DirectoryStream<Path> folders = Files.newDirectoryStream(root, DiskFileStore::isOwnFolder)) {
 			for (Path folder : folders) {
 				String prefix = folder.getFileName().toString();
 				if (prefix.length() != 2) {
@@ -209,6 +211,15 @@ class DiskFileStore implements FileStore {
 			throw new IllegalStateException("No se pudo recorrer la carpeta de archivos.", e);
 		}
 		return found;
+	}
+
+	/**
+	 * Una carpeta de verdad. Un enlace (también una unión de Windows, que Java da como carpeta "otra") lleva afuera, y
+	 * lo de afuera no se lista: la limpieza no lo puede borrar.
+	 */
+	private static boolean isOwnFolder(Path path) throws IOException {
+		BasicFileAttributes attributes = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+		return attributes.isDirectory() && !attributes.isOther();
 	}
 
 	private static UUID idOf(String name) {

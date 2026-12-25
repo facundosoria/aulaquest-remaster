@@ -149,6 +149,28 @@ class RecuperacionNoCuentaIT {
 		assertThat(corregir(e, normal, 0)).containsEntry("resultStatus", "PASSED");
 	}
 
+	/**
+	 * La fecha conservada no pasa a la del normal aunque la recuperación deje de estar aprobada: con ella se lo sigue
+	 * reconociendo cuando después se corrige el normal.
+	 */
+	@Test
+	void la_fecha_conservada_no_se_mueve_y_no_pierde_el_aprobado_al_corregir_los_dos() {
+		Escenario e = escenario(100);
+		perderLaVida(e);
+		UUID recuperacion = uuid(intentar(e.curso().alumno(), e.recuperacion()));
+		viejo(e, recuperacion);
+		Timestamp fecha = fecha(e);
+		aNormal(e);
+		UUID normal = uuid(intentar(e.curso().alumno(), e.recuperacion()));
+
+		assertThat(corregir(e, recuperacion, 0)).containsEntry("resultStatus", "PASSED");
+		assertThat(fecha(e)).isEqualTo(fecha);
+		assertThat(corregir(e, normal, 0)).containsEntry("resultStatus", "PASSED");
+
+		assertThat(resultado(e)).containsEntry("status", "PASSED");
+		assertThat(fecha(e)).isEqualTo(fecha);
+	}
+
 	/** La fecha de un aprobado viejo puede no ser la de un cierre: se lo reconoce porque no hay un normal aprobado. */
 	@Test
 	void el_aprobado_por_una_correccion_vieja_tambien_se_conserva() {

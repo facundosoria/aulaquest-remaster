@@ -83,6 +83,8 @@ public class FileController {
 			response.setHeader("X-Content-Type-Options", "nosniff");
 			response.setHeader("Content-Security-Policy", "sandbox; default-src 'none'");
 			response.setHeader(HttpHeaders.CACHE_CONTROL, "private, no-store");
+			// Si la bajada se corta quedan bytes sin mandar: así la conexión se cierra en el acto y no 60 s después.
+			response.setHeader(HttpHeaders.CONNECTION, "close");
 			try {
 				content.transferTo(response.getOutputStream());
 			}

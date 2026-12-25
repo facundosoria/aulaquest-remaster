@@ -311,6 +311,7 @@ tocar.
 |---|---|---|---|
 | 22, el aviso | `corregir_y_anular_avisan_...` | avisar siempre; no avisar nunca | comprobado |
 | 22, la condición no cambia | `corregir_y_anular_avisan_...` | sin rotura: ningún código de `challenges` puede escribirla, `FinalStatuses` solo lee | comprobado |
+| 18 y n.º 797, el reintento | `el_reintento_da_la_misma_nota_...` | guardar el aviso como en la primera respuesta; repetir el movimiento | comprobado |
 | La columna | `la_planilla_y_la_fila_propia_...` | no leer la condición; no mandarla en la respuesta | comprobado |
 | Quién está en `FinalStatuses` | `solo_responde_por_los_que_cursan_...` | responder por otro estado de inscripción; un nombre que `courses` no tiene | comprobado |
 
@@ -335,4 +336,5 @@ tocar.
 | Se corrige y se anula | `..._lo_conserva_al_corregir_...`, `..._al_anular` | no conservar al corregir; fallar sin fecha de otro aprobado | comprobado |
 | Con un normal después | `con_un_normal_aprobado_despues_...` | reconocerlo solo por no tener un normal aprobado | comprobado |
 | Aprobado por una corrección vieja | `el_aprobado_por_una_correccion_vieja_...` | reconocerlo solo por la fecha | comprobado |
+| La fecha conservada no se mueve (revisión) | `la_fecha_conservada_no_se_mueve_...` | usar siempre la fecha del primer aprobado | comprobado |
 | Monedas, vidas y XP | los anteriores | no devolver la vida; tomar lo conservado como "ya aprobó" al pagar | comprobado |
