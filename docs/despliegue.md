@@ -6,7 +6,8 @@ acá es para preparar; nada se hizo todavía en un servidor real.
 Son tres contenedores: la base (PostgreSQL), el backend y la web (nginx). Solo la web se publica; la web le pasa al
 backend lo que empieza con `/api`. Los archivos están en `despliegue/`.
 
-**Hoy falta una pieza: el front** (ver "El front", al final). El backend y la base ya se pueden levantar; la web, no.
+Las tres imágenes se construyen. **Con el front que hay hoy en `develop` todavía no se puede usar la aplicación desde el
+navegador:** las pantallas entran de a partes (ver "El front", al final).
 
 ## Qué necesita el servidor
 
@@ -195,23 +196,20 @@ No incluye el **worker de corrección** (`grader/`): todavía no se habilita en 
 
 ## El front
 
-El modo monolito no está en `develop` (está en las ramas `tarea/front-*`). `despliegue/front.Dockerfile` está escrito
-para cuando entre, y **nunca se construyó**. Falta:
+`dc build` arma la web con `despliegue/front.Dockerfile`: compila primero la librería `frontend/ui-kit` y después la
+aplicación con la configuración `monolith-produccion` (la de producción, en modo monolito).
 
-1. Que las ramas del front entren a `develop`.
-2. Una configuración de compilación `monolith-produccion` en `frontend/app/angular.json`. No sirve juntar
-   `production` y `monolith`: la segunda apaga la optimización y pisa los reemplazos de archivos de la primera. Tiene
-   que ser una sola, igual a `production` pero con los dos reemplazos:
+**Qué sirve esa imagen depende de qué pantallas haya en `develop`** (el plan, en `docs/specs/front-monolito/tareas.md`):
 
-   ```json
-   "fileReplacements": [
-     { "replace": "src/environments/environment.ts", "with": "src/environments/environment.production.ts" },
-     { "replace": "src/app/core/monolith/monolith-mode.ts", "with": "src/app/core/monolith/monolith-mode.on.ts" }
-   ]
-   ```
+- En `develop`: la base del modo monolito, mis cursos y abrir uno, y crear y activar un curso.
+- Falta el resto, empezando por **entrar** y **activar la cuenta**. El enlace del primer administrador abre una pantalla
+  que todavía no está: con la web de `develop` no se puede usar la aplicación.
 
-3. Un `package-lock.json` en `frontend/app`: sin él, dos construcciones del mismo commit pueden traer versiones
-   distintas. El Dockerfile usa `npm install`; con el archivo pasa a `npm ci`.
-4. Revisar `environment.production.ts`: tiene valores del sistema viejo (inicio con Google y una dirección externa).
+Cosas a saber:
 
-`frontend/app/Dockerfile` es del sistema viejo y no se usa acá.
+- Los valores de esta imagen están en `frontend/app/src/environments/environment.monolith-produccion.ts`, y no en
+  `environment.production.ts` (que es del sistema viejo). Van vacíos el inicio con Google (oculto en modo monolito) y la
+  dirección del servidor MCP, y la ayuda usa las guías escritas en el front. El tutorial de acceso para agentes muestra
+  esa dirección vacía: el monolito no tiene servidor MCP.
+- La librería se instala copiada (`--install-links`). Enlazada trae un segundo Angular y la compilación falla.
+- `frontend/app/Dockerfile` es del sistema viejo y no se usa acá.
