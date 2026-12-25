@@ -24,6 +24,8 @@ paso se le cobra, se le entrega el ítem (o se le suman las vidas) y baja el sto
 
 ## Cómo se llega
 
+Pantalla: el front en modo monolito tiene la tienda en `/market` (alumno) y en `/courses/<id>/market` (docente).
+
 Solo backend, con sesión (ver [`iniciar-sesion.md`](iniciar-sesion.md)).
 
 | Quién | Permisos | Qué puede |

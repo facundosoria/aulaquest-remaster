@@ -24,6 +24,8 @@ import { redirectChatGuard } from '../chat/data-access/redirect-chat.guard';
 import { CohortGeneralPageComponent } from './pages/cohort-general-page/cohort-general-page.component';
 import { CohortLayoutPageComponent } from './pages/cohort-layout-page/cohort-layout-page.component';
 import { CourseListPageComponent } from './pages/course-list-page/course-list-page.component';
+import { MONOLITH } from '../../core/monolith/monolith-mode';
+import { MONOLITH_STORE_ROUTES } from '../marketplace/monolith/store.routes';
 import { provideRoadmapEditor } from '../roadmap/embeds';
 import { MONOLITH_CHALLENGE_ROUTES } from '../challenges/monolith/monolith-challenges.routes';
 import { ROADMAP_DATA_PROVIDERS } from '../roadmap/roadmap.providers';
@@ -931,6 +933,19 @@ export const COURSES_ROUTES: Routes = [
           },
         ],
       },
+      // The monolith store is one page. It goes first, so it wins over the full market below.
+      ...(MONOLITH
+        ? [
+            {
+              path: 'market',
+              title: titleOf('courses.nav.market'),
+              canMatch: [(): boolean => !inject(PermissionsService).can('manageCourseCatalog')],
+              canActivate: [cohortStudentGuard],
+              data: { outsideCourse: true, breadcrumbRoot: true },
+              children: MONOLITH_STORE_ROUTES,
+            },
+          ]
+        : []),
       {
         path: 'market',
         title: titleOf('courses.nav.market'),
