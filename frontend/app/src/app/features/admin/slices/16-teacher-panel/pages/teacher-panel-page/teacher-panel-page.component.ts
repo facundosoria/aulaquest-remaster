@@ -53,6 +53,7 @@ import { BackofficeStatusService } from '../../../07-admin-dashboard-shell/data-
 import { serviceWhenAllowed } from '../../../07-admin-dashboard-shell/data-access/when-allowed';
 import { FreshnessHeaderBadgeComponent } from '../../../06-ingestion-monitor/ui/freshness-header-badge/freshness-header-badge.component';
 import { KpiDashboardService } from '../../../15-kpi-dashboard/data-access/kpi-dashboard.service';
+import { MONOLITH } from '../../../../../../core/monolith/monolith-mode';
 import {
   RiskFilter,
   TeacherPanel,
@@ -546,7 +547,10 @@ export class TeacherPanelPageComponent {
   });
 
   /** Whether the account can send notices (`backoffice.alerts.write`). */
-  readonly canSendNotices = computed(() => this.permissions.can('sendStudentNotices'));
+  protected readonly monolith = MONOLITH;
+
+  // The monolith has no manual notices.
+  readonly canSendNotices = computed(() => !MONOLITH && this.permissions.can('sendStudentNotices'));
 
   /**
    * Whether the toolbar offers a notice to every student of the list on screen. A notice belongs to
@@ -1148,8 +1152,7 @@ export class TeacherPanelPageComponent {
       reason: event.reason,
     };
     const isSamePayload =
-      this.inlineNoticePayload !== null &&
-      this.inlineNoticePayload.courseId === currentPayload.courseId &&
+      this.inlineNoticePayload?.courseId === currentPayload.courseId &&
       this.inlineNoticePayload.studentId === currentPayload.studentId &&
       this.inlineNoticePayload.reason === currentPayload.reason;
 
@@ -1208,8 +1211,7 @@ export class TeacherPanelPageComponent {
       reason,
     };
     const samePayload =
-      this.remindPayload !== null &&
-      this.remindPayload.courseId === payload.courseId &&
+      this.remindPayload?.courseId === payload.courseId &&
       this.remindPayload.studentIds === payload.studentIds &&
       this.remindPayload.reason === payload.reason;
     let idempotencyKey = this.remindIdempotencyKey();

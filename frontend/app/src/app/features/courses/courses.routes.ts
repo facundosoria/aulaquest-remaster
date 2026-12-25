@@ -543,6 +543,27 @@ export const COURSES_ROUTES: Routes = [
             m => m.ChallengeIntroPageComponent,
           ),
       },
+      // The monolith only knows level, map and results: one page. `progress/attempts` falls
+      // through to the route below.
+      ...(MONOLITH
+        ? [
+            {
+              path: 'progress',
+              title: titleOf('dashboard.studentProgress.title'),
+              canActivate: [cohortStudentGuard],
+              children: [
+                {
+                  path: '',
+                  pathMatch: 'full' as const,
+                  loadComponent: () =>
+                    import('../dashboard/monolith/monolith-progress-page.component').then(
+                      m => m.MonolithProgressPageComponent,
+                    ),
+                },
+              ],
+            },
+          ]
+        : []),
       {
         // NAV-14: "Mi progreso" groups the summary, the attempts, the attendance and the wellbeing
         // of the course as sections of one tab. The old tabs redirect below.

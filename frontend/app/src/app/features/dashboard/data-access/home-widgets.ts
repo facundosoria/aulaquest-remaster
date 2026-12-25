@@ -12,12 +12,17 @@ import {
   toBentoLayout,
 } from '@2026-p4-fe/ui';
 
+import { MONOLITH } from '../../../core/monolith/monolith-mode';
+
 /**
  * Widgets each role can put on "Mi resumen": only the ones with real data on the front. The
  * student's pending challenges wait for a service that says which ones are still to do.
  */
 export const HOME_WIDGETS: Readonly<Record<GenericHomeRole, readonly GenericHomeWidgetId[]>> = {
-  student: ['calendar', 'grades', 'attendance', 'surveys', 'backpack'],
+  // The monolith does not record attendance.
+  student: MONOLITH
+    ? ['calendar', 'grades', 'surveys', 'backpack']
+    : ['calendar', 'grades', 'attendance', 'surveys', 'backpack'],
   professor: ['today-class', 'to-grade', 'calendar', 'at-risk', 'to-resolve'],
 };
 

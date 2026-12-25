@@ -5,12 +5,13 @@ import { GenericEmptyState, GenericSkeleton, GenericTitle } from '@2026-p4-fe/ui
 import { AuthService } from '../../../../core/auth/auth.service';
 import { I18nPort, TPipe } from '../../../../core/i18n';
 import { primaryRole } from '../../../../core/layout/navigation/navigation';
+import { MONOLITH } from '../../../../core/monolith/monolith-mode';
 import { TokenStoreService } from '../../../../core/services/token-store.service';
 import { ErrorStateComponent } from '../../../../core/ui/error-state/error-state.component';
 import {
   DashboardService,
   PROFESSOR_COURSES_SIZE,
-  RECENT_COURSES_SIZE,
+  studentHomeSize,
 } from '../../data-access/dashboard.service';
 import { ProfessorHomeComponent } from '../../ui/professor-home/professor-home.component';
 import { StudentHomeComponent } from '../../ui/student-home/student-home.component';
@@ -77,7 +78,7 @@ export class DashboardPageComponent {
   readonly cohortsResource = inject(DashboardService).activeCohorts(
     () => this.role() === 'STUDENT' || this.role() === 'PROFESSOR',
     // The student home shows a card for each course; the professor one picks the courses it reads.
-    () => (this.role() === 'PROFESSOR' ? PROFESSOR_COURSES_SIZE : RECENT_COURSES_SIZE),
+    () => (this.role() === 'PROFESSOR' ? PROFESSOR_COURSES_SIZE : studentHomeSize(MONOLITH)),
   );
 
   readonly greeting = computed(() => {
